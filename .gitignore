@@ -1,0 +1,64 @@
+# ===== Godot 4+ =====
+.godot/
+*.translation
+
+# Godot 3 (legacy)
+.import/
+export.cfg
+export_presets.cfg
+
+# Exported builds
+build/
+builds/
+export/
+
+# Mono / Godot C#
+.mono/
+data_*/
+mono_crash.*.json
+
+# ===== C# / .NET =====
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.userprefs
+*.pdb
+*.cache
+*.nupkg
+*.snupkg
+.nuget/
+packages/
+project.lock.json
+TestResults/
+[Tt]est[Rr]esult*/
+*.log
+*.dotCover
+coverage*.xml
+
+# ===== IDEs / Editors =====
+.vs/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.idea/
+*.DotSettings.user
+*.swp
+*~
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# ===== Misc =====
+*.tmp
+*.bak
+.env

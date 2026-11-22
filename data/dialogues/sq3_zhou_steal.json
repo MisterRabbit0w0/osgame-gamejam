@@ -1,0 +1,100 @@
+{
+  "id": "sq3_zhou_steal",
+  "entryNodeId": "start",
+  "nodes": {
+    "start": {
+      "id": "start",
+      "speaker": "阿林",
+      "portraitKey": "poor_zhou",
+      "expression": "nervous",
+      "text": "（巷尾打零工的小周在食品货架前转悠了好几圈，脸色发青。趁你低头记账的工夫，他那双起满老茧的手抖得厉害，正慌张地把一盒奶糖往破袖口里塞。）",
+      "nextNodeId": "decide"
+    },
+    "decide": {
+      "id": "decide",
+      "speaker": "小周",
+      "portraitKey": "poor_zhou",
+      "expression": "nervous",
+      "text": "（察觉到你的目光，小周整个人僵在货架旁，嘴唇发白，手指死死攥着衣角，却没敢立刻挪步。）",
+      "choices": [
+        {
+          "text": "把人悄悄叫到柜台边，递一份吃食并塞十块钱应急 (花 ¥10)",
+          "requireMinCash": 10,
+          "nextNodeId": "kind",
+          "actions": [
+            { "type": "AdjustCash", "target": "", "amount": -10 },
+            { "type": "SetFlag", "target": "sq3_resolved", "amount": 1 },
+            { "type": "SetFlag", "target": "sq3_helped", "amount": 1 },
+            { "type": "SetFlag", "target": "sq3_helped_cash", "amount": 1 },
+            { "type": "AdvanceQuest", "target": "sq3", "amount": 1 },
+            { "type": "RecordNeighborHelp", "target": "", "amount": 2 }
+          ]
+        },
+        {
+          "text": "轻咳一声移开视线，不点破也不收钱，留他一份体面",
+          "nextNodeId": "subtle",
+          "actions": [
+            { "type": "SetFlag", "target": "sq3_resolved", "amount": 1 },
+            { "type": "SetFlag", "target": "sq3_helped", "amount": 1 },
+            { "type": "AdvanceQuest", "target": "sq3", "amount": 1 },
+            { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
+          ]
+        },
+        {
+          "text": "当场沉下脸严厉制止，请他把东西放回原处并离开",
+          "nextNodeId": "strict",
+          "actions": [
+            { "type": "SetFlag", "target": "sq3_resolved", "amount": 1 },
+            { "type": "SetFlag", "target": "sq3_strict", "amount": 1 },
+            { "type": "AdvanceQuest", "target": "sq3", "amount": 1 }
+          ]
+        }
+      ]
+    },
+    "kind": {
+      "id": "kind",
+      "speaker": "小周",
+      "portraitKey": "poor_zhou",
+      "expression": "ashamed",
+      "text": "（小周眼圈一下子红了，慌忙把奶糖放回货架，声音发哑。）对不住老板……秋收完找不到零工，我妹妹发烧两天啥也吃不下，我实在走投无路才起了糊涂念头。",
+      "nextNodeId": "kind_2"
+    },
+    "kind_2": {
+      "id": "kind_2",
+      "speaker": "小周",
+      "portraitKey": "poor_zhou",
+      "expression": "grateful",
+      "text": "这十块钱我死记在心里！听说县城建筑队在招小工，我明儿一早就去扛活，结了第一笔工钱一定双倍还你！"
+    },
+    "subtle": {
+      "id": "subtle",
+      "speaker": "小周",
+      "portraitKey": "poor_zhou",
+      "expression": "ashamed",
+      "text": "（小周耳根涨得通红，愣了两秒，轻轻把铁盒摆回货架最整齐的位置，朝柜台深深鞠了一躬。）",
+      "nextNodeId": "subtle_2"
+    },
+    "subtle_2": {
+      "id": "subtle_2",
+      "speaker": "小周",
+      "portraitKey": "poor_zhou",
+      "expression": "grateful",
+      "text": "谢谢老板没让我当街丢尽脸面……是我糊涂了。我这就去县城建筑队找正经活干，绝不再动歪心思。"
+    },
+    "strict": {
+      "id": "strict",
+      "speaker": "小周",
+      "portraitKey": "poor_zhou",
+      "expression": "ashamed",
+      "text": "对不起老板……是我鬼迷心窍，我这就放回去，马上走。",
+      "nextNodeId": "strict_2"
+    },
+    "strict_2": {
+      "id": "strict_2",
+      "speaker": "阿林",
+      "portraitKey": "poor_zhou",
+      "expression": "somber",
+      "text": "（小周低着头快步钻出布帘。你把那盒奶糖摆正，心里五味杂陈——规矩不能破，可人被逼到难处时的分寸，从来没那么好拿捏。）"
+    }
+  }
+}

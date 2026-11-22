@@ -1,0 +1,87 @@
+[
+  {
+    "id": "customer_oldman",
+    "name": "周老伯",
+    "roleTitle": "隔日登门的老人",
+    "isStoryCharacter": true,
+    "portraitKey": "oldman",
+    "defaultGreeting": "小老板，双数日我又来转转啦。"
+  },
+  {
+    "id": "customer_oldman_son",
+    "name": "周大哥",
+    "roleTitle": "周老伯的儿子",
+    "isStoryCharacter": true,
+    "portraitKey": "oldman_son",
+    "defaultGreeting": "小老板，我替我父亲来道个别。"
+  },
+  {
+    "id": "customer_neighbor_li",
+    "name": "老李",
+    "roleTitle": "机械厂下班的邻居",
+    "isStoryCharacter": true,
+    "portraitKey": "neighbor_li",
+    "defaultGreeting": "唉，下班又喝了两口，进来坐会儿不碍事吧？"
+  },
+  {
+    "id": "customer_poor_zhou",
+    "name": "小周",
+    "roleTitle": "巷尾打零工的年轻人",
+    "isStoryCharacter": true,
+    "portraitKey": "poor_zhou",
+    "defaultGreeting": "老板……我随便看看。"
+  },
+  {
+    "id": "customer_collector",
+    "name": "阿明",
+    "roleTitle": "执着的老物件收集者",
+    "isStoryCharacter": true,
+    "portraitKey": "collector",
+    "preferredBuyCategories": ["Collectible"],
+    "defaultGreeting": "今天店里收到连环画、铁皮青蛙或者旧邮票了吗？只要是收藏类的老物件我都要！"
+  },
+  {
+    "id": "customer_reader_chen",
+    "name": "老陈",
+    "roleTitle": "爱看报的镇民",
+    "isStoryCharacter": true,
+    "portraitKey": "reader_chen",
+    "defaultGreeting": "小老板，今天的《青山镇报》你翻了没？"
+  },
+  {
+    "id": "town_aunt_wang",
+    "name": "王婶",
+    "roleTitle": "邻街主妇",
+    "isStoryCharacter": false,
+    "portraitKey": "town_aunt",
+    "sellPoolItemIds": ["enamel_mug", "cloth_bundle", "milk_candy", "comic_book", "kerosene_lamp"],
+    "buyPoolItemIds": ["enamel_mug", "thermos", "cloth_shoes", "milk_candy", "malted_milk"]
+  },
+  {
+    "id": "town_uncle_zhang",
+    "name": "张叔",
+    "roleTitle": "运输队司机",
+    "isStoryCharacter": false,
+    "portraitKey": "town_uncle",
+    "sellPoolItemIds": ["flashlight", "broken_radio", "radio_parts", "tin_frog", "thermos"],
+    "buyPoolItemIds": ["flashlight", "working_radio", "thermos", "kerosene_lamp", "cloth_shoes"]
+  },
+  {
+    "id": "town_granny_li",
+    "name": "李大娘",
+    "roleTitle": "菜场摊主",
+    "isStoryCharacter": false,
+    "portraitKey": "town_granny",
+    "sellPoolItemIds": ["cloth_bundle", "malted_milk", "stamp_album", "milk_candy", "kerosene_lamp"],
+    "buyPoolItemIds": ["enamel_mug", "malted_milk", "cloth_shoes", "thermos", "milk_candy"]
+  },
+  {
+    "id": "town_young_zhao",
+    "name": "小赵",
+    "roleTitle": "供销社学徒",
+    "isStoryCharacter": false,
+    "portraitKey": "town_young",
+    "sellPoolItemIds": ["comic_book", "enamel_mug", "radio_parts", "broken_radio", "stamp_album"],
+    "buyPoolItemIds": ["flashlight", "working_radio", "milk_candy", "enamel_mug", "kerosene_lamp"]
+  }
+]

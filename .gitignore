@@ -1,3 +1,6 @@
+# Godot Runtime
+/runtime/
+
 # ===== Godot 4+ =====
 .godot/
 *.translation
@@ -62,3 +65,6 @@ Desktop.ini
 *.tmp
 *.bak
 .env
+
+# ===== Visual Studio Code =====
+.vscode/

@@ -1,0 +1,148 @@
+[
+  {
+    "id": "enamel_mug",
+    "name": "印字搪瓷缸",
+    "category": "Daily",
+    "buyPrice": 12,
+    "sellPrice": 20,
+    "description": "印着红字的大号搪瓷茶缸，家家户户都少不了。",
+    "tags": ["daily"]
+  },
+  {
+    "id": "thermos",
+    "name": "铁皮暖水瓶",
+    "category": "Daily",
+    "buyPrice": 24,
+    "sellPrice": 37,
+    "description": "竹壳换成了红铁皮壳，冬天装一壶滚水能暖半宿。",
+    "tags": ["daily"]
+  },
+  {
+    "id": "flashlight",
+    "name": "虎头牌手电筒",
+    "category": "Appliance",
+    "buyPrice": 18,
+    "sellPrice": 29,
+    "description": "两节一号电池驱动，走夜路回村最靠得住。",
+    "tags": ["appliance"]
+  },
+  {
+    "id": "milk_candy",
+    "name": "铁盒奶糖",
+    "category": "Food",
+    "buyPrice": 11,
+    "sellPrice": 19,
+    "description": "镇上孩子逢年过节最馋的甜嘴零嘴。",
+    "tags": ["food"]
+  },
+  {
+    "id": "malted_milk",
+    "name": "罐装麦乳精",
+    "category": "Food",
+    "buyPrice": 24,
+    "sellPrice": 38,
+    "description": "看望老人和病号时最体面的营养礼盒。",
+    "tags": ["food"]
+  },
+  {
+    "id": "kerosene_lamp",
+    "name": "玻璃罩煤油灯",
+    "category": "Daily",
+    "buyPrice": 15,
+    "sellPrice": 25,
+    "description": "停电夜里照亮饭桌的老物件。",
+    "tags": ["daily"]
+  },
+  {
+    "id": "comic_book",
+    "name": "旧版连环画",
+    "category": "Collectible",
+    "buyPrice": 14,
+    "sellPrice": 26,
+    "description": "边角起毛却页码齐全的小人书，收藏客最爱淘。",
+    "tags": ["collectible"]
+  },
+  {
+    "id": "tin_frog",
+    "name": "发条铁皮青蛙",
+    "category": "Collectible",
+    "buyPrice": 16,
+    "sellPrice": 30,
+    "description": "拧紧发条能在柜台上跳三下，漆色保存得还算鲜亮。",
+    "tags": ["collectible"]
+  },
+  {
+    "id": "stamp_album",
+    "name": "旧邮票簿",
+    "category": "Collectible",
+    "buyPrice": 30,
+    "sellPrice": 48,
+    "description": "夹着几十张八九十年代的实寄邮票。",
+    "tags": ["collectible"]
+  },
+  {
+    "id": "broken_radio",
+    "name": "坏掉的半导体收音机",
+    "category": "Material",
+    "buyPrice": 20,
+    "sellPrice": 28,
+    "description": "旋钮松动、只剩沙沙电流声，找老师傅配零件还能修好。",
+    "tags": ["material", "quest_radio"]
+  },
+  {
+    "id": "radio_parts",
+    "name": "铜丝与电容包",
+    "category": "Material",
+    "buyPrice": 12,
+    "sellPrice": 20,
+    "description": "拆机攒下的常用电子零件，修收音机和手电都用得上。",
+    "tags": ["material"]
+  },
+  {
+    "id": "working_radio",
+    "name": "修好的红灯收音机",
+    "category": "Appliance",
+    "buyPrice": 55,
+    "sellPrice": 95,
+    "description": "波段清晰，夜里能清楚收到省台评书和晚间新闻。",
+    "tags": ["appliance", "quest_radio_fixed"]
+  },
+  {
+    "id": "cloth_bundle",
+    "name": "粗布与麻线卷",
+    "category": "Material",
+    "buyPrice": 14,
+    "sellPrice": 22,
+    "description": "耐穿的本色棉布和纳鞋底用的麻线。",
+    "tags": ["material"]
+  },
+  {
+    "id": "cloth_shoes",
+    "name": "千层底手工布鞋",
+    "category": "Daily",
+    "buyPrice": 35,
+    "sellPrice": 58,
+    "description": "镇西裁缝婆婆纳出的千层底，轻便跟脚，镇上抢手货。",
+    "tags": ["daily", "crafted"]
+  },
+  {
+    "id": "memorial_pocket_watch",
+    "name": "周老伯的黄铜怀表",
+    "category": "Memorial",
+    "buyPrice": 0,
+    "sellPrice": 0,
+    "isMemorial": true,
+    "description": "表盖磨得发亮，老伯生前每次来买糖都要掏出来对对时辰。",
+    "tags": ["memorial", "sidequest_1"]
+  },
+  {
+    "id": "memorial_teacup",
+    "name": "周老伯的青花小杯",
+    "category": "Memorial",
+    "buyPrice": 0,
+    "sellPrice": 0,
+    "isMemorial": true,
+    "description": "老伯儿子送来留在柜台后的念想，像老人还在隔日坐着喝茶。",
+    "tags": ["memorial", "sidequest_1"]
+  }
+]

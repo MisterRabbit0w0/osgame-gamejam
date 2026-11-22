@@ -1,0 +1,18 @@
+{
+  "totalDays": 20,
+  "startingCash": 150,
+  "dailyUtilityCost": 25,
+  "bankruptcyThreshold": 0,
+  "startingInventory": {
+    "enamel_mug": 1,
+    "thermos": 1,
+    "milk_candy": 1,
+    "comic_book": 1,
+    "cloth_bundle": 1
+  },
+  "dailyQuotaBands": [
+    { "fromDay": 1, "toDay": 5, "quota": 5 },
+    { "fromDay": 6, "toDay": 14, "quota": 6 },
+    { "fromDay": 15, "toDay": 20, "quota": 7 }
+  ]
+}

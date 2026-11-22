@@ -1,0 +1,45 @@
+{
+  "id": "sq3_zhou_return",
+  "entryNodeId": "start",
+  "nodes": {
+    "start": {
+      "id": "start",
+      "speaker": "小周",
+      "portraitKey": "poor_zhou",
+      "expression": "grateful",
+      "text": "阿林老板！我从县城工地回来了，这回是堂堂正正走正门进来的！",
+      "onEnterActions": [
+        { "type": "AdjustCash", "target": "", "amount": 20 },
+        { "type": "GivePlayerItem", "target": "cloth_bundle", "amount": 1 },
+        { "type": "SetFlag", "target": "sq3_followup_done", "amount": 1 },
+        { "type": "AdvanceQuest", "target": "sq3", "amount": 2 },
+        { "type": "SetSonPerspective", "target": "", "amount": 2 }
+      ],
+      "nextNodeId": "repay"
+    },
+    "repay": {
+      "id": "repay",
+      "speaker": "小周",
+      "portraitKey": "poor_zhou",
+      "expression": "smile",
+      "text": "我在工地搬砖结了第一笔工钱，妹妹吃药退了烧，前天已经背书包上学去了！这是二十块钱，还有工地旁乡亲织的一捆结实粗布，请你一定收下。",
+      "choices": [
+        {
+          "text": "“工钱和粗布按理收下，以后常来做正经买卖。”",
+          "nextNodeId": "end_warm"
+        },
+        {
+          "text": "“妹妹平安比什么都强，往后在工地千万注意安全。”",
+          "nextNodeId": "end_warm"
+        }
+      ]
+    },
+    "end_warm": {
+      "id": "end_warm",
+      "speaker": "小周",
+      "portraitKey": "poor_zhou",
+      "expression": "warm",
+      "text": "嗯！老板，上次多亏你护住了我那点尊严。往后不管走到哪儿，我都记得青山镇老街这间亮灯的小铺。"
+    }
+  }
+}

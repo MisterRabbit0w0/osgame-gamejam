@@ -1,0 +1,59 @@
+{
+  "id": "sq1_oldman_day8",
+  "entryNodeId": "start",
+  "nodes": {
+    "start": {
+      "id": "start",
+      "speaker": "周老伯",
+      "portraitKey": "oldman",
+      "expression": "tired",
+      "text": "（周老伯今天脸色比前几天清瘦了些，扶着门框喘匀了气才笑起来。）小老板，双数日没迟到吧？我掏怀表对着点儿出来的。",
+      "onEnterActions": [
+        { "type": "AddFlagCounter", "target": "sq1_oldman_visits", "amount": 1 },
+        { "type": "SetFlag", "target": "sq1_visit_4", "amount": 1 },
+        { "type": "SetSonPerspective", "target": "", "amount": 1 }
+      ],
+      "nextNodeId": "reflect"
+    },
+    "reflect": {
+      "id": "reflect",
+      "speaker": "周老伯",
+      "portraitKey": "oldman",
+      "expression": "warm",
+      "text": "我瞧你这几天眉眼松快多了。刚接手那两天，你见着街坊光顾着愁水电账；如今倒学会先递热茶再谈买卖了。老林要是看见，不知得多高兴。",
+      "choices": [
+        {
+          "text": "卖给老伯一罐营养麦乳精补补身子 (得 ¥38)",
+          "requireItemId": "malted_milk",
+          "nextNodeId": "sold_milk",
+          "actions": [
+            { "type": "TakePlayerItem", "target": "malted_milk", "amount": 1 },
+            { "type": "AdjustCash", "target": "", "amount": 38 },
+            { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
+          ]
+        },
+        {
+          "text": "跟老伯讲起父亲信里的话，并扶他多坐一会儿",
+          "nextNodeId": "talk_father",
+          "actions": [
+            { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
+          ]
+        }
+      ]
+    },
+    "sold_milk": {
+      "id": "sold_milk",
+      "speaker": "周老伯",
+      "portraitKey": "oldman",
+      "expression": "smile",
+      "text": "正巧夜里冲一杯暖胃。小老板，记着给自己也留口热饭，守店是长久事，别累坏身子。"
+    },
+    "talk_father": {
+      "id": "talk_father",
+      "speaker": "周老伯",
+      "portraitKey": "oldman",
+      "expression": "warm",
+      "text": "你爸信里还记着我那只青花小杯哪……二十年的老交情喽。阿林，能把一间小铺守成街坊心里惦记的地方，这本事可比赚大钱难得多。"
+    }
+  }
+}

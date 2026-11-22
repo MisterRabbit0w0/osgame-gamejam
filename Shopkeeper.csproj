@@ -1,0 +1,21 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Shopkeeper</RootNamespace>
+    <AssemblyName>Shopkeeper</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="src/Core/**" />
+    <Compile Remove="tests/**" />
+    <EmbeddedResource Remove="src/Core/**" />
+    <EmbeddedResource Remove="tests/**" />
+    <None Remove="src/Core/**" />
+    <None Remove="tests/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="src\Core\Shopkeeper.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,35 @@
+namespace Shopkeeper.Core.Models;
+
+public sealed class GameConfig
+{
+    public int TotalDays { get; set; } = 20;
+    public int StartingCash { get; set; } = 180;
+    public int DailyUtilityCost { get; set; } = 25;
+    public int BankruptcyThreshold { get; set; } = 0;
+    public Dictionary<string, int> StartingInventory { get; set; } = new();
+    public List<DayQuotaBand> DailyQuotaBands { get; set; } = new()
+    {
+        new DayQuotaBand { FromDay = 1, ToDay = 5, Quota = 5 },
+        new DayQuotaBand { FromDay = 6, ToDay = 14, Quota = 6 },
+        new DayQuotaBand { FromDay = 15, ToDay = 20, Quota = 7 }
+    };
+
+    public int GetQuotaForDay(int day)
+    {
+        foreach (var band in DailyQuotaBands)
+        {
+            if (day >= band.FromDay && day <= band.ToDay)
+            {
+                return band.Quota;
+            }
+        }
+        return 5;
+    }
+}
+
+public sealed class DayQuotaBand
+{
+    public int FromDay { get; set; }
+    public int ToDay { get; set; }
+    public int Quota { get; set; }
+}

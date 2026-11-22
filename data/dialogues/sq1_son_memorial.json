@@ -1,0 +1,49 @@
+{
+  "id": "sq1_son_memorial",
+  "entryNodeId": "start",
+  "nodes": {
+    "start": {
+      "id": "start",
+      "speaker": "周大哥",
+      "portraitKey": "oldman_son",
+      "expression": "somber",
+      "text": "小老板，今天是双数日，见我父亲没来，你心里大概也有点惦记吧。我特来跟你说一声……老爷子前夜在睡梦里安详地走了，走得没受罪。",
+      "nextNodeId": "memory"
+    },
+    "memory": {
+      "id": "memory",
+      "speaker": "周大哥",
+      "portraitKey": "oldman_son",
+      "expression": "grateful",
+      "text": "走前那天下午，他精神还好，拉着我念叨了一下午你家小铺。他说隔一天能来这儿喝口烫好杯子的热茶、说几句闲话，比吃什么补药都踏实。他还夸你，说你嘴上惦记算账，心底却接过了你爸那份热乎劲。",
+      "nextNodeId": "gift"
+    },
+    "gift": {
+      "id": "gift",
+      "speaker": "周大哥",
+      "portraitKey": "oldman_son",
+      "expression": "warm",
+      "text": "这是父亲临走前特意交代我送来的——他随身戴了一辈子的黄铜怀表，还有常在你店里用的青花小杯。他说不想锁进冷柜子里，摆在你们柜台后头，就像他还隔日坐着陪街坊喝茶一样。",
+      "onEnterActions": [
+        { "type": "GiveMemorial", "target": "memorial_pocket_watch", "amount": 1 },
+        { "type": "GiveMemorial", "target": "memorial_teacup", "amount": 1 },
+        { "type": "SetFlag", "target": "sq1_completed", "amount": 1 },
+        { "type": "AdvanceQuest", "target": "sq1", "amount": 2 },
+        { "type": "SetSonPerspective", "target": "", "amount": 2 }
+      ],
+      "choices": [
+        {
+          "text": "郑重接过，仔细擦净后摆在柜台后的陈列架上",
+          "nextNodeId": "end"
+        }
+      ]
+    },
+    "end": {
+      "id": "end",
+      "speaker": "阿林",
+      "portraitKey": "oldman_son",
+      "expression": "warm",
+      "text": "（黄铜怀表的表盖在暖灯下泛着柔光，青花小杯静静立在一旁。你忽然彻底明白，这间铺子装下的，从来不只是账本上进出的数字。）"
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "id": "sq2_li_deliver_radio",
+  "entryNodeId": "start",
+  "nodes": {
+    "start": {
+      "id": "start",
+      "speaker": "老李",
+      "portraitKey": "neighbor_li",
+      "expression": "tired",
+      "text": "小老板，我下班特意绕过小酒馆直接奔你这儿来了。店里那台「修好的红灯收音机」有眉目了吗？",
+      "choices": [
+        {
+          "text": "把「修好的红灯收音机」推过柜台 (按定价收 ¥95)",
+          "requireItemId": "working_radio",
+          "nextNodeId": "delivered",
+          "actions": [
+            { "type": "TakePlayerItem", "target": "working_radio", "amount": 1 },
+            { "type": "AdjustCash", "target": "", "amount": 95 },
+            { "type": "SetFlag", "target": "sq2_got_radio", "amount": 1 },
+            { "type": "AdvanceQuest", "target": "sq2", "amount": 2 },
+            { "type": "RecordNeighborHelp", "target": "", "amount": 2 }
+          ]
+        },
+        {
+          "text": "还差零件或赵师傅的工期，修好了第一时间给你留着",
+          "nextNodeId": "wait"
+        }
+      ]
+    },
+    "delivered": {
+      "id": "delivered",
+      "speaker": "老李",
+      "portraitKey": "neighbor_li",
+      "expression": "smile",
+      "text": "（老李小心翼翼接过红灯收音机，轻轻一拨旋钮，清亮的播音员声音和轻柔的伴奏立刻在柜台间漾开，他粗糙的手指微微一颤。）真清楚啊……一点杂音都没有！",
+      "nextNodeId": "delivered_vow"
+    },
+    "delivered_vow": {
+      "id": "delivered_vow",
+      "speaker": "老李",
+      "portraitKey": "neighbor_li",
+      "expression": "warm",
+      "text": "这是攒下的九十五块，一分不少。今晚回屋我就把床底那半瓶散白倒进下水道，泡壶浓茶，听段评书睡个踏实觉！小老板，多谢你替我操这份心。"
+    },
+    "wait": {
+      "id": "wait",
+      "speaker": "老李",
+      "portraitKey": "neighbor_li",
+      "expression": "neutral",
+      "text": "不着急不着急，好物件耐得住等。只要你店里收着坏收音机，配齐铜丝电容托赵师傅修两天就行，我隔两天再来看看。"
+    }
+  }
+}

@@ -1,9 +1,15 @@
+using System.Text.RegularExpressions;
 using Shopkeeper.Core.Extensions;
 using Shopkeeper.Core.Models;
 using Shopkeeper.Core.State;
 using Shopkeeper.Core.Systems;
 
 namespace Shopkeeper.Core;
+
+public sealed record EndingPresentation(
+    string Title,
+    string LeadParagraph,
+    IReadOnlyList<string> Notes);
 
 public sealed record EndingSummary(
     int Day,
@@ -379,19 +385,33 @@ public sealed class GameSession
     private void UpdateCollectorMilestones()
     {
         var count = State.Story.GetFlag("collector_sales_count");
-        if (count >= 3 && !State.Story.HasFlag("sq4_milestone_3"))
+        foreach (var ms in Data.NarrativeTexts.CollectorMilestones.OrderBy(m => m.RequiredSales))
         {
-            State.Story.SetFlag("sq4_milestone_3", 1);
-            State.Story.SetFlag("sq4_completed", 1);
-            State.Story.QuestStages["sq4"] = Math.Max(State.Story.QuestStages.GetValueOrDefault("sq4"), 1);
-            State.Story.NeighborHelpCount += 1;
-            RaiseNotification("阿明欣喜不已：小店成了他最信赖的老物件淘货点！");
-        }
-        if (count >= 5 && !State.Story.HasFlag("sq4_milestone_5"))
-        {
-            State.Story.SetFlag("sq4_milestone_5", 1);
-            State.Story.QuestStages["sq4"] = Math.Max(State.Story.QuestStages.GetValueOrDefault("sq4"), 2);
-            RaiseNotification("阿明攒下了一整柜老物件，逢人便夸青山小铺懂行又公道。");
+            if (count < ms.RequiredSales || string.IsNullOrWhiteSpace(ms.Flag) || State.Story.HasFlag(ms.Flag))
+            {
+                continue;
+            }
+
+            State.Story.SetFlag(ms.Flag, 1);
+            foreach (var extra in ms.ExtraFlags)
+            {
+                if (!string.IsNullOrWhiteSpace(extra))
+                {
+                    State.Story.SetFlag(extra, 1);
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(ms.QuestId) && ms.QuestStage > 0)
+            {
+                State.Story.QuestStages[ms.QuestId] = Math.Max(State.Story.QuestStages.GetValueOrDefault(ms.QuestId), ms.QuestStage);
+            }
+            if (ms.NeighborHelpBonus > 0)
+            {
+                State.Story.NeighborHelpCount += ms.NeighborHelpBonus;
+            }
+            if (!string.IsNullOrWhiteSpace(ms.Notification))
+            {
+                RaiseNotification(FormatStoryTemplate(ms.Notification, State));
+            }
         }
     }
 
@@ -430,13 +450,66 @@ public sealed class GameSession
 
     public string GetSonEveningReflection()
     {
-        return State.Story.SonPerspective switch
+        var reflections = Data.NarrativeTexts.SonEveningReflections;
+        var match = reflections
+            .Where(r => r.MinPerspective <= State.Story.SonPerspective)
+            .OrderByDescending(r => r.MinPerspective)
+            .FirstOrDefault() ?? reflections.OrderBy(r => r.MinPerspective).FirstOrDefault();
+
+        return match is not null ? FormatStoryTemplate(match.Text, State) : string.Empty;
+    }
+
+    public EndingPresentation BuildEndingPresentation()
+    {
+        if (State.Phase == GamePhase.Bankruptcy)
         {
-            0 => "今天又算了一笔账。老爸定下的价钱薄利得很，可街坊们拿着东西顺手聊两句家常，倒也没像我想得那样亏本。",
-            1 => "收进来的旧物件转手解了另一家人的急用。有间明码实价的铺子在街口周转，街坊邻里互通有无确实顺畅得多。",
-            2 => "柜台后的陈列越来越多，记在账本边上的街坊名字也越来越熟。现在我总算明白，老爸为什么舍不得关掉这间铺子。",
-            _ => "二十天撑过来了。守着这间小店、照应左邻右舍，本来就是一家人传下来的本分。"
-        };
+            var b = Data.Endings.Bankruptcy;
+            var notes = b.Notes
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Select(n => FormatStoryTemplate(n, State))
+                .ToList();
+            return new EndingPresentation(
+                FormatStoryTemplate(b.Title, State),
+                FormatStoryTemplate(b.LeadParagraph, State),
+                notes);
+        }
+
+        var g = Data.Endings.GoodEnding;
+        var epilogueLines = new List<string>();
+        foreach (var ep in g.Epilogues)
+        {
+            bool met = string.IsNullOrWhiteSpace(ep.ConditionFlag) || State.Story.HasFlag(ep.ConditionFlag);
+            var raw = met ? ep.Text : ep.FallbackText;
+            if (!string.IsNullOrWhiteSpace(raw))
+            {
+                epilogueLines.Add(FormatStoryTemplate(raw, State));
+            }
+        }
+
+        return new EndingPresentation(
+            FormatStoryTemplate(g.Title, State),
+            FormatStoryTemplate(g.LeadParagraph, State),
+            epilogueLines);
+    }
+
+    public static string FormatStoryTemplate(string template, GameState state)
+    {
+        if (string.IsNullOrEmpty(template)) return string.Empty;
+
+        return Regex.Replace(template, @"\{([a-zA-Z0-9_]+)\}", m =>
+        {
+            var key = m.Groups[1].Value;
+            return key switch
+            {
+                "day" => state.Day.ToString(),
+                "cash" => state.Cash < 0 ? $"-¥{-state.Cash}" : $"¥{state.Cash}",
+                "total_trades" => state.LedgerHistory.Sum(l => l.TradesCompleted).ToString(),
+                "memorial_count" => state.MemorialIds.Count.ToString(),
+                "neighbor_help_count" => state.Story.NeighborHelpCount.ToString(),
+                "son_perspective" => state.Story.SonPerspective.ToString(),
+                _ => state.Story.GetFlag(key).ToString()
+            };
+        });
     }
 
     private void EmitNotifications(List<string> notes)

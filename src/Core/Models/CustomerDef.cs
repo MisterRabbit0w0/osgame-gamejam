@@ -11,6 +11,8 @@ public sealed class CustomerDef
     public List<string> SellPoolItemIds { get; set; } = new();
     public List<string> BuyPoolItemIds { get; set; } = new();
     public string DefaultGreeting { get; set; } = "老板，来看看这件东西。";
+    public List<string> BuyGreetingTemplates { get; set; } = new();
+    public List<string> SellGreetingTemplates { get; set; } = new();
 }
 
 public sealed class ScheduledStoryVisitDef

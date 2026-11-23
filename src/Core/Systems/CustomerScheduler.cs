@@ -202,7 +202,13 @@ public sealed class CustomerScheduler
                     Kind = VisitKind.TradeBuyFromShop,
                     RequestItemId = target.Id,
                     FixedPrice = target.SellPrice,
-                    Greeting = $"老板，店里有「{target.Name}」吗？我按老价钱 ¥{target.SellPrice} 要一件。"
+                    Greeting = FormatTradeGreeting(
+                        customer.BuyGreetingTemplates,
+                        data.NarrativeTexts.DefaultBuyGreetingTemplate,
+                        target,
+                        target.SellPrice,
+                        state.Day,
+                        slot)
                 });
                 buyFromShopCount++;
             }
@@ -266,7 +272,13 @@ public sealed class CustomerScheduler
                     Kind = VisitKind.TradeSellToShop,
                     OfferItemId = offer.Id,
                     FixedPrice = offer.BuyPrice,
-                    Greeting = CustomerVisit.ShopPurchaseGreeting
+                    Greeting = FormatTradeGreeting(
+                        customer.SellGreetingTemplates,
+                        data.NarrativeTexts.DefaultSellGreetingTemplate,
+                        offer,
+                        offer.BuyPrice,
+                        state.Day,
+                        slot)
                 });
                 sellToShopCount++;
             }
@@ -566,5 +578,25 @@ public sealed class CustomerScheduler
             return affordable[DeterministicRng.NextInt(state, affordable.Count)];
         }
         return pool[DeterministicRng.NextInt(state, pool.Count)];
+    }
+
+    private static string FormatTradeGreeting(
+        List<string> customerTemplates,
+        string fallbackTemplate,
+        ItemDef item,
+        int price,
+        int day,
+        int slot)
+    {
+        var template = customerTemplates.Count > 0
+            ? customerTemplates[Math.Abs(day + slot) % customerTemplates.Count]
+            : fallbackTemplate;
+        if (string.IsNullOrWhiteSpace(template))
+        {
+            template = fallbackTemplate;
+        }
+        return template
+            .Replace("{item}", item.Name, StringComparison.Ordinal)
+            .Replace("{price}", price.ToString(), StringComparison.Ordinal);
     }
 }

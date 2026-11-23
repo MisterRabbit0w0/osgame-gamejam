@@ -1,0 +1,289 @@
+using System.Text.Json;
+using Shopkeeper.Core;
+using Shopkeeper.Core.Models;
+using Shopkeeper.Core.State;
+using Shopkeeper.Core.Systems;
+using Xunit;
+
+namespace Shopkeeper.Core.Tests;
+
+public sealed class NarrativeDataAndMarkdownTests
+{
+    private static string LocateDataDir()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, "data");
+            if (Directory.Exists(candidate) && File.Exists(Path.Combine(candidate, "items.json")))
+            {
+                return candidate;
+            }
+            dir = dir.Parent;
+        }
+        throw new DirectoryNotFoundException("Could not locate repository data/ directory.");
+    }
+
+    [Fact]
+    public void RepositoryData_PassesAllStaticIntegrityValidation()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        var errors = GameDataValidator.Validate(repo);
+
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void GameDataValidator_DetectsBrokenNodeLinksAndUnknownItemReferences()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        repo.Dialogues["broken_dlg"] = new DialogueGraphDef
+        {
+            Id = "broken_dlg",
+            EntryNodeId = "missing_entry",
+            Nodes = new Dictionary<string, DialogueNodeDef>
+            {
+                ["start"] = new DialogueNodeDef
+                {
+                    Id = "start",
+                    Text = "测试断链",
+                    NextNodeId = "ghost_node",
+                    Choices = new List<DialogueChoiceDef>
+                    {
+                        new DialogueChoiceDef
+                        {
+                            Text = "选我",
+                            RequireItemId = "non_existent_item",
+                            Actions = new List<DialogueActionDef>
+                            {
+                                new DialogueActionDef { Type = DialogueActionType.GiveMemorial, Target = "milk_candy", Amount = 1 }
+                            }
+                        }
+                    }
+                }
+            }
+        };
+
+        var errors = GameDataValidator.Validate(repo);
+        Assert.Contains(errors, e => e.Contains("missing_entry"));
+        Assert.Contains(errors, e => e.Contains("ghost_node"));
+        Assert.Contains(errors, e => e.Contains("non_existent_item"));
+        Assert.Contains(errors, e => e.Contains("GiveMemorial") && e.Contains("milk_candy"));
+    }
+
+    [Fact]
+    public void AllMarkdownDialogues_MatchJsonDialoguesAndRoundTripLosslessly()
+    {
+        var dataDir = LocateDataDir();
+        var repo = GameDataRepository.LoadFromDirectory(dataDir);
+        var mdDir = Path.Combine(dataDir, "dialogues_md");
+        Assert.True(Directory.Exists(mdDir), "Expected data/dialogues_md directory to exist.");
+
+        var mdFiles = Directory.GetFiles(mdDir, "*.md").OrderBy(f => f, StringComparer.Ordinal).ToArray();
+        Assert.Equal(repo.Dialogues.Count, mdFiles.Length);
+
+        foreach (var mdFile in mdFiles)
+        {
+            var rawMd = File.ReadAllText(mdFile);
+            var parsed = DialogueMarkdown.Parse(rawMd, Path.GetFileNameWithoutExtension(mdFile));
+            Assert.True(repo.Dialogues.TryGetValue(parsed.Id, out var jsonGraph), $"Missing JSON dialogue '{parsed.Id}'.");
+
+            AssertGraphsEqual(jsonGraph!, parsed);
+
+            // Verify Format -> Parse round-trip produces identical graph and text
+            var formatted = DialogueMarkdown.Format(parsed);
+            var reparsed = DialogueMarkdown.Parse(formatted);
+            AssertGraphsEqual(parsed, reparsed);
+        }
+    }
+
+    [Fact]
+    public void DialogueMarkdown_SupportsAllConditionsActionsCommentsAndMultilineText()
+    {
+        const string md = """
+            <!-- 策划备注：完整语法特性测试 -->
+            ---
+            id: test_full_spec
+            entry: intro
+            ---
+
+            ## intro
+            - speaker: 老陈
+            - portrait: reader_chen
+            - expression: curious
+            - enter: SetFlag met_chen 1, AddFlagCounter sq5_chats 1
+            - next: branch
+
+            第一段台词。
+            第二段换行台词。
+
+            ## branch
+            - speaker: 老陈
+            - portrait: reader_chen
+
+            今天带了什么好物件？
+
+            ### Choices
+            - [拿出收藏品并解锁新委托] -> done
+              - requireFlags: met_chen
+              - forbidFlags: blocked_flag
+              - requireItem: comic_book
+              - requireCategory: Collectible
+              - requireMinCash: 15
+              - do: TakePlayerItem comic_book 1, AdjustCash +30, UnlockCommission comm_fix_radio, GiveMemorial memorial_teacup, ClearFlag temp_flag, SetSonPerspective 2, RecordNeighborHelp 1
+            - [改天再聊]
+
+            ## done
+            - speaker: 老陈
+            - expression: smile
+
+            太好了！
+            """;
+
+        var graph = DialogueMarkdown.Parse(md);
+        Assert.Equal("test_full_spec", graph.Id);
+        Assert.Equal("intro", graph.EntryNodeId);
+        Assert.Equal("第一段台词。\n第二段换行台词。", graph.Nodes["intro"].Text);
+        Assert.Equal("branch", graph.Nodes["intro"].NextNodeId);
+
+        var c0 = graph.Nodes["branch"].Choices[0];
+        Assert.Equal("done", c0.NextNodeId);
+        Assert.Equal(["met_chen"], c0.RequiredFlags);
+        Assert.Equal(["blocked_flag"], c0.ForbiddenFlags);
+        Assert.Equal("comic_book", c0.RequireItemId);
+        Assert.Equal(ItemCategory.Collectible, c0.RequireItemCategory);
+        Assert.Equal(15, c0.RequireMinCash);
+        Assert.Equal(7, c0.Actions.Count);
+
+        var c1 = graph.Nodes["branch"].Choices[1];
+        Assert.Null(c1.NextNodeId);
+
+        var roundTrip = DialogueMarkdown.Parse(DialogueMarkdown.Format(graph));
+        AssertGraphsEqual(graph, roundTrip);
+    }
+
+    [Fact]
+    public void EndingsAndReflections_ResolveFromExternalizedDataAndPlaceholders()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+
+        Assert.Contains("薄利", session.GetSonEveningReflection());
+        session.State.Story.SonPerspective = 2;
+        Assert.Contains("舍不得关掉", session.GetSonEveningReflection());
+
+        // Bankruptcy presentation
+        session.State.Day = 8;
+        session.State.Cash = -12;
+        session.State.Phase = GamePhase.Bankruptcy;
+        var bankruptEnding = session.BuildEndingPresentation();
+        Assert.Equal("周转中断 · 暂停营业", bankruptEnding.Title);
+        Assert.Contains("第 8 日", bankruptEnding.LeadParagraph);
+        Assert.Contains("-¥12", bankruptEnding.LeadParagraph);
+        Assert.Single(bankruptEnding.Notes);
+
+        // Good ending presentation with mixed met/unmet sidequest flags & counter placeholders
+        session.State.Day = 20;
+        session.State.Cash = 260;
+        session.State.Phase = GamePhase.GoodEnding;
+        session.State.Story.SetFlag("sq1_completed", 1);
+        session.State.Story.SetFlag("collector_sales_count", 4);
+        session.State.Story.SetFlag("sq5_chats", 3);
+
+        var goodEnding = session.BuildEndingPresentation();
+        Assert.Equal("二十日期满 · 灯火照常", goodEnding.Title);
+        Assert.Equal(5, goodEnding.Notes.Count);
+        Assert.Contains("黄铜怀表与青花小杯", goodEnding.Notes[0]); // sq1 met
+        Assert.Contains("独自发愁", goodEnding.Notes[1]);         // sq2 fallback
+        Assert.Contains("很少再踏进店门", goodEnding.Notes[2]);   // sq3 fallback
+        Assert.Contains("4 件老物件", goodEnding.Notes[3]);       // sq4 placeholder
+        Assert.Contains("聊了 3 回", goodEnding.Notes[4]);        // sq5 placeholder
+    }
+
+    [Fact]
+    public void OrdinaryCustomers_UseConfiguredGreetingTemplatesAndDirectoryHotOverrideWorks()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        var tempOverrideDir = Path.Combine(Path.GetTempPath(), $"shopkeeper_override_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(tempOverrideDir, "dialogues"));
+
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(tempOverrideDir, "endings.json"),
+                """
+                {
+                  "bankruptcy": {
+                    "title": "外部热更破产标题",
+                    "leadParagraph": "第 {day} 日结余 {cash}",
+                    "notes": []
+                  },
+                  "goodEnding": {
+                    "title": "外部热更圆满标题",
+                    "leadParagraph": "热更主段落",
+                    "epilogues": []
+                  }
+                }
+                """);
+
+            File.WriteAllText(
+                Path.Combine(tempOverrideDir, "dialogues", "main_day1_opening.md"),
+                """
+                ---
+                id: main_day1_opening
+                entry: start
+                ---
+
+                ## start
+                - speaker: 王婶
+                - portrait: town_aunt
+                - expression: warm
+
+                热更后的开场问候！
+                """);
+
+            repo.ApplyDirectoryOverlay(tempOverrideDir);
+
+            // Partial override replaces only targeted files while keeping other 19 dialogues & items intact
+            Assert.Equal("外部热更圆满标题", repo.Endings.GoodEnding.Title);
+            Assert.Equal("热更后的开场问候！", repo.Dialogues["main_day1_opening"].Nodes["start"].Text);
+            Assert.True(repo.Dialogues.ContainsKey("sq3_zhou_steal"));
+            Assert.True(repo.Items.ContainsKey("working_radio"));
+
+            var session = new GameSession(repo);
+            session.StartNewGame(1995);
+            session.OpenShopForToday();
+
+            var buyVisit = session.State.TodayQueue.First(v => v.Kind == VisitKind.TradeBuyFromShop);
+            var reqItem = repo.Items[buyVisit.RequestItemId!];
+            Assert.Contains($"「{reqItem.Name}」", buyVisit.Greeting);
+            Assert.Contains($"¥{reqItem.SellPrice}", buyVisit.Greeting);
+
+            var sellVisit = session.State.TodayQueue.First(v => v.Kind == VisitKind.TradeSellToShop);
+            var cust = repo.Customers[sellVisit.CustomerId];
+            Assert.Contains(sellVisit.Greeting, cust.SellGreetingTemplates);
+        }
+        finally
+        {
+            if (Directory.Exists(tempOverrideDir))
+            {
+                Directory.Delete(tempOverrideDir, recursive: true);
+            }
+        }
+    }
+
+    private static void AssertGraphsEqual(DialogueGraphDef expected, DialogueGraphDef actual)
+    {
+        var opts = new JsonSerializerOptions { WriteIndented = false };
+        Assert.Equal(expected.Id, actual.Id);
+        Assert.Equal(expected.EntryNodeId, actual.EntryNodeId);
+        Assert.Equal(expected.Nodes.Keys.OrderBy(k => k), actual.Nodes.Keys.OrderBy(k => k));
+        foreach (var key in expected.Nodes.Keys)
+        {
+            Assert.Equal(
+                JsonSerializer.Serialize(expected.Nodes[key], opts),
+                JsonSerializer.Serialize(actual.Nodes[key], opts));
+        }
+    }
+}

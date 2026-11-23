@@ -55,7 +55,13 @@
     "isStoryCharacter": false,
     "portraitKey": "town_aunt",
     "sellPoolItemIds": ["enamel_mug", "cloth_bundle", "milk_candy", "comic_book", "kerosene_lamp"],
-    "buyPoolItemIds": ["enamel_mug", "thermos", "cloth_shoes", "milk_candy", "malted_milk"]
+    "buyPoolItemIds": ["enamel_mug", "thermos", "cloth_shoes", "milk_candy", "malted_milk"],
+    "buyGreetingTemplates": [
+      "阿林，店里有「{item}」吗？照老价钱 ¥{price} 给我拿一件。"
+    ],
+    "sellGreetingTemplates": [
+      "家里腾出来的，阿林你给掌掌眼。"
+    ]
   },
   {
     "id": "town_uncle_zhang",
@@ -64,7 +70,13 @@
     "isStoryCharacter": false,
     "portraitKey": "town_uncle",
     "sellPoolItemIds": ["flashlight", "broken_radio", "radio_parts", "tin_frog", "thermos"],
-    "buyPoolItemIds": ["flashlight", "working_radio", "thermos", "kerosene_lamp", "cloth_shoes"]
+    "buyPoolItemIds": ["flashlight", "working_radio", "thermos", "kerosene_lamp", "cloth_shoes"],
+    "buyGreetingTemplates": [
+      "小老板，货架上有「{item}」没？按规矩 ¥{price} 我捎一件走。"
+    ],
+    "sellGreetingTemplates": [
+      "跑车顺道捎回来的旧货，瞧瞧收不收？"
+    ]
   },
   {
     "id": "town_granny_li",
@@ -73,7 +85,13 @@
     "isStoryCharacter": false,
     "portraitKey": "town_granny",
     "sellPoolItemIds": ["cloth_bundle", "malted_milk", "stamp_album", "milk_candy", "kerosene_lamp"],
-    "buyPoolItemIds": ["enamel_mug", "malted_milk", "cloth_shoes", "thermos", "milk_candy"]
+    "buyPoolItemIds": ["enamel_mug", "malted_milk", "cloth_shoes", "thermos", "milk_candy"],
+    "buyGreetingTemplates": [
+      "阿林呐，铺子里有「{item}」吧？照 ¥{price} 的老价钱给我留一件。"
+    ],
+    "sellGreetingTemplates": [
+      "屋里闲置的老物件，拿来换几个零花钱。"
+    ]
   },
   {
     "id": "town_young_zhao",
@@ -82,6 +100,12 @@
     "isStoryCharacter": false,
     "portraitKey": "town_young",
     "sellPoolItemIds": ["comic_book", "enamel_mug", "radio_parts", "broken_radio", "stamp_album"],
-    "buyPoolItemIds": ["flashlight", "working_radio", "milk_candy", "enamel_mug", "kerosene_lamp"]
+    "buyPoolItemIds": ["flashlight", "working_radio", "milk_candy", "enamel_mug", "kerosene_lamp"],
+    "buyGreetingTemplates": [
+      "小老板，店里还有「{item}」吗？我按定价 ¥{price} 买一件。"
+    ],
+    "sellGreetingTemplates": [
+      "从柜底翻出来的闲置货，你看看成色？"
+    ]
   }
 ]

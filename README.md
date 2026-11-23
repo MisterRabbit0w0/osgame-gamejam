@@ -6,11 +6,17 @@ name isn't determined yet, use ShopKeeper temporarily.
 
 ## Compile and Run
 
-Install [Godot Engine - .NET v4.7.2](https://godotengine.org/download/windows/), run using development command in root directory:
+Place [Godot Engine - .NET v4.7.2](https://godotengine.org/download/) in `./runtime/` (or set `GODOT_BIN`), then use the cross-platform launcher in the root directory (converts Markdown dialogues, builds C#, and launches the game):
 
 ```bash
-./path/to/your/godot --path .
+# macOS / Linux
+./run.sh
+
+# Windows (PowerShell / CMD)
+.\run.bat
 ```
+
+Other subcommands (`test`, `smoke`, `build`, `md`, `export-md`, `check`, `editor`): see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/DIALOGUE_GUIDE.md](docs/DIALOGUE_GUIDE.md).
 
 ## Develop
 

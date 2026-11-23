@@ -129,47 +129,32 @@ public partial class EndingView : Control
         _statsRow.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 30));
         AddStatCell(_statsRow, "店墙留念", $"{st.MemorialIds.Count} 件", ShopTheme.StageInk);
 
+        var presentation = session.BuildEndingPresentation();
+        _titleLabel.Text = presentation.Title;
+
         if (st.Phase == GamePhase.Bankruptcy)
         {
-            _titleLabel.Text = "周转中断 · 暂停营业";
             _titleLabel.AddThemeColorOverride("font_color", new Color("E06B58"));
 
-            AddParagraph(
-                $"第 {st.Day} 日打烊扣除水电开销后，账面结余跌至 {ShopTheme.FormatMoney(st.Cash)}，店内已无足够现钱进货周转。",
-                ShopTheme.StageInk,
-                18);
-            AddParagraph(
-                "卷闸门暂时落下，只能等父亲从县城回来后再作盘算。",
-                ShopTheme.StageInkMuted,
-                16);
+            if (!string.IsNullOrWhiteSpace(presentation.LeadParagraph))
+            {
+                AddParagraph(presentation.LeadParagraph, ShopTheme.StageInk, 18);
+            }
+            foreach (var line in presentation.Notes)
+            {
+                AddParagraph(line, ShopTheme.StageInkMuted, 16);
+            }
             _memorialSection.Visible = false;
         }
         else
         {
-            _titleLabel.Text = "二十日期满 · 灯火照常";
             _titleLabel.AddThemeColorOverride("font_color", ShopTheme.StageInk);
 
-            AddParagraph(
-                "二十天期满，父亲治好老寒腿搭早班车回到青山镇。柜台擦得干净，账本收支分明，一进一出的物件旁都记着街坊的名字。父子俩泡上热茶对完账，谁也没再提关店的事。",
-                ShopTheme.StageInk,
-                17);
-
-            var notes = new[]
+            if (!string.IsNullOrWhiteSpace(presentation.LeadParagraph))
             {
-                st.Story.HasFlag("sq1_completed")
-                    ? "周老伯留下的黄铜怀表与青花小杯摆在柜台后，熟客进门喝茶时总还会提起他。"
-                    : "隔日登门的周老伯依旧记挂着老街小铺。",
-                st.Story.HasFlag("sq2_got_radio")
-                    ? "老李靠着修好的红灯收音机戒掉了晚酒，每晚八点准时打开省台听评书。"
-                    : "老李下班后仍时常在巷口独自发愁。",
-                st.Story.HasFlag("sq3_helped")
-                    ? "小周在县城工地站稳了脚，给妹妹买上了退烧药，也记着小铺留给他的体面。"
-                    : "巷尾的小周之后很少再踏进店门。",
-                $"阿明二十天里从店里淘走了 {st.Story.GetFlag("collector_sales_count")} 件老物件，编好号摆进了镇小学的旧物展。",
-                $"老陈趴在柜台边与你聊了 {st.Story.GetFlag("sq5_chats")} 回镇报上的新变化。"
-            };
-
-            foreach (var line in notes)
+                AddParagraph(presentation.LeadParagraph, ShopTheme.StageInk, 17);
+            }
+            foreach (var line in presentation.Notes)
             {
                 AddParagraph(line, ShopTheme.StageInkMuted, 15);
             }

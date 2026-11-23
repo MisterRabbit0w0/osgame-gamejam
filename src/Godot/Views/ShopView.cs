@@ -22,6 +22,9 @@ public partial class ShopView : Control
     public bool InstantTextMode { get; set; }
     public bool IsUiHidden => _isUiHidden;
     public bool IsNameplateVisible => _namePlatePanel?.Visible ?? false;
+    public string CurrentPortraitKey => _lastPortraitKey;
+    public string CurrentPortraitExpression => _lastPortraitExpression;
+    public string CurrentPortraitTextureKey => _lastPortraitTextureKey;
     public Rect2 CharacterStageGlobalRect => _characterStage?.GetGlobalRect() ?? new Rect2();
     public Rect2 ChoiceOverlayGlobalRect => _choiceList?.GetGlobalRect() ?? new Rect2();
     public Rect2 ChoiceViewportGlobalRect => _choiceScroll?.GetGlobalRect() ?? new Rect2();
@@ -68,6 +71,8 @@ public partial class ShopView : Control
     private PanelContainer _portraitFallback = null!;
     private Label _portraitGlyph = null!;
     private string _lastPortraitKey = string.Empty;
+    private string _lastPortraitExpression = string.Empty;
+    private string _lastPortraitTextureKey = string.Empty;
     private string _lastAnimToken = string.Empty;
     private float _targetStageX = 415f;
     private const float StageBaseY = 124f;
@@ -1052,6 +1057,8 @@ public partial class ShopView : Control
             _avgLayer.Visible = false;
             _morningDesk.Visible = true;
             _lastPortraitKey = string.Empty;
+            _lastPortraitExpression = string.Empty;
+            _lastPortraitTextureKey = string.Empty;
             var arrivals = st.TodayLedger.CompletedCommissionOutputs;
             _morningArrivals.Visible = arrivals.Count > 0;
             _morningArrivals.Text = "今晨到货  " + string.Join("、", arrivals);
@@ -1264,14 +1271,19 @@ public partial class ShopView : Control
 
     private void UpdateCharacterSprite(
         string portraitKey,
+        string? expression,
+        string? fallbackPortraitKey,
         string fallbackGlyph,
         bool isProtagonistSpeaking,
         string animToken)
     {
+        var normalizedExpression = DialoguePortraitRules.NormalizeExpression(expression);
         bool keyChanged = !string.Equals(_lastPortraitKey, portraitKey, StringComparison.Ordinal);
         _lastPortraitKey = portraitKey;
+        _lastPortraitExpression = normalizedExpression;
 
-        var tex = AssetCatalog.GetCharacterPortrait(portraitKey);
+        var (tex, resolvedKey) = AssetCatalog.GetCharacterPortraitWithKey(portraitKey, normalizedExpression, fallbackPortraitKey);
+        _lastPortraitTextureKey = resolvedKey;
         var targetTint = isProtagonistSpeaking
             ? new Color(0.68f, 0.65f, 0.62f, 1.0f)
             : Colors.White;
@@ -1337,6 +1349,8 @@ public partial class ShopView : Control
 
         UpdateCharacterSprite(
             portraitKey,
+            node.Expression,
+            visit.PortraitKey,
             glyph,
             isProtagonist,
             $"story|{visit.VisitId}|{node.Id}");
@@ -1543,6 +1557,8 @@ public partial class ShopView : Control
     {
         var glyph = string.IsNullOrEmpty(visit.DisplayName) ? "客" : visit.DisplayName[..1];
         UpdateCharacterSprite(
+            visit.PortraitKey,
+            "neutral",
             visit.PortraitKey,
             glyph,
             isProtagonistSpeaking: false,

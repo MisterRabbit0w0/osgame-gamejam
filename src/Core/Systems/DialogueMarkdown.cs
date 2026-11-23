@@ -8,13 +8,13 @@ namespace Shopkeeper.Core.Systems;
 public static partial class DialogueMarkdown
 {
     private static readonly Regex NodeMetaRegex =
-        new(@"^-\s*([a-zA-Z]+)\s*:(.*)$", RegexOptions.Compiled);
+        new(@"^-\s*([a-zA-Z_]+)\s*:(.*)$", RegexOptions.Compiled);
 
     private static readonly Regex ChoiceHeaderRegex =
         new(@"^-\s*\[(.*)\](?:\s*->\s*(\S+))?\s*$", RegexOptions.Compiled);
 
     private static readonly Regex ChoiceMetaRegex =
-        new(@"^\s+-\s*([a-zA-Z]+)\s*:(.*)$", RegexOptions.Compiled);
+        new(@"^\s+-\s*([a-zA-Z_]+)\s*:(.*)$", RegexOptions.Compiled);
 
     public static DialogueGraphDef Parse(string markdown, string? fallbackId = null)
     {
@@ -196,8 +196,9 @@ public static partial class DialogueMarkdown
                 }
 
                 var nodeMeta = NodeMetaRegex.Match(line);
-                if (nodeMeta.Success && TryApplyNodeMeta(currentNode, nodeMeta.Groups[1].Value, nodeMeta.Groups[2].Value.Trim(), lineNo))
+                if (nodeMeta.Success)
                 {
+                    ApplyNodeMeta(currentNode, nodeMeta.Groups[1].Value, nodeMeta.Groups[2].Value.Trim(), lineNo);
                     seenNodeMeta = true;
                     continue;
                 }
@@ -305,30 +306,42 @@ public static partial class DialogueMarkdown
         return sb.ToString();
     }
 
-    private static bool TryApplyNodeMeta(DialogueNodeDef node, string rawKey, string value, int lineNo)
+    private static void ApplyNodeMeta(DialogueNodeDef node, string rawKey, string value, int lineNo)
     {
         switch (rawKey.ToLowerInvariant())
         {
             case "speaker":
                 node.Speaker = value;
-                return true;
+                break;
             case "portrait":
             case "portraitkey":
+                if (!string.IsNullOrEmpty(value) && !DialoguePortraitRules.IsValidKeyFormat(value))
+                {
+                    throw new FormatException(
+                        $"Line {lineNo}: Invalid portrait key '{value}'. Expected lowercase ASCII snake_case (e.g. 'oldman' or 'neighbor_li_recovered').");
+                }
                 node.PortraitKey = value;
-                return true;
+                break;
             case "expression":
-                node.Expression = string.IsNullOrWhiteSpace(value) ? "neutral" : value;
-                return true;
+                var normalizedExpr = DialoguePortraitRules.NormalizeExpression(value);
+                if (!DialoguePortraitRules.IsValidKeyFormat(normalizedExpr))
+                {
+                    throw new FormatException(
+                        $"Line {lineNo}: Invalid expression '{value}'. Expected lowercase ASCII identifier (e.g. 'neutral', 'warm', 'smile').");
+                }
+                node.Expression = normalizedExpr;
+                break;
             case "enter":
             case "onenter":
                 node.OnEnterActions.AddRange(ParseActions(value, lineNo));
-                return true;
+                break;
             case "next":
             case "nextnodeid":
                 node.NextNodeId = string.IsNullOrWhiteSpace(value) ? null : value;
-                return true;
+                break;
             default:
-                return false;
+                throw new FormatException(
+                    $"Line {lineNo}: Unknown node metadata key '{rawKey}'. Expected one of: speaker, portrait, expression, enter, next.");
         }
     }
 

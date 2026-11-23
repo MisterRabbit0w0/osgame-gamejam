@@ -196,6 +196,12 @@ public partial class GameRoot : Control
         var (assetsLoaded, assetsExpected) = AssetCatalog.VerifyAllGameAssets(_session.Data);
         if (!AssertCheck(assetsLoaded == assetsExpected, $"Asset count {assetsLoaded}/{assetsExpected}")) return;
 
+        // Verify portrait expression & variant fallback resolution (works cleanly before artist drops in diff PNGs)
+        var (liRecTex, liRecKey) = AssetCatalog.GetCharacterPortraitWithKey("neighbor_li_recovered", "smile", "neighbor_li");
+        if (!AssertCheck(liRecTex is not null && !string.IsNullOrEmpty(liRecKey), $"Fallback resolution for neighbor_li_recovered (got '{liRecKey}')")) return;
+        var (oldmanSmileTex, oldmanSmileKey) = AssetCatalog.GetCharacterPortraitWithKey("oldman", "smile", "oldman");
+        if (!AssertCheck(oldmanSmileTex is not null && !string.IsNullOrEmpty(oldmanSmileKey), $"Fallback resolution for oldman_smile (got '{oldmanSmileKey}')")) return;
+
         // Verify Simplified Chinese glyph coverage (specifically '稳' U+7A33 which Hiragino fallback misses)
         if (!AssertCheck(ShopTheme.FontRegular.HasChar('稳'), "FontRegular has glyph '稳'")) return;
         if (!AssertCheck(ShopTheme.FontSemibold.HasChar('稳'), "FontSemibold has glyph '稳'")) return;
@@ -248,10 +254,13 @@ public partial class GameRoot : Control
             if (!AssertCheck(!_overlaysView.IsOpen, "Right-click closes Backlog")) return;
         }
         var nodeBeforeSpace = _session.ActiveDialogue?.CurrentNode.Id;
+        var exprBeforeSpace = _shopView.CurrentPortraitExpression;
         GetViewport().PushInput(new InputEventKey { Keycode = Key.Space, Pressed = true });
         GetViewport().PushInput(new InputEventKey { Keycode = Key.Space, Pressed = false });
         var nodeAfterSpace = _session.ActiveDialogue?.CurrentNode.Id;
+        var exprAfterSpace = _shopView.CurrentPortraitExpression;
         if (!AssertCheck(nodeBeforeSpace == "start" && nodeAfterSpace == "father_words", $"Key.Space advances linear dialogue without sticky button focus ({nodeBeforeSpace} -> {nodeAfterSpace})")) return;
+        if (!AssertCheck(exprBeforeSpace == "warm" && exprAfterSpace == "smile", $"Expression tracks dialogue nodes ({exprBeforeSpace} -> {exprAfterSpace})")) return;
         if (!AssertCheck(!_overlaysView.IsOpen, "Key.Space did not re-open Backlog")) return;
 
         // Verify mouse wheel up on stage opens Backlog, and right-click closes it

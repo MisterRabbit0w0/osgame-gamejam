@@ -10,7 +10,7 @@
       "text": "小老板，我下班特意绕过小酒馆直接奔你这儿来了。店里那台「修好的红灯收音机」有眉目了吗？",
       "choices": [
         {
-          "text": "把「修好的红灯收音机」推过柜台 (按定价收 ¥95)",
+          "text": "按定价把「修好的红灯收音机」推过柜台",
           "requireItemId": "working_radio",
           "nextNodeId": "delivered",
           "actions": [

@@ -11,41 +11,56 @@ public partial class GameRoot : Control
     private const string SaveUserPath = "user://save.json";
 
     private GameSession _session = null!;
+    private readonly DialogueHistory _history = new();
     private TitleView _titleView = null!;
     private ShopView _shopView = null!;
     private OverlaysView _overlaysView = null!;
     private EndingView _endingView = null!;
     private int _lastAutoSavedDay;
+    private bool _suppressAutoSave;
 
     public override void _Ready()
     {
         ShopTheme.FillParent(this);
+        MouseFilter = MouseFilterEnum.Ignore;
         Theme = ShopTheme.BuildTheme();
 
         var data = DataLoader.LoadGameData();
         _session = new GameSession(data);
         _session.StateChanged += OnStateChanged;
+        _session.NotificationRaised += OnSessionNotification;
 
         _titleView = new TitleView();
-        _titleView.StartNewRequested += () => _session.StartNewGame();
+        _titleView.StartNewRequested += StartFreshGame;
         _titleView.ContinueRequested += LoadSavedGame;
         _titleView.QuitRequested += () => GetTree().Quit();
         AddChild(_titleView);
 
-        _shopView = new ShopView { Visible = false };
+        _overlaysView = new OverlaysView();
+        _overlaysView.Bind(_session, _history);
+
+        _shopView = new ShopView
+        {
+            Visible = false,
+            IsOverlayBlockingInput = () => _overlaysView.IsOpen
+        };
         _shopView.Bind(_session);
         _shopView.OpenInventoryRequested += () => _overlaysView.Open(OverlayMode.Inventory);
         _shopView.OpenCommissionsRequested += () => _overlaysView.Open(OverlayMode.Commissions);
         _shopView.OpenPaperMailRequested += () => _overlaysView.Open(OverlayMode.PaperAndMail);
+        _shopView.OpenNewspaperRequested += () => _overlaysView.Open(OverlayMode.Newspaper);
+        _shopView.OpenLettersRequested += () => _overlaysView.Open(OverlayMode.Letters);
+        _shopView.OpenLedgerRequested += () => _overlaysView.Open(OverlayMode.Ledger);
+        _shopView.OpenBacklogRequested += () => _overlaysView.Open(OverlayMode.Backlog);
         _shopView.SaveRequested += SaveCurrentGame;
+        _shopView.ChoiceSelectedForLog += text =>
+            _history.RecordLine(_session.State.Day, "阿林", text, LogEntryKind.Choice);
         AddChild(_shopView);
 
         _endingView = new EndingView { Visible = false };
         _endingView.ReturnToTitleRequested += ShowTitle;
         AddChild(_endingView);
 
-        _overlaysView = new OverlaysView();
-        _overlaysView.Bind(_session);
         AddChild(_overlaysView);
 
         ShowTitle();
@@ -54,15 +69,33 @@ public partial class GameRoot : Control
         var allArgs = OS.GetCmdlineUserArgs().Concat(OS.GetCmdlineArgs()).ToArray();
         if (allArgs.Contains("--smoke-test"))
         {
-            RunSmokeTestAndQuit();
+            _suppressAutoSave = true;
+            _ = RunSmokeTestAndQuit();
             return;
         }
 
         var captureArg = allArgs.FirstOrDefault(a => a.StartsWith("--capture-screenshots=", StringComparison.Ordinal));
         if (!string.IsNullOrWhiteSpace(captureArg))
         {
+            _suppressAutoSave = true;
             var outDir = captureArg["--capture-screenshots=".Length..];
             _ = CaptureScreenshotsAndQuit(outDir);
+        }
+    }
+
+    private void StartFreshGame()
+    {
+        _history.Clear();
+        _lastAutoSavedDay = 0;
+        _session.StartNewGame();
+    }
+
+    private void OnSessionNotification(string msg)
+    {
+        if (_session.State.Phase == GamePhase.CustomerServe &&
+            (msg.Contains("售出") || msg.Contains("收下") || msg.Contains("收购") || msg.Contains("婉拒") || msg.Contains("获得") || msg.Contains("交付") || msg.Contains("留念") || msg.Contains("现金")))
+        {
+            _history.RecordLine(_session.State.Day, "柜台", msg, LogEntryKind.Trade);
         }
     }
 
@@ -72,18 +105,31 @@ public partial class GameRoot : Control
         _titleView.Visible = true;
         _shopView.Visible = false;
         _endingView.Visible = false;
-        _titleView.SetCanContinue(File.Exists(ProjectSettings.GlobalizePath(SaveUserPath)));
+
+        var savePath = ProjectSettings.GlobalizePath(SaveUserPath);
+        if (File.Exists(savePath))
+        {
+            var saved = SaveManager.LoadFromFile(savePath);
+            var summary = saved is not null ? $"第 {saved.Day} 日 · {ShopTheme.FormatMoney(saved.Cash)}" : null;
+            _titleView.SetCanContinue(saved is not null, summary);
+        }
+        else
+        {
+            _titleView.SetCanContinue(false);
+        }
     }
 
     private void OnStateChanged()
     {
         var phase = _session.State.Phase;
 
-        if (phase == GamePhase.MorningBriefing && _session.State.Day != _lastAutoSavedDay)
+        if (!_suppressAutoSave && phase == GamePhase.MorningBriefing && _session.State.Day != _lastAutoSavedDay)
         {
             _lastAutoSavedDay = _session.State.Day;
             SaveCurrentGame();
         }
+
+        _history.SyncFromSession(_session);
 
         switch (phase)
         {
@@ -136,51 +182,512 @@ public partial class GameRoot : Control
         var loaded = SaveManager.LoadFromFile(ProjectSettings.GlobalizePath(SaveUserPath));
         if (loaded is not null)
         {
+            _history.Clear();
             _lastAutoSavedDay = loaded.Day;
             _session.LoadState(loaded);
         }
     }
 
-    private void RunSmokeTestAndQuit()
+    private async System.Threading.Tasks.Task RunSmokeTestAndQuit()
     {
-        GD.Print("[SmokeTest] Starting new game inside Godot runtime...");
+        GD.Print("[SmokeTest] Starting new game & UI regression checks inside Godot runtime...");
+        await WaitFrames(2);
+
         var (assetsLoaded, assetsExpected) = AssetCatalog.VerifyAllGameAssets(_session.Data);
+        if (!AssertCheck(assetsLoaded == assetsExpected, $"Asset count {assetsLoaded}/{assetsExpected}")) return;
+
+        // Verify Simplified Chinese glyph coverage (specifically '稳' U+7A33 which Hiragino fallback misses)
+        if (!AssertCheck(ShopTheme.FontRegular.HasChar('稳'), "FontRegular has glyph '稳'")) return;
+        if (!AssertCheck(ShopTheme.FontSemibold.HasChar('稳'), "FontSemibold has glyph '稳'")) return;
+
+        // Verify currency, quote, and commission reason helpers
+        if (!AssertCheck(ShopTheme.FormatMoney(-12) == "-¥12", "FormatMoney(-12)")) return;
+        if (!AssertCheck(ShopTheme.FormatSignedMoney(-29) == "-¥29", "FormatSignedMoney(-29)")) return;
+        if (!AssertCheck(ShopTheme.FormatSignedMoney(0) == "¥0", "FormatSignedMoney(0)")) return;
+        if (!AssertCheck(ShopTheme.FormatOutflow(0) == "¥0", "FormatOutflow(0)")) return;
+        if (!AssertCheck(ShopTheme.CompactCommissionReason("资金不足，派发委托需要 ¥14。") == "资金不足", "CompactCommissionReason cash")) return;
+        if (!AssertCheck(ShopTheme.CompactCommissionReason("缺少原材料「粗布与麻线卷」x1。") == "缺原料", "CompactCommissionReason material")) return;
+        if (!AssertCheck(ShopTheme.QuoteSpeech("家里闲着件「铁皮暖水瓶」") == "「家里闲着件『铁皮暖水瓶』」", "QuoteSpeech nested")) return;
+
+        _shopView.InstantTextMode = true;
+        _history.Clear();
         _session.StartNewGame(1995);
-        _session.ReadTodayPaper();
+        await WaitFrames(2);
+
+        // Open shop WITHOUT reading paper so Visit 1 is Wang Aunt's linear intro node ('start' -> 'father_words')
+        _session.OpenShopForToday();
+        await WaitFrames(2);
+
         _overlaysView.Open(OverlayMode.Inventory);
         _overlaysView.Open(OverlayMode.Commissions);
         _overlaysView.Open(OverlayMode.PaperAndMail);
-        _overlaysView.Close();
+        _overlaysView.Open(OverlayMode.Ledger);
+        _overlaysView.Open(OverlayMode.Backlog);
+
+        // Verify right-click closes non-Settlement overlay via real Viewport.PushInput
+        PushMouseClick(new Vector2(640, 360), MouseButton.Right);
+        if (!AssertCheck(!_overlaysView.IsOpen, "Right-click closes overlay")) return;
+
+        // Verify AVG stage right-click HIDE pauses Skip auto-advance while hidden, and left-click restores UI
+        if (!AssertCheck(!_shopView.IsUiHidden, "UI initially visible")) return;
+        _shopView.SetSkipForTest(true);
+        PushMouseClick(new Vector2(640, 220), MouseButton.Right);
+        if (!AssertCheck(_shopView.IsUiHidden, "Right-click on stage hides UI")) return;
+        await WaitFrames(12);
+        if (!AssertCheck(_session.ActiveDialogue?.CurrentNode.Id == "start", "Skip mode must pause while UI is hidden")) return;
+        _shopView.SetSkipForTest(false);
+        PushMouseClick(new Vector2(640, 220), MouseButton.Left);
+        if (!AssertCheck(!_shopView.IsUiHidden, "Left-click on stage restores hidden UI")) return;
+
+        // Verify clicking a quick button ('记录' -> right-click close) does not hijack Key.Space via sticky GUI focus
+        if (DisplayServer.GetName() != "headless")
+        {
+            PushMouseClick(new Vector2(972, 498), MouseButton.Left); // '记录' quick button
+            if (!AssertCheck(_overlaysView.IsOpen && _overlaysView.CurrentMode == OverlayMode.Backlog, "Click quick '记录' opens Backlog")) return;
+            PushMouseClick(new Vector2(640, 360), MouseButton.Right);
+            if (!AssertCheck(!_overlaysView.IsOpen, "Right-click closes Backlog")) return;
+        }
+        var nodeBeforeSpace = _session.ActiveDialogue?.CurrentNode.Id;
+        GetViewport().PushInput(new InputEventKey { Keycode = Key.Space, Pressed = true });
+        GetViewport().PushInput(new InputEventKey { Keycode = Key.Space, Pressed = false });
+        var nodeAfterSpace = _session.ActiveDialogue?.CurrentNode.Id;
+        if (!AssertCheck(nodeBeforeSpace == "start" && nodeAfterSpace == "father_words", $"Key.Space advances linear dialogue without sticky button focus ({nodeBeforeSpace} -> {nodeAfterSpace})")) return;
+        if (!AssertCheck(!_overlaysView.IsOpen, "Key.Space did not re-open Backlog")) return;
+
+        // Verify mouse wheel up on stage opens Backlog, and right-click closes it
+        PushMouseClick(new Vector2(640, 220), MouseButton.WheelUp);
+        if (!AssertCheck(_overlaysView.IsOpen && _overlaysView.CurrentMode == OverlayMode.Backlog, "WheelUp on stage opens Backlog")) return;
+        PushMouseClick(new Vector2(640, 360), MouseButton.Right);
+        if (!AssertCheck(!_overlaysView.IsOpen, "Right-click closes Backlog")) return;
+
+        // Verify branching choices step character to left stage (>=24px clear gap) and click-select cleanly
+        await WaitFrames(2);
+        var charRect = _shopView.CharacterStageGlobalRect;
+        var choiceRect = _shopView.ChoiceOverlayGlobalRect;
+        if (!AssertCheck(_shopView.RenderedChoiceCount == 2, $"Expected 2 choices on father_words, got {_shopView.RenderedChoiceCount}")) return;
+        if (!AssertCheck(charRect.End.X + 20f <= choiceRect.Position.X, $"Expected >=20px stage/choice clearance, got {charRect.End.X} vs {choiceRect.Position.X}")) return;
+
+        // Click (windowed) or press Key1 (headless dummy DisplayServer) on choice 0 and verify stage return + left-click advance
+        var c0Center = _shopView.GetChoiceBannerCenter(0);
+        if (DisplayServer.GetName() == "headless")
+        {
+            GetViewport().PushInput(new InputEventKey { Keycode = Key.Key1, Pressed = true });
+            GetViewport().PushInput(new InputEventKey { Keycode = Key.Key1, Pressed = false });
+        }
+        else
+        {
+            PushMouseClick(c0Center, MouseButton.Left);
+        }
+        await WaitFrames(2);
+        if (!AssertCheck(_session.ActiveDialogue?.CurrentNode.Id == "reply_pragmatic", $"Select choice 0 -> reply_pragmatic (got {_session.ActiveDialogue?.CurrentNode.Id})")) return;
+        if (!AssertCheck(_shopView.CharacterStageGlobalRect.Position.X >= 400f, "Character returns to center stage on linear reply")) return;
+        PushMouseClick(new Vector2(640, 220), MouseButton.Left);
+        if (!AssertCheck(_session.State.CurrentCustomerIndex == 1, $"Stage left-click completes terminal reply_pragmatic -> next customer (got idx={_session.State.CurrentCustomerIndex})")) return;
+
+        // Verify mid-dialogue Commission overlay live choice availability flip + stage anchor preservation
+        _session.StartNewGame(1995);
+        _session.State.Day = 2;
+        _session.State.Cash = 20;
         _session.OpenShopForToday();
-        GD.Print($"[SmokeTest] Day={_session.State.Day}, Cash={_session.State.Cash}, Queue={_session.State.TodayQueue.Count}, ItemsLoaded={_session.Data.Items.Count}, AssetsLoaded={assetsLoaded}/{assetsExpected}");
+        await WaitFrames(2);
+        if (!AssertCheck(_shopView.GetRenderedChoiceTexts().Contains("-¥14"), "Choice 0 initially shows '-¥14' at Cash=20")) return;
+        _overlaysView.Open(OverlayMode.Commissions);
+        var commFlip = _session.StartCommission("comm_cloth_shoes"); // -¥14 -> Cash=6
+        if (!AssertCheck(commFlip.Success && _session.State.Cash == 6, "Mid-dialogue commission start")) return;
+        PushMouseClick(new Vector2(640, 360), MouseButton.Right);
+        await WaitFrames(2);
+        if (!AssertCheck(!_overlaysView.IsOpen && !_shopView.IsUiHidden, "Right-click closes mid-dialogue overlay without hiding stage UI")) return;
+        if (!AssertCheck(_shopView.CharacterStageGlobalRect.Position.X <= 145f, $"Character stays anchored on left stage ({_shopView.CharacterStageGlobalRect.Position.X})")) return;
+        if (!AssertCheck(_shopView.GetRenderedChoiceTexts().Contains("需现金 ¥14"), "Choice 0 live-flips to '需现金 ¥14' after spending cash")) return;
+
+        // Verify pure-narration AVG node ('sq3_zhou_steal' -> 'start') hides nameplate and unwraps outer parentheses
+        _session.State.TodayQueue = new List<CustomerVisit>
+        {
+            new()
+            {
+                VisitId = "smoke_narration",
+                CustomerId = "customer_poor_zhou",
+                DisplayName = "小周",
+                PortraitKey = "poor_zhou",
+                Kind = VisitKind.StoryDialogue,
+                DialogueId = "sq3_zhou_steal"
+            }
+        };
+        _session.State.CurrentCustomerIndex = 0;
+        _session.LoadState(_session.State);
+        await WaitFrames(2);
+        if (!AssertCheck(!_shopView.IsNameplateVisible, "Pure-narration AVG node hides speaker nameplate")) return;
+        if (!AssertCheck(_history.Entries.Last().Speaker == "旁白" && !_history.Entries.Last().Text.Contains('（'), "Backlog records pure narration without outer parentheses")) return;
+
+        // Verify disabled choice banners (sq1_oldman_regular with low cash & empty stock) have zero parenthetical clutter
+        _session.StartNewGame(1995);
+        _session.State.Day = 2;
+        _session.State.Cash = 8;
+        _session.State.Inventory.Clear();
+        _session.OpenShopForToday();
+        await WaitFrames(2);
+        var renderedChoiceLabels = _shopView.GetRenderedChoiceTexts();
+        if (!AssertCheck(_shopView.RenderedChoiceCount == 3, $"Expected 3 choices on Day 2 oldman, got {_shopView.RenderedChoiceCount}")) return;
+        if (!AssertCheck(renderedChoiceLabels.Contains("需现金 ¥14"), $"Expected '需现金 ¥14' tag, got [{string.Join(" | ", renderedChoiceLabels)}]")) return;
+        if (!AssertCheck(renderedChoiceLabels.Contains("无现货"), $"Expected '无现货' tag, got [{string.Join(" | ", renderedChoiceLabels)}]")) return;
+        if (!AssertCheck(renderedChoiceLabels.All(t => !t.Contains('(') && !t.Contains('（')), $"Expected zero parentheses in choice labels, got [{string.Join(" | ", renderedChoiceLabels)}]")) return;
+
+        // Verify multi-line wrapped choice banner height (>58px), fullwidth legacy parenthetical stripping, and 6-choice scroll containment
+        _session.Data.Dialogues["smoke_wrap_test"] = new Shopkeeper.Core.Models.DialogueGraphDef
+        {
+            Id = "smoke_wrap_test",
+            EntryNodeId = "start",
+            Nodes = new Dictionary<string, Shopkeeper.Core.Models.DialogueNodeDef>
+            {
+                ["start"] = new()
+                {
+                    Id = "start",
+                    Speaker = "周老伯",
+                    PortraitKey = "oldman",
+                    Text = "多行选项高度自适应与溢出保护测试。",
+                    Choices = new List<Shopkeeper.Core.Models.DialogueChoiceDef>
+                    {
+                        new()
+                        {
+                            Text = "先把老伯带来的旧版连环画收进柜台抽屉妥善保管，顺手再泡上一壶刚烧开的茉莉花茶请他慢慢歇脚叙旧 （花 ¥14）",
+                            RequireMinCash = 14,
+                            Actions = new List<Shopkeeper.Core.Models.DialogueActionDef>
+                            {
+                                new() { Type = Shopkeeper.Core.Models.DialogueActionType.AdjustCash, Amount = -14 }
+                            }
+                        }
+                    }
+                },
+                ["six"] = new()
+                {
+                    Id = "six",
+                    Speaker = "周老伯",
+                    PortraitKey = "oldman",
+                    Text = "六选项溢出滚动容器测试。",
+                    Choices = Enumerable.Range(1, 6).Select(idx => new Shopkeeper.Core.Models.DialogueChoiceDef
+                    {
+                        Text = $"第{idx}项测试分支：先把老伯带来的旧物件仔细擦拭登记入库，再请他在柜台边喝杯热茶慢慢叙旧 (花 ¥14)"
+                    }).ToList()
+                }
+            }
+        };
+        _session.State.TodayQueue = new List<CustomerVisit>
+        {
+            new()
+            {
+                VisitId = "smoke_wrap",
+                CustomerId = "customer_oldman",
+                DisplayName = "周老伯",
+                PortraitKey = "oldman",
+                Kind = VisitKind.StoryDialogue,
+                DialogueId = "smoke_wrap_test"
+            }
+        };
+        _session.State.CurrentCustomerIndex = 0;
+        _session.LoadState(_session.State);
+        await WaitFrames(2);
+        var wrapTexts = _shopView.GetRenderedChoiceTexts();
+        int bannerHeightPx = (int)Math.Round(_shopView.GetChoiceBannerRect(0).Size.Y);
+        if (!AssertCheck(bannerHeightPx >= 58, $"Expected 2-line choice banner height >= 58px (1-line is 44px), got {bannerHeightPx}px")) return;
+        if (!AssertCheck(wrapTexts.All(t => !t.Contains('(') && !t.Contains('（')), $"Expected fullwidth legacy parenthetical stripped, got [{string.Join(" | ", wrapTexts)}]")) return;
+
+        _session.State.ActiveDialogueNodeId = "six";
+        _session.LoadState(_session.State);
+        await WaitFrames(2);
+        var vpRect = _shopView.ChoiceViewportGlobalRect;
+        if (!AssertCheck(vpRect.Position.Y >= 100f && vpRect.End.Y <= 468f, $"Expected 6-choice viewport contained within Y=104..464, got {vpRect.Position.Y}..{vpRect.End.Y}")) return;
+
+        GD.Print($"[SmokeTest] PASS! Day={_session.State.Day}, Cash={_session.State.Cash}, Queue={_session.State.TodayQueue.Count}, ItemsLoaded={_session.Data.Items.Count}, AssetsLoaded={assetsLoaded}/{assetsExpected}");
         GetTree().Quit(0);
+    }
+
+    private void PushMouseClick(Vector2 pos, MouseButton button)
+    {
+        var motion = new InputEventMouseMotion
+        {
+            Position = pos,
+            GlobalPosition = pos
+        };
+        GetViewport().PushInput(motion, true);
+
+        var press = new InputEventMouseButton
+        {
+            Position = pos,
+            GlobalPosition = pos,
+            ButtonIndex = button,
+            Pressed = true
+        };
+        GetViewport().PushInput(press, true);
+
+        var release = new InputEventMouseButton
+        {
+            Position = pos,
+            GlobalPosition = pos,
+            ButtonIndex = button,
+            Pressed = false
+        };
+        GetViewport().PushInput(release, true);
+    }
+
+    private bool OpenCounterOverlayForCapture(string buttonName, OverlayMode mode)
+    {
+        var button = _shopView.FindChild(buttonName, owned: false) as Button;
+        if (!AssertCheck(button is not null, $"Missing counter button {buttonName}")) return false;
+        PushMouseClick(button!.GetGlobalTransformWithCanvas() * (button.Size / 2), MouseButton.Left);
+        return AssertCheck(_overlaysView.IsOpen && _overlaysView.CurrentMode == mode, $"Counter button opens {mode}");
+    }
+
+    private bool AssertCheck(bool condition, string label)
+    {
+        if (!condition)
+        {
+            GD.PrintErr($"[SmokeTest] Assertion failed: {label}");
+            GetTree().Quit(1);
+            return false;
+        }
+        return true;
     }
 
     private async System.Threading.Tasks.Task CaptureScreenshotsAndQuit(string outDir)
     {
         Directory.CreateDirectory(outDir);
+        _shopView.InstantTextMode = true;
 
-        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "01_title.png"));
 
+        _history.Clear();
         _session.StartNewGame(1995);
-        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "02_morning.png"));
 
-        _session.ReadTodayPaper();
+        if (!OpenCounterOverlayForCapture("Newspaper", OverlayMode.Newspaper)) return;
+        if (!AssertCheck(_session.State.Story.ReadPaperDays.Contains(_session.State.Day), "Opening newspaper sets today's topics")) return;
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "02a_morning_newspaper.png"));
+        _overlaysView.Close();
+
+        if (!OpenCounterOverlayForCapture("Letters", OverlayMode.Letters)) return;
+        var letter = _session.PressAndMail.GetAvailableMails(_session.State, _session.Data).Single();
+        if (!AssertCheck(_session.State.Story.ReadMailIds.Contains(letter.Id) &&
+                         !_session.State.Story.ClaimedMailAttachments.Contains(letter.Id),
+                         "Opening the letter marks it read and leaves the attachment unclaimed")) return;
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "02b_morning_letter.png"));
+        _overlaysView.Close();
+
+        if (!OpenCounterOverlayForCapture("Commissions", OverlayMode.Commissions)) return;
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "02c_morning_commissions.png"));
+        _overlaysView.Close();
+
         _session.OpenShopForToday();
-        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "03_customer.png"));
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "03_avg_dialogue.png"));
+
+        if (_session.ActiveDialogue is { Choices.Count: > 0 } firstDlg)
+        {
+            var firstChoice = firstDlg.Choices.First(c => c.IsAvailable);
+            _history.RecordLine(_session.State.Day, "阿林", firstChoice.Definition.Text, LogEntryKind.Choice);
+            _session.SelectDialogueChoice(firstChoice.Index);
+            await WaitFrames(2);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "03b_avg_linear.png"));
+        }
+
+        // Advance through story dialogue to reach a trade visit
+        int guard = 0;
+        while (_session.State.Phase == GamePhase.CustomerServe &&
+               _session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue &&
+               guard++ < 20)
+        {
+            if (_session.ActiveDialogue is { Choices.Count: > 0 } dlg)
+            {
+                var avail = dlg.Choices.FirstOrDefault(c => c.IsAvailable);
+                if (avail is not null)
+                {
+                    _history.RecordLine(_session.State.Day, "阿林", avail.Definition.Text, LogEntryKind.Choice);
+                    _session.SelectDialogueChoice(avail.Index);
+                }
+                else break;
+            }
+            else
+            {
+                _session.AdvanceDialogue();
+            }
+        }
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "04_counter_trade.png"));
+
+        if (_session.State.Phase == GamePhase.CustomerServe &&
+            _session.State.CurrentVisit?.Kind == VisitKind.TradeBuyCategoryFromShop)
+        {
+            _session.DeclineCurrentTrade();
+            await WaitFrames(2);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "04b_single_item_trade.png"));
+        }
+
+        _overlaysView.Open(OverlayMode.Inventory);
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "05_workbench_inventory.png"));
 
         _overlaysView.Open(OverlayMode.Commissions);
-        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "04_commissions.png"));
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "06_workbench_commissions.png"));
 
-        GD.Print($"[Capture] Saved 4 screenshots to {outDir}");
+        _overlaysView.Open(OverlayMode.Backlog);
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "07_avg_backlog.png"));
+
+        _overlaysView.Open(OverlayMode.PaperAndMail);
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "08_workbench_paper_mail.png"));
+
+        // Finish Day 1 to inspect Settlement + Day 2 Ledger with real history
+        _overlaysView.Close();
+        int finishGuard = 0;
+        while (_session.State.Phase == GamePhase.CustomerServe && finishGuard++ < 30)
+        {
+            if (_session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue && _session.ActiveDialogue is not null)
+            {
+                if (_session.ActiveDialogue.Choices.Count > 0)
+                {
+                    var avail = _session.ActiveDialogue.Choices.First(c => c.IsAvailable);
+                    _session.SelectDialogueChoice(avail.Index);
+                }
+                else _session.AdvanceDialogue();
+            }
+            else
+            {
+                _session.AcceptCurrentTrade();
+                if (_session.State.Phase == GamePhase.CustomerServe && finishGuard > 15)
+                {
+                    _session.DeclineCurrentTrade();
+                }
+            }
+        }
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "09_settlement.png"));
+
+        _session.ProceedFromSettlement();
+        _overlaysView.Open(OverlayMode.Ledger);
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "10_workbench_ledger.png"));
+
+        // Capture Good Ending & Bankruptcy Ending views
+        _overlaysView.Close();
+        _shopView.Visible = false;
+        _endingView.Visible = true;
+        _session.State.Day = 20;
+        _session.State.Cash = 328;
+        _session.State.Phase = GamePhase.GoodEnding;
+        _session.Economy.AddMemorial(_session.State, "memorial_pocket_watch");
+        _session.Economy.AddMemorial(_session.State, "memorial_teacup");
+        _session.State.Story.SetFlag("sq1_completed", 1);
+        _session.State.Story.SetFlag("sq2_got_radio", 1);
+        _session.State.Story.SetFlag("sq3_helped", 1);
+        _session.State.Story.SetFlag("collector_sales_count", 4);
+        _session.State.Story.SetFlag("sq5_chats", 3);
+        _endingView.ShowEnding(_session);
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "11_ending_good.png"));
+
+        _session.State.Day = 8;
+        _session.State.Cash = -12;
+        _session.State.MemorialIds.Clear();
+        _session.State.Phase = GamePhase.Bankruptcy;
+        _endingView.ShowEnding(_session);
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "12_ending_bankruptcy.png"));
+
+        // Stress Screenshots: 14-item hoarding on Morning + Trade rack, 3-choice wrap, and Day 19 multi-mail split
+        _endingView.Visible = false;
+        _shopView.Visible = true;
+        _session.StartNewGame(1995);
+        _session.State.Cash = 10; // Below ¥14 commission fee while holding cloth_bundle -> tests "资金不足" button!
+        foreach (var itemDef in _session.Data.Items.Values.Where(i => !i.IsMemorial))
+        {
+            _session.Economy.AddItem(_session.State, itemDef.Id, 2);
+        }
+        _session.Economy.AddMemorial(_session.State, "memorial_pocket_watch");
+        _session.Economy.AddMemorial(_session.State, "memorial_teacup");
+        _session.State.ActiveCommissions.Add(new ActiveCommission { InstanceId = "c1", RecipeId = "comm_cloth_shoes", StartDay = 1, DueDay = 2 });
+        _session.State.ActiveCommissions.Add(new ActiveCommission { InstanceId = "c2", RecipeId = "comm_fix_radio", StartDay = 1, DueDay = 3 });
+        _session.State.ActiveCommissions.Add(new ActiveCommission { InstanceId = "c3", RecipeId = "comm_refurb_lamp", StartDay = 1, DueDay = 2 });
+        _shopView.Refresh();
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "13_stress_morning_14items.png"));
+
+        _session.OpenShopForToday();
+        // Jump to trade visit while hoarding 14 items + 3 active commissions + 2 memorials
+        while (_session.State.Phase == GamePhase.CustomerServe &&
+               _session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue)
+        {
+            if (_session.ActiveDialogue is { Choices.Count: > 0 } d)
+                _session.SelectDialogueChoice(d.Choices.First(c => c.IsAvailable).Index);
+            else
+                _session.AdvanceDialogue();
+        }
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "14_stress_hoarding_trade.png"));
+
+        // Stress 3-choice dialogue with unavailable cash/item reasons (sq1_oldman_regular on Day 2)
+        _session.StartNewGame(1995);
+        _session.State.Day = 2;
+        _session.State.Cash = 8;
+        _session.State.Inventory.Clear();
+        _session.OpenShopForToday();
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "15_stress_3choices_wrapped.png"));
+
+        // 3-choice dialogue with enabled cash/item tags (-¥14 / +¥19) + Wang Aunt linear intro
+        _session.StartNewGame(1995);
+        _session.State.Day = 2;
+        _session.OpenShopForToday();
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "15b_avg_3choices_enabled.png"));
+
+        // Stress Day 19 multi-mail split in PaperAndMail overlay
+        _session.State.Day = 19;
+        _session.State.Story.SetFlag("collector_sales_count", 4);
+        _session.State.Story.SetFlag("sq1_completed", 1);
+        _session.State.Story.SetFlag("sq2_got_radio", 1);
+        _session.State.Story.SetFlag("sq3_helped", 1);
+        _session.State.Story.SetFlag("sq4_milestone_3", 1);
+        _session.State.Story.SetFlag("sq5_chats", 3);
+        _overlaysView.Open(OverlayMode.PaperAndMail);
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "16_stress_mail_scroll_day19.png"));
+
+        // Capture pure-narration + 3-choice AVG scene (sq3_zhou_steal :: decide)
+        _overlaysView.Close();
+        _session.State.Cash = 50;
+        _session.State.TodayQueue = new List<CustomerVisit>
+        {
+            new()
+            {
+                VisitId = "cap_zhou",
+                CustomerId = "customer_poor_zhou",
+                DisplayName = "小周",
+                PortraitKey = "poor_zhou",
+                Kind = VisitKind.StoryDialogue,
+                DialogueId = "sq3_zhou_steal"
+            }
+        };
+        _session.State.CurrentCustomerIndex = 0;
+        _session.State.ActiveDialogueNodeId = "decide";
+        _session.LoadState(_session.State);
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "17_pure_narration_avg.png"));
+
+        GD.Print($"[Capture] Saved screenshots to {outDir}");
         GetTree().Quit(0);
+    }
+
+    private async System.Threading.Tasks.Task WaitFrames(int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
     }
 }

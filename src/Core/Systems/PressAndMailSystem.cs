@@ -37,7 +37,7 @@ public sealed class PressAndMailSystem
             .ToList();
     }
 
-    public ActionResult ReadMail(GameState state, GameDataRepository data, string mailId)
+    public ActionResult ReadMail(GameState state, GameDataRepository data, string mailId, bool claimAttachment = true)
     {
         if (!data.Mails.TryGetValue(mailId, out var mail))
         {
@@ -50,7 +50,7 @@ public sealed class PressAndMailSystem
 
         state.Story.ReadMailIds.Add(mailId);
 
-        if (!string.IsNullOrWhiteSpace(mail.AttachedItemId) &&
+        if (claimAttachment && !string.IsNullOrWhiteSpace(mail.AttachedItemId) &&
             !state.Story.ClaimedMailAttachments.Contains(mailId))
         {
             _economy.AddItem(state, mail.AttachedItemId, Math.Max(1, mail.AttachedQuantity));

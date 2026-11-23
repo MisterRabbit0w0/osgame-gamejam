@@ -9,12 +9,13 @@ public partial class TitleView : Control
     public event Action? QuitRequested;
 
     private Button _continueBtn = null!;
+    private Label _continueMetaLabel = null!;
 
     public override void _Ready()
     {
         ShopTheme.FillParent(this);
 
-        var bgFallback = new ColorRect { Color = ShopTheme.BgCream };
+        var bgFallback = new ColorRect { Color = ShopTheme.PaperBg };
         AddChild(bgFallback);
         ShopTheme.FillParent(bgFallback);
 
@@ -33,81 +34,104 @@ public partial class TitleView : Control
 
             var veil = new ColorRect
             {
-                Color = ShopTheme.DuskVeil,
+                Color = new Color(0.08f, 0.05f, 0.03f, 0.22f),
                 MouseFilter = MouseFilterEnum.Ignore
             };
             AddChild(veil);
             ShopTheme.FillParent(veil);
         }
 
-        var center = new CenterContainer();
-        AddChild(center);
-        ShopTheme.FillParent(center);
-
+        // Left-anchored title block, keeping the warm lit shopfront doorway unobstructed
         var card = new PanelContainer
         {
-            CustomMinimumSize = new Vector2(560, 0)
+            AnchorLeft = 0f,
+            AnchorTop = 0.5f,
+            AnchorRight = 0f,
+            AnchorBottom = 0.5f,
+            OffsetLeft = 72,
+            OffsetRight = 396,
+            GrowVertical = GrowDirection.Both,
+            CustomMinimumSize = new Vector2(324, 0)
         };
         card.AddThemeStyleboxOverride(
             "panel",
-            ShopTheme.MakePanel(ShopTheme.BgPaperTranslucent, ShopTheme.WoodDark, 3, 16, 36, withShadow: true));
-        center.AddChild(card);
+            ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRuleStrong, 28, 26, 26, 28, 1, ShopTheme.RadiusPanel));
+        AddChild(card);
 
-        var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 16);
-        card.AddChild(vbox);
-
-        var badge = ShopTheme.MakeTitleLabel("1995 · 青山镇老街", 16, ShopTheme.Terracotta);
-        badge.HorizontalAlignment = HorizontalAlignment.Center;
-        vbox.AddChild(badge);
-
-        var title = ShopTheme.MakeTitleLabel("守望小铺", 48, ShopTheme.WoodDark);
-        title.HorizontalAlignment = HorizontalAlignment.Center;
-        vbox.AddChild(title);
-
-        var subtitle = new Label
+        var rootCol = new VBoxContainer
         {
-            Text = "代父守店二十日 · 固定价收售 · 街坊委托 · 市井人情",
-            HorizontalAlignment = HorizontalAlignment.Center,
-            AutowrapMode = TextServer.AutowrapMode.WordSmart
+            Alignment = BoxContainer.AlignmentMode.Center
         };
-        subtitle.AddThemeColorOverride("font_color", ShopTheme.InkMuted);
-        vbox.AddChild(subtitle);
+        rootCol.AddThemeConstantOverride("separation", 0);
+        card.AddChild(rootCol);
 
-        vbox.AddChild(new HSeparator());
+        // Place and year sit just above the hand-painted shop name.
+        var sub = ShopTheme.MakeLabel("青山镇 · 一九九五年", 13, ShopTheme.StageInkMuted);
+        rootCol.AddChild(sub);
+
+        rootCol.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
+
+        rootCol.AddChild(ShopTheme.MakeWordmark("shop_sign", "守望小铺", 254, 44, ShopTheme.StageInk));
+
+        rootCol.AddChild(new Control { CustomMinimumSize = new Vector2(0, 18) });
+        rootCol.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
+        rootCol.AddChild(new Control { CustomMinimumSize = new Vector2(0, 18) });
+
+        // Menu actions: one primary accent (StampRed), neutral lacquer for secondary items
+        var menuCol = new VBoxContainer();
+        menuCol.AddThemeConstantOverride("separation", 10);
+        rootCol.AddChild(menuCol);
 
         var newBtn = new Button
         {
-            Text = "推门开店 (开始新游戏)",
-            CustomMinimumSize = new Vector2(0, 50)
+            Text = "新游戏",
+            CustomMinimumSize = new Vector2(0, 42),
+            Alignment = HorizontalAlignment.Left
         };
-        ShopTheme.StylePrimaryButton(newBtn, ShopTheme.Terracotta, ShopTheme.TerracottaHover);
+        ShopTheme.StyleStampButton(newBtn, 16, 8, 16);
         newBtn.Pressed += () => StartNewRequested?.Invoke();
-        vbox.AddChild(newBtn);
+        menuCol.AddChild(newBtn);
 
         _continueBtn = new Button
         {
-            Text = "翻开旧账本 (继续存档)",
-            CustomMinimumSize = new Vector2(0, 46)
+            Text = "继续",
+            CustomMinimumSize = new Vector2(0, 42),
+            Alignment = HorizontalAlignment.Left
         };
-        ShopTheme.StylePrimaryButton(_continueBtn, ShopTheme.SageGreen, ShopTheme.SageGreenHover);
+        ShopTheme.StyleStageButton(_continueBtn, active: false, hasNotice: true, padH: 16, padV: 8, fontSize: 16);
         _continueBtn.Pressed += () => ContinueRequested?.Invoke();
-        vbox.AddChild(_continueBtn);
+        menuCol.AddChild(_continueBtn);
+
+        _continueMetaLabel = ShopTheme.MakeLabel("", 12, ShopTheme.StageInkMuted);
+        _continueMetaLabel.AnchorLeft = 1f;
+        _continueMetaLabel.AnchorRight = 1f;
+        _continueMetaLabel.AnchorTop = 0f;
+        _continueMetaLabel.AnchorBottom = 1f;
+        _continueMetaLabel.OffsetLeft = -160;
+        _continueMetaLabel.OffsetRight = -16;
+        _continueMetaLabel.HorizontalAlignment = HorizontalAlignment.Right;
+        _continueMetaLabel.VerticalAlignment = VerticalAlignment.Center;
+        _continueMetaLabel.MouseFilter = MouseFilterEnum.Ignore;
+        _continueBtn.AddChild(_continueMetaLabel);
 
         var quitBtn = new Button
         {
-            Text = "合上店门 (退出)",
-            CustomMinimumSize = new Vector2(0, 42)
+            Text = "退出",
+            CustomMinimumSize = new Vector2(0, 42),
+            Alignment = HorizontalAlignment.Left
         };
+        ShopTheme.StyleStageButton(quitBtn, active: false, hasNotice: false, padH: 16, padV: 8, fontSize: 16);
         quitBtn.Pressed += () => QuitRequested?.Invoke();
-        vbox.AddChild(quitBtn);
+        menuCol.AddChild(quitBtn);
     }
 
-    public void SetCanContinue(bool canContinue)
+    public void SetCanContinue(bool canContinue, string? saveSummary = null)
     {
-        if (_continueBtn is not null)
-        {
-            _continueBtn.Disabled = !canContinue;
-        }
+        if (_continueBtn is null) return;
+        _continueBtn.Disabled = !canContinue;
+        ShopTheme.StyleStageButton(_continueBtn, active: false, hasNotice: canContinue, padH: 16, padV: 8, fontSize: 16);
+        _continueMetaLabel.Text = canContinue && !string.IsNullOrWhiteSpace(saveSummary)
+            ? saveSummary
+            : string.Empty;
     }
 }

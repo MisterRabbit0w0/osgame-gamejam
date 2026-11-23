@@ -15,7 +15,7 @@
       ],
       "choices": [
         {
-          "text": "按固定价收下老伯带来的旧连环画 (花 ¥14)",
+          "text": "按固定价收下老伯带来的旧连环画",
           "requireMinCash": 14,
           "nextNodeId": "bought",
           "actions": [
@@ -25,7 +25,7 @@
           ]
         },
         {
-          "text": "卖给老伯一盒铁盒奶糖 (得 ¥19)",
+          "text": "卖给老伯一盒铁盒奶糖",
           "requireItemId": "milk_candy",
           "nextNodeId": "sold",
           "actions": [

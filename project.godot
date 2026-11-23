@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="守望小铺 (Shopkeeper)"
+config/name="守望小铺"
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
 
@@ -19,6 +19,7 @@ config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
 
 [dotnet]
 
@@ -28,4 +29,4 @@ project/assembly_name="Shopkeeper"
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-environment/defaults/default_clear_color=Color(0.956863, 0.909804, 0.823529, 1)
+environment/defaults/default_clear_color=Color(0.082353, 0.054902, 0.039216, 1)

@@ -22,7 +22,7 @@
       "text": "我儿子在县城跑业务，十天半月才回一趟镇上。平时屋里静悄悄的，就盼着逢双数日慢慢溜达到老街，听听你们年轻人的动静。",
       "choices": [
         {
-          "text": "卖给老伯一盒铁盒奶糖 (得 ¥19)",
+          "text": "卖给老伯一盒铁盒奶糖",
           "requireItemId": "milk_candy",
           "nextNodeId": "sold_candy",
           "actions": [
@@ -32,7 +32,7 @@
           ]
         },
         {
-          "text": "按固定价收下老伯多余的印字搪瓷缸 (花 ¥12)",
+          "text": "按固定价收下老伯多余的印字搪瓷缸",
           "requireMinCash": 12,
           "nextNodeId": "bought_mug",
           "actions": [

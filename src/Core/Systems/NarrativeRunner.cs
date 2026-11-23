@@ -165,7 +165,7 @@ public sealed class NarrativeRunner
             {
                 available = false;
                 var name = data.GetItem(c.RequireItemId)?.Name ?? c.RequireItemId;
-                reason = $"需要「{name}」";
+                reason = $"缺 {name}";
             }
 
             if (available)
@@ -185,7 +185,7 @@ public sealed class NarrativeRunner
                     {
                         available = false;
                         var name = data.GetItem(reqId)?.Name ?? reqId;
-                        reason = reqQty > 1 ? $"需要「{name}」x{reqQty}" : $"需要「{name}」";
+                        reason = reqQty > 1 ? $"缺 {name} ×{reqQty}" : $"缺 {name}";
                         break;
                     }
                 }
@@ -195,7 +195,7 @@ public sealed class NarrativeRunner
                 _economy.GetSellableItemsInCategory(state, data, c.RequireItemCategory.Value).Count == 0)
             {
                 available = false;
-                reason = "缺少对应类别物品";
+                reason = "无对应类别现货";
             }
 
             if (available)
@@ -207,7 +207,7 @@ public sealed class NarrativeRunner
                 if (minCash > 0 && state.Cash < minCash)
                 {
                     available = false;
-                    reason = $"需要现金 ¥{minCash}";
+                    reason = $"需现金 ¥{minCash}";
                 }
             }
 

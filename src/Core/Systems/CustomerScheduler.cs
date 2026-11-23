@@ -266,7 +266,7 @@ public sealed class CustomerScheduler
                     Kind = VisitKind.TradeSellToShop,
                     OfferItemId = offer.Id,
                     FixedPrice = offer.BuyPrice,
-                    Greeting = $"家里闲着件「{offer.Name}」，照店里规矩 ¥{offer.BuyPrice} 收不收？"
+                    Greeting = CustomerVisit.ShopPurchaseGreeting
                 });
                 sellToShopCount++;
             }

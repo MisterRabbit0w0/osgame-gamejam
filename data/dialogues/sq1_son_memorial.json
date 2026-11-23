@@ -23,7 +23,7 @@
       "speaker": "周大哥",
       "portraitKey": "oldman_son",
       "expression": "warm",
-      "text": "这是父亲临走前特意交代我送来的——他随身戴了一辈子的黄铜怀表，还有常在你店里用的青花小杯。他说不想锁进冷柜子里，摆在你们柜台后头，就像他还隔日坐着陪街坊喝茶一样。",
+      "text": "这是父亲临走前特意交代我送来的，一只随身戴了一辈子的黄铜怀表，还有常在你店里用的青花小杯。他说不想锁进冷柜子里，摆在你们柜台后头，就像他还隔日坐着陪街坊喝茶一样。",
       "onEnterActions": [
         { "type": "GiveMemorial", "target": "memorial_pocket_watch", "amount": 1 },
         { "type": "GiveMemorial", "target": "memorial_teacup", "amount": 1 },
@@ -43,7 +43,7 @@
       "speaker": "阿林",
       "portraitKey": "oldman_son",
       "expression": "warm",
-      "text": "（黄铜怀表的表盖在暖灯下泛着柔光，青花小杯静静立在一旁。你忽然彻底明白，这间铺子装下的，从来不只是账本上进出的数字。）"
+      "text": "（黄铜怀表的表盖在暖灯下泛着柔光，青花小杯静静立在茶壶旁。以后再有熟客进门讨水喝，一眼就能瞧见老伯留下的这两件旧物。）"
     }
   }
 }

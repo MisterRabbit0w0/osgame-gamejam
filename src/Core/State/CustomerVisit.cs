@@ -14,6 +14,8 @@ public enum VisitKind
 
 public sealed class CustomerVisit
 {
+    public const string ShopPurchaseGreeting = "家里闲着的，拿来给你瞧瞧。";
+
     public string VisitId { get; set; } = "";
     public string? ScheduledEventId { get; set; }
     public string CustomerId { get; set; } = "";
@@ -28,4 +30,17 @@ public sealed class CustomerVisit
     public string Greeting { get; set; } = "";
     public string? DialogueId { get; set; }
     public bool Resolved { get; set; }
+
+    public string GetGreeting()
+    {
+        // Earlier saves can contain the old composed seller greeting.
+        if (Kind == VisitKind.TradeSellToShop &&
+            Greeting.StartsWith("家里闲着件「", StringComparison.Ordinal) &&
+            Greeting.Contains("」，照店里规矩 ¥", StringComparison.Ordinal))
+        {
+            return ShopPurchaseGreeting;
+        }
+
+        return Greeting;
+    }
 }

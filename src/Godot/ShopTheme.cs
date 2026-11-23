@@ -4,52 +4,114 @@ namespace Shopkeeper.GodotUI;
 
 public static class ShopTheme
 {
-    // Warm 1990s rural shop palette
-    public static readonly Color BgCream = new("F4E8D2");
-    public static readonly Color BgPaper = new("FFF8EB");
-    public static readonly Color BgPaperTranslucent = new(1.0f, 0.973f, 0.922f, 0.91f);
-    public static readonly Color StageCardBg = new(1.0f, 0.973f, 0.922f, 0.93f);
-    public static readonly Color LeftStageBg = new(0.933f, 0.859f, 0.749f, 0.90f);
-    public static readonly Color HudWoodBg = new(0.357f, 0.227f, 0.161f, 0.95f);
-    public static readonly Color FooterBg = new(0.910f, 0.843f, 0.737f, 0.93f);
-    public static readonly Color IconSlotBg = new("FBF2E1");
-    public static readonly Color WarmVeil = new(0.957f, 0.910f, 0.824f, 0.42f);
-    public static readonly Color DuskVeil = new(0.18f, 0.11f, 0.06f, 0.28f);
+    // Geometry tokens: crisp paper & timber edges, never bubbly app-card radii
+    public const int RadiusPanel = 4;
+    public const int RadiusSmall = 2;
 
-    public static readonly Color WoodDark = new("5B3A29");
-    public static readonly Color WoodMid = new("8C5B3C");
-    public static readonly Color WoodLight = new("C99B6B");
-    public static readonly Color Terracotta = new("B85038");
-    public static readonly Color TerracottaHover = new("CF6045");
-    public static readonly Color SageGreen = new("4F7A5A");
-    public static readonly Color SageGreenHover = new("61916D");
-    public static readonly Color InkDark = new("35241B");
-    public static readonly Color InkMuted = new("6E5544");
-    public static readonly Color GoldAccent = new("D49A3A");
+    // Spatial lighting veils over shop illustration
+    public static readonly Color MorningVeil = new(0.12f, 0.08f, 0.05f, 0.24f);
+    public static readonly Color ClearVeil = new(0f, 0f, 0f, 0f);
+    public static readonly Color DuskVeil = new(0.10f, 0.06f, 0.04f, 0.44f);
+
+    // Primary Brand Accent: 1990s general-store cinnabar stamp ink (One Accent, One Voice)
+    public static readonly Color StampRed = new("A63A28");
+    public static readonly Color StampRedHover = new("BC4633");
+    public static readonly Color StampRedPressed = new("7E2A1C");
+
+    // Dark Lacquer Stage Chrome (AVG window, HUD bar, Title menu, Backlog, Epilogue)
+    public static readonly Color StageBg = new(0.102f, 0.070f, 0.052f, 0.95f);
+    public static readonly Color StageBarBg = new(0.094f, 0.064f, 0.048f, 0.94f);
+    public static readonly Color StageSurface = new(0.156f, 0.108f, 0.080f, 0.95f);
+    public static readonly Color StageHover = new(0.224f, 0.152f, 0.110f, 0.97f);
+    public static readonly Color StageDisabled = new(0.125f, 0.092f, 0.072f, 0.90f);
+    public static readonly Color StageRule = new("5E4633");
+    public static readonly Color StageRuleStrong = new("916E4B");
+    public static readonly Color StageInk = new("F4EEE3");
+    public static readonly Color StageInkMuted = new("B3A08C");
+    public static readonly Color StageInkBrass = new("D9B06A");
+
+    // Countertop Paper & Ledger Surfaces (Morning sheets, Counter trade slip, Workbench, Settlement)
+    public static readonly Color PaperBg = new("F6EFE2");
+    public static readonly Color PaperSubtle = new("ECE2D0");
+    public static readonly Color PaperHover = new("E2D4BE");
+    public static readonly Color PaperDisabled = new("E5DCCB");
+    public static readonly Color IconTileBg = new("F7EEDB");
+    public static readonly Color PaperRule = new("D5C6AE");
+    public static readonly Color PaperRuleStrong = new("9E886B");
+    public static readonly Color Ink = new("261B14");
+    public static readonly Color InkSecondary = new("594739");
+    public static readonly Color InkMuted = new("877360");
+
+    // Restrained numeric polarity inks (used on figures/states only, never as rainbow pill backgrounds)
+    public static readonly Color PineInk = new("355E42");
+    public static readonly Color DangerInk = new("B03425");
+
+    private static SystemFont? _fontRegular;
+    private static SystemFont? _fontSemibold;
+
+    public static SystemFont FontRegular => _fontRegular ??= new SystemFont
+    {
+        FontNames = new[]
+        {
+            "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC",
+            "Heiti SC", "STHeiti", "SimHei", "Arial Unicode MS"
+        },
+        FontWeight = 400
+    };
+
+    public static SystemFont FontSemibold => _fontSemibold ??= new SystemFont
+    {
+        FontNames = new[]
+        {
+            "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC",
+            "Heiti SC", "STHeiti", "SimHei", "Arial Unicode MS"
+        },
+        FontWeight = 600
+    };
 
     public static Theme BuildTheme()
     {
-        var theme = new Theme();
-
-        var font = new SystemFont
+        var theme = new Theme
         {
-            FontNames = new[] { "Microsoft YaHei", "SimHei", "PingFang SC", "Noto Sans CJK SC", "sans-serif" }
+            DefaultFont = FontRegular,
+            DefaultFontSize = 15
         };
-        theme.DefaultFont = font;
-        theme.DefaultFontSize = 18;
 
-        theme.SetColor("font_color", "Label", InkDark);
-        theme.SetColor("default_color", "RichTextLabel", InkDark);
+        theme.SetColor("font_color", "Label", Ink);
+        theme.SetColor("default_color", "RichTextLabel", Ink);
 
-        theme.SetStylebox("panel", "PanelContainer", MakePanel(BgPaper, WoodLight, 2, 10, 14));
-        theme.SetStylebox("normal", "Button", MakeButton(WoodMid, WoodDark, 8));
-        theme.SetStylebox("hover", "Button", MakeButton(WoodLight, WoodDark, 8));
-        theme.SetStylebox("pressed", "Button", MakeButton(WoodDark, WoodDark, 8));
-        theme.SetStylebox("disabled", "Button", MakeButton(new Color("B9AA99"), new Color("968879"), 8));
-        theme.SetColor("font_color", "Button", Colors.White);
-        theme.SetColor("font_hover_color", "Button", Colors.White);
-        theme.SetColor("font_pressed_color", "Button", BgPaper);
-        theme.SetColor("font_disabled_color", "Button", new Color("ECE5DA"));
+        theme.SetStylebox("panel", "PanelContainer", MakePanel(PaperBg, PaperRuleStrong, 1, RadiusPanel, 14));
+        theme.SetStylebox("normal", "Button", MakeBox(PaperSubtle, PaperRuleStrong, RadiusSmall, 12, 6, 1));
+        theme.SetStylebox("hover", "Button", MakeBox(PaperHover, InkSecondary, RadiusSmall, 12, 6, 1));
+        theme.SetStylebox("pressed", "Button", MakeBox(PaperRule, Ink, RadiusSmall, 12, 6, 1));
+        theme.SetStylebox("focus", "Button", MakeBox(PaperHover, StampRed, RadiusSmall, 12, 6, 1));
+        theme.SetStylebox("disabled", "Button", MakeBox(PaperDisabled, PaperRule, RadiusSmall, 12, 6, 1));
+
+        theme.SetColor("font_color", "Button", Ink);
+        theme.SetColor("font_hover_color", "Button", Ink);
+        theme.SetColor("font_pressed_color", "Button", Ink);
+        theme.SetColor("font_disabled_color", "Button", InkMuted);
+
+        var sepStyle = new StyleBoxLine
+        {
+            Color = PaperRule,
+            Thickness = 1,
+            GrowBegin = 0,
+            GrowEnd = 0
+        };
+        theme.SetStylebox("separator", "HSeparator", sepStyle);
+        theme.SetConstant("separation", "HSeparator", 6);
+
+        var vSepStyle = new StyleBoxLine
+        {
+            Color = PaperRule,
+            Thickness = 1,
+            Vertical = true,
+            GrowBegin = 0,
+            GrowEnd = 0
+        };
+        theme.SetStylebox("separator", "VSeparator", vSepStyle);
+        theme.SetConstant("separation", "VSeparator", 8);
 
         return theme;
     }
@@ -57,11 +119,26 @@ public static class ShopTheme
     public static StyleBoxFlat MakePanel(
         Color bg,
         Color border,
-        int borderWidth = 2,
-        int radius = 10,
+        int borderWidth = 1,
+        int radius = RadiusPanel,
         int padding = 14,
         bool withShadow = false)
     {
+        return MakePanelPadding(bg, border, padding, padding, padding, padding, borderWidth, radius, withShadow);
+    }
+
+    public static StyleBoxFlat MakePanelPadding(
+        Color bg,
+        Color border,
+        int padH,
+        int padTop,
+        int padBottom,
+        int padRight = -1,
+        int borderWidth = 1,
+        int radius = RadiusPanel,
+        bool withShadow = false)
+    {
+        int right = padRight >= 0 ? padRight : padH;
         var style = new StyleBoxFlat
         {
             BgColor = bg,
@@ -74,78 +151,260 @@ public static class ShopTheme
             CornerRadiusTopRight = radius,
             CornerRadiusBottomLeft = radius,
             CornerRadiusBottomRight = radius,
-            ContentMarginLeft = padding,
-            ContentMarginRight = padding,
-            ContentMarginTop = padding,
-            ContentMarginBottom = padding
+            ContentMarginLeft = padH,
+            ContentMarginRight = right,
+            ContentMarginTop = padTop,
+            ContentMarginBottom = padBottom
         };
 
         if (withShadow)
         {
-            style.ShadowColor = new Color(0.18f, 0.11f, 0.06f, 0.22f);
-            style.ShadowSize = 8;
-            style.ShadowOffset = new Vector2(0, 3);
+            // Tight, colorless contact shadow for floating sheets — never a diffuse room-sized fog
+            style.ShadowColor = new Color(0f, 0f, 0f, 0.22f);
+            style.ShadowSize = 4;
+            style.ShadowOffset = new Vector2(0, 2);
         }
 
         return style;
     }
 
-    public static StyleBoxFlat MakeButton(Color bg, Color border, int radius = 8)
+    public static StyleBoxFlat MakeBottomBorderBox(Color bg, Color bottomBorder, int padH, int padV, int borderBottom = 1)
+    {
+        return new StyleBoxFlat
+        {
+            BgColor = bg,
+            BorderColor = bottomBorder,
+            BorderWidthBottom = borderBottom,
+            ContentMarginLeft = padH,
+            ContentMarginRight = padH,
+            ContentMarginTop = padV,
+            ContentMarginBottom = padV
+        };
+    }
+
+    public static StyleBoxFlat MakeAvgWindowStyle()
+    {
+        return new StyleBoxFlat
+        {
+            BgColor = StageBg,
+            BorderColor = StageRuleStrong,
+            BorderWidthLeft = 1,
+            BorderWidthRight = 1,
+            BorderWidthTop = 1,
+            BorderWidthBottom = 1,
+            CornerRadiusTopLeft = RadiusPanel,
+            CornerRadiusTopRight = RadiusPanel,
+            CornerRadiusBottomLeft = RadiusPanel,
+            CornerRadiusBottomRight = RadiusPanel,
+            ContentMarginLeft = 30,
+            ContentMarginRight = 30,
+            ContentMarginTop = 24,
+            ContentMarginBottom = 16
+        };
+    }
+
+    public static StyleBoxFlat MakeAvgNameplateStyle()
+    {
+        return new StyleBoxFlat
+        {
+            BgColor = new Color(0.145f, 0.098f, 0.072f, 0.98f),
+            BorderColor = StageRuleStrong,
+            BorderWidthLeft = 1,
+            BorderWidthRight = 1,
+            BorderWidthTop = 1,
+            BorderWidthBottom = 1,
+            CornerRadiusTopLeft = RadiusSmall,
+            CornerRadiusTopRight = RadiusSmall,
+            CornerRadiusBottomLeft = RadiusSmall,
+            CornerRadiusBottomRight = RadiusSmall,
+            ContentMarginLeft = 16,
+            ContentMarginRight = 16,
+            ContentMarginTop = 5,
+            ContentMarginBottom = 5
+        };
+    }
+
+    public static StyleBoxFlat MakeBox(
+        Color bg,
+        Color border,
+        int radius = RadiusSmall,
+        int padH = 12,
+        int padV = 6,
+        int borderWidth = 1)
     {
         return new StyleBoxFlat
         {
             BgColor = bg,
             BorderColor = border,
-            BorderWidthLeft = 2,
-            BorderWidthRight = 2,
-            BorderWidthTop = 2,
-            BorderWidthBottom = 2,
+            BorderWidthLeft = borderWidth,
+            BorderWidthRight = borderWidth,
+            BorderWidthTop = borderWidth,
+            BorderWidthBottom = borderWidth,
             CornerRadiusTopLeft = radius,
             CornerRadiusTopRight = radius,
             CornerRadiusBottomLeft = radius,
             CornerRadiusBottomRight = radius,
-            ContentMarginLeft = 12,
-            ContentMarginRight = 12,
-            ContentMarginTop = 7,
-            ContentMarginBottom = 7
+            ContentMarginLeft = padH,
+            ContentMarginRight = padH,
+            ContentMarginTop = padV,
+            ContentMarginBottom = padV
         };
     }
 
-    public static void StylePrimaryButton(Button btn, Color? normal = null, Color? hover = null)
+    public static void StyleStampButton(Button btn, int padH = 14, int padV = 6, int fontSize = 15)
     {
-        var n = normal ?? Terracotta;
-        var h = hover ?? TerracottaHover;
-        btn.AddThemeStyleboxOverride("normal", MakeButton(n, WoodDark));
-        btn.AddThemeStyleboxOverride("hover", MakeButton(h, WoodDark));
-        btn.AddThemeStyleboxOverride("pressed", MakeButton(WoodDark, WoodDark));
+        btn.AddThemeFontOverride("font", FontSemibold);
+        btn.AddThemeFontSizeOverride("font_size", fontSize);
+        btn.AddThemeStyleboxOverride("normal", MakeBox(StampRed, StampRedPressed, RadiusSmall, padH, padV, 1));
+        btn.AddThemeStyleboxOverride("hover", MakeBox(StampRedHover, StageInkBrass, RadiusSmall, padH, padV, 1));
+        btn.AddThemeStyleboxOverride("pressed", MakeBox(StampRedPressed, StageInkBrass, RadiusSmall, padH, padV, 1));
+        btn.AddThemeStyleboxOverride("focus", MakeBox(StampRedHover, StageInkBrass, RadiusSmall, padH, padV, 1));
+        btn.AddThemeStyleboxOverride("disabled", MakeBox(PaperDisabled, PaperRule, RadiusSmall, padH, padV, 1));
+        btn.AddThemeColorOverride("font_color", StageInk);
+        btn.AddThemeColorOverride("font_hover_color", Colors.White);
+        btn.AddThemeColorOverride("font_pressed_color", StageInk);
+        btn.AddThemeColorOverride("font_disabled_color", InkMuted);
     }
 
-    public static Label MakeTitleLabel(string text, int fontSize = 26, Color? color = null)
+    public static void StylePaperButton(Button btn, int padH = 12, int padV = 6, int fontSize = 14)
+    {
+        btn.AddThemeFontOverride("font", FontRegular);
+        btn.AddThemeFontSizeOverride("font_size", fontSize);
+        btn.AddThemeStyleboxOverride("normal", MakeBox(PaperSubtle, PaperRuleStrong, RadiusSmall, padH, padV, 1));
+        btn.AddThemeStyleboxOverride("hover", MakeBox(PaperHover, InkSecondary, RadiusSmall, padH, padV, 1));
+        btn.AddThemeStyleboxOverride("pressed", MakeBox(PaperRule, Ink, RadiusSmall, padH, padV, 1));
+        btn.AddThemeStyleboxOverride("focus", MakeBox(PaperHover, StampRed, RadiusSmall, padH, padV, 1));
+        btn.AddThemeStyleboxOverride("disabled", MakeBox(PaperDisabled, PaperRule, RadiusSmall, padH, padV, 1));
+        btn.AddThemeColorOverride("font_color", Ink);
+        btn.AddThemeColorOverride("font_hover_color", Ink);
+        btn.AddThemeColorOverride("font_pressed_color", Ink);
+        btn.AddThemeColorOverride("font_disabled_color", InkMuted);
+    }
+
+    public static void StyleStageButton(
+        Button btn,
+        bool active = false,
+        bool hasNotice = false,
+        int padH = 10,
+        int padV = 4,
+        int fontSize = 13)
+    {
+        var bg = active ? StampRed : StageSurface;
+        var hoverBg = active ? StampRedHover : StageHover;
+        var border = active ? StageInkBrass : (hasNotice ? StageRuleStrong : StageRule);
+
+        btn.AddThemeFontOverride("font", active ? FontSemibold : FontRegular);
+        btn.AddThemeFontSizeOverride("font_size", fontSize);
+        btn.AddThemeStyleboxOverride("normal", MakeBox(bg, border, RadiusSmall, padH, padV, 1));
+        btn.AddThemeStyleboxOverride("hover", MakeBox(hoverBg, StageRuleStrong, RadiusSmall, padH, padV, 1));
+        btn.AddThemeStyleboxOverride("pressed", MakeBox(StampRedPressed, StageRuleStrong, RadiusSmall, padH, padV, 1));
+        btn.AddThemeStyleboxOverride("focus", MakeBox(hoverBg, StageRuleStrong, RadiusSmall, padH, padV, 1));
+        btn.AddThemeStyleboxOverride("disabled", MakeBox(StageDisabled, new Color(0.32f, 0.24f, 0.18f, 0.55f), RadiusSmall, padH, padV, 1));
+        btn.AddThemeColorOverride("font_color", active || hasNotice ? StageInk : StageInkMuted);
+        btn.AddThemeColorOverride("font_hover_color", StageInk);
+        btn.AddThemeColorOverride("font_pressed_color", StageInk);
+        btn.AddThemeColorOverride("font_disabled_color", new Color(0.58f, 0.50f, 0.43f, 0.72f));
+    }
+
+    public static Label MakeHeading(string text, int fontSize = 20, Color? color = null)
     {
         var label = new Label { Text = text };
+        label.AddThemeFontOverride("font", FontSemibold);
         label.AddThemeFontSizeOverride("font_size", fontSize);
-        label.AddThemeColorOverride("font_color", color ?? WoodDark);
+        label.AddThemeColorOverride("font_color", color ?? Ink);
         return label;
+    }
+
+    public static Label MakeLabel(string text, int fontSize = 15, Color? color = null)
+    {
+        var label = new Label { Text = text };
+        label.AddThemeFontOverride("font", FontRegular);
+        label.AddThemeFontSizeOverride("font_size", fontSize);
+        label.AddThemeColorOverride("font_color", color ?? Ink);
+        return label;
+    }
+
+    public static Control MakeWordmark(string assetKey, string text, float width, int fallbackSize, Color fallbackColor)
+    {
+        var texture = AssetCatalog.GetWordmark(assetKey);
+        if (texture is null) return MakeHeading(text, fallbackSize, fallbackColor);
+
+        return new TextureRect
+        {
+            Texture = texture,
+            AccessibilityName = text,
+            CustomMinimumSize = new Vector2(width, Mathf.Ceil(width * texture.GetHeight() / texture.GetWidth())),
+            SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+    }
+
+    public static HBoxContainer MakeNewspaperMasthead(string subHeadline)
+    {
+        var masthead = new HBoxContainer();
+        masthead.AddChild(MakeWordmark("newspaper_masthead", "青山镇报", 174, 24, Ink));
+        masthead.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+
+        var issueMeta = subHeadline.Replace("青山镇报 · ", "", StringComparison.Ordinal);
+        var issueLabel = MakeLabel(issueMeta, 12, InkMuted);
+        issueLabel.VerticalAlignment = VerticalAlignment.Bottom;
+        masthead.AddChild(issueLabel);
+        return masthead;
+    }
+
+    public static ColorRect MakeRule(Color? color = null, int thickness = 1)
+    {
+        return new ColorRect
+        {
+            Color = color ?? PaperRule,
+            CustomMinimumSize = new Vector2(0, thickness),
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+    }
+
+    public static ColorRect MakeVRule(Color? color = null, int height = 18, int thickness = 1)
+    {
+        return new ColorRect
+        {
+            Color = color ?? PaperRule,
+            CustomMinimumSize = new Vector2(thickness, height),
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
     }
 
     public static PanelContainer MakeItemIconWidget(
         string itemId,
         string fallbackName,
-        int iconSize = 56,
-        bool isMemorial = false)
+        int iconSize = 48,
+        bool isMemorial = false,
+        int? quantityBadge = null,
+        bool onDarkSurface = false)
     {
-        var borderColor = isMemorial ? GoldAccent : WoodLight;
-        var pad = iconSize >= 64 ? 4 : 3;
-        var radius = iconSize >= 64 ? 10 : 8;
+        var borderColor = isMemorial
+            ? StageInkBrass
+            : (onDarkSurface ? StageRule : PaperRule);
+        int pad = 2;
+        int total = iconSize + pad * 2;
 
         var frame = new PanelContainer
         {
-            CustomMinimumSize = new Vector2(iconSize + pad * 2, iconSize + pad * 2),
+            CustomMinimumSize = new Vector2(total, total),
             SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin,
             SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
             TooltipText = fallbackName
         };
-        frame.AddThemeStyleboxOverride("panel", MakePanel(IconSlotBg, borderColor, isMemorial ? 2 : 1, radius, pad));
+        frame.AddThemeStyleboxOverride("panel", MakePanel(IconTileBg, borderColor, 1, RadiusSmall, pad));
+
+        var overlayRoot = new Control
+        {
+            CustomMinimumSize = new Vector2(iconSize, iconSize),
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        frame.AddChild(overlayRoot);
 
         var texture = AssetCatalog.GetItemIcon(itemId);
         if (texture is not null)
@@ -158,16 +417,47 @@ public static class ShopTheme
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
                 MouseFilter = Control.MouseFilterEnum.Ignore
             };
-            frame.AddChild(rect);
+            overlayRoot.AddChild(rect);
+            FillParent(rect);
         }
         else
         {
             var glyph = string.IsNullOrEmpty(fallbackName) ? "物" : fallbackName[..1];
-            var fallback = MakeTitleLabel(glyph, Math.Max(16, iconSize / 2), isMemorial ? GoldAccent : WoodMid);
+            var fallback = MakeHeading(glyph, Math.Max(14, iconSize / 2), InkSecondary);
             fallback.HorizontalAlignment = HorizontalAlignment.Center;
             fallback.VerticalAlignment = VerticalAlignment.Center;
-            fallback.CustomMinimumSize = new Vector2(iconSize, iconSize);
-            frame.AddChild(fallback);
+            fallback.MouseFilter = Control.MouseFilterEnum.Ignore;
+            overlayRoot.AddChild(fallback);
+            FillParent(fallback);
+        }
+
+        if (quantityBadge.HasValue)
+        {
+            var qPanel = new PanelContainer
+            {
+                AnchorLeft = 1f,
+                AnchorTop = 1f,
+                AnchorRight = 1f,
+                AnchorBottom = 1f,
+                GrowHorizontal = Control.GrowDirection.Begin,
+                GrowVertical = Control.GrowDirection.Begin,
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            };
+            var qStyle = new StyleBoxFlat
+            {
+                BgColor = new Color(0.12f, 0.08f, 0.06f, 0.88f),
+                CornerRadiusTopLeft = RadiusSmall,
+                ContentMarginLeft = 4,
+                ContentMarginRight = 4,
+                ContentMarginTop = 0,
+                ContentMarginBottom = 0
+            };
+            qPanel.AddThemeStyleboxOverride("panel", qStyle);
+
+            var qLbl = MakeLabel($"×{quantityBadge.Value}", 11, StageInk);
+            qLbl.MouseFilter = Control.MouseFilterEnum.Ignore;
+            qPanel.AddChild(qLbl);
+            overlayRoot.AddChild(qPanel);
         }
 
         return frame;
@@ -186,21 +476,83 @@ public static class ShopTheme
         control.OffsetBottom = 0f;
     }
 
-    public static Color PortraitColorForKey(string key)
+    public static void ClearChildrenImmediate(Node? parent)
     {
-        return key switch
+        if (parent is null) return;
+        for (int i = parent.GetChildCount() - 1; i >= 0; i--)
         {
-            "oldman" => new Color("8F6F56"),
-            "oldman_son" => new Color("5C6B78"),
-            "neighbor_li" => new Color("6A586F"),
-            "poor_zhou" => new Color("7D7463"),
-            "collector" => new Color("B66D3E"),
-            "reader_chen" => new Color("4D6E6B"),
-            "town_aunt" => new Color("A86E56"),
-            "town_uncle" => new Color("6C755A"),
-            "town_granny" => new Color("6A7A8C"),
-            "town_young" => new Color("5B8396"),
-            _ => new Color("9B7653")
-        };
+            var child = parent.GetChild(i);
+            parent.RemoveChild(child);
+            child.QueueFree();
+        }
+    }
+
+    public static string FormatMoney(int amount) =>
+        amount < 0 ? $"-¥{-amount}" : $"¥{amount}";
+
+    public static string FormatSignedMoney(int delta) =>
+        delta > 0 ? $"+¥{delta}" : delta < 0 ? $"-¥{-delta}" : "¥0";
+
+    public static string FormatInflow(int amount) =>
+        amount > 0 ? $"+¥{amount}" : "¥0";
+
+    public static string FormatOutflow(int amount) =>
+        amount > 0 ? $"-¥{amount}" : "¥0";
+
+    public static string CompactCommissionReason(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "不可用";
+        if (raw.Contains("资金不足", StringComparison.Ordinal) || raw.Contains("现金不足", StringComparison.Ordinal))
+        {
+            return "资金不足";
+        }
+        if (raw.Contains("缺少", StringComparison.Ordinal) || raw.Contains("原料", StringComparison.Ordinal))
+        {
+            return "缺原料";
+        }
+        if (raw.Contains("进行中", StringComparison.Ordinal))
+        {
+            return "进行中";
+        }
+        if (raw.Contains("尚未解锁", StringComparison.Ordinal))
+        {
+            return "未解锁";
+        }
+        return raw.Length > 8 ? raw[..8] : raw;
+    }
+
+    public static string NormalizeQuotes(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return string.Empty;
+        return text.Replace('“', '「').Replace('”', '」');
+    }
+
+    public static string QuoteSpeech(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        var trimmed = NormalizeQuotes(raw.Trim());
+        if (trimmed.StartsWith('「') && trimmed.EndsWith('」') && trimmed.Length >= 2)
+        {
+            var inner = trimmed[1..^1].Replace('「', '『').Replace('」', '』');
+            return $"「{inner}」";
+        }
+        return $"「{trimmed.Replace('「', '『').Replace('」', '』')}」";
+    }
+
+    public static bool TryUnwrapPureNarration(string text, out string unwrapped)
+    {
+        unwrapped = string.Empty;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var trimmed = NormalizeQuotes(text.Trim());
+        if (trimmed.Length >= 3 && trimmed.StartsWith('（') && trimmed.EndsWith('）'))
+        {
+            var inner = trimmed[1..^1].Trim();
+            if (!inner.Contains('）') && !inner.Contains('（'))
+            {
+                unwrapped = inner;
+                return true;
+            }
+        }
+        return false;
     }
 }

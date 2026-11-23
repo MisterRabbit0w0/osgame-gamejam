@@ -106,6 +106,24 @@ public sealed class GameSessionTests
     }
 
     [Fact]
+    public void ReadingLetterCanLeaveAttachmentForAnExplicitClaim()
+    {
+        var session = CreateSession();
+        var letter = Assert.Single(session.PressAndMail.GetAvailableMails(session.State, session.Data));
+        string itemId = Assert.IsType<string>(letter.AttachedItemId);
+        int before = session.Economy.GetItemCount(session.State, itemId);
+
+        Assert.True(session.ReadMail(letter.Id, claimAttachment: false).Success);
+        Assert.Contains(letter.Id, session.State.Story.ReadMailIds);
+        Assert.DoesNotContain(letter.Id, session.State.Story.ClaimedMailAttachments);
+        Assert.Equal(before, session.Economy.GetItemCount(session.State, itemId));
+
+        Assert.True(session.ReadMail(letter.Id).Success);
+        Assert.True(session.ReadMail(letter.Id).Success);
+        Assert.Equal(before + letter.AttachedQuantity, session.Economy.GetItemCount(session.State, itemId));
+    }
+
+    [Fact]
     public void Full20DayPlaythrough_ReachesGoodEndingAndTriggersSideQuests()
     {
         var session = CreateSession(2026);

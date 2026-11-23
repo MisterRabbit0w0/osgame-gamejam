@@ -99,26 +99,32 @@ public sealed class GameSession
         NotifyChanged();
     }
 
-    public DailyPaperDef ReadTodayPaper()
+    public DailyPaperDef ReadTodayPaper(bool notify = true)
     {
         var paper = PressAndMail.ReadTodayPaper(State, Data);
         if (ActiveDialogue is not null)
         {
             Narrative.RefreshChoices(ActiveDialogue, State, Data);
         }
-        RaiseNotification($"已翻阅今日《青山镇报》：{paper.Headline}");
+        if (notify)
+        {
+            RaiseNotification($"已翻阅今日《青山镇报》：{paper.Headline}");
+        }
         NotifyChanged();
         return paper;
     }
 
-    public ActionResult ReadMail(string mailId)
+    public ActionResult ReadMail(string mailId, bool claimAttachment = true)
     {
-        var result = PressAndMail.ReadMail(State, Data, mailId);
+        var result = PressAndMail.ReadMail(State, Data, mailId, claimAttachment);
         if (result.Success && ActiveDialogue is not null)
         {
             Narrative.RefreshChoices(ActiveDialogue, State, Data);
         }
-        RaiseNotification(result.Message);
+        if (claimAttachment || !result.Success)
+        {
+            RaiseNotification(result.Message);
+        }
         NotifyChanged();
         return result;
     }
@@ -187,7 +193,7 @@ public sealed class GameSession
         if (State.Phase != GamePhase.CustomerServe || State.CurrentVisit is null) return;
         if (State.CurrentVisit.Kind == VisitKind.StoryDialogue) return;
 
-        RaiseNotification($"婉拒了 {State.CurrentVisit.DisplayName}。");
+        RaiseNotification($"婉拒了{State.CurrentVisit.DisplayName}。");
         CompleteCurrentVisit();
         NotifyChanged();
     }
@@ -427,7 +433,7 @@ public sealed class GameSession
         return State.Story.SonPerspective switch
         {
             0 => "今天又算了一笔账。老爸定下的价钱薄利得很，可街坊们拿着东西顺手聊两句家常，倒也没像我想得那样亏本。",
-            1 => "收进来的旧物件转手又帮了另一家人的急用。原来这间小铺子赚的不只是差价，还替镇子接上了断档的周转。",
+            1 => "收进来的旧物件转手解了另一家人的急用。有间明码实价的铺子在街口周转，街坊邻里互通有无确实顺畅得多。",
             2 => "柜台后的陈列越来越多，记在账本边上的街坊名字也越来越熟。现在我总算明白，老爸为什么舍不得关掉这间铺子。",
             _ => "二十天撑过来了。守着这间小店、照应左邻右舍，本来就是一家人传下来的本分。"
         };

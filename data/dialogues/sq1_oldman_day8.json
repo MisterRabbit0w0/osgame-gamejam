@@ -23,7 +23,7 @@
       "text": "我瞧你这几天眉眼松快多了。刚接手那两天，你见着街坊光顾着愁水电账；如今倒学会先递热茶再谈买卖了。老林要是看见，不知得多高兴。",
       "choices": [
         {
-          "text": "卖给老伯一罐营养麦乳精补补身子 (得 ¥38)",
+          "text": "卖给老伯一罐营养麦乳精补补身子",
           "requireItemId": "malted_milk",
           "nextNodeId": "sold_milk",
           "actions": [

@@ -13,6 +13,7 @@ public static class AssetCatalog
     private const string BackgroundsDir = "res://assets/sprites/backgrounds/";
     private const string CharactersDir = "res://assets/sprites/characters/";
     private const string ItemsDir = "res://assets/sprites/items/";
+    private const string WordmarksDir = "res://assets/sprites/wordmarks/";
 
     private static readonly Dictionary<string, Texture2D?> Cache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -34,6 +35,8 @@ public static class AssetCatalog
         return LoadTexture($"{ItemsDir}{itemId}.png");
     }
 
+    public static Texture2D? GetWordmark(string key) => LoadTexture($"{WordmarksDir}{key}.png");
+
     public static Texture2D? LoadTexture(string resPath)
     {
         if (Cache.TryGetValue(resPath, out var cached))
@@ -43,25 +46,22 @@ public static class AssetCatalog
 
         Texture2D? texture = null;
 
-        // 1. Prefer ResourceLoader only when Godot import metadata exists (exported / editor-imported builds).
-        if (Godot.FileAccess.FileExists(resPath + ".import") && ResourceLoader.Exists(resPath))
-        {
-            texture = ResourceLoader.Load<Texture2D>(resPath);
-        }
+        // 1. Direct filesystem PNG load when loose file exists (cleanest for dev & headless CLI, avoids stale/missing .ctex errors).
+        var globalPath = ProjectSettings.GlobalizePath(resPath);
+        texture = TryLoadImageTextureFromDisk(globalPath);
 
-        // 2. Direct filesystem PNG load via Image.LoadFromFile (works immediately in headless/CLI runs).
-        if (texture is null)
-        {
-            var globalPath = ProjectSettings.GlobalizePath(resPath);
-            texture = TryLoadImageTextureFromDisk(globalPath);
-        }
-
-        // 3. Fallback relative to executable base directory.
+        // 2. Fallback relative to executable base directory.
         if (texture is null && resPath.StartsWith("res://", StringComparison.OrdinalIgnoreCase))
         {
             var rel = resPath["res://".Length..].Replace('/', Path.DirectorySeparatorChar);
             var localPath = Path.Combine(AppContext.BaseDirectory, rel);
             texture = TryLoadImageTextureFromDisk(localPath);
+        }
+
+        // 3. Packed/exported build fallback via Godot ResourceLoader.
+        if (texture is null && ResourceLoader.Exists(resPath))
+        {
+            texture = ResourceLoader.Load<Texture2D>(resPath);
         }
 
         Cache[resPath] = texture;
@@ -77,6 +77,12 @@ public static class AssetCatalog
         {
             expected++;
             if (GetBackground(bg) is not null) loaded++;
+        }
+
+        foreach (var key in new[] { "shop_sign", "newspaper_masthead" })
+        {
+            expected++;
+            if (GetWordmark(key) is not null) loaded++;
         }
 
         var portraitKeys = data.Customers.Values

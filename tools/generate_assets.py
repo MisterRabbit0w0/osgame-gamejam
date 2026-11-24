@@ -107,7 +107,8 @@ def build_asset_specs() -> List[AssetSpec]:
             )
         )
 
-    # Characters (10) matching data/customers.json portraitKey
+    # AI-generated story character portraits (8) matching data/customers.json story portraitKeys;
+    # ordinary customer portraits (npc_*) are hand-drawn assets.
     characters = [
         (
             "oldman",
@@ -148,16 +149,6 @@ def build_asset_specs() -> List[AssetSpec]:
             "town_uncle",
             "Hearty dependable 1990s Chinese transport truck driver in his mid 40s, tanned jovial face with broad warm smile, "
             "short cropped black hair, wearing a sturdy khaki canvas work jacket over a striped cotton shirt.",
-        ),
-        (
-            "town_granny",
-            "Kind lively 1990s Chinese market stall grandmother in her 60s, gentle smiling eyes and warm cheeks, "
-            "silver-streaked hair tucked under a simple muted blue cotton headscarf, wearing a warm quilted floral cotton jacket.",
-        ),
-        (
-            "town_young",
-            "Bright energetic 1990s young Chinese supply-cooperative apprentice in his late teens, eager friendly smile, "
-            "tidy short black hair, wearing a crisp vintage pale-blue button-up work shirt with rolled sleeves.",
         ),
     ]
     for name, desc in characters:

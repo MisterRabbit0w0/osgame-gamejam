@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://u6jwwnjh3gva"
-path="res://.godot/imported/NPC_male_001.png-89c2dfad0c078a5bbc74459b90e21ed8.ctex"
+uid="uid://d1brtwn1cwskw"
+path="res://.godot/imported/npc_child_001.png-ccde9b7fad7e4acc3aeafe10ff626f7e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/characters/NPC_male_001.png"
-dest_files=["res://.godot/imported/NPC_male_001.png-89c2dfad0c078a5bbc74459b90e21ed8.ctex"]
+source_file="res://assets/sprites/characters/npc_child_001.png"
+dest_files=["res://.godot/imported/npc_child_001.png-ccde9b7fad7e4acc3aeafe10ff626f7e.ctex"]
 
 [params]
 

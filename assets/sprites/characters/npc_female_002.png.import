@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ooxxynr5713k"
-path="res://.godot/imported/NPC_female_001.png-1711b6f59832d24e16fad755f01ea44d.ctex"
+uid="uid://cykfavl2ade0l"
+path="res://.godot/imported/npc_female_002.png-2454addc6a27d9f5c030998c238269a3.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/characters/NPC_female_001.png"
-dest_files=["res://.godot/imported/NPC_female_001.png-1711b6f59832d24e16fad755f01ea44d.ctex"]
+source_file="res://assets/sprites/characters/npc_female_002.png"
+dest_files=["res://.godot/imported/npc_female_002.png-2454addc6a27d9f5c030998c238269a3.ctex"]
 
 [params]
 

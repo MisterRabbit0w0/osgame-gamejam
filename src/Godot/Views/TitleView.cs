@@ -6,6 +6,7 @@ public partial class TitleView : Control
 {
     public event Action? StartNewRequested;
     public event Action? ContinueRequested;
+    public event Action? OpenSettingsRequested;
     public event Action? QuitRequested;
 
     private Button _continueBtn = null!;
@@ -113,6 +114,18 @@ public partial class TitleView : Control
         _continueMetaLabel.VerticalAlignment = VerticalAlignment.Center;
         _continueMetaLabel.MouseFilter = MouseFilterEnum.Ignore;
         _continueBtn.AddChild(_continueMetaLabel);
+
+        var settingsBtn = new Button
+        {
+            Name = "SettingsButton",
+            Text = "设置",
+            CustomMinimumSize = new Vector2(0, 42),
+            Alignment = HorizontalAlignment.Left,
+            FocusMode = FocusModeEnum.None
+        };
+        ShopTheme.StyleStageButton(settingsBtn, active: false, hasNotice: true, padH: 16, padV: 8, fontSize: 16);
+        settingsBtn.Pressed += () => OpenSettingsRequested?.Invoke();
+        menuCol.AddChild(settingsBtn);
 
         var quitBtn = new Button
         {

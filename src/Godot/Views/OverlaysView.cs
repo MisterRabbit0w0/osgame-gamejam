@@ -40,6 +40,7 @@ public partial class OverlaysView : Control
 
     public OverlayMode CurrentMode => _mode;
     public bool IsOpen => Visible && _mode != OverlayMode.None;
+    public Func<bool>? IsBlockedByTopModal { get; set; }
 
     public void Bind(GameSession session, DialogueHistory? history = null)
     {
@@ -158,6 +159,7 @@ public partial class OverlaysView : Control
     public override void _Input(InputEvent @event)
     {
         if (!Visible || _mode == OverlayMode.Settlement) return;
+        if (IsBlockedByTopModal?.Invoke() == true) return;
 
         if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
         {
@@ -169,6 +171,7 @@ public partial class OverlaysView : Control
     public override void _UnhandledInput(InputEvent @event)
     {
         if (!Visible || _mode == OverlayMode.Settlement) return;
+        if (IsBlockedByTopModal?.Invoke() == true) return;
 
         if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
         {
@@ -219,6 +222,12 @@ public partial class OverlaysView : Control
     public void Close()
     {
         if (_mode == OverlayMode.Settlement) return;
+        _mode = OverlayMode.None;
+        Visible = false;
+    }
+
+    public void ForceClose()
+    {
         _mode = OverlayMode.None;
         Visible = false;
     }

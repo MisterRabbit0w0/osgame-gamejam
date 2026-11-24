@@ -8,7 +8,7 @@
 
 - `src/Core/` (`Shopkeeper.Core`): 纯 C# 领域逻辑层，不依赖 `Godot`，包含单日状态机 `GameSession`、固定价经济与库存 `EconomySystem`、对外委托 `CommissionSystem`、报刊邮件 `PressAndMailSystem`、客流排程 `CustomerScheduler`、对话与支线运行器 `NarrativeRunner`、Markdown 对话转换与静态校验 `DialogueMarkdown` / `GameDataValidator`、存档 `SaveManager`，以及旧仓库扩展点 `IAfterHoursActivity`。
 - `data/`: 策划与文案配置（物品、委托配方、每日报纸、信件、顾客池与买卖寒暄模板、结局 `endings.json`、主角手记与里程碑 `narrative_texts.json`、剧情排程 `schedule.json`、运行时对话 `dialogues/*.json` 与可编辑剧本源 `dialogues_md/*.md`）。发布包支持通过执行目录同级 `data/`、`user://data` 或环境变量 `SHOPKEEPER_DATA_DIR` 免编译热覆盖任意配置或 `.md`/`.json` 对话。
-- `src/Godot/` + `scenes/Main.tscn` (`Shopkeeper`): Godot 表现层，包含 `GameRoot`、`ShopTheme`、`TitleView`、`ShopView`、`OverlaysView`、`EndingView`。
+- `src/Godot/` + `scenes/Main.tscn` (`Shopkeeper`): Godot 表现层，包含 `GameRoot`、`ShopTheme`、`GameSettingsService`、`TitleView`、`ShopView`、`OverlaysView`、`SettingsView`、`EndingView`。
 - `tests/Shopkeeper.Core.Tests/`: xUnit 纯 C# 单元测试、文案配置引用完整性校验与 20 天自动化通关仿真测试。
 
 ## 常用验证与文案导表命令

@@ -7,6 +7,7 @@ namespace Shopkeeper.GodotUI.Views;
 public partial class EndingView : Control
 {
     public event Action? ReturnToTitleRequested;
+    public event Action? OpenSettingsRequested;
 
     private Label _titleLabel = null!;
     private HBoxContainer _statsRow = null!;
@@ -101,15 +102,31 @@ public partial class EndingView : Control
 
         vbox.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
 
+        var footerRow = new HBoxContainer();
+        footerRow.AddThemeConstantOverride("separation", 10);
+        vbox.AddChild(footerRow);
+
+        var settingsBtn = new Button
+        {
+            Name = "SettingsButton",
+            Text = "设置",
+            CustomMinimumSize = new Vector2(88, 40),
+            FocusMode = FocusModeEnum.None
+        };
+        ShopTheme.StyleStageButton(settingsBtn, active: false, hasNotice: true, padH: 14, padV: 8, fontSize: 15);
+        settingsBtn.Pressed += () => OpenSettingsRequested?.Invoke();
+        footerRow.AddChild(settingsBtn);
+
+        footerRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+
         var backBtn = new Button
         {
             Text = "返回标题",
-            CustomMinimumSize = new Vector2(148, 40),
-            SizeFlagsHorizontal = SizeFlags.ShrinkEnd
+            CustomMinimumSize = new Vector2(148, 40)
         };
         ShopTheme.StyleStampButton(backBtn, 16, 8, 15);
         backBtn.Pressed += () => ReturnToTitleRequested?.Invoke();
-        vbox.AddChild(backBtn);
+        footerRow.AddChild(backBtn);
     }
 
     public void ShowEnding(GameSession session)

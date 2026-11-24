@@ -15,6 +15,7 @@ public partial class ShopView : Control
     public event Action? OpenLettersRequested;
     public event Action? OpenLedgerRequested;
     public event Action? OpenBacklogRequested;
+    public event Action? OpenSettingsRequested;
     public event Action? SaveRequested;
     public event Action<string>? ChoiceSelectedForLog;
 
@@ -25,11 +26,33 @@ public partial class ShopView : Control
     public string CurrentPortraitKey => _lastPortraitKey;
     public string CurrentPortraitExpression => _lastPortraitExpression;
     public string CurrentPortraitTextureKey => _lastPortraitTextureKey;
+    public int CurrentDialogueFontSizePx => _dialogueFontSizePx;
     public Rect2 CharacterStageGlobalRect => _characterStage?.GetGlobalRect() ?? new Rect2();
     public Rect2 ChoiceOverlayGlobalRect => _choiceList?.GetGlobalRect() ?? new Rect2();
     public Rect2 ChoiceViewportGlobalRect => _choiceScroll?.GetGlobalRect() ?? new Rect2();
     public int RenderedChoiceCount => _choiceList?.GetChildCount() ?? 0;
     public void SetSkipForTest(bool enabled) => SetSkipMode(enabled);
+    public void ResetPlaybackModes() => DisableAutoSkip();
+
+    public void ApplySettings(GameSettings settings)
+    {
+        _settingsInstantText = settings.IsInstantText();
+        _charsPerSecond = _settingsInstantText ? 52f : settings.GetCharsPerSecond();
+        _autoHoldMultiplier = settings.GetAutoHoldMultiplier();
+        _dialogueFontSizePx = settings.GetDialogueFontSizePx();
+        _dialogueLineSpacingPx = settings.GetDialogueLineSpacingPx();
+
+        if (_dialogueLabel is not null && IsInstanceValid(_dialogueLabel))
+        {
+            _dialogueLabel.AddThemeFontSizeOverride("font_size", _dialogueFontSizePx);
+            _dialogueLabel.AddThemeConstantOverride("line_spacing", _dialogueLineSpacingPx);
+        }
+
+        if (_settingsInstantText && _isTyping)
+        {
+            FinishTypingCurrentLine();
+        }
+    }
 
     public Vector2 GetChoiceBannerCenter(int index) =>
         _choiceList is not null && index >= 0 && index < _choiceList.GetChildCount()
@@ -148,7 +171,11 @@ public partial class ShopView : Control
     private bool _isTyping;
     private float _autoWaitTimer;
     private float _skipStepTimer;
-    private const float CharsPerSecond = 52f;
+    private float _charsPerSecond = 52f;
+    private bool _settingsInstantText;
+    private float _autoHoldMultiplier = 1.0f;
+    private int _dialogueFontSizePx = 20;
+    private int _dialogueLineSpacingPx = 7;
 
     public void Bind(GameSession session)
     {
@@ -356,6 +383,23 @@ public partial class ShopView : Control
         ShopTheme.StyleStageButton(_ledgerBtn, padH: 10, padV: 3, fontSize: 13);
         _ledgerBtn.Pressed += () => OpenLedgerRequested?.Invoke();
         tools.AddChild(_ledgerBtn);
+
+        tools.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 16));
+
+        var settingsBtn = new Button
+        {
+            Name = "SettingsButton",
+            Text = "设置",
+            CustomMinimumSize = new Vector2(58, 28),
+            FocusMode = FocusModeEnum.None
+        };
+        ShopTheme.StyleStageButton(settingsBtn, padH: 10, padV: 3, fontSize: 13);
+        settingsBtn.Pressed += () =>
+        {
+            DisableAutoSkip();
+            OpenSettingsRequested?.Invoke();
+        };
+        tools.AddChild(settingsBtn);
     }
 
     private void BuildFloatingToast()
@@ -627,12 +671,12 @@ public partial class ShopView : Control
         bodyBox.AddThemeConstantOverride("separation", 6);
         _avgWindow.AddChild(bodyBox);
 
-        _dialogueLabel = ShopTheme.MakeLabel("", 20, ShopTheme.StageInk);
+        _dialogueLabel = ShopTheme.MakeLabel("", _dialogueFontSizePx, ShopTheme.StageInk);
         _dialogueLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _dialogueLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _dialogueLabel.SizeFlagsVertical = SizeFlags.ExpandFill;
         _dialogueLabel.MouseFilter = MouseFilterEnum.Ignore;
-        _dialogueLabel.AddThemeConstantOverride("line_spacing", 7);
+        _dialogueLabel.AddThemeConstantOverride("line_spacing", _dialogueLineSpacingPx);
         bodyBox.AddChild(_dialogueLabel);
 
         var bottomIndicatorRow = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -764,7 +808,7 @@ public partial class ShopView : Control
         // Typewriter progression
         if (_isTyping)
         {
-            float speed = _skipMode ? CharsPerSecond * 8f : CharsPerSecond;
+            float speed = _skipMode ? _charsPerSecond * 8f : _charsPerSecond;
             _visibleCharsFloat += speed * dt;
             int count = (int)_visibleCharsFloat;
             if (count >= _currentFullText.Length)
@@ -795,7 +839,7 @@ public partial class ShopView : Control
             else if (_autoMode)
             {
                 _autoWaitTimer += dt;
-                float hold = Math.Clamp(0.85f + _currentFullText.Length * 0.035f, 1.0f, 2.8f);
+                float hold = Math.Clamp(0.85f + _currentFullText.Length * 0.035f, 1.0f, 2.8f) * _autoHoldMultiplier;
                 if (_autoWaitTimer >= hold)
                 {
                     _autoWaitTimer = 0f;
@@ -1864,7 +1908,7 @@ public partial class ShopView : Control
             _lastTextSignature = signature;
             _autoWaitTimer = 0f;
 
-            if (InstantTextMode || !IsInsideTree())
+            if (InstantTextMode || _settingsInstantText || !IsInsideTree())
             {
                 FinishTypingCurrentLine();
             }

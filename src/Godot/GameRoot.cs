@@ -1,5 +1,6 @@
 using Godot;
 using Shopkeeper.Core;
+using Shopkeeper.Core.Models;
 using Shopkeeper.Core.State;
 using Shopkeeper.Core.Systems;
 using Shopkeeper.GodotUI.Views;
@@ -12,10 +13,12 @@ public partial class GameRoot : Control
 
     private GameSession _session = null!;
     private readonly DialogueHistory _history = new();
+    private readonly GameSettingsService _settingsService = new();
     private TitleView _titleView = null!;
     private ShopView _shopView = null!;
     private OverlaysView _overlaysView = null!;
     private EndingView _endingView = null!;
+    private SettingsView _settingsView = null!;
     private int _lastAutoSavedDay;
     private bool _suppressAutoSave;
 
@@ -25,6 +28,14 @@ public partial class GameRoot : Control
         MouseFilter = MouseFilterEnum.Ignore;
         Theme = ShopTheme.BuildTheme();
 
+        var allArgs = OS.GetCmdlineUserArgs().Concat(OS.GetCmdlineArgs()).ToArray();
+        bool isSmokeTest = allArgs.Contains("--smoke-test");
+        var captureArg = allArgs.FirstOrDefault(a => a.StartsWith("--capture-screenshots=", StringComparison.Ordinal));
+        bool isCaptureMode = !string.IsNullOrWhiteSpace(captureArg);
+
+        _settingsService.SuppressPersistence = isSmokeTest || isCaptureMode;
+        _settingsService.SuppressWindowChanges = isSmokeTest || isCaptureMode;
+
         var data = DataLoader.LoadGameData();
         _session = new GameSession(data);
         _session.StateChanged += OnStateChanged;
@@ -33,18 +44,29 @@ public partial class GameRoot : Control
         _titleView = new TitleView();
         _titleView.StartNewRequested += StartFreshGame;
         _titleView.ContinueRequested += LoadSavedGame;
+        _titleView.OpenSettingsRequested += () => _settingsView.Open(SettingsContext.Title);
         _titleView.QuitRequested += () => GetTree().Quit();
         AddChild(_titleView);
 
-        _overlaysView = new OverlaysView();
+        _settingsView = new SettingsView();
+        _settingsView.Bind(_settingsService);
+        _settingsView.SaveRequested += SaveCurrentGame;
+        _settingsView.ReturnToTitleRequested += ShowTitle;
+        _settingsView.QuitRequested += () => GetTree().Quit();
+
+        _overlaysView = new OverlaysView
+        {
+            IsBlockedByTopModal = () => _settingsView.IsOpen
+        };
         _overlaysView.Bind(_session, _history);
 
         _shopView = new ShopView
         {
             Visible = false,
-            IsOverlayBlockingInput = () => _overlaysView.IsOpen
+            IsOverlayBlockingInput = () => _overlaysView.IsOpen || _settingsView.IsOpen
         };
         _shopView.Bind(_session);
+        _settingsService.SettingsChanged += _shopView.ApplySettings;
         _shopView.OpenInventoryRequested += () => _overlaysView.Open(OverlayMode.Inventory);
         _shopView.OpenCommissionsRequested += () => _overlaysView.Open(OverlayMode.Commissions);
         _shopView.OpenPaperMailRequested += () => _overlaysView.Open(OverlayMode.PaperAndMail);
@@ -52,6 +74,7 @@ public partial class GameRoot : Control
         _shopView.OpenLettersRequested += () => _overlaysView.Open(OverlayMode.Letters);
         _shopView.OpenLedgerRequested += () => _overlaysView.Open(OverlayMode.Ledger);
         _shopView.OpenBacklogRequested += () => _overlaysView.Open(OverlayMode.Backlog);
+        _shopView.OpenSettingsRequested += OpenInGameSettings;
         _shopView.SaveRequested += SaveCurrentGame;
         _shopView.ChoiceSelectedForLog += text =>
             _history.RecordLine(_session.State.Day, "阿林", text, LogEntryKind.Choice);
@@ -59,28 +82,65 @@ public partial class GameRoot : Control
 
         _endingView = new EndingView { Visible = false };
         _endingView.ReturnToTitleRequested += ShowTitle;
+        _endingView.OpenSettingsRequested += () => _settingsView.Open(SettingsContext.Ending);
         AddChild(_endingView);
 
         AddChild(_overlaysView);
+        AddChild(_settingsView);
 
+        _settingsService.Initialize();
         ShowTitle();
 
         // Headless/CLI smoke test hook for automated verification via Godot runtime
-        var allArgs = OS.GetCmdlineUserArgs().Concat(OS.GetCmdlineArgs()).ToArray();
-        if (allArgs.Contains("--smoke-test"))
+        if (isSmokeTest)
         {
             _suppressAutoSave = true;
             _ = RunSmokeTestAndQuit();
             return;
         }
 
-        var captureArg = allArgs.FirstOrDefault(a => a.StartsWith("--capture-screenshots=", StringComparison.Ordinal));
-        if (!string.IsNullOrWhiteSpace(captureArg))
+        if (isCaptureMode)
         {
             _suppressAutoSave = true;
-            var outDir = captureArg["--capture-screenshots=".Length..];
+            var outDir = captureArg!["--capture-screenshots=".Length..];
             _ = CaptureScreenshotsAndQuit(outDir);
         }
+    }
+
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
+        {
+            if (_settingsView.IsOpen)
+            {
+                return;
+            }
+
+            if (_shopView.Visible)
+            {
+                OpenInGameSettings();
+                GetViewport().SetInputAsHandled();
+            }
+            else if (_endingView.Visible)
+            {
+                _settingsView.Open(SettingsContext.Ending);
+                GetViewport().SetInputAsHandled();
+            }
+            else if (_titleView.Visible)
+            {
+                _settingsView.Open(SettingsContext.Title);
+                GetViewport().SetInputAsHandled();
+            }
+        }
+    }
+
+    private void OpenInGameSettings()
+    {
+        _shopView.ResetPlaybackModes();
+        bool canSave = _session.State.Phase is GamePhase.MorningBriefing
+            or GamePhase.CustomerServe
+            or GamePhase.ClosingSettlement;
+        _settingsView.Open(SettingsContext.InGame, canSave);
     }
 
     private void StartFreshGame()
@@ -101,7 +161,9 @@ public partial class GameRoot : Control
 
     private void ShowTitle()
     {
-        _overlaysView.Close();
+        _settingsView.Close();
+        _overlaysView.ForceClose();
+        _shopView.ResetPlaybackModes();
         _titleView.Visible = true;
         _shopView.Visible = false;
         _endingView.Visible = false;
@@ -123,7 +185,10 @@ public partial class GameRoot : Control
     {
         var phase = _session.State.Phase;
 
-        if (!_suppressAutoSave && phase == GamePhase.MorningBriefing && _session.State.Day != _lastAutoSavedDay)
+        if (!_suppressAutoSave &&
+            _settingsService.Current.AutoSaveDaily &&
+            phase == GamePhase.MorningBriefing &&
+            _session.State.Day != _lastAutoSavedDay)
         {
             _lastAutoSavedDay = _session.State.Day;
             SaveCurrentGame();
@@ -406,8 +471,77 @@ public partial class GameRoot : Control
         var vpRect = _shopView.ChoiceViewportGlobalRect;
         if (!AssertCheck(vpRect.Position.Y >= 100f && vpRect.End.Y <= 468f, $"Expected 6-choice viewport contained within Y=104..464, got {vpRect.Position.Y}..{vpRect.End.Y}")) return;
 
+        // Verify Settings page: audio buses, entry points, Esc/right-click layering, live settings effects, and Return-to-Title confirmation
+        if (!AssertCheck(AudioServer.GetBusIndex(GameSettingsService.BgmBusName) >= 0, "BGM audio bus registered")) return;
+        if (!AssertCheck(AudioServer.GetBusIndex(GameSettingsService.SfxBusName) >= 0, "SFX audio bus registered")) return;
+
+        var shopSettingsBtn = _shopView.FindChild("SettingsButton", owned: false) as Button;
+        if (!AssertCheck(shopSettingsBtn is not null, "ShopView Top HUD has SettingsButton")) return;
+        var titleSettingsBtn = _titleView.FindChild("SettingsButton", owned: false) as Button;
+        if (!AssertCheck(titleSettingsBtn is not null, "TitleView has SettingsButton")) return;
+        var endingSettingsBtn = _endingView.FindChild("SettingsButton", owned: false) as Button;
+        if (!AssertCheck(endingSettingsBtn is not null, "EndingView has SettingsButton")) return;
+
+        // Esc closes non-Settlement overlay first without opening Settings, then second Esc opens Settings
+        _overlaysView.Open(OverlayMode.Inventory);
+        PushKeyPress(Key.Escape);
+        if (!AssertCheck(!_overlaysView.IsOpen && !_settingsView.IsOpen, "Esc closes Inventory overlay without opening Settings")) return;
+        PushKeyPress(Key.Escape);
+        if (!AssertCheck(_settingsView.IsOpen && _settingsView.CurrentContext == SettingsContext.InGame, "Esc in ShopView opens InGame Settings")) return;
+
+        // Right-click closes Settings without hiding ShopView UI
+        PushMouseClick(new Vector2(640, 360), MouseButton.Right);
+        if (!AssertCheck(!_settingsView.IsOpen && !_shopView.IsUiHidden, "Right-click closes Settings without hiding stage UI")) return;
+
+        // Live audio & dialogue settings application + ResetToDefaults
+        _settingsService.Update(s =>
+        {
+            s.MasterVolume = 0;
+            s.BgmVolume = 50;
+            s.DialogueFontSize = DialogueFontSizePreset.Large;
+            s.AutoSaveDaily = false;
+        });
+        int masterIdx = AudioServer.GetBusIndex(GameSettingsService.MasterBusName);
+        int bgmIdx = AudioServer.GetBusIndex(GameSettingsService.BgmBusName);
+        if (!AssertCheck(AudioServer.IsBusMute(masterIdx), "MasterVolume=0 mutes Master bus")) return;
+        if (!AssertCheck(!AudioServer.IsBusMute(bgmIdx) && AudioServer.GetBusVolumeDb(bgmIdx) < -5.5f, "BgmVolume=50 attenuates BGM bus dB")) return;
+        if (!AssertCheck(_shopView.CurrentDialogueFontSizePx == 23, $"Large dialogue font size applied (got {_shopView.CurrentDialogueFontSizePx})")) return;
+        _settingsService.ResetToDefaults();
+        if (!AssertCheck(!AudioServer.IsBusMute(masterIdx) && _shopView.CurrentDialogueFontSizePx == 20 && _settingsService.Current.AutoSaveDaily, "ResetToDefaults restores audio, font size, and auto-save")) return;
+
+        // Esc opens Settings over ClosingSettlement, closes back to Settlement, and two-click ReturnToTitle returns cleanly to TitleView
+        _overlaysView.Open(OverlayMode.Settlement);
+        PushKeyPress(Key.Escape);
+        if (!AssertCheck(_settingsView.IsOpen && _overlaysView.CurrentMode == OverlayMode.Settlement, "Esc opens Settings above Settlement")) return;
+        var returnTitleBtn = _settingsView.FindChild("SettingsReturnTitleButton", owned: false) as Button;
+        if (!AssertCheck(returnTitleBtn is not null, "SettingsView has SettingsReturnTitleButton")) return;
+        returnTitleBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!AssertCheck(_settingsView.IsOpen && returnTitleBtn.Text == "确认返回" && !_titleView.Visible, "First ReturnToTitle click arms confirmation")) return;
+        returnTitleBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!AssertCheck(!_settingsView.IsOpen && !_overlaysView.IsOpen && _titleView.Visible && !_shopView.Visible, "Second ReturnToTitle click returns to Title and force-closes Settlement")) return;
+
+        // TitleView settings entry point + Esc close
+        titleSettingsBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!AssertCheck(_settingsView.IsOpen && _settingsView.CurrentContext == SettingsContext.Title, "TitleView SettingsButton opens Title Settings")) return;
+        PushKeyPress(Key.Escape);
+        if (!AssertCheck(!_settingsView.IsOpen && _titleView.Visible, "Esc closes Title Settings")) return;
+
+        // EndingView settings entry point + Esc close
+        _titleView.Visible = false;
+        _endingView.Visible = true;
+        endingSettingsBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!AssertCheck(_settingsView.IsOpen && _settingsView.CurrentContext == SettingsContext.Ending, "EndingView SettingsButton opens Ending Settings")) return;
+        PushKeyPress(Key.Escape);
+        if (!AssertCheck(!_settingsView.IsOpen && _endingView.Visible, "Esc closes Ending Settings")) return;
+
         GD.Print($"[SmokeTest] PASS! Day={_session.State.Day}, Cash={_session.State.Cash}, Queue={_session.State.TodayQueue.Count}, ItemsLoaded={_session.Data.Items.Count}, AssetsLoaded={assetsLoaded}/{assetsExpected}");
         GetTree().Quit(0);
+    }
+
+    private void PushKeyPress(Key key)
+    {
+        GetViewport().PushInput(new InputEventKey { Keycode = key, Pressed = true });
+        GetViewport().PushInput(new InputEventKey { Keycode = key, Pressed = false });
     }
 
     private void PushMouseClick(Vector2 pos, MouseButton button)
@@ -465,6 +599,11 @@ public partial class GameRoot : Control
         await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "01_title.png"));
 
+        _settingsView.Open(SettingsContext.Title);
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "01b_title_settings.png"));
+        _settingsView.Close();
+
         _history.Clear();
         _session.StartNewGame(1995);
         await WaitFrames(2);
@@ -502,6 +641,11 @@ public partial class GameRoot : Control
             await WaitFrames(2);
             GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "03b_avg_linear.png"));
         }
+
+        OpenInGameSettings();
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "03c_ingame_settings.png"));
+        _settingsView.Close();
 
         // Advance through story dialogue to reach a trade visit
         int guard = 0;

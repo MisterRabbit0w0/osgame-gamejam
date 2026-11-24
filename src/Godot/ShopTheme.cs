@@ -48,6 +48,9 @@ public static class ShopTheme
 
     private static SystemFont? _fontRegular;
     private static SystemFont? _fontSemibold;
+    private static Texture2D? _sliderGrabberNormal;
+    private static Texture2D? _sliderGrabberHighlight;
+    private static Texture2D? _sliderGrabberDisabled;
 
     public static SystemFont FontRegular => _fontRegular ??= new SystemFont
     {
@@ -304,6 +307,84 @@ public static class ShopTheme
         btn.AddThemeColorOverride("font_hover_color", StageInk);
         btn.AddThemeColorOverride("font_pressed_color", StageInk);
         btn.AddThemeColorOverride("font_disabled_color", new Color(0.58f, 0.50f, 0.43f, 0.72f));
+    }
+
+    public static void StyleStageSlider(HSlider slider)
+    {
+        var track = new StyleBoxFlat
+        {
+            BgColor = StageSurface,
+            BorderColor = StageRule,
+            BorderWidthLeft = 1,
+            BorderWidthRight = 1,
+            BorderWidthTop = 1,
+            BorderWidthBottom = 1,
+            CornerRadiusTopLeft = RadiusSmall,
+            CornerRadiusTopRight = RadiusSmall,
+            CornerRadiusBottomLeft = RadiusSmall,
+            CornerRadiusBottomRight = RadiusSmall,
+            ContentMarginTop = 3,
+            ContentMarginBottom = 3
+        };
+        var fill = new StyleBoxFlat
+        {
+            BgColor = StampRed,
+            BorderColor = StampRedPressed,
+            BorderWidthLeft = 1,
+            BorderWidthTop = 1,
+            BorderWidthBottom = 1,
+            CornerRadiusTopLeft = RadiusSmall,
+            CornerRadiusBottomLeft = RadiusSmall,
+            ContentMarginTop = 3,
+            ContentMarginBottom = 3
+        };
+        var fillHover = new StyleBoxFlat
+        {
+            BgColor = StampRedHover,
+            BorderColor = StageInkBrass,
+            BorderWidthLeft = 1,
+            BorderWidthTop = 1,
+            BorderWidthBottom = 1,
+            CornerRadiusTopLeft = RadiusSmall,
+            CornerRadiusBottomLeft = RadiusSmall,
+            ContentMarginTop = 3,
+            ContentMarginBottom = 3
+        };
+
+        slider.AddThemeStyleboxOverride("slider", track);
+        slider.AddThemeStyleboxOverride("grabber_area", fill);
+        slider.AddThemeStyleboxOverride("grabber_area_highlight", fillHover);
+        slider.AddThemeIconOverride("grabber", _sliderGrabberNormal ??= CreateSliderGrabberTexture(StageInk, StageInkBrass));
+        slider.AddThemeIconOverride("grabber_highlight", _sliderGrabberHighlight ??= CreateSliderGrabberTexture(Colors.White, StageInkBrass));
+        slider.AddThemeIconOverride("grabber_disabled", _sliderGrabberDisabled ??= CreateSliderGrabberTexture(StageInkMuted, StageRule));
+        slider.AddThemeConstantOverride("center_grabber", 0);
+    }
+
+    private static Texture2D CreateSliderGrabberTexture(Color fill, Color border)
+    {
+        const int w = 12;
+        const int h = 18;
+        var img = Image.CreateEmpty(w, h, false, Image.Format.Rgba8);
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                bool corner = (x == 0 || x == w - 1) && (y == 0 || y == h - 1);
+                if (corner)
+                {
+                    img.SetPixel(x, y, Colors.Transparent);
+                }
+                else if (x == 0 || x == w - 1 || y == 0 || y == h - 1)
+                {
+                    img.SetPixel(x, y, border);
+                }
+                else
+                {
+                    img.SetPixel(x, y, fill);
+                }
+            }
+        }
+        return ImageTexture.CreateFromImage(img);
     }
 
     public static Label MakeHeading(string text, int fontSize = 20, Color? color = null)

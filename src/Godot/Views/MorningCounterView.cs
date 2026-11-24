@@ -64,7 +64,7 @@ public partial class MorningCounterView : Control
         DrawColoredPolygon(surface, new Color("7B492A"));
         if (_wood is not null)
         {
-            Vector2[] grain = [new(0.62f, 0.60f), new(0.89f, 0.60f), new(0.89f, 0.81f), new(0.62f, 0.81f)];
+            Vector2[] grain = [new(0.38f, 0.84f), new(0.94f, 0.84f), new(0.94f, 0.99f), new(0.38f, 0.99f)];
             Color[] light = [new(1.02f, 0.92f, 0.80f), new(0.90f, 0.80f, 0.71f), new(0.80f, 0.68f, 0.58f), new(1.04f, 0.94f, 0.82f)];
             DrawPolygon(surface, light, grain, _wood);
         }

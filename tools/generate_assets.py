@@ -82,10 +82,11 @@ def build_asset_specs() -> List[AssetSpec]:
     backgrounds = [
         (
             "shop_bg",
-            "Interior of a cozy 1990s Chinese rural town general store seen from behind a worn warm wooden counter, "
-            "tall rustic wooden shelves stocked with retro glass candy jars, enamel mugs, red thermoses, and vintage tins, "
-            "warm late-afternoon golden sunlight streaming through a wooden lattice window onto plaster walls and aged timber floor, "
-            "hanging warm tungsten bulb, nostalgic peaceful village shop interior.",
+            "First-person POV standing behind the shopkeeper's wooden counter looking outward toward the front entrance of a cozy 1990s Chinese rural town general store. "
+            "At the very bottom foreground edge (bottom 15% of the frame), only the smooth worn honey-wood tabletop surface of the counter right beneath the camera is visible, clean and unobstructed in the middle, with a small vintage wooden abacus tucked at the far bottom-left corner. "
+            "Looking forward across the counter into the customer area: aged wooden plank floor bathed in warm afternoon sunlight, leading to wide-open folding wooden storefront doors in the center background opening out onto a quiet 1990s stone-paved Chinese small-town lane with potted green plants by the threshold and sunlit whitewashed tile-roof houses across the quiet empty street. "
+            "Flanking the far left and far right walls (keeping the center clear): rustic dark wooden side shelves stocked with retro glass candy jars, red thermoses, white enamel mugs, and woven baskets, with a wooden lattice window on the left wall casting warm golden afternoon sunbeams across the shop floor. "
+            "Overhead: warm timber ceiling beams and a hanging tungsten pendant lamp with a vintage enamel shade.",
         ),
         (
             "title_bg",
@@ -107,7 +108,8 @@ def build_asset_specs() -> List[AssetSpec]:
             )
         )
 
-    # AI-generated story character portraits (8) matching data/customers.json story portraitKeys;
+    # Story character portraits (8) matching data/customers.json story portraitKeys
+    # (replaced in-repo with simple silhouette placeholders pending hand-drawn art);
     # ordinary customer portraits (npc_*) are hand-drawn assets.
     characters = [
         (

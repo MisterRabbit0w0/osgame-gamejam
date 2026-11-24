@@ -2,11 +2,11 @@
 
 本清单依据 [IDEA.md](IDEA.md)、`data/` 全部策划与 Markdown 对话剧本以及 `src/Godot/` 表现层代码盘点而成。
 
-当前仓库内已有 **33 个美术 PNG 文件**（背景 2 张、美术字 2 个、角色基础立绘 13 张、物品平涂图标 16 个），其中 **5 张普通顾客立绘为人工绘制，其余 28 张为 AI 生成**；音频目录 [assets/audio/](../assets/audio/.gitkeep) 为空，尚未编写音频播放逻辑。
+当前仓库内已有 **33 个美术 PNG 文件**（背景 2 张、美术字 2 个、角色基础立绘 13 张、物品平涂图标 16 个），其中 **5 张普通顾客立绘为人工绘制，8 张剧情角色立绘现为简单人物剪影占位，其余 20 张（背景/美术字/物品图标）为 AI 生成**；音频目录 [assets/audio/](../assets/audio/.gitkeep) 为空，尚未编写音频播放逻辑。
 
 项目约定前提：
 - **游戏正式名称仍保持不定稿**：现用暂定名"守望小铺" / ShopKeeper，店名招牌字与宣传封面待正式定名后再出人工终稿。
-- **角色立绘画风口径交由画师统一**：本表只客观记录现有 AI 立绘的风格差异与局部瑕疵，不做画风预设。
+- **角色立绘画风口径交由画师统一**：5 张普通顾客已采用赛璐璐平涂手绘，8 位剧情角色现统一替换为简单人物剪影占位，待画师按统一画风出图替换。
 - **立绘差分已对接剧本字段**：代码已按 Markdown 对话中的 `- portrait:` 与 `- expression:` 字段自动加载差分图并安全回退（规则见 [DIALOGUE_GUIDE.md](DIALOGUE_GUIDE.md)），画师只需按约定文件名放入 `assets/sprites/characters/` 即可即时生效。
 
 表格列说明：
@@ -21,13 +21,13 @@
 | 资产大类 | 需要（总计） | 必需 | 推荐 / 可选 | 暂缓 | 人工产出（现状） | AI产出（现状） | 缺口 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 场景与结局插画 | 9 张 | 4 张 | 4 张 | 1 张 | 0 张 | 2 张 | 7 张 |
-| 角色立绘与表情差分 | 36 张 | 22 张 | 14 张 | 0 | 5 张 | 8 张 | 23 张 |
+| 角色立绘与表情差分 | 36 张 | 22 张 | 14 张 | 0 | 5 张（普通顾客） | 0（8 张剪影占位） | 31 张 |
 | 物品平涂图标 | 19 个 | 16 个 | 0 | 3 个 | 0 个 | 16 个 | 3 个（暂缓） |
 | UI、美术字、道具、字体与包装 | 13 项 | 5 项 | 8 项 | 0 | 0 项 | 2 项 | 11 项 |
 | 背景音乐 BGM | 9 首 | 6 首 | 2 首 | 1 首 | 0 首 | 0 首 | 9 首 |
 | 环境音 Ambience | 3 条 | 0 | 3 条 | 0 | 0 条 | 0 条 | 3 条 |
 | 交互与剧情音效 SFX | 23 个 | 14 个 | 9 个 | 0 | 0 个 | 0 个 | 23 个 |
-| **合计** | **112 项** | **67 项** | **40 项** | **5 项** | **5（普通顾客立绘）** | **28（美术）** | **79 项** |
+| **合计** | **112 项** | **67 项** | **40 项** | **5 项** | **5（普通顾客立绘）** | **20（背景/字/物品）** | **87 项** |
 
 ---
 
@@ -38,7 +38,7 @@
 | 资产项 | 规格与用途 | 需要 | 人工产出 | AI产出 | 现状路径与备注 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 标题外景 `title_bg` | 1280×720 PNG，黄昏街角小铺外景，用于标题界面 | 1 张，必需 | 0，可保留或由画师细修街景细节 | 已产出 1 张 | [title_bg.png](../assets/sprites/backgrounds/title_bg.png)，目前也被结局页复用 |
-| 店内主场景午后 `shop_bg` | 1280×720 PNG，柜台后视角，日常营业主背景 | 1 张，必需 | 0，建议人工精修，清除最右侧海报乱码与罐体伪汉字 | 已产出 1 张 | [shop_bg.png](../assets/sprites/backgrounds/shop_bg.png)，目前晨间与打烊仅靠代码叠暗色遮罩 |
+| 店内主场景午后 `shop_bg` | 1280×720 PNG，柜台后视角，日常营业主背景 | 1 张，必需 | 0，可保留或由画师细修 | 已产出 1 张 | [shop_bg.png](../assets/sprites/backgrounds/shop_bg.png)，已替换为站在柜台后朝店门外望出的视角，晨间与打烊仍靠代码叠遮罩 |
 | 店内场景晨间版 `shop_bg_morning` | 1280×720 PNG，清亮晨光，晨间备货阶段 | 1 张，推荐 | 0，可基于主场景人工重绘晨间光影 | 0，可AI图生图初版 | 替代 `ShopView.cs` 的 `MorningVeil` 纯色遮罩 |
 | 店内场景夜灯打烊版 `shop_bg_dusk` | 1280×720 PNG，窗外暮色、暖黄钨丝灯点亮，打烊结算用 | 1 张，推荐 | 0，可基于主场景人工绘制暖灯受光 | 0，可AI图生图初版 | 呼应第20日"留盏柜台灯"意象，替代 `DuskVeil` |
 | 圆满结局 CG `ending_good_cg` | 1280×720 PNG，第20日期满父子在暖灯柜台后泡茶对账 | 1 张，必需 | 0，强烈建议人工绘制 | 0，不建议纯AI，双人同框易崩 | `EndingView.cs` 现复用 `title_bg.png`，对应 [endings.json](../data/endings.json) |
@@ -47,23 +47,22 @@
 | 支线二收音机亮灯特写 CG | 1280×720 PNG，老李拧开红灯收音机、暖光与评书声漾开 | 1 张，可选 | 0，建议人工绘制 | 0，可AI辅助构图 | 对应 [sq2_li_deliver_radio.md](../data/dialogues_md/sq2_li_deliver_radio.md) |
 | 旧仓库场景 `warehouse_bg` | 1280×720 PNG，落灰老木架、旧纸箱与手电光斑 | 1 张，暂缓 | 0，暂缓 | 0，可AI初版 | 支线六及 `IAfterHoursActivity` 实装时补齐 |
 
-### 2.2 角色基础立绘（现有 13 人：剧情角色 8 张 + 普通顾客 5 张）
+### 2.2 角色基础立绘（现有 13 人：剧情角色 8 张剪影占位 + 普通顾客 5 张手绘）
 
-现有立绘抽检记录（供画师统一定调与重绘时参考）：
-1. 普通顾客与剧情立绘现状：5 张新增普通顾客立绘（`npc_child_001`、`npc_female_001`、`npc_female_002`、`npc_male_001`、`npc_male_002`）已统一采用赛璐璐平涂手绘风，已替代原普通顾客李大娘/小赵，并将王婶、张叔调整为纯主线剧情角色；其余 8 张剧情角色立绘仍为 AI 生成，其中 `town_aunt.png`、`collector.png` 偏日系赛璐璐、画至腰部，其余 6 张偏厚涂写实大头胸像。
-2. 情绪与首场剧情冲突：`oldman_son.png` 带微笑，但首场戏是告知父亲去世；`neighbor_li.png` 带微笑，但首场戏是下班酗酒颓丧倾诉。
-3. 局部瑕疵记录：`poor_zhou.png` 右下角袖口残留浅色水印字；`collector.png` 下缘双肘悬空未贴底边；`npc_male_002.png` 已修复顶部发尖裁边并补足上边距，但偏年轻热血的背心与创可贴造型若需更贴近 90 年代乡镇质感可后续微调。
+现有立绘现状：
+1. 普通顾客与剧情立绘现状：5 张普通顾客立绘（`npc_child_001`、`npc_female_001`、`npc_female_002`、`npc_male_001`、`npc_male_002`）已统一采用赛璐璐平涂手绘风；其余 8 张剧情角色的非人工立绘已统一替换为 600×800 RGBA 简单人物剪影占位，待画师按统一画风绘制正式立绘。
+2. 局部微调备注：`npc_male_002.png` 已修复顶部发尖裁边并补足上边距，偏年轻热血的背心与创可贴造型若需更贴近 90 年代乡镇质感可后续微调。
 
 | 资产项 | 规格与用途 | 需要 | 人工产出 | AI产出 | 现状路径与备注 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| 周老伯 `oldman` | 600×800 RGBA，支线一核心角色，双数日老人 | 1 张，必需 | 0，由画师统一画风后重绘 | 已产出 1 张 | [oldman.png](../assets/sprites/characters/oldman.png) |
-| 周大哥 `oldman_son` | 600×800 RGBA，支线一，周老伯之子 | 1 张，必需 | 0，由画师统一画风重绘，默认神态偏克制 | 已产出 1 张 | [oldman_son.png](../assets/sprites/characters/oldman_son.png)，现状微笑与报丧剧情冲突 |
-| 老李 `neighbor_li` | 600×800 RGBA，支线二，机械厂酗酒邻居 | 1 张，必需 | 0，由画师统一画风重绘，初见显露倦容与胡茬 | 已产出 1 张 | [neighbor_li.png](../assets/sprites/characters/neighbor_li.png) |
-| 小周 `poor_zhou` | 600×800 RGBA，支线三，贫困打零工青年 | 1 张，必需 | 0，由画师重绘，过渡期至少清理右下角残字 | 已产出 1 张 | [poor_zhou.png](../assets/sprites/characters/poor_zhou.png)，右下角有浅色水印 |
-| 阿明 `collector` | 600×800 RGBA，支线四，老物件收集者 | 1 张，必需 | 0，由画师统一景别并贴底裁切 | 已产出 1 张 | [collector.png](../assets/sprites/characters/collector.png)，双肘悬空未贴底 |
-| 老陈 `reader_chen` | 600×800 RGBA，支线五，爱看报的镇民 | 1 张，必需 | 0，由画师统一画风与景别 | 已产出 1 张 | [reader_chen.png](../assets/sprites/characters/reader_chen.png) |
-| 王婶 `town_aunt` | 600×800 RGBA，邻街主妇，主线第1日与第20日剧情角色 | 1 张，必需 | 0，由画师统一画风重绘或精修 | 已产出 1 张 | [town_aunt.png](../assets/sprites/characters/town_aunt.png) |
-| 张叔 `town_uncle` | 600×800 RGBA，运输队司机，主线第9日中盘剧情角色 | 1 张，必需 | 0，由画师统一画风与景别 | 已产出 1 张 | [town_uncle.png](../assets/sprites/characters/town_uncle.png) |
+| 周老伯 `oldman` | 600×800 RGBA，支线一核心角色，双数日老人 | 1 张，必需 | 0，待画师绘制正式立绘 | 0 | [oldman.png](../assets/sprites/characters/oldman.png)，简单人物剪影占位 |
+| 周大哥 `oldman_son` | 600×800 RGBA，支线一，周老伯之子 | 1 张，必需 | 0，待画师绘制正式立绘，默认神态偏克制 | 0 | [oldman_son.png](../assets/sprites/characters/oldman_son.png)，简单人物剪影占位 |
+| 老李 `neighbor_li` | 600×800 RGBA，支线二，机械厂酗酒邻居 | 1 张，必需 | 0，待画师绘制正式立绘，初见显露倦容与胡茬 | 0 | [neighbor_li.png](../assets/sprites/characters/neighbor_li.png)，简单人物剪影占位 |
+| 小周 `poor_zhou` | 600×800 RGBA，支线三，贫困打零工青年 | 1 张，必需 | 0，待画师绘制正式立绘 | 0 | [poor_zhou.png](../assets/sprites/characters/poor_zhou.png)，简单人物剪影占位 |
+| 阿明 `collector` | 600×800 RGBA，支线四，老物件收集者 | 1 张，必需 | 0，待画师绘制正式立绘并贴底裁切 | 0 | [collector.png](../assets/sprites/characters/collector.png)，简单人物剪影占位 |
+| 老陈 `reader_chen` | 600×800 RGBA，支线五，爱看报的镇民 | 1 张，必需 | 0，待画师绘制正式立绘 | 0 | [reader_chen.png](../assets/sprites/characters/reader_chen.png)，简单人物剪影占位 |
+| 王婶 `town_aunt` | 600×800 RGBA，邻街主妇，主线第1日与第20日剧情角色 | 1 张，必需 | 0，待画师绘制正式立绘 | 0 | [town_aunt.png](../assets/sprites/characters/town_aunt.png)，简单人物剪影占位 |
+| 张叔 `town_uncle` | 600×800 RGBA，运输队司机，主线第9日中盘剧情角色 | 1 张，必需 | 0，待画师绘制正式立绘 | 0 | [town_uncle.png](../assets/sprites/characters/town_uncle.png)，简单人物剪影占位 |
 | 小梅 `npc_child_001` | 600×800 RGBA，普通顾客，邻街小学生 | 1 张，必需 | 已产出 1 张 | 0 | [npc_child_001.png](../assets/sprites/characters/npc_child_001.png)，已规范为小写键名 |
 | 林老师 `npc_female_001` | 600×800 RGBA，普通顾客，镇小学教师 | 1 张，必需 | 已产出 1 张 | 0 | [npc_female_001.png](../assets/sprites/characters/npc_female_001.png)，已规范为小写键名 |
 | 刘嫂 `npc_female_002` | 600×800 RGBA，普通顾客，巷口主妇 | 1 张，必需 | 已产出 1 张 | 0 | [npc_female_002.png](../assets/sprites/characters/npc_female_002.png)，已规范为小写键名 |
@@ -189,7 +188,7 @@
 1. **第一批（补齐核心缺口与情绪穿帮）**
    - 接入音频管理器并补齐 **6 首必需 BGM + 14 个必需 SFX**。
    - 打包 **1 套开源可商用中文字体**与**应用图标**。
-   - 由画师统一立绘规范后，优先补齐情绪冲突最明显的差分：`oldman_son_somber.png`、`neighbor_li_recovered.png`、老李与小周的核心负面/释怀表情，同时处理 `poor_zhou.png` 水印和 `shop_bg.png` 右侧乱码。
+   - 由画师统一立绘规范后，优先补齐 8 位剧情角色的正式立绘及关键表情差分：`oldman_son_somber.png`、`neighbor_li_recovered.png`、老李与小周的核心负面/释怀表情。
    - 人工绘制 **2 张结局 CG**（圆满结局父子泡茶、破产结局落卷闸门）。
 
 2. **第二批（完善演出与交互实体感）**

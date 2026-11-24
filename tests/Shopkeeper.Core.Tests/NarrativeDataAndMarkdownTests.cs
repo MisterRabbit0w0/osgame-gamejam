@@ -72,6 +72,93 @@ public sealed class NarrativeDataAndMarkdownTests
     }
 
     [Fact]
+    public void PortraitRulesAndValidator_ValidatePortraitKeysAndExpressions()
+    {
+        // Candidate fallback chain: exact variant+expression -> variant base -> customer base+expression -> customer base
+        var candidates = DialoguePortraitRules.GetCandidatePortraitKeys("neighbor_li_recovered", "Smile", "neighbor_li");
+        Assert.Equal(
+            new[] { "neighbor_li_recovered_smile", "neighbor_li_recovered", "neighbor_li_smile", "neighbor_li" },
+            candidates);
+
+        var sameBase = DialoguePortraitRules.GetCandidatePortraitKeys("oldman", "tired", "oldman");
+        Assert.Equal(new[] { "oldman_tired", "oldman" }, sameBase);
+
+        // Unknown node metadata key & invalid portrait/expression syntax fail loudly during Markdown parsing
+        const string badMetaKeyMd = """
+            ---
+            id: bad_meta
+            ---
+
+            ## start
+            - speaker: 周老伯
+            - expr: smile
+
+            正文
+            """;
+        Assert.Throws<FormatException>(() => DialogueMarkdown.Parse(badMetaKeyMd));
+
+        const string badExprMd = """
+            ---
+            id: bad_expr
+            ---
+
+            ## start
+            - speaker: 周老伯
+            - portrait: oldman
+            - expression: 微笑
+
+            正文
+            """;
+        Assert.Throws<FormatException>(() => DialogueMarkdown.Parse(badExprMd));
+
+        const string badPortraitMd = """
+            ---
+            id: bad_portrait
+            ---
+
+            ## start
+            - speaker: 周老伯
+            - portrait: ../oldman
+
+            正文
+            """;
+        Assert.Throws<FormatException>(() => DialogueMarkdown.Parse(badPortraitMd));
+
+        // GameDataValidator catches unknown portraitKey and unknown expression, while allowing customer variants
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        repo.Dialogues["portrait_check"] = new DialogueGraphDef
+        {
+            Id = "portrait_check",
+            EntryNodeId = "start",
+            Nodes = new Dictionary<string, DialogueNodeDef>
+            {
+                ["start"] = new DialogueNodeDef
+                {
+                    Id = "start",
+                    Speaker = "测试",
+                    PortraitKey = "ghost_npc",
+                    Expression = "smiel",
+                    Text = "拼写错误测试",
+                    NextNodeId = "variant_ok"
+                },
+                ["variant_ok"] = new DialogueNodeDef
+                {
+                    Id = "variant_ok",
+                    Speaker = "老李",
+                    PortraitKey = "neighbor_li_recovered",
+                    Expression = "grateful",
+                    Text = "合法形态变体测试"
+                }
+            }
+        };
+
+        var errors = GameDataValidator.Validate(repo);
+        Assert.Contains(errors, e => e.Contains("ghost_npc"));
+        Assert.Contains(errors, e => e.Contains("smiel"));
+        Assert.DoesNotContain(errors, e => e.Contains("neighbor_li_recovered"));
+    }
+
+    [Fact]
     public void AllMarkdownDialogues_MatchJsonDialoguesAndRoundTripLosslessly()
     {
         var dataDir = LocateDataDir();

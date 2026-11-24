@@ -1,5 +1,6 @@
 using Godot;
 using Shopkeeper.Core.Models;
+using Shopkeeper.Core.Systems;
 
 namespace Shopkeeper.GodotUI;
 
@@ -27,6 +28,29 @@ public static class AssetCatalog
     {
         if (string.IsNullOrWhiteSpace(portraitKey)) return null;
         return LoadTexture($"{CharactersDir}{portraitKey}.png");
+    }
+
+    public static Texture2D? GetCharacterPortrait(
+        string portraitKey,
+        string? expression,
+        string? fallbackPortraitKey = null) =>
+        GetCharacterPortraitWithKey(portraitKey, expression, fallbackPortraitKey).Texture;
+
+    public static (Texture2D? Texture, string ResolvedKey) GetCharacterPortraitWithKey(
+        string portraitKey,
+        string? expression,
+        string? fallbackPortraitKey = null)
+    {
+        foreach (var candidate in DialoguePortraitRules.GetCandidatePortraitKeys(portraitKey, expression, fallbackPortraitKey))
+        {
+            var texture = LoadTexture($"{CharactersDir}{candidate}.png");
+            if (texture is not null)
+            {
+                return (texture, candidate);
+            }
+        }
+
+        return (null, string.Empty);
     }
 
     public static Texture2D? GetItemIcon(string itemId)

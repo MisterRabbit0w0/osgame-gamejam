@@ -51,9 +51,40 @@ VALID_CATEGORIES = {
     "misc": "Misc",
 }
 
-NODE_META_RE = re.compile(r"^-\s*([a-zA-Z]+)\s*:(.*)$")
+VALID_EXPRESSIONS = (
+    "neutral",
+    "warm",
+    "smile",
+    "tired",
+    "somber",
+    "grateful",
+    "hopeful",
+    "nervous",
+    "ashamed",
+    "excited",
+    "curious",
+)
+VALID_EXPRESSION_SET = set(VALID_EXPRESSIONS)
+
+KEY_FORMAT_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+NODE_META_RE = re.compile(r"^-\s*([a-zA-Z_]+)\s*:(.*)$")
 CHOICE_HEADER_RE = re.compile(r"^-\s*\[(.*)\](?:\s*->\s*(\S+))?\s*$")
-CHOICE_META_RE = re.compile(r"^\s+-\s*([a-zA-Z]+)\s*:(.*)$")
+CHOICE_META_RE = re.compile(r"^\s+-\s*([a-zA-Z_]+)\s*:(.*)$")
+
+
+def is_valid_key_format(value: str) -> bool:
+    return bool(value and KEY_FORMAT_RE.match(value))
+
+
+def is_known_portrait_key(portrait_key: str, known_portrait_keys: set[str]) -> bool:
+    if not is_valid_key_format(portrait_key):
+        return False
+    if portrait_key in known_portrait_keys:
+        return True
+    for base_key in known_portrait_keys:
+        if portrait_key.startswith(base_key + "_") and len(portrait_key) > len(base_key) + 1:
+            return True
+    return False
 
 
 def is_html_comment(trimmed: str) -> bool:
@@ -304,11 +335,22 @@ def parse_markdown(markdown: str, source: str = "<markdown>", fallback_id: str =
                     seen_node_meta = True
                     continue
                 if nkey in ("portrait", "portraitkey"):
+                    if nval and not is_valid_key_format(nval):
+                        raise ValueError(
+                            f"{source}:{line_no}: Invalid portrait key '{nval}'. "
+                            "Expected lowercase ASCII snake_case (e.g. 'oldman' or 'neighbor_li_recovered')."
+                        )
                     current_node["portraitKey"] = nval
                     seen_node_meta = True
                     continue
                 if nkey == "expression":
-                    current_node["expression"] = nval or "neutral"
+                    expr = (nval or "neutral").lower()
+                    if not is_valid_key_format(expr):
+                        raise ValueError(
+                            f"{source}:{line_no}: Invalid expression '{nval}'. "
+                            "Expected lowercase ASCII identifier (e.g. 'neutral', 'warm', 'smile')."
+                        )
+                    current_node["expression"] = expr
                     seen_node_meta = True
                     continue
                 if nkey in ("enter", "onenter"):
@@ -319,6 +361,10 @@ def parse_markdown(markdown: str, source: str = "<markdown>", fallback_id: str =
                     current_node["nextNodeId"] = nval or None
                     seen_node_meta = True
                     continue
+                raise ValueError(
+                    f"{source}:{line_no}: Unknown node metadata key '{nm.group(1)}'. "
+                    "Expected one of: speaker, portrait, expression, enter, next."
+                )
             in_node_meta = False
 
         body_lines.append(line)
@@ -465,6 +511,7 @@ def validate_dialogue_graph(
     items_by_id: dict[str, dict[str, Any]],
     commissions_by_id: set[str],
     source: str,
+    known_portrait_keys: set[str] | None = None,
 ) -> list[str]:
     errors: list[str] = []
     gid = graph.get("id", "")
@@ -493,6 +540,21 @@ def validate_dialogue_graph(
 
     for nid, node in nodes.items():
         ctx = f"{source} ({gid}::{nid})"
+        portrait_key = (node.get("portraitKey") or "").strip()
+        if portrait_key:
+            if known_portrait_keys:
+                if not is_known_portrait_key(portrait_key, known_portrait_keys):
+                    errors.append(f"{ctx}: portraitKey '{portrait_key}' does not match any customer portraitKey in customers.json.")
+            elif not is_valid_key_format(portrait_key):
+                errors.append(f"{ctx}: invalid portraitKey '{portrait_key}'.")
+
+        expr = (node.get("expression") or "neutral").strip().lower()
+        if expr not in VALID_EXPRESSION_SET:
+            errors.append(
+                f"{ctx}: unknown expression '{node.get('expression')}'. "
+                f"Allowed: {', '.join(VALID_EXPRESSIONS)}."
+            )
+
         next_id = node.get("nextNodeId")
         if next_id and next_id not in nodes:
             errors.append(f"{ctx}: nextNodeId '{next_id}' does not exist.")
@@ -512,7 +574,9 @@ def validate_dialogue_graph(
     return errors
 
 
-def load_reference_tables(data_dir: Path) -> tuple[dict[str, dict[str, Any]], set[str], set[str], list[dict[str, Any]]]:
+def load_reference_tables(
+    data_dir: Path,
+) -> tuple[dict[str, dict[str, Any]], set[str], set[str], set[str], list[dict[str, Any]]]:
     items_path = data_dir / "items.json"
     comm_path = data_dir / "commissions.json"
     cust_path = data_dir / "customers.json"
@@ -520,9 +584,11 @@ def load_reference_tables(data_dir: Path) -> tuple[dict[str, dict[str, Any]], se
 
     items = {i["id"]: i for i in json.loads(items_path.read_text(encoding="utf-8"))} if items_path.exists() else {}
     comms = {c["id"] for c in json.loads(comm_path.read_text(encoding="utf-8"))} if comm_path.exists() else set()
-    custs = {c["id"] for c in json.loads(cust_path.read_text(encoding="utf-8"))} if cust_path.exists() else set()
+    cust_list = json.loads(cust_path.read_text(encoding="utf-8")) if cust_path.exists() else []
+    custs = {c["id"] for c in cust_list}
+    portrait_keys = {c["portraitKey"].strip() for c in cust_list if c.get("portraitKey", "").strip()}
     sched = json.loads(sched_path.read_text(encoding="utf-8")) if sched_path.exists() else []
-    return items, comms, custs, sched
+    return items, comms, custs, portrait_keys, sched
 
 
 def cmd_export(args: argparse.Namespace) -> int:
@@ -585,7 +651,7 @@ def cmd_import(args: argparse.Namespace) -> int:
         print("No Markdown (.md) dialogue files found to import.", file=sys.stderr)
         return 1
 
-    items_by_id, comms_by_id, _, _ = load_reference_tables(data_dir)
+    items_by_id, comms_by_id, _, portrait_keys, _ = load_reference_tables(data_dir)
     parsed_graphs: list[tuple[Path, dict[str, Any]]] = []
     errors: list[str] = []
 
@@ -593,7 +659,7 @@ def cmd_import(args: argparse.Namespace) -> int:
         try:
             graph = parse_markdown(mf.read_text(encoding="utf-8"), source=str(mf), fallback_id=mf.stem)
             if items_by_id:
-                errors.extend(validate_dialogue_graph(graph, items_by_id, comms_by_id, str(mf)))
+                errors.extend(validate_dialogue_graph(graph, items_by_id, comms_by_id, str(mf), portrait_keys))
             parsed_graphs.append((mf, graph))
         except ValueError as exc:
             errors.append(str(exc))
@@ -616,14 +682,14 @@ def cmd_check(args: argparse.Namespace) -> int:
     json_dir = Path(args.json_dir)
     md_dir = Path(args.md_dir)
 
-    items_by_id, comms_by_id, custs_by_id, schedule = load_reference_tables(data_dir)
+    items_by_id, comms_by_id, custs_by_id, portrait_keys, schedule = load_reference_tables(data_dir)
     errors: list[str] = []
 
     json_graphs: dict[str, dict[str, Any]] = {}
     for jf in sorted(json_dir.glob("*.json")):
         graph = json.loads(jf.read_text(encoding="utf-8"))
         json_graphs[graph["id"]] = graph
-        errors.extend(validate_dialogue_graph(graph, items_by_id, comms_by_id, str(jf)))
+        errors.extend(validate_dialogue_graph(graph, items_by_id, comms_by_id, str(jf), portrait_keys))
 
     for evt in schedule:
         eid = evt.get("id", "<unnamed>")
@@ -641,7 +707,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     for mf in md_files:
         try:
             md_graph = parse_markdown(mf.read_text(encoding="utf-8"), source=str(mf), fallback_id=mf.stem)
-            errors.extend(validate_dialogue_graph(md_graph, items_by_id, comms_by_id, str(mf)))
+            errors.extend(validate_dialogue_graph(md_graph, items_by_id, comms_by_id, str(mf), portrait_keys))
             gid = md_graph["id"]
             if gid not in json_graphs:
                 errors.append(

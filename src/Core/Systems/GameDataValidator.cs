@@ -35,8 +35,18 @@ public static class GameDataValidator
             }
         }
 
+        var knownPortraitKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var customer in repo.Customers.Values)
         {
+            if (string.IsNullOrWhiteSpace(customer.PortraitKey) || !DialoguePortraitRules.IsValidKeyFormat(customer.PortraitKey))
+            {
+                errors.Add($"Customer '{customer.Id}' has invalid portraitKey '{customer.PortraitKey}'.");
+            }
+            else
+            {
+                knownPortraitKeys.Add(customer.PortraitKey.Trim());
+            }
+
             foreach (var itemId in customer.SellPoolItemIds)
             {
                 if (!repo.Items.ContainsKey(itemId))
@@ -81,6 +91,16 @@ public static class GameDataValidator
                 if (!string.Equals(nodeKey, node.Id, StringComparison.Ordinal))
                 {
                     errors.Add($"Dialogue '{graph.Id}' node key '{nodeKey}' mismatches node.Id '{node.Id}'.");
+                }
+                if (!string.IsNullOrWhiteSpace(node.PortraitKey) &&
+                    !DialoguePortraitRules.IsKnownPortraitKey(node.PortraitKey, knownPortraitKeys))
+                {
+                    errors.Add($"Dialogue '{graph.Id}' node '{node.Id}' references unknown or invalid portraitKey '{node.PortraitKey}'.");
+                }
+                if (!DialoguePortraitRules.IsAllowedExpression(node.Expression))
+                {
+                    var allowed = string.Join(", ", DialoguePortraitRules.CanonicalExpressions);
+                    errors.Add($"Dialogue '{graph.Id}' node '{node.Id}' has unknown expression '{node.Expression}'. Allowed: {allowed}.");
                 }
                 if (!string.IsNullOrWhiteSpace(node.NextNodeId) && !graph.Nodes.ContainsKey(node.NextNodeId))
                 {

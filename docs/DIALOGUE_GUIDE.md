@@ -102,10 +102,19 @@ entry: start
 | 属性键 | 含义 | 说明 |
 | :--- | :--- | :--- |
 | `- speaker:` | 说话人名称 | 填 `阿林` 时姓名牌自动按主角金色高亮；留空或整段正文以全角括号包裹时作为旁白处理 |
-| `- portrait:` | 立绘资源键 | 对应 `assets/sprites/characters/<key>.png`（如 `oldman`、`neighbor_li`、`poor_zhou`、`reader_chen`、`collector`、`oldman_son`、`town_aunt`、`town_uncle`、`town_granny`、`town_young`） |
-| `- expression:` | 表情标记 | 默认 `neutral`（如 `warm`、`smile`、`nervous`、`ashamed`、`somber`） |
+| `- portrait:` | 立绘资源键 | 需为小写英文下划线格式，须匹配 `customers.json` 中的基础键（如 `oldman`、`neighbor_li`、`poor_zhou`、`reader_chen`、`collector`、`oldman_son`、`town_aunt`、`town_uncle`、`town_granny`、`town_young`），或以 `<基础键>_` 开头的形态变体键（如 `neighbor_li_recovered`） |
+| `- expression:` | 表情标记 | 默认 `neutral`，仅允许标准值：`neutral`、`warm`、`smile`、`tired`、`somber`、`grateful`、`hopeful`、`nervous`、`ashamed`、`excited`、`curious`（写错会在 `check` / `md` 校验时报错） |
 | `- enter:` | 进节点动作 | 首次进入该节点时立即执行的动作列表，多个动作以英文逗号 `,` 分隔 |
 | `- next:` | 线性跳转节点 | 无分支选项时，点击下一句跳转的目标节点 ID；不填且无 `### Choices` 表示本节点结束后结束本次接待 |
+
+**立绘差分自动匹配与回退规则**：
+- 游戏会按以下顺序在 `assets/sprites/characters/` 查找贴图（找不到自动回退，不会报缺失图）：
+  1. `<portrait>_<expression>.png`（例如 `oldman_son_somber.png`、`neighbor_li_recovered_smile.png`）
+  2. `<portrait>.png`（例如 `oldman_son.png`、`neighbor_li_recovered.png`）
+  3. `<顾客基础portraitKey>_<expression>.png`（仅当 `portrait` 为形态变体且未找到变体贴图时，例如 `neighbor_li_smile.png`）
+  4. `<顾客基础portraitKey>.png`（例如 `neighbor_li.png`）
+- 同一角色在连续节点中仅切换 `expression` 时，立绘会原地换图，不会重复触发角色入场位移动画。
+- 节点属性区如出现未知字段（如把 `expression` 误写为 `expr`），解析器会直接报错，避免元数据误显示为台词正文。
 
 **正文排版规则**：
 - 属性列表下方空一行即可直接书写台词正文，支持多行自然换行。

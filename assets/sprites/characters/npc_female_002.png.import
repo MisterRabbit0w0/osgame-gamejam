@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dufrc6e1si2p2"
-path="res://.godot/imported/town_granny.png-80b51e8084a76c1d48528166b336edd4.ctex"
+uid="uid://cykfavl2ade0l"
+path="res://.godot/imported/npc_female_002.png-2454addc6a27d9f5c030998c238269a3.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/characters/town_granny.png"
-dest_files=["res://.godot/imported/town_granny.png-80b51e8084a76c1d48528166b336edd4.ctex"]
+source_file="res://assets/sprites/characters/npc_female_002.png"
+dest_files=["res://.godot/imported/npc_female_002.png-2454addc6a27d9f5c030998c238269a3.ctex"]
 
 [params]
 

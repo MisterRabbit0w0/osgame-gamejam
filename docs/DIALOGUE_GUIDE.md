@@ -102,7 +102,7 @@ entry: start
 | 属性键 | 含义 | 说明 |
 | :--- | :--- | :--- |
 | `- speaker:` | 说话人名称 | 填 `阿林` 时姓名牌自动按主角金色高亮；留空或整段正文以全角括号包裹时作为旁白处理 |
-| `- portrait:` | 立绘资源键 | 需为小写英文下划线格式，须匹配 `customers.json` 中的基础键（如 `oldman`、`neighbor_li`、`poor_zhou`、`reader_chen`、`collector`、`oldman_son`、`town_aunt`、`town_uncle`、`town_granny`、`town_young`），或以 `<基础键>_` 开头的形态变体键（如 `neighbor_li_recovered`） |
+| `- portrait:` | 立绘资源键 | 需为小写英文下划线格式，须匹配 `customers.json` 中的基础键（如 `oldman`、`neighbor_li`、`poor_zhou`、`reader_chen`、`collector`、`oldman_son`、`town_aunt`、`town_uncle`、`npc_child_001`、`npc_female_001`、`npc_female_002`、`npc_male_001`、`npc_male_002`），或以 `<基础键>_` 开头的形态变体键（如 `neighbor_li_recovered`） |
 | `- expression:` | 表情标记 | 默认 `neutral`，仅允许标准值：`neutral`、`warm`、`smile`、`tired`、`somber`、`grateful`、`hopeful`、`nervous`、`ashamed`、`excited`、`curious`（写错会在 `check` / `md` 校验时报错） |
 | `- enter:` | 进节点动作 | 首次进入该节点时立即执行的动作列表，多个动作以英文逗号 `,` 分隔 |
 | `- next:` | 线性跳转节点 | 无分支选项时，点击下一句跳转的目标节点 ID；不填且无 `### Choices` 表示本节点结束后结束本次接待 |

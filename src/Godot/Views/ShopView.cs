@@ -34,6 +34,17 @@ public partial class ShopView : Control
     public void SetSkipForTest(bool enabled) => SetSkipMode(enabled);
     public void ResetPlaybackModes() => DisableAutoSkip();
 
+    public void ResetSceneState()
+    {
+        DisableAutoSkip();
+        _lastPortraitKey = string.Empty;
+        _lastPortraitExpression = string.Empty;
+        _lastPortraitTextureKey = string.Empty;
+        _lastAnimToken = string.Empty;
+        _lastTextSignature = string.Empty;
+        _isTyping = false;
+    }
+
     public void ApplySettings(GameSettings settings)
     {
         _settingsInstantText = settings.IsInstantText();
@@ -161,7 +172,6 @@ public partial class ShopView : Control
     private Button _saveQuickBtn = null!;
     private bool _autoMode;
     private bool _skipMode;
-    private float _saveFlashTimer;
     private bool _lineAllowsClickAdvance;
 
     // Typewriter state
@@ -540,14 +550,18 @@ public partial class ShopView : Control
         actions.AddThemeConstantOverride("separation", 10);
         _morningDesk.AddChild(actions);
 
-        _morningSaveBtn = new Button { Text = "存档", CustomMinimumSize = new Vector2(72, 42) };
+        _morningSaveBtn = new Button
+        {
+            Name = "MorningSaveButton",
+            Text = "存档",
+            CustomMinimumSize = new Vector2(72, 42),
+            FocusMode = FocusModeEnum.None
+        };
         ShopTheme.StyleStageButton(_morningSaveBtn, hasNotice: true, fontSize: 14);
         _morningSaveBtn.Pressed += () =>
         {
+            DisableAutoSkip();
             SaveRequested?.Invoke();
-            _morningSaveBtn.Text = "已存档";
-            ShopTheme.StyleStageButton(_morningSaveBtn, active: true, fontSize: 14);
-            _saveFlashTimer = 1.2f;
         };
         actions.AddChild(_morningSaveBtn);
 
@@ -747,12 +761,11 @@ public partial class ShopView : Control
         quickRow.AddChild(hideBtn);
 
         _saveQuickBtn = MakeQuickBtn("存档");
+        _saveQuickBtn.Name = "QuickSaveButton";
         _saveQuickBtn.Pressed += () =>
         {
+            DisableAutoSkip();
             SaveRequested?.Invoke();
-            _saveQuickBtn.Text = "已存档";
-            ShopTheme.StyleStageButton(_saveQuickBtn, active: true, padH: 10, padV: 3, fontSize: 12);
-            _saveFlashTimer = 1.2f;
         };
         quickRow.AddChild(_saveQuickBtn);
 
@@ -783,24 +796,6 @@ public partial class ShopView : Control
     public override void _Process(double delta)
     {
         float dt = (float)delta;
-
-        if (_saveFlashTimer > 0f)
-        {
-            _saveFlashTimer -= dt;
-            if (_saveFlashTimer <= 0f)
-            {
-                if (IsInstanceValid(_saveQuickBtn))
-                {
-                    _saveQuickBtn.Text = "存档";
-                    ShopTheme.StyleStageButton(_saveQuickBtn, active: false, padH: 10, padV: 3, fontSize: 12);
-                }
-                if (_morningSaveBtn is not null && IsInstanceValid(_morningSaveBtn))
-                {
-                    _morningSaveBtn.Text = "存档";
-                    ShopTheme.StyleStageButton(_morningSaveBtn, hasNotice: true, fontSize: 14);
-                }
-            }
-        }
 
         if (!Visible || _session is null || _isUiHidden) return;
         if (IsOverlayBlockingInput?.Invoke() == true) return;

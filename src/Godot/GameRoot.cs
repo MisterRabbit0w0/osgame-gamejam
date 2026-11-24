@@ -9,16 +9,17 @@ namespace Shopkeeper.GodotUI;
 
 public partial class GameRoot : Control
 {
-    private const string SaveUserPath = "user://save.json";
-
     private GameSession _session = null!;
     private readonly DialogueHistory _history = new();
     private readonly GameSettingsService _settingsService = new();
+    private readonly GameSaveService _saveService = new();
     private TitleView _titleView = null!;
     private ShopView _shopView = null!;
     private OverlaysView _overlaysView = null!;
     private EndingView _endingView = null!;
     private SettingsView _settingsView = null!;
+    private SaveLoadView _saveLoadView = null!;
+    private string? _tempRunSaveDir;
     private int _lastAutoSavedDay;
     private bool _suppressAutoSave;
 
@@ -36,34 +37,51 @@ public partial class GameRoot : Control
         _settingsService.SuppressPersistence = isSmokeTest || isCaptureMode;
         _settingsService.SuppressWindowChanges = isSmokeTest || isCaptureMode;
 
+        if (isSmokeTest || isCaptureMode)
+        {
+            _tempRunSaveDir = Path.Combine(Path.GetTempPath(), $"shopkeeper_run_saves_{Guid.NewGuid():N}");
+            _saveService.OverrideSaveDirectory = _tempRunSaveDir;
+            _saveService.DisableLegacyMigration = true;
+        }
+
         var data = DataLoader.LoadGameData();
         _session = new GameSession(data);
         _session.StateChanged += OnStateChanged;
         _session.NotificationRaised += OnSessionNotification;
+        _saveService.Initialize(_session.Data.Config.TotalDays);
+        _saveService.SlotsChanged += RefreshSaveEntryPoints;
 
         _titleView = new TitleView();
         _titleView.StartNewRequested += StartFreshGame;
-        _titleView.ContinueRequested += LoadSavedGame;
+        _titleView.ContinueRequested += LoadMostRecentSavedGame;
+        _titleView.OpenLoadSlotsRequested += () => _saveLoadView.Open(SaveLoadContext.Title, SaveLoadMode.Load);
         _titleView.OpenSettingsRequested += () => _settingsView.Open(SettingsContext.Title);
         _titleView.QuitRequested += () => GetTree().Quit();
         AddChild(_titleView);
 
         _settingsView = new SettingsView();
         _settingsView.Bind(_settingsService);
-        _settingsView.SaveRequested += SaveCurrentGame;
+        _settingsView.SaveRequested += () => OpenInGameSaveLoad(SaveLoadMode.Save);
+        _settingsView.LoadRequested += () => OpenInGameSaveLoad(SaveLoadMode.Load);
         _settingsView.ReturnToTitleRequested += ShowTitle;
         _settingsView.QuitRequested += () => GetTree().Quit();
 
+        _saveLoadView = new SaveLoadView();
+        _saveLoadView.Bind(_saveService, _session);
+        _saveLoadView.SaveToManualSlotRequested += SaveToManualSlot;
+        _saveLoadView.LoadFromSlotRequested += LoadSaveSlot;
+        _saveLoadView.DeleteSlotRequested += DeleteSaveSlot;
+
         _overlaysView = new OverlaysView
         {
-            IsBlockedByTopModal = () => _settingsView.IsOpen
+            IsBlockedByTopModal = () => _settingsView.IsOpen || _saveLoadView.IsOpen
         };
         _overlaysView.Bind(_session, _history);
 
         _shopView = new ShopView
         {
             Visible = false,
-            IsOverlayBlockingInput = () => _overlaysView.IsOpen || _settingsView.IsOpen
+            IsOverlayBlockingInput = () => _overlaysView.IsOpen || _settingsView.IsOpen || _saveLoadView.IsOpen
         };
         _shopView.Bind(_session);
         _settingsService.SettingsChanged += _shopView.ApplySettings;
@@ -75,7 +93,7 @@ public partial class GameRoot : Control
         _shopView.OpenLedgerRequested += () => _overlaysView.Open(OverlayMode.Ledger);
         _shopView.OpenBacklogRequested += () => _overlaysView.Open(OverlayMode.Backlog);
         _shopView.OpenSettingsRequested += OpenInGameSettings;
-        _shopView.SaveRequested += SaveCurrentGame;
+        _shopView.SaveRequested += () => OpenInGameSaveLoad(SaveLoadMode.Save);
         _shopView.ChoiceSelectedForLog += text =>
             _history.RecordLine(_session.State.Day, "阿林", text, LogEntryKind.Choice);
         AddChild(_shopView);
@@ -83,10 +101,12 @@ public partial class GameRoot : Control
         _endingView = new EndingView { Visible = false };
         _endingView.ReturnToTitleRequested += ShowTitle;
         _endingView.OpenSettingsRequested += () => _settingsView.Open(SettingsContext.Ending);
+        _endingView.OpenLoadSlotsRequested += () => _saveLoadView.Open(SaveLoadContext.Ending, SaveLoadMode.Load);
         AddChild(_endingView);
 
         AddChild(_overlaysView);
         AddChild(_settingsView);
+        AddChild(_saveLoadView);
 
         _settingsService.Initialize();
         ShowTitle();
@@ -107,11 +127,17 @@ public partial class GameRoot : Control
         }
     }
 
+    public override void _ExitTree()
+    {
+        _saveService.SlotsChanged -= RefreshSaveEntryPoints;
+        CleanupTempRunSaveDir();
+    }
+
     public override void _UnhandledInput(InputEvent @event)
     {
         if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
         {
-            if (_settingsView.IsOpen)
+            if (_settingsView.IsOpen || _saveLoadView.IsOpen)
             {
                 return;
             }
@@ -134,17 +160,33 @@ public partial class GameRoot : Control
         }
     }
 
+    private bool CanSaveCurrentPhase() =>
+        _session.State.Phase is GamePhase.MorningBriefing
+            or GamePhase.CustomerServe
+            or GamePhase.ClosingSettlement;
+
     private void OpenInGameSettings()
     {
         _shopView.ResetPlaybackModes();
-        bool canSave = _session.State.Phase is GamePhase.MorningBriefing
-            or GamePhase.CustomerServe
-            or GamePhase.ClosingSettlement;
-        _settingsView.Open(SettingsContext.InGame, canSave);
+        bool canSave = CanSaveCurrentPhase();
+        bool canLoad = _saveService.HasAnySlotEntry(_session.Data.Config.TotalDays);
+        _settingsView.Open(SettingsContext.InGame, canSave, canLoad);
+    }
+
+    private void OpenInGameSaveLoad(SaveLoadMode mode)
+    {
+        _shopView.ResetPlaybackModes();
+        _settingsView.Close();
+        _saveLoadView.Open(SaveLoadContext.InGame, mode, canSave: CanSaveCurrentPhase());
     }
 
     private void StartFreshGame()
     {
+        _saveLoadView.Close();
+        _settingsView.Close();
+        _overlaysView.ForceClose();
+        _saveService.ClearActiveManualSlot();
+        _shopView.ResetSceneState();
         _history.Clear();
         _lastAutoSavedDay = 0;
         _session.StartNewGame();
@@ -161,24 +203,27 @@ public partial class GameRoot : Control
 
     private void ShowTitle()
     {
+        _saveLoadView.Close();
         _settingsView.Close();
         _overlaysView.ForceClose();
-        _shopView.ResetPlaybackModes();
+        _shopView.ResetSceneState();
         _titleView.Visible = true;
         _shopView.Visible = false;
         _endingView.Visible = false;
 
-        var savePath = ProjectSettings.GlobalizePath(SaveUserPath);
-        if (File.Exists(savePath))
-        {
-            var saved = SaveManager.LoadFromFile(savePath);
-            var summary = saved is not null ? $"第 {saved.Day} 日 · {ShopTheme.FormatMoney(saved.Cash)}" : null;
-            _titleView.SetCanContinue(saved is not null, summary);
-        }
-        else
-        {
-            _titleView.SetCanContinue(false);
-        }
+        RefreshSaveEntryPoints();
+    }
+
+    private void RefreshSaveEntryPoints()
+    {
+        int totalDays = _session.Data.Config.TotalDays;
+        var latest = _saveService.GetMostRecentSlot(totalDays);
+        bool canOpenLoad = _saveService.HasAnySlotEntry(totalDays);
+        int usableCount = _saveService.GetUsableSaveCount(totalDays);
+        string? summary = latest is not null ? GameSaveService.FormatTitleContinueSummary(latest) : null;
+
+        _titleView.SetSaveState(latest is not null, summary, canOpenLoad, usableCount);
+        _endingView.SetCanLoadSlots(canOpenLoad);
     }
 
     private void OnStateChanged()
@@ -191,7 +236,7 @@ public partial class GameRoot : Control
             _session.State.Day != _lastAutoSavedDay)
         {
             _lastAutoSavedDay = _session.State.Day;
-            SaveCurrentGame();
+            SaveAutoGame();
         }
 
         _history.SyncFromSession(_session);
@@ -221,36 +266,81 @@ public partial class GameRoot : Control
 
             case GamePhase.Bankruptcy:
             case GamePhase.GoodEnding:
+                _saveLoadView.Close();
                 _titleView.Visible = false;
                 _shopView.Visible = false;
-                _overlaysView.Close();
+                _overlaysView.ForceClose();
                 _endingView.Visible = true;
                 _endingView.ShowEnding(_session);
+                RefreshSaveEntryPoints();
                 break;
         }
     }
 
-    private void SaveCurrentGame()
+    private void SaveAutoGame()
     {
-        try
+        _saveService.SaveAuto(_session.State, _session.Data.Config.TotalDays);
+    }
+
+    private void SaveToManualSlot(int slotIndex)
+    {
+        if (!CanSaveCurrentPhase()) return;
+        var saved = _saveService.SaveManual(slotIndex, _session.State, _session.Data.Config.TotalDays);
+        if (saved is not null)
         {
-            SaveManager.SaveToFile(_session.State, ProjectSettings.GlobalizePath(SaveUserPath));
-        }
-        catch (Exception ex)
-        {
-            GD.PushWarning($"Failed to save game: {ex.Message}");
+            _saveLoadView.NotifySlotSaved(saved.SlotId);
         }
     }
 
-    private void LoadSavedGame()
+    private void LoadMostRecentSavedGame()
     {
-        var loaded = SaveManager.LoadFromFile(ProjectSettings.GlobalizePath(SaveUserPath));
-        if (loaded is not null)
+        var latest = _saveService.GetMostRecentSlot(_session.Data.Config.TotalDays);
+        if (latest is not null)
         {
-            _history.Clear();
-            _lastAutoSavedDay = loaded.Day;
-            _session.LoadState(loaded);
+            LoadSaveSlot(latest.SlotId);
         }
+    }
+
+    private void LoadSaveSlot(string slotId)
+    {
+        var loaded = _saveService.LoadSlot(slotId);
+        if (loaded is null)
+        {
+            _saveLoadView.Refresh();
+            RefreshSaveEntryPoints();
+            return;
+        }
+
+        _saveLoadView.Close();
+        _settingsView.Close();
+        _overlaysView.ForceClose();
+        _shopView.ResetSceneState();
+        _history.Clear();
+        _lastAutoSavedDay = loaded.Day;
+        _session.LoadState(loaded);
+    }
+
+    private void DeleteSaveSlot(string slotId)
+    {
+        _saveService.DeleteSlot(slotId);
+        _saveLoadView.Refresh();
+    }
+
+    private void CleanupTempRunSaveDir()
+    {
+        if (string.IsNullOrWhiteSpace(_tempRunSaveDir)) return;
+        try
+        {
+            if (Directory.Exists(_tempRunSaveDir))
+            {
+                Directory.Delete(_tempRunSaveDir, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+            // Ignore best-effort cleanup errors.
+        }
+        _tempRunSaveDir = null;
     }
 
     private async System.Threading.Tasks.Task RunSmokeTestAndQuit()
@@ -281,6 +371,7 @@ public partial class GameRoot : Control
         if (!AssertCheck(ShopTheme.QuoteSpeech("家里闲着件「铁皮暖水瓶」") == "「家里闲着件『铁皮暖水瓶』」", "QuoteSpeech nested")) return;
 
         _shopView.InstantTextMode = true;
+        _saveService.ClearActiveManualSlot();
         _history.Clear();
         _session.StartNewGame(1995);
         await WaitFrames(2);
@@ -534,7 +625,103 @@ public partial class GameRoot : Control
         PushKeyPress(Key.Escape);
         if (!AssertCheck(!_settingsView.IsOpen && _endingView.Visible, "Esc closes Ending Settings")) return;
 
+        // Verify Multi-Slot Save/Load UI, overwrite/delete confirmations, auto-save isolation, and cross-slot restore
+        _endingView.Visible = false;
+        ShowTitle();
+        var titleContinueBtn = _titleView.FindChild("ContinueButton", owned: false) as Button;
+        var titleLoadBtn = _titleView.FindChild("LoadSlotsButton", owned: false) as Button;
+        if (!AssertCheck(titleContinueBtn is not null && titleContinueBtn.Disabled, "Title ContinueButton disabled when no saves exist")) return;
+        if (!AssertCheck(titleLoadBtn is not null && titleLoadBtn.Disabled, "Title LoadSlotsButton disabled when no saves exist")) return;
+
+        // Start a run, save Day 2 Morning into slot 1, advance to Day 4 Cash=310 into slot 2, plus auto-save on Day 3
+        _saveService.ClearActiveManualSlot();
+        _history.Clear();
+        _session.StartNewGame(1995);
+        _session.State.Day = 2;
+        _session.State.Cash = 188;
+        _shopView.Refresh();
+        await WaitFrames(1);
+
+        var morningSaveBtn = _shopView.FindChild("MorningSaveButton", owned: false) as Button;
+        if (!AssertCheck(morningSaveBtn is not null, "ShopView has MorningSaveButton")) return;
+        morningSaveBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!AssertCheck(_saveLoadView.IsOpen && _saveLoadView.CurrentMode == SaveLoadMode.Save, "MorningSaveButton opens SaveLoadView in Save mode")) return;
+
+        var slot1Action = _saveLoadView.FindChild("ManualSlotActionButton_1", owned: false) as Button;
+        if (!AssertCheck(slot1Action is not null && slot1Action.Text == "存入", "Empty manual slot 1 shows '存入'")) return;
+        slot1Action!.EmitSignal(BaseButton.SignalName.Pressed);
+        var slot1AfterSave = _saveLoadView.FindChild("ManualSlotActionButton_1", owned: false) as Button;
+        if (!AssertCheck(slot1AfterSave is not null && slot1AfterSave.Text == "已存档", "Saving to empty slot 1 flashes '已存档'")) return;
+
+        // Overwrite confirmation on occupied slot 1
+        _session.State.Day = 3;
+        _session.State.Cash = 222;
+        slot1AfterSave!.EmitSignal(BaseButton.SignalName.Pressed);
+        var slot1Armed = _saveLoadView.FindChild("ManualSlotActionButton_1", owned: false) as Button;
+        if (!AssertCheck(slot1Armed is not null && slot1Armed.Text == "确认覆盖", "First click on occupied slot arms '确认覆盖'")) return;
+        slot1Armed!.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!AssertCheck(_saveService.LoadSlot("slot_1")?.Cash == 222, "Second click overwrites slot 1")) return;
+
+        // Save distinct state into slot 2 and auto-save into auto slot
+        _session.State.Day = 6;
+        _session.State.Cash = 345;
+        var slot2Action = _saveLoadView.FindChild("ManualSlotActionButton_2", owned: false) as Button;
+        slot2Action!.EmitSignal(BaseButton.SignalName.Pressed);
+        _saveService.SaveAuto(new GameState { Day = 4, Cash = 260, Phase = GamePhase.MorningBriefing }, _session.Data.Config.TotalDays);
+
+        // Right-click closes SaveLoadView without hiding ShopView UI
+        PushMouseClick(new Vector2(640, 360), MouseButton.Right);
+        if (!AssertCheck(!_saveLoadView.IsOpen && !_shopView.IsUiHidden, "Right-click closes SaveLoadView without hiding ShopView")) return;
+
+        // SettingsView InGame Save/Load buttons open SaveLoadView cleanly
+        OpenInGameSettings();
+        var settingsLoadBtn = _settingsView.FindChild("SettingsLoadButton", owned: false) as Button;
+        if (!AssertCheck(settingsLoadBtn is not null && !settingsLoadBtn.Disabled, "SettingsView has enabled SettingsLoadButton")) return;
+        settingsLoadBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!AssertCheck(!_settingsView.IsOpen && _saveLoadView.IsOpen && _saveLoadView.CurrentMode == SaveLoadMode.Load, "SettingsLoadButton switches cleanly to SaveLoadView Load mode")) return;
+
+        // In-game load requires two-click confirmation and restores slot 1 state (Day 3, Cash 222)
+        var loadSlot1Btn = _saveLoadView.FindChild("ManualSlotActionButton_1", owned: false) as Button;
+        if (!AssertCheck(loadSlot1Btn is not null && loadSlot1Btn.Text == "读取", "Occupied slot 1 in Load mode shows '读取'")) return;
+        loadSlot1Btn!.EmitSignal(BaseButton.SignalName.Pressed);
+        var loadSlot1Armed = _saveLoadView.FindChild("ManualSlotActionButton_1", owned: false) as Button;
+        if (!AssertCheck(_saveLoadView.IsOpen && loadSlot1Armed is not null && loadSlot1Armed.Text == "确认读取", "In-game load arms '确认读取'")) return;
+        loadSlot1Armed!.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!AssertCheck(!_saveLoadView.IsOpen && _session.State.Day == 3 && _session.State.Cash == 222, $"Confirming in-game load restores slot 1 (got Day={_session.State.Day}, Cash={_session.State.Cash})")) return;
+
+        // TitleView Continue & LoadSlots enabled, delete slot 2 via two-click confirmation, and single-click load from Title
+        ShowTitle();
+        if (!AssertCheck(!titleContinueBtn!.Disabled && !titleLoadBtn!.Disabled, "Title Continue and LoadSlots enabled with saved slots")) return;
+        titleLoadBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!AssertCheck(_saveLoadView.IsOpen && _saveLoadView.CurrentMode == SaveLoadMode.Load && _saveLoadView.CurrentContext == SaveLoadContext.Title, "Title LoadSlotsButton opens SaveLoadView in Title Load mode")) return;
+
+        var deleteSlot2Btn = _saveLoadView.FindChild("ManualSlotDeleteButton_2", owned: false) as Button;
+        if (!AssertCheck(deleteSlot2Btn is not null && deleteSlot2Btn.Text == "删除", "Slot 2 has Delete button")) return;
+        deleteSlot2Btn!.EmitSignal(BaseButton.SignalName.Pressed);
+        var deleteSlot2Armed = _saveLoadView.FindChild("ManualSlotDeleteButton_2", owned: false) as Button;
+        if (!AssertCheck(deleteSlot2Armed is not null && deleteSlot2Armed.Text == "确认删除", "First Delete click arms '确认删除'")) return;
+        deleteSlot2Armed!.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!AssertCheck(_saveService.LoadSlot("slot_2") is null, "Second Delete click deletes slot 2")) return;
+
+        // Single-click load Auto slot from Title
+        var autoLoadBtn = _saveLoadView.FindChild("AutoSaveLoadButton", owned: false) as Button;
+        if (!AssertCheck(autoLoadBtn is not null && autoLoadBtn.Text == "读取", "AutoSave slot shows Load button in Title Load mode")) return;
+        autoLoadBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!AssertCheck(!_saveLoadView.IsOpen && _shopView.Visible && _session.State.Day == 4 && _session.State.Cash == 260, $"Single-click Title load restores auto slot (got Day={_session.State.Day}, Cash={_session.State.Cash})")) return;
+
+        // EndingView LoadSlotsButton opens SaveLoadView and Esc closes it
+        _shopView.Visible = false;
+        _endingView.Visible = true;
+        RefreshSaveEntryPoints();
+        var endingLoadBtn = _endingView.FindChild("LoadSlotsButton", owned: false) as Button;
+        if (!AssertCheck(endingLoadBtn is not null && !endingLoadBtn.Disabled, "EndingView has enabled LoadSlotsButton")) return;
+        endingLoadBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!AssertCheck(_saveLoadView.IsOpen && _saveLoadView.CurrentContext == SaveLoadContext.Ending, "EndingView LoadSlotsButton opens SaveLoadView in Ending context")) return;
+        PushKeyPress(Key.Escape);
+        if (!AssertCheck(!_saveLoadView.IsOpen && _endingView.Visible, "Esc closes Ending SaveLoadView")) return;
+
         GD.Print($"[SmokeTest] PASS! Day={_session.State.Day}, Cash={_session.State.Cash}, Queue={_session.State.TodayQueue.Count}, ItemsLoaded={_session.Data.Items.Count}, AssetsLoaded={assetsLoaded}/{assetsExpected}");
+        CleanupTempRunSaveDir();
         GetTree().Quit(0);
     }
 
@@ -585,6 +772,7 @@ public partial class GameRoot : Control
         if (!condition)
         {
             GD.PrintErr($"[SmokeTest] Assertion failed: {label}");
+            CleanupTempRunSaveDir();
             GetTree().Quit(1);
             return false;
         }
@@ -596,6 +784,37 @@ public partial class GameRoot : Control
         Directory.CreateDirectory(outDir);
         _shopView.InstantTextMode = true;
 
+        // Seed realistic save slots in the isolated temp directory so Title & SaveLoad screenshots show rich data
+        var sampleAuto = new GameState { Day = 5, Cash = 214, Phase = GamePhase.MorningBriefing };
+        sampleAuto.Inventory["comic_book"] = 2;
+        sampleAuto.Inventory["thermos"] = 1;
+        _saveService.SaveAuto(sampleAuto, _session.Data.Config.TotalDays);
+
+        var sampleSlot1 = new GameState { Day = 2, Cash = 168, Phase = GamePhase.CustomerServe };
+        sampleSlot1.Inventory["cloth_bundle"] = 1;
+        sampleSlot1.Inventory["enamel_mug"] = 2;
+        sampleSlot1.TodayQueue.Add(new CustomerVisit
+        {
+            VisitId = "cap_v1",
+            CustomerId = "customer_oldman",
+            DisplayName = "周老伯",
+            Kind = VisitKind.StoryDialogue,
+            DialogueId = "sq1_oldman_regular"
+        });
+        sampleSlot1.TodayQueue.Add(new CustomerVisit { VisitId = "cap_v2", DisplayName = "张叔" });
+        sampleSlot1.TodayQueue.Add(new CustomerVisit { VisitId = "cap_v3", DisplayName = "阿明" });
+        sampleSlot1.CurrentCustomerIndex = 0;
+        _saveService.SaveManual(1, sampleSlot1, _session.Data.Config.TotalDays);
+
+        var sampleSlot3 = new GameState { Day = 14, Cash = 342, Phase = GamePhase.ClosingSettlement };
+        sampleSlot3.Inventory["working_radio"] = 1;
+        sampleSlot3.Inventory["cloth_shoes"] = 2;
+        sampleSlot3.MemorialIds.Add("memorial_pocket_watch");
+        sampleSlot3.MemorialIds.Add("memorial_teacup");
+        _saveService.SaveManual(3, sampleSlot3, _session.Data.Config.TotalDays);
+
+        RefreshSaveEntryPoints();
+
         await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "01_title.png"));
 
@@ -604,6 +823,12 @@ public partial class GameRoot : Control
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "01b_title_settings.png"));
         _settingsView.Close();
 
+        _saveLoadView.Open(SaveLoadContext.Title, SaveLoadMode.Load);
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "01c_title_load_slots.png"));
+        _saveLoadView.Close();
+
+        _saveService.ClearActiveManualSlot();
         _history.Clear();
         _session.StartNewGame(1995);
         await WaitFrames(2);
@@ -646,6 +871,11 @@ public partial class GameRoot : Control
         await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "03c_ingame_settings.png"));
         _settingsView.Close();
+
+        OpenInGameSaveLoad(SaveLoadMode.Save);
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "03d_ingame_save_slots.png"));
+        _saveLoadView.Close();
 
         // Advance through story dialogue to reach a trade visit
         int guard = 0;
@@ -833,6 +1063,7 @@ public partial class GameRoot : Control
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "17_pure_narration_avg.png"));
 
         GD.Print($"[Capture] Saved screenshots to {outDir}");
+        CleanupTempRunSaveDir();
         GetTree().Quit(0);
     }
 

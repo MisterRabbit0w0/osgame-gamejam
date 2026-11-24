@@ -8,12 +8,14 @@ public partial class EndingView : Control
 {
     public event Action? ReturnToTitleRequested;
     public event Action? OpenSettingsRequested;
+    public event Action? OpenLoadSlotsRequested;
 
     private Label _titleLabel = null!;
     private HBoxContainer _statsRow = null!;
     private VBoxContainer _epilogueList = null!;
     private VBoxContainer _memorialSection = null!;
     private HFlowContainer _memorialStrip = null!;
+    private Button _loadSlotsBtn = null!;
 
     public override void _Ready()
     {
@@ -117,6 +119,17 @@ public partial class EndingView : Control
         settingsBtn.Pressed += () => OpenSettingsRequested?.Invoke();
         footerRow.AddChild(settingsBtn);
 
+        _loadSlotsBtn = new Button
+        {
+            Name = "LoadSlotsButton",
+            Text = "读档",
+            CustomMinimumSize = new Vector2(88, 40),
+            FocusMode = FocusModeEnum.None
+        };
+        ShopTheme.StyleStageButton(_loadSlotsBtn, active: false, hasNotice: true, padH: 14, padV: 8, fontSize: 15);
+        _loadSlotsBtn.Pressed += () => OpenLoadSlotsRequested?.Invoke();
+        footerRow.AddChild(_loadSlotsBtn);
+
         footerRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
         var backBtn = new Button
@@ -127,6 +140,13 @@ public partial class EndingView : Control
         ShopTheme.StyleStampButton(backBtn, 16, 8, 15);
         backBtn.Pressed += () => ReturnToTitleRequested?.Invoke();
         footerRow.AddChild(backBtn);
+    }
+
+    public void SetCanLoadSlots(bool canLoad)
+    {
+        if (_loadSlotsBtn is null) return;
+        _loadSlotsBtn.Disabled = !canLoad;
+        ShopTheme.StyleStageButton(_loadSlotsBtn, active: false, hasNotice: canLoad, padH: 14, padV: 8, fontSize: 15);
     }
 
     public void ShowEnding(GameSession session)

@@ -13,6 +13,7 @@ public enum SettingsContext
 public partial class SettingsView : Control
 {
     public event Action? SaveRequested;
+    public event Action? LoadRequested;
     public event Action? ReturnToTitleRequested;
     public event Action? QuitRequested;
     public event Action? Closed;
@@ -22,6 +23,7 @@ public partial class SettingsView : Control
     private GameSettingsService _settingsService = null!;
     private SettingsContext _context = SettingsContext.Title;
     private bool _canSave;
+    private bool _canLoad;
     private bool _syncingUi;
 
     private Button _closeBtn = null!;
@@ -45,10 +47,10 @@ public partial class SettingsView : Control
     private Button _resetBtn = null!;
     private HBoxContainer _inGameActions = null!;
     private Button _saveBtn = null!;
+    private Button _loadBtn = null!;
     private Button _returnTitleBtn = null!;
     private Button _quitBtn = null!;
 
-    private float _saveFlashTimer;
     private bool _confirmReturnTitle;
     private float _confirmReturnTimer;
     private bool _confirmQuit;
@@ -224,6 +226,17 @@ public partial class SettingsView : Control
         _saveBtn.Pressed += OnSavePressed;
         _inGameActions.AddChild(_saveBtn);
 
+        _loadBtn = new Button
+        {
+            Name = "SettingsLoadButton",
+            Text = "读档",
+            CustomMinimumSize = new Vector2(72, 34),
+            FocusMode = FocusModeEnum.None
+        };
+        ShopTheme.StyleStageButton(_loadBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 13);
+        _loadBtn.Pressed += OnLoadPressed;
+        _inGameActions.AddChild(_loadBtn);
+
         _returnTitleBtn = new Button
         {
             Name = "SettingsReturnTitleButton",
@@ -255,16 +268,6 @@ public partial class SettingsView : Control
     public override void _Process(double delta)
     {
         float dt = (float)delta;
-
-        if (_saveFlashTimer > 0f)
-        {
-            _saveFlashTimer -= dt;
-            if (_saveFlashTimer <= 0f && IsInstanceValid(_saveBtn))
-            {
-                _saveBtn.Text = "存档";
-                ShopTheme.StyleStageButton(_saveBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 13);
-            }
-        }
 
         if (_confirmReturnTitle)
         {
@@ -301,17 +304,20 @@ public partial class SettingsView : Control
         }
     }
 
-    public void Open(SettingsContext context, bool canSave = false)
+    public void Open(SettingsContext context, bool canSave = false, bool canLoad = false)
     {
         _context = context;
         _canSave = canSave;
+        _canLoad = canLoad;
         ResetConfirmations();
-        ResetSaveFlash();
 
         if (_inGameActions is not null)
         {
             _inGameActions.Visible = _context == SettingsContext.InGame;
             _saveBtn.Visible = _canSave;
+            _loadBtn.Visible = _context == SettingsContext.InGame;
+            _loadBtn.Disabled = !_canLoad;
+            ShopTheme.StyleStageButton(_loadBtn, active: false, hasNotice: _canLoad, padH: 12, padV: 4, fontSize: 13);
         }
 
         if (_settingsService is not null)
@@ -400,10 +406,15 @@ public partial class SettingsView : Control
     private void OnSavePressed()
     {
         ResetConfirmations();
+        Close();
         SaveRequested?.Invoke();
-        _saveBtn.Text = "已存档";
-        ShopTheme.StyleStageButton(_saveBtn, active: true, padH: 12, padV: 4, fontSize: 13);
-        _saveFlashTimer = 1.2f;
+    }
+
+    private void OnLoadPressed()
+    {
+        ResetConfirmations();
+        Close();
+        LoadRequested?.Invoke();
     }
 
     private void OnReturnTitlePressed()
@@ -463,16 +474,6 @@ public partial class SettingsView : Control
         {
             _quitBtn.Text = "退出游戏";
             ShopTheme.StyleStageButton(_quitBtn, active: false, hasNotice: false, padH: 12, padV: 4, fontSize: 13);
-        }
-    }
-
-    private void ResetSaveFlash()
-    {
-        _saveFlashTimer = 0f;
-        if (_saveBtn is not null && IsInstanceValid(_saveBtn))
-        {
-            _saveBtn.Text = "存档";
-            ShopTheme.StyleStageButton(_saveBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 13);
         }
     }
 

@@ -6,11 +6,14 @@ public partial class TitleView : Control
 {
     public event Action? StartNewRequested;
     public event Action? ContinueRequested;
+    public event Action? OpenLoadSlotsRequested;
     public event Action? OpenSettingsRequested;
     public event Action? QuitRequested;
 
     private Button _continueBtn = null!;
     private Label _continueMetaLabel = null!;
+    private Button _loadSlotsBtn = null!;
+    private Label _loadSlotsMetaLabel = null!;
 
     public override void _Ready()
     {
@@ -95,9 +98,11 @@ public partial class TitleView : Control
 
         _continueBtn = new Button
         {
+            Name = "ContinueButton",
             Text = "继续",
             CustomMinimumSize = new Vector2(0, 42),
-            Alignment = HorizontalAlignment.Left
+            Alignment = HorizontalAlignment.Left,
+            FocusMode = FocusModeEnum.None
         };
         ShopTheme.StyleStageButton(_continueBtn, active: false, hasNotice: true, padH: 16, padV: 8, fontSize: 16);
         _continueBtn.Pressed += () => ContinueRequested?.Invoke();
@@ -108,12 +113,36 @@ public partial class TitleView : Control
         _continueMetaLabel.AnchorRight = 1f;
         _continueMetaLabel.AnchorTop = 0f;
         _continueMetaLabel.AnchorBottom = 1f;
-        _continueMetaLabel.OffsetLeft = -160;
+        _continueMetaLabel.OffsetLeft = -196;
         _continueMetaLabel.OffsetRight = -16;
         _continueMetaLabel.HorizontalAlignment = HorizontalAlignment.Right;
         _continueMetaLabel.VerticalAlignment = VerticalAlignment.Center;
         _continueMetaLabel.MouseFilter = MouseFilterEnum.Ignore;
         _continueBtn.AddChild(_continueMetaLabel);
+
+        _loadSlotsBtn = new Button
+        {
+            Name = "LoadSlotsButton",
+            Text = "读档",
+            CustomMinimumSize = new Vector2(0, 42),
+            Alignment = HorizontalAlignment.Left,
+            FocusMode = FocusModeEnum.None
+        };
+        ShopTheme.StyleStageButton(_loadSlotsBtn, active: false, hasNotice: true, padH: 16, padV: 8, fontSize: 16);
+        _loadSlotsBtn.Pressed += () => OpenLoadSlotsRequested?.Invoke();
+        menuCol.AddChild(_loadSlotsBtn);
+
+        _loadSlotsMetaLabel = ShopTheme.MakeLabel("", 12, ShopTheme.StageInkMuted);
+        _loadSlotsMetaLabel.AnchorLeft = 1f;
+        _loadSlotsMetaLabel.AnchorRight = 1f;
+        _loadSlotsMetaLabel.AnchorTop = 0f;
+        _loadSlotsMetaLabel.AnchorBottom = 1f;
+        _loadSlotsMetaLabel.OffsetLeft = -120;
+        _loadSlotsMetaLabel.OffsetRight = -16;
+        _loadSlotsMetaLabel.HorizontalAlignment = HorizontalAlignment.Right;
+        _loadSlotsMetaLabel.VerticalAlignment = VerticalAlignment.Center;
+        _loadSlotsMetaLabel.MouseFilter = MouseFilterEnum.Ignore;
+        _loadSlotsBtn.AddChild(_loadSlotsMetaLabel);
 
         var settingsBtn = new Button
         {
@@ -138,7 +167,7 @@ public partial class TitleView : Control
         menuCol.AddChild(quitBtn);
     }
 
-    public void SetCanContinue(bool canContinue, string? saveSummary = null)
+    public void SetSaveState(bool canContinue, string? saveSummary, bool canOpenLoadSlots, int usableSaveCount)
     {
         if (_continueBtn is null) return;
         _continueBtn.Disabled = !canContinue;
@@ -146,5 +175,10 @@ public partial class TitleView : Control
         _continueMetaLabel.Text = canContinue && !string.IsNullOrWhiteSpace(saveSummary)
             ? saveSummary
             : string.Empty;
+
+        if (_loadSlotsBtn is null) return;
+        _loadSlotsBtn.Disabled = !canOpenLoadSlots;
+        ShopTheme.StyleStageButton(_loadSlotsBtn, active: false, hasNotice: canOpenLoadSlots, padH: 16, padV: 8, fontSize: 16);
+        _loadSlotsMetaLabel.Text = usableSaveCount > 0 ? $"{usableSaveCount} 份" : string.Empty;
     }
 }

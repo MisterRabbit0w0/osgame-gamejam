@@ -9,6 +9,7 @@ public sealed class EvaluatedChoice
     public DialogueChoiceDef Definition { get; init; } = new();
     public bool IsAvailable { get; init; }
     public string? UnavailableReason { get; init; }
+    public bool IsFallback { get; init; }
 }
 
 public sealed class ActiveDialogueState
@@ -16,25 +17,38 @@ public sealed class ActiveDialogueState
     public DialogueGraphDef Graph { get; init; } = new();
     public DialogueNodeDef CurrentNode { get; set; } = new();
     public List<EvaluatedChoice> Choices { get; set; } = new();
+    public IReadOnlyDictionary<string, string>? InheritedVars { get; init; }
 }
 
 public sealed class NarrativeRunner
 {
-    private readonly EconomySystem _economy;
+    private const int MaxRouterHops = 16;
 
-    public NarrativeRunner(EconomySystem economy)
+    private readonly EconomySystem _economy;
+    private readonly StoryProcessor _story;
+
+    public NarrativeRunner(EconomySystem economy, StoryProcessor? story = null)
     {
         _economy = economy;
+        _story = story ?? new StoryProcessor(economy);
     }
 
     public ActiveDialogueState? StartDialogue(
         string dialogueId,
         GameState state,
         GameDataRepository data,
-        List<string> notifications)
+        List<string> notifications,
+        string? entryNodeOverride = null,
+        IReadOnlyDictionary<string, string>? inheritedVars = null)
     {
         var graph = data.GetDialogue(dialogueId);
-        if (graph is null || !graph.Nodes.TryGetValue(graph.EntryNodeId, out var entry))
+        if (graph is null)
+        {
+            return null;
+        }
+
+        var entryId = ResolveEntryNodeId(graph, entryNodeOverride, state, data, inheritedVars);
+        if (string.IsNullOrWhiteSpace(entryId) || !graph.Nodes.TryGetValue(entryId, out var entry))
         {
             return null;
         }
@@ -42,10 +56,15 @@ public sealed class NarrativeRunner
         var active = new ActiveDialogueState
         {
             Graph = graph,
-            CurrentNode = entry
+            CurrentNode = entry,
+            InheritedVars = inheritedVars
         };
-        ExecuteActions(entry.OnEnterActions, state, data, notifications);
-        active.Choices = EvaluateChoices(entry, state, data);
+
+        if (!EnterNodeWithAutoRouting(active, entry, state, data, notifications))
+        {
+            return null;
+        }
+
         return active;
     }
 
@@ -56,7 +75,8 @@ public sealed class NarrativeRunner
         string dialogueId,
         string? nodeId,
         GameState state,
-        GameDataRepository data)
+        GameDataRepository data,
+        IReadOnlyDictionary<string, string>? inheritedVars = null)
     {
         var graph = data.GetDialogue(dialogueId);
         if (graph is null)
@@ -69,6 +89,14 @@ public sealed class NarrativeRunner
         {
             graph.Nodes.TryGetValue(nodeId, out node);
         }
+        if (node is null)
+        {
+            var resolvedEntry = ResolveEntryNodeId(graph, null, state, data, inheritedVars);
+            if (!string.IsNullOrWhiteSpace(resolvedEntry))
+            {
+                graph.Nodes.TryGetValue(resolvedEntry, out node);
+            }
+        }
         if (node is null && !graph.Nodes.TryGetValue(graph.EntryNodeId, out node))
         {
             return null;
@@ -77,15 +105,49 @@ public sealed class NarrativeRunner
         var active = new ActiveDialogueState
         {
             Graph = graph,
-            CurrentNode = node
+            CurrentNode = node,
+            InheritedVars = inheritedVars
         };
-        active.Choices = EvaluateChoices(node, state, data);
-        return active;
+
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        int hops = 0;
+        while (true)
+        {
+            if (!visited.Add(node.Id))
+            {
+                return null;
+            }
+
+            active.CurrentNode = node;
+            active.Choices = EvaluateChoices(node, state, data, inheritedVars);
+
+            bool isSilentRouter = string.IsNullOrWhiteSpace(node.Text) &&
+                                  active.Choices.Count == 0 &&
+                                  (node.Branches.Count > 0 || !string.IsNullOrWhiteSpace(node.NextNodeId));
+            if (!isSilentRouter)
+            {
+                return active;
+            }
+
+            if (hops >= MaxRouterHops)
+            {
+                return null;
+            }
+
+            var nextId = ResolveNextNodeId(node, state, data, inheritedVars);
+            if (string.IsNullOrWhiteSpace(nextId) || !graph.Nodes.TryGetValue(nextId, out var nextNode))
+            {
+                return null;
+            }
+
+            node = nextNode;
+            hops++;
+        }
     }
 
     public void RefreshChoices(ActiveDialogueState active, GameState state, GameDataRepository data)
     {
-        active.Choices = EvaluateChoices(active.CurrentNode, state, data);
+        active.Choices = EvaluateChoices(active.CurrentNode, state, data, active.InheritedVars);
     }
 
     public bool Advance(
@@ -94,11 +156,13 @@ public sealed class NarrativeRunner
         GameDataRepository data,
         List<string> notifications)
     {
-        if (active.Choices.Count > 0)
+        if (active.Choices.Count > 0 && active.Choices.Any(c => c.IsAvailable))
         {
             return true;
         }
-        return MoveToNode(active, active.CurrentNode.NextNodeId, state, data, notifications);
+
+        var nextId = ResolveNextNodeId(active.CurrentNode, state, data, active.InheritedVars);
+        return MoveToNode(active, nextId, state, data, notifications);
     }
 
     public bool SelectChoice(
@@ -109,7 +173,7 @@ public sealed class NarrativeRunner
         List<string> notifications)
     {
         // Re-evaluate choices immediately in case cash or inventory changed (e.g. via commission/mail overlay).
-        active.Choices = EvaluateChoices(active.CurrentNode, state, data);
+        active.Choices = EvaluateChoices(active.CurrentNode, state, data, active.InheritedVars);
 
         if (visibleChoiceIndex < 0 || visibleChoiceIndex >= active.Choices.Count)
         {
@@ -122,8 +186,50 @@ public sealed class NarrativeRunner
             return true;
         }
 
-        ExecuteActions(choice.Definition.Actions, state, data, notifications);
+        _story.ExecuteActions(choice.Definition.Actions, state, data, notifications);
         return MoveToNode(active, choice.Definition.NextNodeId, state, data, notifications);
+    }
+
+    private string? ResolveEntryNodeId(
+        DialogueGraphDef graph,
+        string? entryNodeOverride,
+        GameState state,
+        GameDataRepository data,
+        IReadOnlyDictionary<string, string>? inheritedVars)
+    {
+        if (!string.IsNullOrWhiteSpace(entryNodeOverride) && graph.Nodes.ContainsKey(entryNodeOverride))
+        {
+            return entryNodeOverride;
+        }
+
+        foreach (var branch in graph.EntryBranches)
+        {
+            if (_story.EvaluateDialogueBranch(branch, state, data, inheritedVars) &&
+                !string.IsNullOrWhiteSpace(branch.NextNodeId) &&
+                graph.Nodes.ContainsKey(branch.NextNodeId))
+            {
+                return branch.NextNodeId;
+            }
+        }
+
+        return graph.EntryNodeId;
+    }
+
+    private string? ResolveNextNodeId(
+        DialogueNodeDef node,
+        GameState state,
+        GameDataRepository data,
+        IReadOnlyDictionary<string, string>? inheritedVars)
+    {
+        foreach (var branch in node.Branches)
+        {
+            if (_story.EvaluateDialogueBranch(branch, state, data, inheritedVars))
+            {
+                return branch.NextNodeId;
+            }
+        }
+
+        return node.NextNodeId;
     }
 
     private bool MoveToNode(
@@ -139,23 +245,68 @@ public sealed class NarrativeRunner
             return false;
         }
 
-        active.CurrentNode = nextNode;
-        ExecuteActions(nextNode.OnEnterActions, state, data, notifications);
-        active.Choices = EvaluateChoices(nextNode, state, data);
-        return true;
+        return EnterNodeWithAutoRouting(active, nextNode, state, data, notifications);
+    }
+
+    private bool EnterNodeWithAutoRouting(
+        ActiveDialogueState active,
+        DialogueNodeDef initialNode,
+        GameState state,
+        GameDataRepository data,
+        List<string> notifications)
+    {
+        var current = initialNode;
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        int hops = 0;
+
+        while (true)
+        {
+            if (!visited.Add(current.Id))
+            {
+                return false;
+            }
+
+            active.CurrentNode = current;
+            _story.ExecuteActions(current.OnEnterActions, state, data, notifications);
+            active.Choices = EvaluateChoices(current, state, data, active.InheritedVars);
+
+            // Silent router node (empty text, no choices, has branches or next): auto-forward with cycle guard.
+            bool isSilentRouter = string.IsNullOrWhiteSpace(current.Text) &&
+                                  active.Choices.Count == 0 &&
+                                  (current.Branches.Count > 0 || !string.IsNullOrWhiteSpace(current.NextNodeId));
+
+            if (!isSilentRouter)
+            {
+                return true;
+            }
+
+            if (hops >= MaxRouterHops)
+            {
+                return false;
+            }
+
+            var nextId = ResolveNextNodeId(current, state, data, active.InheritedVars);
+            if (string.IsNullOrWhiteSpace(nextId) || !active.Graph.Nodes.TryGetValue(nextId, out var nextNode))
+            {
+                return false;
+            }
+
+            current = nextNode;
+            hops++;
+        }
     }
 
     private List<EvaluatedChoice> EvaluateChoices(
         DialogueNodeDef node,
         GameState state,
-        GameDataRepository data)
+        GameDataRepository data,
+        IReadOnlyDictionary<string, string>? inheritedVars)
     {
         var result = new List<EvaluatedChoice>();
         for (int i = 0; i < node.Choices.Count; i++)
         {
             var c = node.Choices[i];
-            if (c.RequiredFlags.Any(f => !state.Story.HasFlag(f))) continue;
-            if (c.ForbiddenFlags.Any(f => state.Story.HasFlag(f))) continue;
+            if (!_story.EvaluateChoiceVisibility(c, state, data, inheritedVars)) continue;
 
             bool available = true;
             string? reason = null;
@@ -219,60 +370,26 @@ public sealed class NarrativeRunner
                 UnavailableReason = reason
             });
         }
-        return result;
-    }
 
-    private void ExecuteActions(
-        List<DialogueActionDef> actions,
-        GameState state,
-        GameDataRepository data,
-        List<string> notifications)
-    {
-        foreach (var act in actions)
+        // Runtime soft-lock prevention: if every visible choice is disabled (e.g. player lacks cash/items),
+        // append a safe fallback exit choice so the dialogue can never lock the player permanently.
+        if (result.Count > 0 && result.All(c => !c.IsAvailable))
         {
-            switch (act.Type)
+            var fallbackNext = ResolveNextNodeId(node, state, data, inheritedVars);
+            result.Add(new EvaluatedChoice
             {
-                case DialogueActionType.SetFlag:
-                    state.Story.SetFlag(act.Target, act.Amount == 0 ? 1 : act.Amount);
-                    break;
-                case DialogueActionType.ClearFlag:
-                    state.Story.ClearFlag(act.Target);
-                    break;
-                case DialogueActionType.AddFlagCounter:
-                    state.Story.AddFlag(act.Target, act.Amount);
-                    break;
-                case DialogueActionType.GivePlayerItem:
-                    _economy.AddItem(state, act.Target, Math.Max(1, act.Amount));
-                    notifications.Add($"获得物品「{data.GetItem(act.Target)?.Name ?? act.Target}」");
-                    break;
-                case DialogueActionType.TakePlayerItem:
-                    if (_economy.RemoveItem(state, act.Target, Math.Max(1, act.Amount)))
-                    {
-                        notifications.Add($"交付物品「{data.GetItem(act.Target)?.Name ?? act.Target}」");
-                    }
-                    break;
-                case DialogueActionType.GiveMemorial:
-                    _economy.AddMemorial(state, act.Target);
-                    notifications.Add($"店墙陈列了留念物「{data.GetItem(act.Target)?.Name ?? act.Target}」");
-                    break;
-                case DialogueActionType.AdjustCash:
-                    _economy.AdjustCash(state, act.Amount);
-                    notifications.Add(act.Amount >= 0 ? $"现金 +¥{act.Amount}" : $"现金 -¥{-act.Amount}");
-                    break;
-                case DialogueActionType.UnlockCommission:
-                    state.UnlockedCommissions.Add(act.Target);
-                    notifications.Add($"解锁新委托「{data.GetCommission(act.Target)?.Title ?? act.Target}」");
-                    break;
-                case DialogueActionType.AdvanceQuest:
-                    state.Story.QuestStages[act.Target] = act.Amount;
-                    break;
-                case DialogueActionType.SetSonPerspective:
-                    state.Story.SonPerspective = Math.Max(state.Story.SonPerspective, act.Amount);
-                    break;
-                case DialogueActionType.RecordNeighborHelp:
-                    state.Story.NeighborHelpCount += Math.Max(1, act.Amount);
-                    break;
-            }
+                Index = result.Count,
+                Definition = new DialogueChoiceDef
+                {
+                    Text = "暂且作罢",
+                    NextNodeId = fallbackNext
+                },
+                IsAvailable = true,
+                UnavailableReason = null,
+                IsFallback = true
+            });
         }
+
+        return result;
     }
 }

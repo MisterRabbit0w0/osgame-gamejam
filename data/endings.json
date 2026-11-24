@@ -24,17 +24,39 @@
       },
       {
         "id": "sq3",
-        "conditionFlag": "sq3_helped",
-        "text": "小周在县城工地站稳了脚，给妹妹买上了退烧药，也记着小铺留给他的体面。",
+        "branches": [
+          {
+            "lock": {
+              "requiredFlags": ["sq3_helped_cash"]
+            },
+            "text": "小周在县城工地站稳了脚，给妹妹买上了退烧药，不仅双倍还清了应急钱，也一直记着小铺留给他的体面。"
+          },
+          {
+            "lock": {
+              "requiredFlags": ["sq3_helped"]
+            },
+            "text": "小周在县城工地站稳了脚，给妹妹买上了退烧药，也记着小铺留给他的体面。"
+          },
+          {
+            "lock": {
+              "requiredFlags": ["sq3_strict", "sq3_followup_done"]
+            },
+            "text": "被当场喝住的小周靠扛活挣了干净钱，先寄道歉信又登门赔了不是，往后总算能挺直腰杆进门买东西。"
+          }
+        ],
         "fallbackText": "巷尾的小周之后很少再踏进店门。"
       },
       {
         "id": "sq4",
-        "text": "阿明二十天里从店里淘走了 {collector_sales_count} 件老物件，编好号摆进了镇小学的旧物展。"
+        "conditionFlag": "collector_sales_count",
+        "text": "阿明二十天里从店里淘走了 {collector_sales_count} 件老物件，编好号摆进了镇小学的旧物展。",
+        "fallbackText": "阿明常来铺子里翻找老物件，虽这阵子没淘到合心的，仍惦记着镇小学的旧物展。"
       },
       {
         "id": "sq5",
-        "text": "老陈趴在柜台边与你聊了 {sq5_chats} 回镇报上的新变化。"
+        "conditionFlag": "sq5_chats",
+        "text": "老陈趴在柜台边与你聊了 {sq5_chats} 回镇报上的新变化。",
+        "fallbackText": "老陈仍旧夹着《青山镇报》在街口踱步，总盼着找个清闲晌午进来聊两句镇外的新鲜事。"
       }
     ]
   }

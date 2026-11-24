@@ -22,11 +22,17 @@
       "choices": [
         {
           "text": "“王婶放心，我照老价钱做买卖，先把账本和周转资金稳住。”",
-          "nextNodeId": "reply_pragmatic"
+          "nextNodeId": "reply_pragmatic",
+          "actions": [
+            { "type": "SetStoryVar", "target": "main_opening_stance", "amount": 1, "value": "pragmatic" }
+          ]
         },
         {
           "text": "“固定价利润实在太薄……不过既然答应了爸，我会守满这二十天。”",
-          "nextNodeId": "reply_skeptic"
+          "nextNodeId": "reply_skeptic",
+          "actions": [
+            { "type": "SetStoryVar", "target": "main_opening_stance", "amount": 1, "value": "skeptic" }
+          ]
         }
       ]
     },

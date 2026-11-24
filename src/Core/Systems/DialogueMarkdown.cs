@@ -16,6 +16,9 @@ public static partial class DialogueMarkdown
     private static readonly Regex ChoiceMetaRegex =
         new(@"^\s+-\s*([a-zA-Z_]+)\s*:(.*)$", RegexOptions.Compiled);
 
+    private static readonly Regex BranchSpecRegex =
+        new(@"^(.+?)\s*->\s*(\S+)\s*$", RegexOptions.Compiled);
+
     public static DialogueGraphDef Parse(string markdown, string? fallbackId = null)
     {
         ArgumentNullException.ThrowIfNull(markdown);
@@ -60,6 +63,10 @@ public static partial class DialogueMarkdown
                             {
                                 graph.EntryNodeId = val;
                             }
+                            break;
+                        case "route":
+                        case "entrybranch":
+                            graph.EntryBranches.Add(ParseBranch(val, idx + 1));
                             break;
                         default:
                             throw new FormatException($"Line {idx + 1}: Unknown frontmatter key '{key}'.");
@@ -227,6 +234,10 @@ public static partial class DialogueMarkdown
         sb.AppendLine("---");
         sb.AppendLine($"id: {graph.Id}");
         sb.AppendLine($"entry: {graph.EntryNodeId}");
+        foreach (var route in graph.EntryBranches)
+        {
+            sb.AppendLine($"route: {FormatBranch(route)}");
+        }
         sb.AppendLine("---");
 
         foreach (var node in graph.Nodes.Values)
@@ -248,6 +259,10 @@ public static partial class DialogueMarkdown
             if (node.OnEnterActions.Count > 0)
             {
                 sb.AppendLine($"- enter: {string.Join(", ", node.OnEnterActions.Select(FormatAction))}");
+            }
+            foreach (var branch in node.Branches)
+            {
+                sb.AppendLine($"- branch: {FormatBranch(branch)}");
             }
             if (!string.IsNullOrWhiteSpace(node.NextNodeId))
             {
@@ -283,6 +298,22 @@ public static partial class DialogueMarkdown
                     {
                         sb.AppendLine($"  - forbidFlags: {string.Join(", ", choice.ForbiddenFlags)}");
                     }
+                    if (choice.RequiredVars.Count > 0)
+                    {
+                        sb.AppendLine($"  - requireVars: {string.Join(", ", choice.RequiredVars.Select(kv => $"{kv.Key}={kv.Value}"))}");
+                    }
+                    if (choice.RequiredEvents.Count > 0)
+                    {
+                        sb.AppendLine($"  - requireEvents: {string.Join(", ", choice.RequiredEvents)}");
+                    }
+                    if (choice.ForbiddenEvents.Count > 0)
+                    {
+                        sb.AppendLine($"  - forbidEvents: {string.Join(", ", choice.ForbiddenEvents)}");
+                    }
+                    if (choice.RequiredUnlocked.Count > 0)
+                    {
+                        sb.AppendLine($"  - requireUnlocked: {string.Join(", ", choice.RequiredUnlocked)}");
+                    }
                     if (!string.IsNullOrWhiteSpace(choice.RequireItemId))
                     {
                         sb.AppendLine($"  - requireItem: {choice.RequireItemId}");
@@ -304,6 +335,43 @@ public static partial class DialogueMarkdown
         }
 
         return sb.ToString();
+    }
+
+    private static DialogueBranchDef ParseBranch(string raw, int lineNo)
+    {
+        var match = BranchSpecRegex.Match(raw.Trim());
+        if (!match.Success)
+        {
+            throw new FormatException($"Line {lineNo}: Invalid branch syntax '{raw}'. Expected '<condition> -> <nodeId>'.");
+        }
+        return new DialogueBranchDef
+        {
+            Condition = match.Groups[1].Value.Trim(),
+            NextNodeId = match.Groups[2].Value.Trim()
+        };
+    }
+
+    private static string FormatBranch(DialogueBranchDef branch)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(branch.Condition))
+        {
+            parts.Add(branch.Condition.Trim());
+        }
+        foreach (var flag in branch.RequiredFlags)
+        {
+            parts.Add(flag);
+        }
+        foreach (var flag in branch.ForbiddenFlags)
+        {
+            parts.Add($"!{flag}");
+        }
+        foreach (var (k, v) in branch.RequiredVars)
+        {
+            parts.Add($"var:{k}=={v}");
+        }
+        var cond = parts.Count > 0 ? string.Join(" & ", parts) : "true";
+        return $"{cond} -> {branch.NextNodeId}";
     }
 
     private static void ApplyNodeMeta(DialogueNodeDef node, string rawKey, string value, int lineNo)
@@ -335,13 +403,16 @@ public static partial class DialogueMarkdown
             case "onenter":
                 node.OnEnterActions.AddRange(ParseActions(value, lineNo));
                 break;
+            case "branch":
+                node.Branches.Add(ParseBranch(value, lineNo));
+                break;
             case "next":
             case "nextnodeid":
                 node.NextNodeId = string.IsNullOrWhiteSpace(value) ? null : value;
                 break;
             default:
                 throw new FormatException(
-                    $"Line {lineNo}: Unknown node metadata key '{rawKey}'. Expected one of: speaker, portrait, expression, enter, next.");
+                    $"Line {lineNo}: Unknown node metadata key '{rawKey}'. Expected one of: speaker, portrait, expression, enter, branch, next.");
         }
     }
 
@@ -354,6 +425,26 @@ public static partial class DialogueMarkdown
                 break;
             case "forbidflags":
                 choice.ForbiddenFlags.AddRange(SplitCsv(value));
+                break;
+            case "requirevars":
+                foreach (var entry in SplitCsv(value))
+                {
+                    int eq = entry.IndexOf('=');
+                    if (eq <= 0)
+                    {
+                        throw new FormatException($"Line {lineNo}: Invalid requireVars entry '{entry}'. Expected 'key=value'.");
+                    }
+                    choice.RequiredVars[entry[..eq].Trim()] = entry[(eq + 1)..].Trim();
+                }
+                break;
+            case "requireevents":
+                choice.RequiredEvents.AddRange(SplitCsv(value));
+                break;
+            case "forbidevents":
+                choice.ForbiddenEvents.AddRange(SplitCsv(value));
+                break;
+            case "requireunlocked":
+                choice.RequiredUnlocked.AddRange(SplitCsv(value));
                 break;
             case "requireitem":
             case "requireitemid":
@@ -420,6 +511,28 @@ public static partial class DialogueMarkdown
                     throw new FormatException($"Line {lineNo}: Unexpected tokens in action '{part}'.");
                 }
             }
+            else if (actionType == DialogueActionType.SetStoryVar)
+            {
+                if (tokens.Length == 2 && tokens[1].Contains('='))
+                {
+                    int eq = tokens[1].IndexOf('=');
+                    var key = tokens[1][..eq].Trim();
+                    var val = tokens[1][(eq + 1)..].Trim();
+                    if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(val))
+                    {
+                        throw new FormatException($"Line {lineNo}: Action '{part}' expects 'SetStoryVar <Key> <Value>' or 'SetStoryVar <Key>=<Value>'.");
+                    }
+                    actions.Add(new DialogueActionDef { Type = actionType, Target = key, Amount = 1, Value = val });
+                }
+                else if (tokens.Length == 3)
+                {
+                    actions.Add(new DialogueActionDef { Type = actionType, Target = tokens[1], Amount = 1, Value = tokens[2] });
+                }
+                else
+                {
+                    throw new FormatException($"Line {lineNo}: Action '{part}' expects 'SetStoryVar <Key> <Value>'.");
+                }
+            }
             else
             {
                 if (tokens.Length < 2 || tokens.Length > 3)
@@ -449,7 +562,13 @@ public static partial class DialogueMarkdown
             DialogueActionType.AdjustCash => act.Amount > 0 ? $"AdjustCash +{act.Amount}" : $"AdjustCash {act.Amount}",
             DialogueActionType.SetSonPerspective => $"SetSonPerspective {act.Amount}",
             DialogueActionType.RecordNeighborHelp => $"RecordNeighborHelp {act.Amount}",
-            DialogueActionType.ClearFlag or DialogueActionType.GiveMemorial or DialogueActionType.UnlockCommission =>
+            DialogueActionType.SetStoryVar => $"SetStoryVar {act.Target} {act.Value ?? act.Amount.ToString(CultureInfo.InvariantCulture)}",
+            DialogueActionType.ClearFlag
+                or DialogueActionType.GiveMemorial
+                or DialogueActionType.UnlockCommission
+                or DialogueActionType.UnlockStory
+                or DialogueActionType.ClearStoryVar
+                or DialogueActionType.CompleteEvent =>
                 act.Amount == 1 ? $"{act.Type} {act.Target}" : $"{act.Type} {act.Target} {act.Amount}",
             _ => $"{act.Type} {act.Target} {act.Amount}"
         };

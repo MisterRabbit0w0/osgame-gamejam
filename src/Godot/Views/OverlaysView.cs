@@ -731,7 +731,7 @@ public partial class OverlaysView : Control
         mailCol.AddThemeConstantOverride("separation", 0);
         mailPad.AddChild(mailCol);
 
-        foreach (var mail in _session.PressAndMail.GetAvailableMails(st, _session.Data).OrderByDescending(m => m.Day))
+        foreach (var mail in _session.PressAndMail.GetAvailableMails(st, _session.Data))
         {
             var mailEntry = new PanelContainer();
             mailEntry.AddThemeStyleboxOverride(
@@ -835,7 +835,8 @@ public partial class OverlaysView : Control
         bool isRead = _session.State.Story.ReadMailIds.Contains(mail.Id);
         bool hasUnclaimed = HasUnclaimedAttachment(mail);
 
-        var senderMeta = ShopTheme.MakeLabel($"第 {mail.Day} 日 · {mail.Sender}", 12, ShopTheme.InkMuted);
+        var displayDay = _session.PressAndMail.GetMailDisplayDay(_session.State, mail);
+        var senderMeta = ShopTheme.MakeLabel($"第 {displayDay} 日 · {mail.Sender}", 12, ShopTheme.InkMuted);
         senderMeta.VerticalAlignment = VerticalAlignment.Center;
         if (isReading)
         {

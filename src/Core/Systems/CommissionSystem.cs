@@ -5,33 +5,27 @@ namespace Shopkeeper.Core.Systems;
 
 public sealed class CommissionSystem
 {
-    private readonly EconomySystem _economy;
+    private static readonly GameDataRepository EmptyRepository = new();
 
-    public CommissionSystem(EconomySystem economy)
+    private readonly EconomySystem _economy;
+    private readonly StoryProcessor _story;
+
+    public CommissionSystem(EconomySystem economy, StoryProcessor? story = null)
     {
         _economy = economy;
+        _story = story ?? new StoryProcessor(economy);
     }
 
-    public bool IsUnlocked(GameState state, CommissionRecipeDef recipe)
-    {
-        if (!recipe.UnlockedByDefault && !state.UnlockedCommissions.Contains(recipe.Id))
-        {
-            return false;
-        }
-        foreach (var flag in recipe.RequiredFlags)
-        {
-            if (!state.Story.HasFlag(flag))
-            {
-                return false;
-            }
-        }
-        return true;
-    }
+    public bool IsUnlocked(GameState state, CommissionRecipeDef recipe) =>
+        IsUnlocked(state, recipe, EmptyRepository);
+
+    public bool IsUnlocked(GameState state, CommissionRecipeDef recipe, GameDataRepository data) =>
+        _story.IsCommissionUnlocked(recipe, state, data);
 
     public List<CommissionRecipeDef> GetAvailableRecipes(GameState state, GameDataRepository data)
     {
         return data.Commissions.Values
-            .Where(r => IsUnlocked(state, r))
+            .Where(r => IsUnlocked(state, r, data))
             .ToList();
     }
 
@@ -42,7 +36,7 @@ public sealed class CommissionSystem
         {
             return new ActionResult(false, "未找到该委托配方。");
         }
-        if (!IsUnlocked(state, recipe))
+        if (!IsUnlocked(state, recipe, data))
         {
             return new ActionResult(false, "该委托尚未解锁。");
         }
@@ -91,7 +85,7 @@ public sealed class CommissionSystem
         return new ActionResult(true, $"已派发「{recipe.Title}」，预计第 {active.DueDay} 天送达。");
     }
 
-    public List<string> CollectDueCommissions(GameState state, GameDataRepository data)
+    public List<string> CollectDueCommissions(GameState state, GameDataRepository data, List<string>? notifications = null)
     {
         var deliveredNames = new List<string>();
         foreach (var comm in state.ActiveCommissions)
@@ -110,10 +104,7 @@ public sealed class CommissionSystem
             _economy.AddItem(state, recipe.OutputItemId, recipe.OutputQuantity);
             comm.Claimed = true;
 
-            foreach (var flag in recipe.SetFlagsOnComplete)
-            {
-                state.Story.SetFlag(flag);
-            }
+            _story.OnCommissionCompleted(recipe, state, data, notifications ?? new List<string>());
 
             var outputName = data.GetItem(recipe.OutputItemId)?.Name ?? recipe.OutputItemId;
             deliveredNames.Add($"{outputName} x{recipe.OutputQuantity}");

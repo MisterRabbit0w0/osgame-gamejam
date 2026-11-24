@@ -855,17 +855,24 @@ public partial class GameRoot : Control
         _overlaysView.Close();
 
         _session.OpenShopForToday();
+        // Day 1 Slot #1 is Wang Aunt's opening dialogue whose 'start' node is linear -> advance to its choice node
+        // so 03_avg_dialogue.png captures the branching choice layout and 03b_avg_linear.png captures the linear reply.
+        int choiceSeekGuard = 0;
+        while (_session.ActiveDialogue is { Choices.Count: 0 } && choiceSeekGuard++ < 10)
+        {
+            _session.AdvanceDialogue();
+        }
+        if (!AssertCheck(_session.ActiveDialogue is { Choices.Count: > 0 }, "Expected branching choice node for 03_avg_dialogue.png")) return;
         await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "03_avg_dialogue.png"));
 
-        if (_session.ActiveDialogue is { Choices.Count: > 0 } firstDlg)
-        {
-            var firstChoice = firstDlg.Choices.First(c => c.IsAvailable);
-            _history.RecordLine(_session.State.Day, "阿林", firstChoice.Definition.Text, LogEntryKind.Choice);
-            _session.SelectDialogueChoice(firstChoice.Index);
-            await WaitFrames(2);
-            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "03b_avg_linear.png"));
-        }
+        var firstDlg = _session.ActiveDialogue!;
+        var firstChoice = firstDlg.Choices.First(c => c.IsAvailable);
+        _history.RecordLine(_session.State.Day, "阿林", firstChoice.Definition.Text, LogEntryKind.Choice);
+        _session.SelectDialogueChoice(firstChoice.Index);
+        if (!AssertCheck(_session.ActiveDialogue is { Choices.Count: 0 }, "Expected linear reply node for 03b_avg_linear.png")) return;
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "03b_avg_linear.png"));
 
         OpenInGameSettings();
         await WaitFrames(2);
@@ -968,6 +975,7 @@ public partial class GameRoot : Control
         _session.State.Story.SetFlag("sq1_completed", 1);
         _session.State.Story.SetFlag("sq2_got_radio", 1);
         _session.State.Story.SetFlag("sq3_helped", 1);
+        _session.Story.UnlockStoryId("mail_sq3_zhou_helped_day15", _session.State, _session.Data);
         _session.State.Story.SetFlag("collector_sales_count", 4);
         _session.State.Story.SetFlag("sq5_chats", 3);
         _endingView.ShowEnding(_session);
@@ -1035,6 +1043,7 @@ public partial class GameRoot : Control
         _session.State.Story.SetFlag("sq1_completed", 1);
         _session.State.Story.SetFlag("sq2_got_radio", 1);
         _session.State.Story.SetFlag("sq3_helped", 1);
+        _session.Story.UnlockStoryId("mail_sq3_zhou_helped_day15", _session.State, _session.Data);
         _session.State.Story.SetFlag("sq4_milestone_3", 1);
         _session.State.Story.SetFlag("sq5_chats", 3);
         _overlaysView.Open(OverlayMode.PaperAndMail);

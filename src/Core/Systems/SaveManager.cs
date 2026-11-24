@@ -13,7 +13,24 @@ public static class SaveManager
 
     public static string Serialize(GameState state) => JsonSerializer.Serialize(state, Options);
 
-    public static GameState? Deserialize(string json) => JsonSerializer.Deserialize<GameState>(json, Options);
+    public static GameState? Deserialize(string json)
+    {
+        int detectedVersion = 1;
+        using (var doc = JsonDocument.Parse(json))
+        {
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                detectedVersion = SaveStateMigrator.DetectRawStateVersion(doc.RootElement);
+            }
+        }
+
+        var state = JsonSerializer.Deserialize<GameState>(json, Options);
+        if (state is not null)
+        {
+            SaveStateMigrator.MigrateBasic(state, detectedVersion);
+        }
+        return state;
+    }
 
     public static void SaveToFile(GameState state, string path)
     {

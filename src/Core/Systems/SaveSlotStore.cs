@@ -380,10 +380,16 @@ public sealed class SaveSlotStore
             if (hasStateProp)
             {
                 var file = JsonSerializer.Deserialize<SaveSlotFile>(json, Options);
-                if (file?.State is null || file.State.Day < 1 || !Enum.IsDefined(file.State.Phase))
+                if (file?.State is null ||
+                    file.Version < 1 ||
+                    file.Version > SaveSlotFile.CurrentVersion ||
+                    file.State.Day < 1 ||
+                    !Enum.IsDefined(file.State.Phase))
                 {
                     return false;
                 }
+
+                SaveStateMigrator.MigrateBasic(file.State, file.Version);
 
                 var savedAt = file.Metadata is not null && file.Metadata.SavedAtUtc != default
                     ? file.Metadata.SavedAtUtc
@@ -405,6 +411,9 @@ public sealed class SaveSlotStore
                 {
                     return false;
                 }
+
+                int detectedVersion = SaveStateMigrator.DetectRawStateVersion(doc.RootElement);
+                SaveStateMigrator.MigrateBasic(legacyState, detectedVersion);
 
                 var savedAt = GetFileLastWriteUtcSafe(path);
                 metadata = SaveSlotMetadata.FromState(slotId, slotIndex, isAutoSave, legacyState, savedAt, totalDays);

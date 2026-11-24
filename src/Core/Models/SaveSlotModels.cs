@@ -53,7 +53,7 @@ public sealed class SaveSlotMetadata
 
 public sealed class SaveSlotFile
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     public int Version { get; set; } = CurrentVersion;
     public SaveSlotMetadata Metadata { get; set; } = new();

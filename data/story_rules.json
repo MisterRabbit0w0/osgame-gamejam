@@ -1,0 +1,161 @@
+{
+  "arcs": [
+    {
+      "id": "main",
+      "title": "主线 · 守望传承",
+      "description": "二十天代父看店，从只看账面利润到理解老街邻里互助。",
+      "inheritedStateKeys": [
+        "main_opening_stance",
+        "main_opening_done",
+        "main_midgame_done",
+        "main_day20_done"
+      ]
+    },
+    {
+      "id": "sq1",
+      "title": "支线一 · 隔日登门的老人",
+      "description": "周老伯逢双数日来小铺喝茶闲谈，离世后儿子送来怀表与青花小杯留念。",
+      "inheritedStateKeys": [
+        "sq1_oldman_visits",
+        "sq1_visit_1",
+        "sq1_visit_2",
+        "sq1_visit_3",
+        "sq1_visit_4",
+        "sq1_visit_5",
+        "sq1_completed"
+      ]
+    },
+    {
+      "id": "sq2",
+      "title": "支线二 · 酗酒倾诉的邻居",
+      "description": "帮机械厂老李修好红灯收音机，陪伴他戒除晚酒重拾生活节律。",
+      "inheritedStateKeys": [
+        "sq2_met",
+        "crafted_working_radio",
+        "sq2_got_radio",
+        "sq2_epilogue_seen"
+      ]
+    },
+    {
+      "id": "sq3",
+      "title": "支线三 · 巷尾小周",
+      "description": "面对生活窘迫的小周，不同处理方式引向不同的跨天反馈与结局。",
+      "inheritedStateKeys": [
+        "sq3_route",
+        "sq3_resolved",
+        "sq3_helped",
+        "sq3_helped_cash",
+        "sq3_strict",
+        "sq3_reconciled",
+        "sq3_strict_outcome",
+        "sq3_followup_done"
+      ]
+    },
+    {
+      "id": "sq4",
+      "title": "支线四 · 执着收集的爱好者",
+      "description": "阿明每日到店收集老物件，筹备镇小学旧物故事展。",
+      "inheritedStateKeys": [
+        "collector_sales_count",
+        "sq4_milestone_3",
+        "sq4_milestone_5",
+        "sq4_completed"
+      ]
+    },
+    {
+      "id": "sq5",
+      "title": "支线五 · 爱看报的镇民",
+      "description": "老陈围绕《青山镇报》聊起镇外新变化，在时代浪潮中安放乡愁。",
+      "inheritedStateKeys": [
+        "sq5_chats",
+        "sq5_chat_1",
+        "sq5_chat_2",
+        "sq5_chat_3",
+        "sq5_chat_4",
+        "sq5_chat_5"
+      ]
+    }
+  ],
+  "recurringVisits": [
+    {
+      "id": "sq4_daily_collector",
+      "storyArcId": "sq4",
+      "customerId": "customer_collector",
+      "kind": "TradeBuyCategoryFromShop",
+      "requestCategory": "Collectible",
+      "priority": 50,
+      "salesCounterFlag": "collector_sales_count"
+    }
+  ],
+  "itemDirectives": [
+    {
+      "id": "sq2_broken_radio_supply",
+      "storyArcId": "sq2",
+      "itemId": "broken_radio",
+      "lock": {
+        "forbiddenFlags": ["sq2_got_radio"],
+        "forbidInventoryItems": [
+          { "itemId": "broken_radio", "quantity": 1 },
+          { "itemId": "working_radio", "quantity": 1 }
+        ],
+        "forbiddenActiveCommissions": ["comm_fix_radio"]
+      },
+      "boostMinDay": 2,
+      "boostMaxDay": 12,
+      "boostChance": 0.4,
+      "pityDays": [4, 7, 10, 14],
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq2_radio_parts_supply",
+      "storyArcId": "sq2",
+      "itemId": "radio_parts",
+      "lock": {
+        "forbiddenFlags": ["sq2_got_radio"],
+        "requireInventoryItems": [
+          { "itemId": "broken_radio", "quantity": 1 }
+        ],
+        "forbidInventoryItems": [
+          { "itemId": "radio_parts", "quantity": 1 },
+          { "itemId": "working_radio", "quantity": 1 }
+        ],
+        "forbiddenActiveCommissions": ["comm_fix_radio"]
+      },
+      "boostMinDay": 3,
+      "boostMaxDay": 14,
+      "boostChance": 0.45,
+      "pityDays": [6, 9, 12, 15],
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq2_protect_broken_radio",
+      "storyArcId": "sq2",
+      "itemId": "broken_radio",
+      "lock": {
+        "forbiddenFlags": ["sq2_got_radio"]
+      },
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq2_protect_radio_parts",
+      "storyArcId": "sq2",
+      "itemId": "radio_parts",
+      "lock": {
+        "forbiddenFlags": ["sq2_got_radio"]
+      },
+      "protectFromOrdinaryBuyers": true
+    }
+  ],
+  "perspectiveMilestones": [
+    {
+      "targetPerspective": 1,
+      "minDay": 7,
+      "minNeighborHelp": 1
+    },
+    {
+      "targetPerspective": 2,
+      "minDay": 14,
+      "minNeighborHelp": 3
+    }
+  ]
+}

@@ -21,11 +21,11 @@ entry: start
 ### Choices
 - [把人悄悄叫到柜台边，递一份吃食并塞十块钱应急] -> kind
   - requireMinCash: 10
-  - do: AdjustCash -10, SetFlag sq3_resolved 1, SetFlag sq3_helped 1, SetFlag sq3_helped_cash 1, AdvanceQuest sq3 1, RecordNeighborHelp 2
+  - do: AdjustCash -10, SetFlag sq3_resolved 1, SetFlag sq3_helped 1, SetFlag sq3_helped_cash 1, SetStoryVar sq3_route cash, UnlockStory sq3_thief_followup, UnlockStory mail_sq3_zhou_helped_day15, AdvanceQuest sq3 1, RecordNeighborHelp 2
 - [轻咳一声移开视线，不点破也不收钱，留他一份体面] -> subtle
-  - do: SetFlag sq3_resolved 1, SetFlag sq3_helped 1, AdvanceQuest sq3 1, RecordNeighborHelp 1
+  - do: SetFlag sq3_resolved 1, SetFlag sq3_helped 1, SetStoryVar sq3_route subtle, UnlockStory sq3_thief_followup, UnlockStory mail_sq3_zhou_helped_day15, AdvanceQuest sq3 1, RecordNeighborHelp 1
 - [当场沉下脸严厉制止，请他把东西放回原处并离开] -> strict
-  - do: SetFlag sq3_resolved 1, SetFlag sq3_strict 1, AdvanceQuest sq3 1
+  - do: SetFlag sq3_resolved 1, SetFlag sq3_strict 1, SetStoryVar sq3_route strict, UnlockStory mail_sq3_zhou_strict_day12, UnlockStory sq3_thief_strict_followup, AdvanceQuest sq3 1
 
 ## kind
 - speaker: 小周

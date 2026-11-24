@@ -18,6 +18,10 @@ public sealed class CustomerVisit
 
     public string VisitId { get; set; } = "";
     public string? ScheduledEventId { get; set; }
+    public string? StoryArcId { get; set; }
+    public string? RecurringRuleId { get; set; }
+    public string? SalesCounterFlag { get; set; }
+    public int QueueSlot { get; set; }
     public string CustomerId { get; set; } = "";
     public string DisplayName { get; set; } = "";
     public string RoleTitle { get; set; } = "";
@@ -29,6 +33,8 @@ public sealed class CustomerVisit
     public int FixedPrice { get; set; }
     public string Greeting { get; set; } = "";
     public string? DialogueId { get; set; }
+    public string? EntryNodeId { get; set; }
+    public Dictionary<string, string> InheritedVars { get; set; } = new(StringComparer.Ordinal);
     public bool Resolved { get; set; }
 
     public string GetGreeting()

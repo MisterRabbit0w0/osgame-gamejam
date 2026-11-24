@@ -68,3 +68,9 @@ Desktop.ini
 
 # ===== Visual Studio Code =====
 .vscode/
+
+# ===== Python =====
+__pycache__/
+*.pyc
+*.pyo
+*.pyd

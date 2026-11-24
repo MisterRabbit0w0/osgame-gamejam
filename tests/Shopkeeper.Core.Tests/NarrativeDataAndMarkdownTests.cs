@@ -286,6 +286,32 @@ public sealed class NarrativeDataAndMarkdownTests
         Assert.Contains("很少再踏进店门", goodEnding.Notes[2]);   // sq3 fallback
         Assert.Contains("4 件老物件", goodEnding.Notes[3]);       // sq4 placeholder
         Assert.Contains("聊了 3 回", goodEnding.Notes[4]);        // sq5 placeholder
+
+        // Good ending with zero collector sales & zero newspaper chats uses natural fallbackText (no "0 件" / "0 回")
+        var zeroSession = new GameSession(repo);
+        zeroSession.StartNewGame(1995);
+        zeroSession.State.Day = 20;
+        zeroSession.State.Cash = 260;
+        zeroSession.State.Phase = GamePhase.GoodEnding;
+
+        var zeroEnding = zeroSession.BuildEndingPresentation();
+        Assert.Equal(5, zeroEnding.Notes.Count);
+        Assert.DoesNotContain(zeroEnding.Notes, n => n.Contains("0 件"));
+        Assert.DoesNotContain(zeroEnding.Notes, n => n.Contains("0 回"));
+        Assert.Contains("没淘到合心的", zeroEnding.Notes[3]);
+        Assert.Contains("夹着《青山镇报》", zeroEnding.Notes[4]);
+
+        // Explicitly setting flags to 0 still resolves to fallbackText; setting to 1 switches to counter text
+        zeroSession.State.Story.SetFlag("collector_sales_count", 0);
+        zeroSession.State.Story.SetFlag("sq5_chats", 0);
+        var explicitZeroEnding = zeroSession.BuildEndingPresentation();
+        Assert.DoesNotContain(explicitZeroEnding.Notes, n => n.Contains("0 件") || n.Contains("0 回"));
+
+        zeroSession.State.Story.SetFlag("collector_sales_count", 1);
+        zeroSession.State.Story.SetFlag("sq5_chats", 1);
+        var singleEnding = zeroSession.BuildEndingPresentation();
+        Assert.Contains("1 件老物件", singleEnding.Notes[3]);
+        Assert.Contains("聊了 1 回", singleEnding.Notes[4]);
     }
 
     [Fact]

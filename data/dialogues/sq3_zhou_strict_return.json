@@ -13,7 +13,38 @@
         { "type": "AdvanceQuest", "target": "sq3", "amount": 2 },
         { "type": "SetSonPerspective", "target": "", "amount": 2 }
       ],
+      "branches": [
+        {
+          "condition": "mail_read:mail_sq3_zhou_strict_day12",
+          "nextNodeId": "apology_after_mail"
+        }
+      ],
       "nextNodeId": "apology"
+    },
+    "apology_after_mail": {
+      "id": "apology_after_mail",
+      "speaker": "小周",
+      "portraitKey": "poor_zhou",
+      "expression": "warm",
+      "text": "前儿托人捎去的道歉信您大概瞧见了。那天你当场喝住我，我走在街上觉得无地自容，可冷静下来才知道你骂得对。真要迈出那一步，我往后就再也抬不起头了。我去了县城工地干重活，挣了干净钱给妹妹治好了病。",
+      "choices": [
+        {
+          "text": "“信我看了。知错肯改、靠力气吃饭最体面，铺子门随时向你敞开。”",
+          "nextNodeId": "reconcile",
+          "actions": [
+            { "type": "SetFlag", "target": "sq3_reconciled", "amount": 1 },
+            { "type": "SetStoryVar", "target": "sq3_strict_outcome", "amount": 1, "value": "reconciled" },
+            { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
+          ]
+        },
+        {
+          "text": "“规矩立住了，腰杆才能挺直。以后堂堂正正来买东西吧。”",
+          "nextNodeId": "respectful",
+          "actions": [
+            { "type": "SetStoryVar", "target": "sq3_strict_outcome", "amount": 1, "value": "respectful" }
+          ]
+        }
+      ]
     },
     "apology": {
       "id": "apology",
@@ -26,12 +57,17 @@
           "text": "“知错肯改、靠力气吃饭最体面，铺子门随时向你敞开。”",
           "nextNodeId": "reconcile",
           "actions": [
+            { "type": "SetFlag", "target": "sq3_reconciled", "amount": 1 },
+            { "type": "SetStoryVar", "target": "sq3_strict_outcome", "amount": 1, "value": "reconciled" },
             { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
           ]
         },
         {
           "text": "“规矩立住了，腰杆才能挺直。以后堂堂正正来买东西吧。”",
-          "nextNodeId": "respectful"
+          "nextNodeId": "respectful",
+          "actions": [
+            { "type": "SetStoryVar", "target": "sq3_strict_outcome", "amount": 1, "value": "respectful" }
+          ]
         }
       ]
     },

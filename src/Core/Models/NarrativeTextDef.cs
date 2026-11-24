@@ -50,20 +50,33 @@ public sealed class GoodEndingDef
         new EndingEpilogueDef
         {
             Id = "sq4",
-            Text = "阿明二十天里从店里淘走了 {collector_sales_count} 件老物件，编好号摆进了镇小学的旧物展。"
+            ConditionFlag = "collector_sales_count",
+            Text = "阿明二十天里从店里淘走了 {collector_sales_count} 件老物件，编好号摆进了镇小学的旧物展。",
+            FallbackText = "阿明常来铺子里翻找老物件，虽这阵子没淘到合心的，仍惦记着镇小学的旧物展。"
         },
         new EndingEpilogueDef
         {
             Id = "sq5",
-            Text = "老陈趴在柜台边与你聊了 {sq5_chats} 回镇报上的新变化。"
+            ConditionFlag = "sq5_chats",
+            Text = "老陈趴在柜台边与你聊了 {sq5_chats} 回镇报上的新变化。",
+            FallbackText = "老陈仍旧夹着《青山镇报》在街口踱步，总盼着找个清闲晌午进来聊两句镇外的新鲜事。"
         }
     };
+}
+
+public sealed class EndingEpilogueBranchDef
+{
+    public string? ConditionFlag { get; set; }
+    public StoryPrerequisiteLockDef? Lock { get; set; }
+    public string Text { get; set; } = "";
 }
 
 public sealed class EndingEpilogueDef
 {
     public string Id { get; set; } = "";
     public string? ConditionFlag { get; set; }
+    public StoryPrerequisiteLockDef? Lock { get; set; }
+    public List<EndingEpilogueBranchDef> Branches { get; set; } = new();
     public string Text { get; set; } = "";
     public string? FallbackText { get; set; }
 }

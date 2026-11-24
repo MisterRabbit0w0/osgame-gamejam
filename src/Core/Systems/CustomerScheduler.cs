@@ -6,82 +6,134 @@ namespace Shopkeeper.Core.Systems;
 public sealed class CustomerScheduler
 {
     private readonly EconomySystem _economy;
+    private readonly StoryProcessor _story;
 
-    public CustomerScheduler(EconomySystem economy)
+    public CustomerScheduler(EconomySystem economy, StoryProcessor? story = null)
     {
         _economy = economy;
+        _story = story ?? new StoryProcessor(economy);
     }
 
     public List<CustomerVisit> BuildDailyQueue(GameState state, GameDataRepository data)
     {
         var quota = data.Config.GetQuotaForDay(state.Day);
-        var queue = new List<CustomerVisit>();
+        if (quota <= 0)
+        {
+            return new List<CustomerVisit>();
+        }
+
+        var slots = new CustomerVisit?[quota];
         var usedCustomerIds = new HashSet<string>(StringComparer.Ordinal);
-        int serial = 1;
 
-        // 1. Scheduled story visits (priority descending).
-        // Cap non-urgent story visits so daily trade cashflow is never starved,
-        // while still allowing critical (priority >= 95) or last-day-window events through.
-        var maxStoryPerDay = quota <= 5 ? 2 : Math.Min(3, Math.Max(2, quota - 4));
-        var storyCount = 0;
+        // 1. Gather planned story visits and data-driven recurring trade visits via StoryProcessor.
+        var plannedStories = _story.PlanDailyStoryVisits(state, data, quota);
+        var activeRecurring = _story.GetActiveRecurringVisits(state, data);
+        var reservedCategories = new List<ItemCategory>();
+        var reservedItemIds = new List<string>();
 
-        var candidates = data.ScheduledVisits
-            .Where(e => IsEventEligible(e, state))
-            .OrderByDescending(e => e.Priority)
-            .ThenBy(e => e.Id, StringComparer.Ordinal);
-
-        foreach (var evt in candidates)
+        void TryPlaceRecurring(RecurringTradeVisitDef rule, int placedIdx)
         {
-            if (queue.Count >= quota) break;
-            bool isUrgent = evt.Priority >= 95 || evt.MaxDay <= state.Day;
-            if (storyCount >= maxStoryPerDay && !isUrgent) continue;
-            if (usedCustomerIds.Contains(evt.CustomerId)) continue;
+            if (placedIdx < 0) return;
+            if (usedCustomerIds.Contains(rule.CustomerId)) return;
+            if (!data.Customers.TryGetValue(rule.CustomerId, out var customer)) return;
 
-            var customer = data.GetCustomer(evt.CustomerId);
-            if (customer is null || !data.Dialogues.ContainsKey(evt.DialogueId)) continue;
+            var visit = BuildRecurringTradeVisit(rule, customer, data, state.Day, placedIdx + 1);
+            if (visit is null) return;
 
-            queue.Add(new CustomerVisit
-            {
-                VisitId = $"d{state.Day}_v{serial++}",
-                ScheduledEventId = evt.Id,
-                CustomerId = customer.Id,
-                DisplayName = customer.Name,
-                RoleTitle = customer.RoleTitle,
-                PortraitKey = customer.PortraitKey,
-                Kind = VisitKind.StoryDialogue,
-                DialogueId = evt.DialogueId,
-                Greeting = customer.DefaultGreeting
-            });
+            slots[placedIdx] = visit;
             usedCustomerIds.Add(customer.Id);
-            storyCount++;
-        }
 
-        // 2. SideQuest 4: Daily collectible enthusiast visits every day
-        ItemCategory? collectorCategory = null;
-        if (queue.Count < quota &&
-            data.Customers.TryGetValue("customer_collector", out var collector) &&
-            !usedCustomerIds.Contains(collector.Id))
-        {
-            var preferredCat = collector.PreferredBuyCategories.Count > 0
-                ? collector.PreferredBuyCategories[0]
-                : ItemCategory.Collectible;
-
-            queue.Add(new CustomerVisit
+            if (visit.Kind == VisitKind.TradeBuyCategoryFromShop && visit.RequestCategory.HasValue)
             {
-                VisitId = $"d{state.Day}_v{serial++}",
-                CustomerId = collector.Id,
-                DisplayName = collector.Name,
-                RoleTitle = collector.RoleTitle,
-                PortraitKey = collector.PortraitKey,
-                Kind = VisitKind.TradeBuyCategoryFromShop,
-                RequestCategory = preferredCat,
-                Greeting = collector.DefaultGreeting
-            });
-            usedCustomerIds.Add(collector.Id);
-            collectorCategory = preferredCat;
+                reservedCategories.Add(visit.RequestCategory.Value);
+            }
+            else if (visit.Kind == VisitKind.TradeBuyFromShop && !string.IsNullOrWhiteSpace(visit.RequestItemId))
+            {
+                reservedItemIds.Add(visit.RequestItemId);
+            }
         }
 
-        // 3. Fill remaining slots with ordinary townsfolk
+        // 1a. Pinned exact-slot story visits first (higher priority wins target slot; conflicts shift to nearest free slot).
+        foreach (var plan in plannedStories
+                     .Where(p => p.CustomerSlot.HasValue)
+                     .OrderByDescending(p => p.Event.Priority)
+                     .ThenBy(p => p.Event.Id, StringComparer.Ordinal))
+        {
+            var targetIdx = ResolveSlotIndex(plan.CustomerSlot!.Value, quota);
+            var placedIdx = FindNearestFreeSlot(slots, targetIdx, plan.MinCustomerSlot, plan.MaxCustomerSlot);
+            if (placedIdx < 0) continue;
+
+            slots[placedIdx] = CreateStoryVisit(plan, placedIdx + 1);
+            usedCustomerIds.Add(plan.Customer.Id);
+        }
+
+        // 1b. Pinned exact-slot recurring visits (placed before unpinned visits so unpinned stories never steal their slot).
+        foreach (var rule in activeRecurring.Where(r => r.Time?.CustomerSlot.HasValue == true))
+        {
+            if (usedCustomerIds.Contains(rule.CustomerId)) continue;
+            var targetIdx = ResolveSlotIndex(rule.Time!.CustomerSlot!.Value, quota);
+            var placedIdx = FindNearestFreeSlot(slots, targetIdx, rule.Time.MinCustomerSlot, rule.Time.MaxCustomerSlot);
+            TryPlaceRecurring(rule, placedIdx);
+        }
+
+        // 1c. Windowed story visits (MinCustomerSlot / MaxCustomerSlot without exact CustomerSlot).
+        foreach (var plan in plannedStories
+                     .Where(p => !p.CustomerSlot.HasValue && (p.MinCustomerSlot.HasValue || p.MaxCustomerSlot.HasValue))
+                     .OrderByDescending(p => p.IsUrgent ? 1 : 0)
+                     .ThenByDescending(p => p.Event.Priority)
+                     .ThenBy(p => p.Event.Id, StringComparer.Ordinal))
+        {
+            var placedIdx = FindFirstFreeSlotInWindow(slots, plan.MinCustomerSlot, plan.MaxCustomerSlot);
+            if (placedIdx < 0) continue;
+
+            slots[placedIdx] = CreateStoryVisit(plan, placedIdx + 1);
+            usedCustomerIds.Add(plan.Customer.Id);
+        }
+
+        // 1d. Windowed recurring visits.
+        foreach (var rule in activeRecurring.Where(r =>
+                     r.Time is { CustomerSlot: null } &&
+                     (r.Time.MinCustomerSlot.HasValue || r.Time.MaxCustomerSlot.HasValue)))
+        {
+            if (usedCustomerIds.Contains(rule.CustomerId)) continue;
+            var placedIdx = FindFirstFreeSlotInWindow(slots, rule.Time!.MinCustomerSlot, rule.Time.MaxCustomerSlot);
+            TryPlaceRecurring(rule, placedIdx);
+        }
+
+        // 1e. Unpinned story visits take earliest free slots in priority order.
+        foreach (var plan in plannedStories
+                     .Where(p => !p.CustomerSlot.HasValue && !p.MinCustomerSlot.HasValue && !p.MaxCustomerSlot.HasValue)
+                     .OrderByDescending(p => p.IsUrgent ? 1 : 0)
+                     .ThenByDescending(p => p.Event.Priority)
+                     .ThenBy(p => p.Event.Id, StringComparer.Ordinal))
+        {
+            var placedIdx = FindFirstFreeSlot(slots);
+            if (placedIdx < 0) continue;
+
+            slots[placedIdx] = CreateStoryVisit(plan, placedIdx + 1);
+            usedCustomerIds.Add(plan.Customer.Id);
+        }
+
+        // 2. Unpinned data-driven recurring trade visits (e.g. SideQuest 4 daily collectible enthusiast).
+        foreach (var rule in activeRecurring.Where(r =>
+                     r.Time is null ||
+                     (!r.Time.CustomerSlot.HasValue && !r.Time.MinCustomerSlot.HasValue && !r.Time.MaxCustomerSlot.HasValue)))
+        {
+            if (usedCustomerIds.Contains(rule.CustomerId)) continue;
+            var placedIdx = FindFirstFreeSlot(slots);
+            TryPlaceRecurring(rule, placedIdx);
+        }
+
+        // 3. Fill remaining free slots with ordinary townsfolk.
+        var freeIndices = new List<int>();
+        for (int i = 0; i < slots.Length; i++)
+        {
+            if (slots[i] is null)
+            {
+                freeIndices.Add(i);
+            }
+        }
+
         var ordinaryPool = data.Customers.Values
             .Where(c => !c.IsStoryCharacter)
             .OrderBy(c => c.Id, StringComparer.Ordinal)
@@ -91,254 +143,707 @@ public sealed class CustomerScheduler
             .OrderBy(i => i.Id, StringComparer.Ordinal)
             .ToList();
 
-        var remainingSlots = quota - queue.Count;
-        if (remainingSlots <= 0 || ordinaryPool.Count == 0 || allTradeItems.Count == 0)
+        if (freeIndices.Count > 0 && ordinaryPool.Count > 0 && allTradeItems.Count > 0)
         {
-            return queue;
-        }
+            var activeDirectives = _story.GetActiveItemDirectives(state, data);
+            var protectedItemIds = activeDirectives
+                .Where(d => d.ProtectFromOrdinaryBuyers)
+                .Select(d => d.ItemId)
+                .ToHashSet(StringComparer.Ordinal);
+            var pityItemIds = activeDirectives
+                .Where(d => d.PityDays.Contains(state.Day))
+                .Select(d => d.ItemId)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            var boostDirectives = activeDirectives
+                .Where(d => d.BoostChance > 0 &&
+                            (!d.BoostMinDay.HasValue || state.Day >= d.BoostMinDay.Value) &&
+                            (!d.BoostMaxDay.HasValue || state.Day <= d.BoostMaxDay.Value))
+                .ToList();
 
-        // Track projected stock so multiple buyers don't all request the same lone item.
-        var projectedStock = BuildProjectedStock(state, data, collectorCategory);
-        var usedOrdinaryCustomerIds = new HashSet<string>(
-            usedCustomerIds.Where(id => ordinaryPool.Any(c => c.Id == id)),
-            StringComparer.Ordinal);
-        if (usedOrdinaryCustomerIds.Count >= ordinaryPool.Count)
-        {
-            usedOrdinaryCustomerIds.Clear();
-        }
-        string? lastOrdinaryCustomerId = queue.Count > 0 ? queue[^1].CustomerId : null;
-        var usedOfferItemIds = new HashSet<string>(StringComparer.Ordinal);
-        var usedRequestItemIds = new HashSet<string>(StringComparer.Ordinal);
-
-        bool sq2Incomplete = !state.Story.HasFlag("sq2_got_radio");
-        bool hasFixRadioActive = state.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_fix_radio");
-        bool needsBrokenRadio = sq2Incomplete &&
-                                _economy.GetItemCount(state, "broken_radio") == 0 &&
-                                _economy.GetItemCount(state, "working_radio") == 0 &&
-                                !hasFixRadioActive;
-        bool needsRadioParts = sq2Incomplete &&
-                               _economy.GetItemCount(state, "broken_radio") > 0 &&
-                               _economy.GetItemCount(state, "radio_parts") == 0 &&
-                               _economy.GetItemCount(state, "working_radio") == 0 &&
-                               !hasFixRadioActive;
-
-        bool brokenRadioPityDay = needsBrokenRadio && state.Day is 4 or 7 or 10;
-        bool radioPartsPityDay = needsRadioParts && state.Day is 6 or 9 or 12;
-        bool brokenRadioOfferedToday = false;
-        bool radioPartsOfferedToday = false;
-
-        var ordinaryVisits = new List<CustomerVisit>();
-        var buyFromShopCount = 0;
-        var sellToShopCount = 0;
-
-        for (int slot = 0; slot < remainingSlots; slot++)
-        {
-            var remainingProjectedUnits = projectedStock.Values.Sum();
-            bool wantToBuyFromShop;
-
-            if (remainingProjectedUnits <= 0)
+            var projectedStock = BuildProjectedStock(state, data, reservedCategories, reservedItemIds);
+            var usedOrdinaryCustomerIds = new HashSet<string>(
+                usedCustomerIds.Where(id => ordinaryPool.Any(c => c.Id == id)),
+                StringComparer.Ordinal);
+            if (usedOrdinaryCustomerIds.Count >= ordinaryPool.Count)
             {
-                wantToBuyFromShop = false;
+                usedOrdinaryCustomerIds.Clear();
             }
-            else if (state.Cash < 20 && buyFromShopCount == 0)
+
+            string? lastOrdinaryCustomerId = null;
+            var usedOfferItemIds = new HashSet<string>(StringComparer.Ordinal);
+            var usedRequestItemIds = new HashSet<string>(StringComparer.Ordinal);
+            var offeredDirectiveItems = new HashSet<string>(StringComparer.Ordinal);
+
+            var ordinaryVisits = new List<CustomerVisit>();
+            var buyFromShopCount = 0;
+            var sellToShopCount = 0;
+            int remainingSlots = freeIndices.Count;
+
+            for (int slot = 0; slot < remainingSlots; slot++)
             {
-                // Low-cash rescue: guarantee a buyer when player has sellable stock.
-                wantToBuyFromShop = true;
-            }
-            else if ((brokenRadioPityDay && !brokenRadioOfferedToday || radioPartsPityDay && !radioPartsOfferedToday) &&
-                     sellToShopCount == 0 &&
-                     slot == remainingSlots - 1)
-            {
-                wantToBuyFromShop = false;
-            }
-            else if (sellToShopCount == 0 && slot == remainingSlots - 1)
-            {
-                wantToBuyFromShop = false;
-            }
-            else if (buyFromShopCount == 0 && sellToShopCount >= 1)
-            {
-                wantToBuyFromShop = true;
-            }
-            else
-            {
-                double buyChance = remainingProjectedUnits switch
+                var remainingProjectedUnits = projectedStock.Values.Sum();
+                int pendingPityCount = pityItemIds.Count(id => !offeredDirectiveItems.Contains(id));
+                int slotsLeftAfterThis = remainingSlots - 1 - slot;
+                bool wantToBuyFromShop;
+
+                if (remainingProjectedUnits <= 0)
                 {
-                    <= 4 => 0.35,
-                    >= 8 => 0.65,
-                    _ => 0.48
-                };
-                wantToBuyFromShop = DeterministicRng.NextDouble(state) < buyChance;
-            }
-
-            if (wantToBuyFromShop)
-            {
-                var stockedItems = GetStockedItems(projectedStock, data);
-                var customer = PickOrdinaryCustomer(
-                    state,
-                    ordinaryPool,
-                    usedOrdinaryCustomerIds,
-                    lastOrdinaryCustomerId,
-                    c => stockedItems.Any(i => c.BuyPoolItemIds.Contains(i.Id)),
-                    requireFilterMatch: false);
-
-                var target = PickBuyTarget(
-                    state,
-                    customer,
-                    stockedItems,
-                    allTradeItems,
-                    usedRequestItemIds,
-                    sq2Incomplete);
-
-                DecrementStock(projectedStock, target.Id);
-                usedRequestItemIds.Add(target.Id);
-                MarkOrdinaryCustomerUsed(customer.Id, ordinaryPool.Count, usedOrdinaryCustomerIds, ref lastOrdinaryCustomerId);
-
-                ordinaryVisits.Add(new CustomerVisit
-                {
-                    CustomerId = customer.Id,
-                    DisplayName = customer.Name,
-                    RoleTitle = customer.RoleTitle,
-                    PortraitKey = customer.PortraitKey,
-                    Kind = VisitKind.TradeBuyFromShop,
-                    RequestItemId = target.Id,
-                    FixedPrice = target.SellPrice,
-                    Greeting = FormatTradeGreeting(
-                        customer.BuyGreetingTemplates,
-                        data.NarrativeTexts.DefaultBuyGreetingTemplate,
-                        target,
-                        target.SellPrice,
-                        state.Day,
-                        slot)
-                });
-                buyFromShopCount++;
-            }
-            else
-            {
-                string? forcedQuestItemId = null;
-                if (brokenRadioPityDay && !brokenRadioOfferedToday && data.Items.ContainsKey("broken_radio"))
-                {
-                    forcedQuestItemId = "broken_radio";
+                    wantToBuyFromShop = false;
                 }
-                else if (radioPartsPityDay && !radioPartsOfferedToday && data.Items.ContainsKey("radio_parts"))
+                else if (state.Cash < 20 && buyFromShopCount == 0)
                 {
-                    forcedQuestItemId = "radio_parts";
+                    // Low-cash rescue: guarantee a buyer when player has sellable stock.
+                    wantToBuyFromShop = true;
                 }
-
-                CustomerDef customer;
-                ItemDef offer;
-
-                if (forcedQuestItemId is not null)
+                else if (pendingPityCount > 0 && pendingPityCount >= slotsLeftAfterThis + 1)
                 {
-                    customer = PickOrdinaryCustomer(
-                        state,
-                        ordinaryPool,
-                        usedOrdinaryCustomerIds,
-                        lastOrdinaryCustomerId,
-                        c => c.SellPoolItemIds.Contains(forcedQuestItemId),
-                        requireFilterMatch: true);
-                    offer = data.Items[forcedQuestItemId];
+                    wantToBuyFromShop = false;
+                }
+                else if (sellToShopCount == 0 && slot == remainingSlots - 1)
+                {
+                    wantToBuyFromShop = false;
+                }
+                else if (buyFromShopCount == 0 && sellToShopCount >= 1)
+                {
+                    wantToBuyFromShop = true;
                 }
                 else
                 {
-                    customer = PickOrdinaryCustomer(
+                    double buyChance = remainingProjectedUnits switch
+                    {
+                        <= 4 => 0.35,
+                        >= 8 => 0.65,
+                        _ => 0.48
+                    };
+                    wantToBuyFromShop = DeterministicRng.NextDouble(state) < buyChance;
+                }
+
+                if (wantToBuyFromShop)
+                {
+                    var stockedItems = GetStockedItems(projectedStock, data);
+                    var customer = PickOrdinaryCustomer(
                         state,
                         ordinaryPool,
                         usedOrdinaryCustomerIds,
                         lastOrdinaryCustomerId,
-                        preferredFilter: null,
+                        c => stockedItems.Any(i => c.BuyPoolItemIds.Contains(i.Id)),
                         requireFilterMatch: false);
 
-                    offer = PickSellOffer(
+                    var target = PickBuyTarget(
                         state,
                         customer,
-                        data,
+                        stockedItems,
                         allTradeItems,
-                        usedOfferItemIds,
-                        needsBrokenRadio && !brokenRadioOfferedToday,
-                        needsRadioParts && !radioPartsOfferedToday);
+                        usedRequestItemIds,
+                        protectedItemIds);
+
+                    DecrementStock(projectedStock, target.Id);
+                    usedRequestItemIds.Add(target.Id);
+                    MarkOrdinaryCustomerUsed(customer.Id, ordinaryPool.Count, usedOrdinaryCustomerIds, ref lastOrdinaryCustomerId);
+
+                    ordinaryVisits.Add(new CustomerVisit
+                    {
+                        CustomerId = customer.Id,
+                        DisplayName = customer.Name,
+                        RoleTitle = customer.RoleTitle,
+                        PortraitKey = customer.PortraitKey,
+                        Kind = VisitKind.TradeBuyFromShop,
+                        RequestItemId = target.Id,
+                        FixedPrice = target.SellPrice,
+                        Greeting = FormatTradeGreeting(
+                            customer.BuyGreetingTemplates,
+                            data.NarrativeTexts.DefaultBuyGreetingTemplate,
+                            target,
+                            target.SellPrice,
+                            state.Day,
+                            slot)
+                    });
+                    buyFromShopCount++;
                 }
-
-                usedOfferItemIds.Add(offer.Id);
-                if (offer.Id == "broken_radio") brokenRadioOfferedToday = true;
-                if (offer.Id == "radio_parts") radioPartsOfferedToday = true;
-                MarkOrdinaryCustomerUsed(customer.Id, ordinaryPool.Count, usedOrdinaryCustomerIds, ref lastOrdinaryCustomerId);
-
-                ordinaryVisits.Add(new CustomerVisit
+                else
                 {
-                    CustomerId = customer.Id,
-                    DisplayName = customer.Name,
-                    RoleTitle = customer.RoleTitle,
-                    PortraitKey = customer.PortraitKey,
-                    Kind = VisitKind.TradeSellToShop,
-                    OfferItemId = offer.Id,
-                    FixedPrice = offer.BuyPrice,
-                    Greeting = FormatTradeGreeting(
-                        customer.SellGreetingTemplates,
-                        data.NarrativeTexts.DefaultSellGreetingTemplate,
-                        offer,
-                        offer.BuyPrice,
-                        state.Day,
-                        slot)
-                });
-                sellToShopCount++;
+                    var forcedQuestItemId = pityItemIds.FirstOrDefault(id =>
+                        !offeredDirectiveItems.Contains(id) && data.Items.ContainsKey(id));
+
+                    CustomerDef customer;
+                    ItemDef offer;
+
+                    if (forcedQuestItemId is not null)
+                    {
+                        customer = PickOrdinaryCustomer(
+                            state,
+                            ordinaryPool,
+                            usedOrdinaryCustomerIds,
+                            lastOrdinaryCustomerId,
+                            c => c.SellPoolItemIds.Contains(forcedQuestItemId),
+                            requireFilterMatch: true);
+                        offer = data.Items[forcedQuestItemId];
+                    }
+                    else
+                    {
+                        customer = PickOrdinaryCustomer(
+                            state,
+                            ordinaryPool,
+                            usedOrdinaryCustomerIds,
+                            lastOrdinaryCustomerId,
+                            preferredFilter: null,
+                            requireFilterMatch: false);
+
+                        offer = PickSellOffer(
+                            state,
+                            customer,
+                            data,
+                            allTradeItems,
+                            usedOfferItemIds,
+                            boostDirectives,
+                            offeredDirectiveItems);
+                    }
+
+                    usedOfferItemIds.Add(offer.Id);
+                    offeredDirectiveItems.Add(offer.Id);
+                    MarkOrdinaryCustomerUsed(customer.Id, ordinaryPool.Count, usedOrdinaryCustomerIds, ref lastOrdinaryCustomerId);
+
+                    ordinaryVisits.Add(new CustomerVisit
+                    {
+                        CustomerId = customer.Id,
+                        DisplayName = customer.Name,
+                        RoleTitle = customer.RoleTitle,
+                        PortraitKey = customer.PortraitKey,
+                        Kind = VisitKind.TradeSellToShop,
+                        OfferItemId = offer.Id,
+                        FixedPrice = offer.BuyPrice,
+                        Greeting = FormatTradeGreeting(
+                            customer.SellGreetingTemplates,
+                            data.NarrativeTexts.DefaultSellGreetingTemplate,
+                            offer,
+                            offer.BuyPrice,
+                            state.Day,
+                            slot)
+                    });
+                    sellToShopCount++;
+                }
+            }
+
+            // When cash is tight, let ordinary buyers arrive before ordinary sellers so the player can sell stock first.
+            if (state.Cash < 45)
+            {
+                ordinaryVisits = ordinaryVisits
+                    .OrderBy(v => v.Kind == VisitKind.TradeBuyFromShop ? 0 : 1)
+                    .ToList();
+            }
+            AvoidConsecutiveDuplicateCustomers(ordinaryVisits);
+
+            for (int i = 0; i < freeIndices.Count && i < ordinaryVisits.Count; i++)
+            {
+                slots[freeIndices[i]] = ordinaryVisits[i];
             }
         }
 
-        // When cash is tight, let ordinary buyers arrive before ordinary sellers so the player can sell stock first.
-        if (state.Cash < 45)
+        // 4. Compact populated slots into the final ordered daily queue and stamp VisitId + QueueSlot.
+        var queue = new List<CustomerVisit>(quota);
+        int serial = 1;
+        for (int i = 0; i < slots.Length; i++)
         {
-            ordinaryVisits = ordinaryVisits
-                .OrderBy(v => v.Kind == VisitKind.TradeBuyFromShop ? 0 : 1)
-                .ToList();
-        }
-        AvoidConsecutiveDuplicateCustomers(ordinaryVisits);
-
-        foreach (var visit in ordinaryVisits)
-        {
-            visit.VisitId = $"d{state.Day}_v{serial++}";
+            var visit = slots[i];
+            if (visit is null) continue;
+            visit.VisitId = $"d{state.Day}_v{serial}";
+            visit.QueueSlot = serial;
+            serial++;
             queue.Add(visit);
         }
 
         return queue;
     }
 
-    private bool IsEventEligible(ScheduledStoryVisitDef evt, GameState state)
+    /// <summary>
+    /// Dynamically injects newly eligible same-day story visits (unlocked during CustomerServe via reading
+    /// the newspaper, reading mail, or completing an earlier customer's dialogue/trade) into remaining
+    /// unserved ordinary customer slots (index &gt; CurrentCustomerIndex).
+    /// Preserves TodayQueue.Count, existing QueueSlot numbers, current/past visits, and existing
+    /// story/recurring visits while honoring CustomerSlot/MinCustomerSlot/MaxCustomerSlot + fallback,
+    /// daily story caps, and character deduplication.
+    /// </summary>
+    public int RefreshRemainingQueue(GameState state, GameDataRepository data)
     {
-        if (state.Day < evt.MinDay || state.Day > evt.MaxDay) return false;
-        if (evt.EvenDaysOnly && state.Day % 2 != 0) return false;
-        if (evt.OddDaysOnly && state.Day % 2 == 0) return false;
-
-        if (state.Story.CompletedVisitDay.TryGetValue(evt.Id, out var lastDay))
+        if (state.Phase != GamePhase.CustomerServe)
         {
-            if (!evt.Repeatable) return false;
-            if (state.Day - lastDay < evt.CooldownDays) return false;
+            return 0;
         }
 
-        foreach (var flag in evt.RequiredFlags)
+        var queue = state.TodayQueue;
+        int quota = queue.Count;
+        if (quota <= 0 || state.CurrentCustomerIndex < 0 || state.CurrentCustomerIndex >= quota - 1)
         {
-            if (!state.Story.HasFlag(flag)) return false;
-        }
-        foreach (var flag in evt.ForbiddenFlags)
-        {
-            if (state.Story.HasFlag(flag)) return false;
-        }
-        foreach (var topic in evt.RequiredTodayTopics)
-        {
-            if (!state.Story.TodayTopics.Contains(topic)) return false;
-        }
-        if (!string.IsNullOrWhiteSpace(evt.RequireInventoryItemId) &&
-            _economy.GetItemCount(state, evt.RequireInventoryItemId) <= 0)
-        {
-            return false;
+            return 0;
         }
 
-        return true;
+        var slots = new CustomerVisit?[quota];
+        var existingEventIds = new HashSet<string>(StringComparer.Ordinal);
+        var lockedCustomerIds = new HashSet<string>(StringComparer.Ordinal);
+        int existingStoryCount = 0;
+        int existingRecurringCount = 0;
+        int replaceableCount = 0;
+
+        for (int i = 0; i < quota; i++)
+        {
+            var visit = queue[i];
+            if (visit.Kind == VisitKind.StoryDialogue || !string.IsNullOrWhiteSpace(visit.ScheduledEventId))
+            {
+                existingStoryCount++;
+                if (!string.IsNullOrWhiteSpace(visit.ScheduledEventId))
+                {
+                    existingEventIds.Add(visit.ScheduledEventId);
+                    var canonicalId = data.GetScheduledVisit(visit.ScheduledEventId)?.Id;
+                    if (!string.IsNullOrWhiteSpace(canonicalId))
+                    {
+                        existingEventIds.Add(canonicalId);
+                    }
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(visit.RecurringRuleId))
+            {
+                existingRecurringCount++;
+            }
+
+            bool isReplaceable = i > state.CurrentCustomerIndex && IsReplaceableOrdinaryVisit(visit);
+            if (isReplaceable)
+            {
+                slots[i] = null;
+                replaceableCount++;
+            }
+            else
+            {
+                slots[i] = visit;
+                if (!string.IsNullOrWhiteSpace(visit.CustomerId))
+                {
+                    lockedCustomerIds.Add(visit.CustomerId);
+                }
+            }
+        }
+
+        if (replaceableCount == 0)
+        {
+            return 0;
+        }
+
+        var additionalStories = _story.PlanAdditionalStoryVisits(
+            state,
+            data,
+            quota,
+            existingStoryCount,
+            existingEventIds,
+            lockedCustomerIds,
+            maxAdditionalVisits: replaceableCount,
+            existingRecurringCount: existingRecurringCount);
+
+        if (additionalStories.Count == 0)
+        {
+            return 0;
+        }
+
+        var pityItemIds = _story.GetActiveItemDirectives(state, data)
+            .Where(d => d.PityDays.Contains(state.Day))
+            .Select(d => d.ItemId)
+            .ToHashSet(StringComparer.Ordinal);
+
+        bool IsPityProtectedSlot(int idx) =>
+            pityItemIds.Count > 0 &&
+            queue[idx].Kind == VisitKind.TradeSellToShop &&
+            !string.IsNullOrWhiteSpace(queue[idx].OfferItemId) &&
+            pityItemIds.Contains(queue[idx].OfferItemId!);
+
+        var injectedUniqueCustomerIds = new HashSet<string>(StringComparer.Ordinal);
+        int injected = 0;
+
+        void PlaceAt(PlannedStoryVisit plan, int placedIdx)
+        {
+            if (placedIdx < 0 || slots[placedIdx] is not null) return;
+            var existing = queue[placedIdx];
+            int queueSlot = existing.QueueSlot > 0 ? existing.QueueSlot : placedIdx + 1;
+            var visitId = !string.IsNullOrWhiteSpace(existing.VisitId)
+                ? existing.VisitId
+                : $"d{state.Day}_v{queueSlot}";
+
+            // If this slot held an active quest pity-item offer, relocate it to another free
+            // non-pity ordinary slot so pinned/windowed injection never destroys pity supply.
+            if (IsPityProtectedSlot(placedIdx))
+            {
+                int relocateIdx = FindFirstFreeSlot(slots, idx => idx != placedIdx && !IsPityProtectedSlot(idx));
+                if (relocateIdx >= 0)
+                {
+                    var displaced = queue[relocateIdx];
+                    int targetQueueSlot = displaced.QueueSlot > 0 ? displaced.QueueSlot : relocateIdx + 1;
+                    existing.QueueSlot = targetQueueSlot;
+                    existing.VisitId = !string.IsNullOrWhiteSpace(displaced.VisitId)
+                        ? displaced.VisitId
+                        : $"d{state.Day}_v{targetQueueSlot}";
+                    queue[relocateIdx] = existing;
+                }
+            }
+
+            var replacement = CreateStoryVisit(plan, queueSlot);
+            replacement.VisitId = visitId;
+
+            queue[placedIdx] = replacement;
+            slots[placedIdx] = replacement;
+            if (!plan.Event.AllowSameCustomerMultipleVisits && !string.IsNullOrWhiteSpace(plan.Customer.Id))
+            {
+                injectedUniqueCustomerIds.Add(plan.Customer.Id);
+            }
+            injected++;
+        }
+
+        // 1. Pinned exact-slot story visits first (higher priority wins target slot; conflicts shift to nearest free slot).
+        foreach (var plan in additionalStories
+                     .Where(p => p.CustomerSlot.HasValue)
+                     .OrderByDescending(p => p.Event.Priority)
+                     .ThenBy(p => p.Event.Id, StringComparer.Ordinal))
+        {
+            var targetIdx = ResolveSlotIndex(plan.CustomerSlot!.Value, quota);
+            var placedIdx = FindNearestFreeSlot(slots, targetIdx, plan.MinCustomerSlot, plan.MaxCustomerSlot);
+            PlaceAt(plan, placedIdx);
+        }
+
+        // 2. Windowed story visits (MinCustomerSlot / MaxCustomerSlot without exact CustomerSlot).
+        foreach (var plan in additionalStories
+                     .Where(p => !p.CustomerSlot.HasValue && (p.MinCustomerSlot.HasValue || p.MaxCustomerSlot.HasValue))
+                     .OrderByDescending(p => p.IsUrgent ? 1 : 0)
+                     .ThenByDescending(p => p.Event.Priority)
+                     .ThenBy(p => p.Event.Id, StringComparer.Ordinal))
+        {
+            int placedIdx = FindFirstFreeSlotInWindow(
+                slots,
+                plan.MinCustomerSlot,
+                plan.MaxCustomerSlot,
+                preferPredicate: idx => !IsPityProtectedSlot(idx));
+            PlaceAt(plan, placedIdx);
+        }
+
+        // 3. Unpinned story visits take earliest free slot (preferring non-pity ordinary slots).
+        foreach (var plan in additionalStories
+                     .Where(p => !p.CustomerSlot.HasValue && !p.MinCustomerSlot.HasValue && !p.MaxCustomerSlot.HasValue)
+                     .OrderByDescending(p => p.IsUrgent ? 1 : 0)
+                     .ThenByDescending(p => p.Event.Priority)
+                     .ThenBy(p => p.Event.Id, StringComparer.Ordinal))
+        {
+            int placedIdx = FindFirstFreeSlot(slots, idx => !IsPityProtectedSlot(idx));
+            if (placedIdx < 0)
+            {
+                placedIdx = FindFirstFreeSlot(slots);
+            }
+            PlaceAt(plan, placedIdx);
+        }
+
+        if (injectedUniqueCustomerIds.Count > 0)
+        {
+            DeduplicateRemainingOrdinaryCustomers(state, data, queue, slots, injectedUniqueCustomerIds);
+        }
+
+        return injected;
+    }
+
+    private static void DeduplicateRemainingOrdinaryCustomers(
+        GameState state,
+        GameDataRepository data,
+        List<CustomerVisit> queue,
+        CustomerVisit?[] slots,
+        HashSet<string> injectedUniqueCustomerIds)
+    {
+        var ordinaryPool = data.Customers.Values
+            .Where(c => !c.IsStoryCharacter)
+            .OrderBy(c => c.Id, StringComparer.Ordinal)
+            .ToList();
+        if (ordinaryPool.Count <= 1) return;
+
+        var usedCustomerIds = new HashSet<string>(
+            queue.Select(v => v.CustomerId).Where(id => !string.IsNullOrWhiteSpace(id)),
+            StringComparer.Ordinal);
+
+        for (int i = state.CurrentCustomerIndex + 1; i < queue.Count; i++)
+        {
+            if (slots[i] is not null) continue;
+            var visit = queue[i];
+            if (!injectedUniqueCustomerIds.Contains(visit.CustomerId)) continue;
+
+            var prevId = i > 0 ? queue[i - 1].CustomerId : null;
+            var nextId = i + 1 < queue.Count ? queue[i + 1].CustomerId : null;
+
+            bool MatchesItemPool(CustomerDef c) =>
+                (visit.Kind == VisitKind.TradeSellToShop && !string.IsNullOrWhiteSpace(visit.OfferItemId) &&
+                 c.SellPoolItemIds.Contains(visit.OfferItemId)) ||
+                (visit.Kind == VisitKind.TradeBuyFromShop && !string.IsNullOrWhiteSpace(visit.RequestItemId) &&
+                 c.BuyPoolItemIds.Contains(visit.RequestItemId));
+
+            var nonInjected = ordinaryPool
+                .Where(c => !injectedUniqueCustomerIds.Contains(c.Id))
+                .ToList();
+            if (nonInjected.Count == 0) continue;
+
+            var unused = nonInjected
+                .Where(c => !usedCustomerIds.Contains(c.Id) && c.Id != prevId && c.Id != nextId)
+                .ToList();
+            if (unused.Count == 0)
+            {
+                unused = nonInjected.Where(c => !usedCustomerIds.Contains(c.Id)).ToList();
+            }
+
+            var candidates = unused.Count > 0
+                ? unused
+                : nonInjected.Where(c => c.Id != prevId && c.Id != nextId).ToList();
+            if (candidates.Count == 0)
+            {
+                candidates = nonInjected;
+            }
+
+            var preferred = candidates.Where(MatchesItemPool).ToList();
+            var replacement = preferred.Count > 0 ? preferred[0] : candidates[0];
+
+            visit.CustomerId = replacement.Id;
+            visit.DisplayName = replacement.Name;
+            visit.RoleTitle = replacement.RoleTitle;
+            visit.PortraitKey = replacement.PortraitKey;
+
+            if (visit.Kind == VisitKind.TradeSellToShop &&
+                !string.IsNullOrWhiteSpace(visit.OfferItemId) &&
+                data.Items.TryGetValue(visit.OfferItemId, out var offerItem))
+            {
+                visit.Greeting = FormatTradeGreeting(
+                    replacement.SellGreetingTemplates,
+                    data.NarrativeTexts.DefaultSellGreetingTemplate,
+                    offerItem,
+                    visit.FixedPrice,
+                    state.Day,
+                    visit.QueueSlot);
+            }
+            else if (visit.Kind == VisitKind.TradeBuyFromShop &&
+                     !string.IsNullOrWhiteSpace(visit.RequestItemId) &&
+                     data.Items.TryGetValue(visit.RequestItemId, out var reqItem))
+            {
+                visit.Greeting = FormatTradeGreeting(
+                    replacement.BuyGreetingTemplates,
+                    data.NarrativeTexts.DefaultBuyGreetingTemplate,
+                    reqItem,
+                    visit.FixedPrice,
+                    state.Day,
+                    visit.QueueSlot);
+            }
+
+            usedCustomerIds.Add(replacement.Id);
+        }
+    }
+
+    private static bool IsReplaceableOrdinaryVisit(CustomerVisit visit) =>
+        !visit.Resolved &&
+        visit.Kind is VisitKind.TradeSellToShop or VisitKind.TradeBuyFromShop &&
+        string.IsNullOrWhiteSpace(visit.ScheduledEventId) &&
+        string.IsNullOrWhiteSpace(visit.RecurringRuleId);
+
+    private static CustomerVisit CreateStoryVisit(PlannedStoryVisit plan, int queueSlot)
+    {
+        return new CustomerVisit
+        {
+            ScheduledEventId = plan.Event.Id,
+            StoryArcId = plan.Event.StoryArcId,
+            QueueSlot = queueSlot,
+            CustomerId = plan.Customer.Id,
+            DisplayName = plan.Customer.Name,
+            RoleTitle = plan.Customer.RoleTitle,
+            PortraitKey = plan.Customer.PortraitKey,
+            Kind = VisitKind.StoryDialogue,
+            DialogueId = plan.DialogueId,
+            EntryNodeId = plan.EntryNodeId,
+            Greeting = plan.Customer.DefaultGreeting,
+            InheritedVars = new Dictionary<string, string>(plan.InheritedVars, StringComparer.Ordinal)
+        };
+    }
+
+    private static CustomerVisit? BuildRecurringTradeVisit(
+        RecurringTradeVisitDef rule,
+        CustomerDef customer,
+        GameDataRepository data,
+        int day,
+        int queueSlot)
+    {
+        switch (rule.Kind)
+        {
+            case VisitKind.TradeBuyCategoryFromShop:
+                var cat = rule.RequestCategory
+                          ?? (customer.PreferredBuyCategories.Count > 0
+                              ? customer.PreferredBuyCategories[0]
+                              : ItemCategory.Collectible);
+                return new CustomerVisit
+                {
+                    RecurringRuleId = rule.Id,
+                    StoryArcId = rule.StoryArcId,
+                    SalesCounterFlag = rule.SalesCounterFlag,
+                    QueueSlot = queueSlot,
+                    CustomerId = customer.Id,
+                    DisplayName = customer.Name,
+                    RoleTitle = customer.RoleTitle,
+                    PortraitKey = customer.PortraitKey,
+                    Kind = VisitKind.TradeBuyCategoryFromShop,
+                    RequestCategory = cat,
+                    Greeting = customer.DefaultGreeting
+                };
+
+            case VisitKind.TradeBuyFromShop when !string.IsNullOrWhiteSpace(rule.RequestItemId):
+                var reqItem = data.GetItem(rule.RequestItemId);
+                if (reqItem is null) return null;
+                return new CustomerVisit
+                {
+                    RecurringRuleId = rule.Id,
+                    StoryArcId = rule.StoryArcId,
+                    SalesCounterFlag = rule.SalesCounterFlag,
+                    QueueSlot = queueSlot,
+                    CustomerId = customer.Id,
+                    DisplayName = customer.Name,
+                    RoleTitle = customer.RoleTitle,
+                    PortraitKey = customer.PortraitKey,
+                    Kind = VisitKind.TradeBuyFromShop,
+                    RequestItemId = reqItem.Id,
+                    FixedPrice = reqItem.SellPrice,
+                    Greeting = FormatTradeGreeting(
+                        customer.BuyGreetingTemplates,
+                        data.NarrativeTexts.DefaultBuyGreetingTemplate,
+                        reqItem,
+                        reqItem.SellPrice,
+                        day,
+                        queueSlot)
+                };
+
+            case VisitKind.TradeSellToShop when !string.IsNullOrWhiteSpace(rule.OfferItemId):
+                var offerItem = data.GetItem(rule.OfferItemId);
+                if (offerItem is null) return null;
+                return new CustomerVisit
+                {
+                    RecurringRuleId = rule.Id,
+                    StoryArcId = rule.StoryArcId,
+                    SalesCounterFlag = rule.SalesCounterFlag,
+                    QueueSlot = queueSlot,
+                    CustomerId = customer.Id,
+                    DisplayName = customer.Name,
+                    RoleTitle = customer.RoleTitle,
+                    PortraitKey = customer.PortraitKey,
+                    Kind = VisitKind.TradeSellToShop,
+                    OfferItemId = offerItem.Id,
+                    FixedPrice = offerItem.BuyPrice,
+                    Greeting = FormatTradeGreeting(
+                        customer.SellGreetingTemplates,
+                        data.NarrativeTexts.DefaultSellGreetingTemplate,
+                        offerItem,
+                        offerItem.BuyPrice,
+                        day,
+                        queueSlot)
+                };
+
+            default:
+                return null;
+        }
+    }
+
+    private static int ResolveSlotIndex(int oneBasedSlot, int quota)
+    {
+        if (oneBasedSlot < 0)
+        {
+            return Math.Clamp(quota + oneBasedSlot, 0, quota - 1);
+        }
+        return Math.Clamp(oneBasedSlot - 1, 0, quota - 1);
+    }
+
+    private static int FindNearestFreeSlot(CustomerVisit?[] slots, int targetIdx, int? minSlot, int? maxSlot)
+    {
+        int quota = slots.Length;
+        int minIdx = minSlot.HasValue ? ResolveSlotIndex(minSlot.Value, quota) : 0;
+        int maxIdx = maxSlot.HasValue ? ResolveSlotIndex(maxSlot.Value, quota) : quota - 1;
+        if (minIdx > maxIdx) (minIdx, maxIdx) = (maxIdx, minIdx);
+
+        int clampedTarget = Math.Clamp(targetIdx, minIdx, maxIdx);
+        if (slots[clampedTarget] is null) return clampedTarget;
+
+        // First search inside [minIdx, maxIdx], expanding outward (forward bias).
+        for (int delta = 1; delta < quota; delta++)
+        {
+            int right = clampedTarget + delta;
+            if (right <= maxIdx && slots[right] is null) return right;
+            int left = clampedTarget - delta;
+            if (left >= minIdx && slots[left] is null) return left;
+        }
+
+        // Fall back to any free slot if window is completely occupied.
+        for (int delta = 1; delta < quota; delta++)
+        {
+            int right = clampedTarget + delta;
+            if (right < quota && slots[right] is null) return right;
+            int left = clampedTarget - delta;
+            if (left >= 0 && slots[left] is null) return left;
+        }
+
+        return -1;
+    }
+
+    private static int FindFirstFreeSlotInWindow(
+        CustomerVisit?[] slots,
+        int? minSlot,
+        int? maxSlot,
+        Func<int, bool>? preferPredicate = null)
+    {
+        int quota = slots.Length;
+        int minIdx = minSlot.HasValue ? ResolveSlotIndex(minSlot.Value, quota) : 0;
+        int maxIdx = maxSlot.HasValue ? ResolveSlotIndex(maxSlot.Value, quota) : quota - 1;
+        if (minIdx > maxIdx) (minIdx, maxIdx) = (maxIdx, minIdx);
+
+        if (preferPredicate is not null)
+        {
+            for (int i = minIdx; i <= maxIdx; i++)
+            {
+                if (slots[i] is null && preferPredicate(i)) return i;
+            }
+        }
+
+        for (int i = minIdx; i <= maxIdx; i++)
+        {
+            if (slots[i] is null) return i;
+        }
+
+        // Window is completely occupied: expand outward symmetrically from [minIdx, maxIdx] (forward bias),
+        // preferring slots that match preferPredicate before falling back to any free slot.
+        if (preferPredicate is not null)
+        {
+            for (int delta = 1; delta < quota; delta++)
+            {
+                int right = maxIdx + delta;
+                if (right < quota && slots[right] is null && preferPredicate(right)) return right;
+                int left = minIdx - delta;
+                if (left >= 0 && slots[left] is null && preferPredicate(left)) return left;
+            }
+        }
+
+        for (int delta = 1; delta < quota; delta++)
+        {
+            int right = maxIdx + delta;
+            if (right < quota && slots[right] is null) return right;
+            int left = minIdx - delta;
+            if (left >= 0 && slots[left] is null) return left;
+        }
+
+        return -1;
+    }
+
+    private static int FindFirstFreeSlot(CustomerVisit?[] slots, Func<int, bool>? predicate = null)
+    {
+        for (int i = 0; i < slots.Length; i++)
+        {
+            if (slots[i] is null && (predicate is null || predicate(i))) return i;
+        }
+        return -1;
     }
 
     private static Dictionary<string, int> BuildProjectedStock(
         GameState state,
         GameDataRepository data,
-        ItemCategory? collectorCategory)
+        List<ItemCategory> reservedCategories,
+        List<string> reservedItemIds)
     {
         var stock = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (itemId, qty) in state.Inventory)
@@ -351,18 +856,22 @@ public sealed class CustomerScheduler
             }
         }
 
-        // Reserve 1 item for the daily Collector visit if a matching collectible is in stock.
-        if (collectorCategory.HasValue)
+        foreach (var itemId in reservedItemIds)
         {
-            var collectorMatch = stock
-                .Where(kv => kv.Value > 0 && data.GetItem(kv.Key)?.Category == collectorCategory.Value)
+            DecrementStock(stock, itemId);
+        }
+
+        foreach (var category in reservedCategories)
+        {
+            var match = stock
+                .Where(kv => kv.Value > 0 && data.GetItem(kv.Key)?.Category == category)
                 .OrderBy(kv => kv.Key, StringComparer.Ordinal)
                 .Select(kv => kv.Key)
                 .FirstOrDefault();
 
-            if (collectorMatch is not null)
+            if (match is not null)
             {
-                DecrementStock(stock, collectorMatch);
+                DecrementStock(stock, match);
             }
         }
 
@@ -486,14 +995,13 @@ public sealed class CustomerScheduler
         List<ItemDef> stockedItems,
         List<ItemDef> allTradeItems,
         HashSet<string> usedRequestItemIds,
-        bool sq2Incomplete)
+        HashSet<string> protectedItemIds)
     {
         if (stockedItems.Count > 0 && DeterministicRng.NextDouble(state) < 0.90)
         {
-            // Keep quest radio components and collectibles from being poached by ordinary buyers when other stock exists.
+            // Keep quest-protected items and collectibles from being poached by ordinary buyers when other stock exists.
             var normalStock = stockedItems
-                .Where(i => i.Category != ItemCategory.Collectible &&
-                            (!sq2Incomplete || (i.Id != "broken_radio" && i.Id != "radio_parts")))
+                .Where(i => i.Category != ItemCategory.Collectible && !protectedItemIds.Contains(i.Id))
                 .ToList();
             var stockPool = normalStock.Count > 0 ? normalStock : stockedItems;
 
@@ -539,28 +1047,19 @@ public sealed class CustomerScheduler
         GameDataRepository data,
         List<ItemDef> allTradeItems,
         HashSet<string> usedOfferItemIds,
-        bool boostBrokenRadio,
-        bool boostRadioParts)
+        List<StoryItemDirectiveDef> boostDirectives,
+        HashSet<string> offeredDirectiveItems)
     {
-        // Boost SideQuest 2 radio components during early-mid game so the player can reliably craft working_radio.
-        if (boostBrokenRadio &&
-            state.Day is >= 2 and <= 12 &&
-            customer.SellPoolItemIds.Contains("broken_radio") &&
-            data.Items.TryGetValue("broken_radio", out var brokenRadio) &&
-            state.Cash >= brokenRadio.BuyPrice &&
-            DeterministicRng.NextDouble(state) < 0.40)
+        foreach (var directive in boostDirectives)
         {
-            return brokenRadio;
-        }
-
-        if (boostRadioParts &&
-            state.Day is >= 3 and <= 14 &&
-            customer.SellPoolItemIds.Contains("radio_parts") &&
-            data.Items.TryGetValue("radio_parts", out var radioParts) &&
-            state.Cash >= radioParts.BuyPrice &&
-            DeterministicRng.NextDouble(state) < 0.45)
-        {
-            return radioParts;
+            if (offeredDirectiveItems.Contains(directive.ItemId)) continue;
+            if (!customer.SellPoolItemIds.Contains(directive.ItemId)) continue;
+            if (!data.Items.TryGetValue(directive.ItemId, out var boostedItem)) continue;
+            if (state.Cash < boostedItem.BuyPrice) continue;
+            if (DeterministicRng.NextDouble(state) < directive.BoostChance)
+            {
+                return boostedItem;
+            }
         }
 
         var pool = allTradeItems.Where(i => customer.SellPoolItemIds.Contains(i.Id)).ToList();

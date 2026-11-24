@@ -26,6 +26,9 @@
             { "type": "SetFlag", "target": "sq3_resolved", "amount": 1 },
             { "type": "SetFlag", "target": "sq3_helped", "amount": 1 },
             { "type": "SetFlag", "target": "sq3_helped_cash", "amount": 1 },
+            { "type": "SetStoryVar", "target": "sq3_route", "amount": 1, "value": "cash" },
+            { "type": "UnlockStory", "target": "sq3_thief_followup", "amount": 1 },
+            { "type": "UnlockStory", "target": "mail_sq3_zhou_helped_day15", "amount": 1 },
             { "type": "AdvanceQuest", "target": "sq3", "amount": 1 },
             { "type": "RecordNeighborHelp", "target": "", "amount": 2 }
           ]
@@ -36,6 +39,9 @@
           "actions": [
             { "type": "SetFlag", "target": "sq3_resolved", "amount": 1 },
             { "type": "SetFlag", "target": "sq3_helped", "amount": 1 },
+            { "type": "SetStoryVar", "target": "sq3_route", "amount": 1, "value": "subtle" },
+            { "type": "UnlockStory", "target": "sq3_thief_followup", "amount": 1 },
+            { "type": "UnlockStory", "target": "mail_sq3_zhou_helped_day15", "amount": 1 },
             { "type": "AdvanceQuest", "target": "sq3", "amount": 1 },
             { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
           ]
@@ -46,6 +52,9 @@
           "actions": [
             { "type": "SetFlag", "target": "sq3_resolved", "amount": 1 },
             { "type": "SetFlag", "target": "sq3_strict", "amount": 1 },
+            { "type": "SetStoryVar", "target": "sq3_route", "amount": 1, "value": "strict" },
+            { "type": "UnlockStory", "target": "mail_sq3_zhou_strict_day12", "amount": 1 },
+            { "type": "UnlockStory", "target": "sq3_thief_strict_followup", "amount": 1 },
             { "type": "AdvanceQuest", "target": "sq3", "amount": 1 }
           ]
         }

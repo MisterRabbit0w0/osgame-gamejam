@@ -1,0 +1,2420 @@
+using System.Text.Json;
+using Shopkeeper.Core;
+using Shopkeeper.Core.Models;
+using Shopkeeper.Core.State;
+using Shopkeeper.Core.Systems;
+using Xunit;
+
+namespace Shopkeeper.Core.Tests;
+
+public sealed class StoryProcessorTests
+{
+    private static string LocateDataDir()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, "data");
+            if (Directory.Exists(candidate) && File.Exists(Path.Combine(candidate, "items.json")))
+            {
+                return candidate;
+            }
+            dir = dir.Parent;
+        }
+        throw new DirectoryNotFoundException("Could not locate repository data/ directory.");
+    }
+
+    private static GameSession CreateSession(int seed = 1995)
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        var session = new GameSession(repo);
+        session.StartNewGame(seed);
+        return session;
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(11)]
+    public void Sq3StrictLine_ApologyLetterArrivesOnDay12BeforeDay13InPersonApology(int incidentDay)
+    {
+        var session = CreateSession(1995);
+        session.State.Cash = 300;
+
+        // Trigger sq3_thief_incident on incidentDay (4 or worst-case 11) and choose strict
+        session.State.Day = incidentDay;
+        session.State.Phase = GamePhase.CustomerServe;
+        session.State.TodayQueue = new List<CustomerVisit>
+        {
+            new()
+            {
+                VisitId = $"d{incidentDay}_v1",
+                ScheduledEventId = "sq3_thief_incident",
+                StoryArcId = "sq3",
+                QueueSlot = 1,
+                CustomerId = "customer_poor_zhou",
+                DisplayName = "小周",
+                PortraitKey = "poor_zhou",
+                Kind = VisitKind.StoryDialogue,
+                DialogueId = "sq3_zhou_steal"
+            }
+        };
+        session.State.CurrentCustomerIndex = 0;
+        session.LoadState(session.State);
+
+        // start -> decide -> choice 2 (strict) -> strict -> strict_2 -> finish
+        session.AdvanceDialogue();
+        Assert.Equal("decide", session.ActiveDialogue?.CurrentNode.Id);
+        session.SelectDialogueChoice(2); // strict
+        session.AdvanceDialogue(); // strict -> strict_2
+        session.AdvanceDialogue(); // finish visit -> settlement
+
+        Assert.True(session.State.Story.HasFlag("sq3_strict"));
+        Assert.Equal("strict", session.State.Story.GetVar("sq3_route"));
+        Assert.True(session.State.Story.IsUnlocked("mail_sq3_zhou_strict_day12"));
+        Assert.True(session.State.Story.IsUnlocked("sq3_thief_strict_followup"));
+
+        // On incidentDay itself (even Day 11!), apology letter MUST NOT arrive yet
+        Assert.DoesNotContain(
+            session.PressAndMail.GetAvailableMails(session.State, session.Data),
+            m => m.Id == "mail_sq3_zhou_strict_day12");
+
+        // Advance day by day to Day 12 morning
+        while (session.State.Day < 12)
+        {
+            if (session.State.Phase == GamePhase.MorningBriefing)
+            {
+                session.OpenShopForToday();
+                FinishDayPassively(session);
+            }
+            if (session.State.Phase == GamePhase.ClosingSettlement)
+            {
+                session.ProceedFromSettlement();
+            }
+        }
+
+        Assert.Equal(12, session.State.Day);
+        Assert.Equal(GamePhase.MorningBriefing, session.State.Phase);
+
+        // Day 12 morning: Apology letter HAS ARRIVED before Day 13 in-person apology!
+        var day12Mails = session.PressAndMail.GetAvailableMails(session.State, session.Data);
+        var apologyMail = day12Mails.FirstOrDefault(m => m.Id == "mail_sq3_zhou_strict_day12");
+        Assert.NotNull(apologyMail);
+        Assert.Equal(12, session.PressAndMail.GetMailDisplayDay(session.State, apologyMail!));
+
+        // Read the apology letter on Day 12
+        Assert.True(session.ReadMail(apologyMail!.Id).Success);
+
+        // Open shop on Day 12: in-person apology MUST NOT happen yet on Day 12
+        session.OpenShopForToday();
+        Assert.DoesNotContain(session.State.TodayQueue, v => v.ScheduledEventId == "sq3_thief_strict_followup");
+        FinishDayPassively(session);
+        session.ProceedFromSettlement();
+
+        // Day 13: in-person apology triggers AFTER Day 12 letter, and branches to apology_after_mail!
+        Assert.Equal(13, session.State.Day);
+        session.OpenShopForToday();
+        Assert.Contains(session.State.TodayQueue, v => v.ScheduledEventId == "sq3_thief_strict_followup");
+
+        // Advance to Xiao Zhou's strict follow-up visit
+        while (session.State.Phase == GamePhase.CustomerServe &&
+               session.State.CurrentVisit?.ScheduledEventId != "sq3_thief_strict_followup")
+        {
+            StepPassivelyOnce(session);
+        }
+
+        Assert.Equal("sq3_thief_strict_followup", session.State.CurrentVisit?.ScheduledEventId);
+        Assert.Equal("start", session.ActiveDialogue?.CurrentNode.Id);
+        session.AdvanceDialogue();
+        Assert.Equal("apology_after_mail", session.ActiveDialogue?.CurrentNode.Id);
+        Assert.Contains("道歉信", session.ActiveDialogue!.CurrentNode.Text);
+
+        // Reconcile -> sets sq3_reconciled and reflects in Good Ending epilogue
+        session.SelectDialogueChoice(0);
+        session.AdvanceDialogue();
+        Assert.True(session.State.Story.HasFlag("sq3_followup_done"));
+        Assert.True(session.State.Story.HasFlag("sq3_reconciled"));
+        Assert.Equal("reconciled", session.State.Story.GetVar("sq3_strict_outcome"));
+
+        session.State.Day = 20;
+        session.State.Phase = GamePhase.GoodEnding;
+        var ending = session.BuildEndingPresentation();
+        Assert.Contains(ending.Notes, n => n.Contains("先寄道歉信又登门赔了不是"));
+    }
+
+    [Fact]
+    public void Sq3HelpedLine_InheritsCashVsSubtleBranchWithoutFalseCashRepayment()
+    {
+        // Case A: Subtle branch (0 cash given on Day 4) -> Day 11 return gives cloth_bundle only, NO +¥20
+        var subtleSession = CreateSession(1995);
+        subtleSession.State.Cash = 200;
+        RunSq3IncidentChoice(subtleSession, day: 4, choiceIndex: 1); // subtle
+
+        Assert.True(subtleSession.State.Story.HasFlag("sq3_helped"));
+        Assert.False(subtleSession.State.Story.HasFlag("sq3_helped_cash"));
+        Assert.Equal("subtle", subtleSession.State.Story.GetVar("sq3_route"));
+
+        int cashBeforeReturn = subtleSession.State.Cash;
+        int clothBeforeReturn = subtleSession.Economy.GetItemCount(subtleSession.State, "cloth_bundle");
+
+        subtleSession.State.Day = 11;
+        subtleSession.State.Phase = GamePhase.MorningBriefing;
+        subtleSession.OpenShopForToday();
+        while (subtleSession.State.Phase == GamePhase.CustomerServe &&
+               subtleSession.State.CurrentVisit?.ScheduledEventId != "sq3_thief_followup")
+        {
+            StepPassivelyOnce(subtleSession);
+        }
+
+        Assert.Equal("sq3_thief_followup", subtleSession.State.CurrentVisit?.ScheduledEventId);
+        Assert.Equal("subtle", subtleSession.State.CurrentVisit!.InheritedVars["sq3_route"]);
+        subtleSession.AdvanceDialogue(); // start -> branch check -> repay_subtle!
+        Assert.Equal("repay_subtle", subtleSession.ActiveDialogue?.CurrentNode.Id);
+        Assert.DoesNotContain("二十块", subtleSession.ActiveDialogue!.CurrentNode.Text);
+        Assert.Equal(cashBeforeReturn, subtleSession.State.Cash);
+        Assert.Equal(clothBeforeReturn + 1, subtleSession.Economy.GetItemCount(subtleSession.State, "cloth_bundle"));
+
+        // Case B: Cash branch (-¥10 given on Day 4) -> Day 11 return routes to 'repay' and grants +¥20 + cloth_bundle
+        var cashSession = CreateSession(1995);
+        cashSession.State.Cash = 200;
+        RunSq3IncidentChoice(cashSession, day: 4, choiceIndex: 0); // kind (-¥10)
+
+        Assert.True(cashSession.State.Story.HasFlag("sq3_helped_cash"));
+        Assert.Equal("cash", cashSession.State.Story.GetVar("sq3_route"));
+
+        int cashBeforeCashReturn = cashSession.State.Cash;
+        int clothBeforeCashReturn = cashSession.Economy.GetItemCount(cashSession.State, "cloth_bundle");
+
+        cashSession.State.Day = 11;
+        cashSession.State.Phase = GamePhase.MorningBriefing;
+        cashSession.OpenShopForToday();
+        while (cashSession.State.Phase == GamePhase.CustomerServe &&
+               cashSession.State.CurrentVisit?.ScheduledEventId != "sq3_thief_followup")
+        {
+            StepPassivelyOnce(cashSession);
+        }
+
+        Assert.Equal("sq3_thief_followup", cashSession.State.CurrentVisit?.ScheduledEventId);
+        cashSession.AdvanceDialogue(); // start -> branch sq3_helped_cash -> repay!
+        Assert.Equal("repay", cashSession.ActiveDialogue?.CurrentNode.Id);
+        Assert.Contains("二十块", cashSession.ActiveDialogue!.CurrentNode.Text);
+        Assert.Equal(cashBeforeCashReturn + 20, cashSession.State.Cash);
+        Assert.Equal(clothBeforeCashReturn + 1, cashSession.Economy.GetItemCount(cashSession.State, "cloth_bundle"));
+    }
+
+    [Fact]
+    public void CustomerSlotTrigger_SupportsDayNCustomerK_LastSlot_AndConflictShift()
+    {
+        // Day 1 with paper read: Aunt Wang (customerSlot: 1) MUST still be Customer #1 ahead of Reader Chen!
+        var day1Session = CreateSession(1995);
+        day1Session.ReadTodayPaper();
+        day1Session.OpenShopForToday();
+
+        Assert.Equal("main_day1_opening", day1Session.State.TodayQueue[0].ScheduledEventId);
+        Assert.Equal(1, day1Session.State.TodayQueue[0].QueueSlot);
+        Assert.Equal("sq5_reader_chat_day1", day1Session.State.TodayQueue[1].ScheduledEventId);
+        Assert.Equal(2, day1Session.State.TodayQueue[1].QueueSlot);
+
+        // Synthetic custom events targeting Slot #3, Last Slot (-1), and colliding on Slot #3
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        repo.ScheduledVisits.Clear();
+        repo.ScheduledVisits.AddRange(new[]
+        {
+            new ScheduledStoryVisitDef
+            {
+                Id = "slot_3_high",
+                CustomerId = "town_aunt_wang",
+                DialogueId = "main_day1_opening",
+                Priority = 90,
+                Time = new StoryTimeTriggerDef { Day = 5, CustomerSlot = 3 }
+            },
+            new ScheduledStoryVisitDef
+            {
+                Id = "slot_3_conflict",
+                CustomerId = "town_uncle_zhang",
+                DialogueId = "main_day9_midgame",
+                Priority = 70,
+                Time = new StoryTimeTriggerDef { Day = 5, CustomerSlot = 3 }
+            },
+            new ScheduledStoryVisitDef
+            {
+                Id = "slot_last",
+                CustomerId = "customer_reader_chen",
+                DialogueId = "sq5_chen_paper_chat",
+                Priority = 80,
+                Time = new StoryTimeTriggerDef { Day = 5, CustomerSlot = -1 }
+            }
+        });
+
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+        session.State.Day = 5; // quota = 5
+        session.OpenShopForToday();
+
+        Assert.Equal(5, session.State.TodayQueue.Count);
+        Assert.Equal("slot_3_high", session.State.TodayQueue[2].ScheduledEventId); // 3rd customer (index 2)
+        Assert.Equal(3, session.State.TodayQueue[2].QueueSlot);
+        Assert.Equal("slot_3_conflict", session.State.TodayQueue[3].ScheduledEventId); // shifted to nearest free slot #4
+        Assert.Equal(4, session.State.TodayQueue[3].QueueSlot);
+        Assert.Equal("slot_last", session.State.TodayQueue[4].ScheduledEventId); // last customer (-1 -> slot #5)
+        Assert.Equal(5, session.State.TodayQueue[4].QueueSlot);
+    }
+
+    [Fact]
+    public void MultiDaySideQuest_UnlockRelativeDelayStateInheritanceAndMailHooks_WorkEndToEnd()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        repo.StoryRules.Arcs.Add(new StoryArcDef
+        {
+            Id = "sq7",
+            Title = "扩展支线测试",
+            InheritedStateKeys = new() { "sq7_choice" }
+        });
+
+        repo.Dialogues["sq7_part1_dlg"] = DialogueMarkdown.Parse("""
+            ---
+            id: sq7_part1_dlg
+            entry: start
+            ---
+
+            ## start
+            - speaker: 张叔
+            - portrait: town_uncle
+            - expression: warm
+
+            帮我带句话给县城的老同学吗？
+
+            ### Choices
+            - [答应帮忙] -> yes
+              - do: SetFlag sq7_started 1, SetStoryVar sq7_choice promise, UnlockStory sq7_mail
+            - [如实婉拒] -> no
+              - do: SetFlag sq7_started 1, SetStoryVar sq7_choice decline, UnlockStory sq7_mail
+
+            ## yes
+            - speaker: 张叔
+            - portrait: town_uncle
+            - expression: smile
+
+            太好了，过两天有信寄来。
+
+            ## no
+            - speaker: 张叔
+            - portrait: town_uncle
+            - expression: neutral
+
+            没关系，改天再聊。
+            """);
+
+        repo.Dialogues["sq7_part2_dlg"] = DialogueMarkdown.Parse("""
+            ---
+            id: sq7_part2_dlg
+            entry: start
+            route: var:sq7_choice==promise -> promised_entry
+            ---
+
+            ## start
+            - speaker: 张叔
+            - portrait: town_uncle
+            - expression: neutral
+            - enter: SetFlag sq7_done 1
+
+            婉拒后的跟进对话。
+
+            ## promised_entry
+            - speaker: 张叔
+            - portrait: town_uncle
+            - expression: smile
+            - enter: SetFlag sq7_done 1, AdjustCash +30
+
+            多亏你前两天爽快答应！
+            """);
+
+        repo.Mails["sq7_mail"] = new MailDef
+        {
+            Id = "sq7_mail",
+            StoryArcId = "sq7",
+            Day = 1,
+            Time = new StoryTimeTriggerDef { MinDay = 1, MinDaysAfterUnlock = 2 },
+            Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true },
+            Sender = "张叔",
+            Title = "老同学托我带个话",
+            Body = "后天来铺子找你。",
+            OnReadUnlocks = new() { "sq7_part2" }
+        };
+
+        repo.ScheduledVisits.Clear();
+        repo.ScheduledVisits.AddRange(new[]
+        {
+            new ScheduledStoryVisitDef
+            {
+                Id = "sq7_part1",
+                StoryArcId = "sq7",
+                CustomerId = "town_uncle_zhang",
+                DialogueId = "sq7_part1_dlg",
+                Priority = 95,
+                Time = new StoryTimeTriggerDef { MinDay = 2, MaxDay = 2, CustomerSlot = 1 }
+            },
+            new ScheduledStoryVisitDef
+            {
+                Id = "sq7_part2",
+                StoryArcId = "sq7",
+                CustomerId = "town_uncle_zhang",
+                DialogueId = "sq7_part2_dlg",
+                Priority = 95,
+                InheritFromEvents = new() { "sq7_part1" },
+                Time = new StoryTimeTriggerDef
+                {
+                    MinDay = 3,
+                    MaxDay = 10,
+                    CustomerSlot = 2,
+                    MinDaysAfterEvent = new() { ["sq7_part1"] = 2 }
+                },
+                Lock = new StoryPrerequisiteLockDef
+                {
+                    RequiresUnlock = true,
+                    RequiredCompletedEvents = new() { "sq7_part1" }
+                }
+            }
+        });
+
+        Assert.Empty(GameDataValidator.Validate(repo));
+
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+
+        // Advance to Day 2
+        session.OpenShopForToday();
+        FinishDayPassively(session);
+        session.ProceedFromSettlement();
+
+        Assert.Equal(2, session.State.Day);
+        session.OpenShopForToday();
+        Assert.Equal("sq7_part1", session.State.TodayQueue[0].ScheduledEventId);
+        session.SelectDialogueChoice(0); // promise -> unlocks sq7_mail on Day 2
+        session.AdvanceDialogue();
+        FinishDayPassively(session);
+        session.ProceedFromSettlement();
+
+        // Day 3 (only 1 day after unlock -> MinDaysAfterUnlock = 2 blocks sq7_mail!)
+        Assert.Equal(3, session.State.Day);
+        Assert.DoesNotContain(session.PressAndMail.GetAvailableMails(session.State, session.Data), m => m.Id == "sq7_mail");
+        session.OpenShopForToday();
+        Assert.DoesNotContain(session.State.TodayQueue, v => v.ScheduledEventId == "sq7_part2");
+        FinishDayPassively(session);
+        session.ProceedFromSettlement();
+
+        // Day 4 (2 days after unlock -> sq7_mail arrives; reading it unlocks sq7_part2!)
+        Assert.Equal(4, session.State.Day);
+        var day4Mails = session.PressAndMail.GetAvailableMails(session.State, session.Data);
+        Assert.Contains(day4Mails, m => m.Id == "sq7_mail");
+        Assert.True(session.ReadMail("sq7_mail").Success);
+        Assert.True(session.State.Story.IsUnlocked("sq7_part2"));
+
+        // Open shop on Day 4: sq7_part2 triggers in Customer Slot #2 and inherits sq7_choice=promise -> entry routes to promised_entry!
+        session.OpenShopForToday();
+        Assert.Equal("sq7_part2", session.State.TodayQueue[1].ScheduledEventId);
+        Assert.Equal("promise", session.State.TodayQueue[1].InheritedVars["sq7_choice"]);
+
+        // Step past customer #1 to customer #2
+        StepPassivelyOnce(session);
+        Assert.Equal("sq7_part2", session.State.CurrentVisit?.ScheduledEventId);
+        Assert.Equal("promised_entry", session.ActiveDialogue?.CurrentNode.Id);
+        Assert.Contains("爽快答应", session.ActiveDialogue!.CurrentNode.Text);
+    }
+
+    [Fact]
+    public void Sq3StrictLine_UnreadDay12MailStillAllowsDay13InPersonApologyViaStandardNode()
+    {
+        var session = CreateSession(1995);
+        session.State.Cash = 300;
+        RunSq3IncidentChoice(session, day: 4, choiceIndex: 2); // strict
+
+        // Advance to Day 13 WITHOUT ever opening or reading mail_sq3_zhou_strict_day12
+        while (session.State.Day < 13)
+        {
+            if (session.State.Phase == GamePhase.MorningBriefing)
+            {
+                session.OpenShopForToday();
+                FinishDayPassively(session);
+            }
+            if (session.State.Phase == GamePhase.ClosingSettlement)
+            {
+                session.ProceedFromSettlement();
+            }
+        }
+
+        Assert.Equal(13, session.State.Day);
+        Assert.True(session.State.Story.DeliveredMailDays.TryGetValue("mail_sq3_zhou_strict_day12", out var delDay));
+        Assert.Equal(12, delDay);
+        Assert.DoesNotContain("mail_sq3_zhou_strict_day12", session.State.Story.ReadMailIds);
+
+        session.OpenShopForToday();
+        Assert.Contains(session.State.TodayQueue, v => v.ScheduledEventId == "sq3_thief_strict_followup");
+        while (session.State.Phase == GamePhase.CustomerServe &&
+               session.State.CurrentVisit?.ScheduledEventId != "sq3_thief_strict_followup")
+        {
+            StepPassivelyOnce(session);
+        }
+
+        session.AdvanceDialogue(); // start -> unread mail -> falls back cleanly to 'apology'
+        Assert.Equal("apology", session.ActiveDialogue?.CurrentNode.Id);
+        Assert.DoesNotContain("道歉信", session.ActiveDialogue!.CurrentNode.Text);
+    }
+
+    [Fact]
+    public void SilentRouterNode_AndRouterCycleGuard_ExecuteSafelyWithoutInfiniteLoop()
+    {
+        var session = CreateSession(1995);
+        session.State.Story.SetFlag("sq1_visit_1", 1, 2);
+        session.Data.Dialogues["silent_router_test"] = new DialogueGraphDef
+        {
+            Id = "silent_router_test",
+            EntryNodeId = "router",
+            Nodes = new Dictionary<string, DialogueNodeDef>
+            {
+                ["router"] = new()
+                {
+                    Id = "router",
+                    Text = "",
+                    Branches = new() { new DialogueBranchDef { Condition = "sq1_visit_1", NextNodeId = "routed" } },
+                    NextNodeId = "fallback"
+                },
+                ["routed"] = new() { Id = "routed", Speaker = "周老伯", Text = "自动路由成功。" },
+                ["fallback"] = new() { Id = "fallback", Speaker = "周老伯", Text = "兜底节点。" }
+            }
+        };
+
+        var notes = new List<string>();
+        var active = session.Narrative.StartDialogue("silent_router_test", session.State, session.Data, notes);
+        Assert.NotNull(active);
+        Assert.Equal("routed", active!.CurrentNode.Id);
+
+        // Synthetic router cycle terminates cleanly without trapping UI on a blank node or double-running OnEnterActions
+        session.Data.Dialogues["router_cycle_test"] = new DialogueGraphDef
+        {
+            Id = "router_cycle_test",
+            EntryNodeId = "a",
+            Nodes = new Dictionary<string, DialogueNodeDef>
+            {
+                ["a"] = new()
+                {
+                    Id = "a",
+                    Text = "",
+                    OnEnterActions = new() { new DialogueActionDef { Type = DialogueActionType.AddFlagCounter, Target = "cycle_a_entered", Amount = 1 } },
+                    NextNodeId = "b"
+                },
+                ["b"] = new() { Id = "b", Text = "", NextNodeId = "a" }
+            }
+        };
+        var cyclic = session.Narrative.StartDialogue("router_cycle_test", session.State, session.Data, notes);
+        Assert.Null(cyclic);
+        Assert.Equal(1, session.State.Story.GetFlag("cycle_a_entered"));
+    }
+
+    [Fact]
+    public void Full20DayDailyPaperPlaythrough_TriggersAllFiveReaderChenChatsWithoutSqueezeLoss()
+    {
+        var session = CreateSession(2026);
+        int guard = 0;
+        while (session.State.Phase != GamePhase.GoodEnding &&
+               session.State.Phase != GamePhase.Bankruptcy &&
+               guard++ < 1500)
+        {
+            if (session.State.Phase == GamePhase.MorningBriefing)
+            {
+                session.ReadTodayPaper();
+                session.OpenShopForToday();
+            }
+            else if (session.State.Phase == GamePhase.CustomerServe)
+            {
+                var visit = session.State.CurrentVisit!;
+                if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
+                {
+                    if (session.ActiveDialogue.Choices.Count > 0)
+                    {
+                        var choice = session.ActiveDialogue.Choices.First(c => c.IsAvailable);
+                        session.SelectDialogueChoice(choice.Index);
+                    }
+                    else
+                    {
+                        session.AdvanceDialogue();
+                    }
+                }
+                else if (visit.Kind == VisitKind.TradeBuyFromShop &&
+                         visit.RequestItemId is not null &&
+                         session.Economy.GetItemCount(session.State, visit.RequestItemId) > 0)
+                {
+                    session.AcceptCurrentTrade();
+                }
+                else if (visit.Kind == VisitKind.TradeBuyCategoryFromShop && visit.RequestCategory.HasValue)
+                {
+                    var items = session.Economy.GetSellableItemsInCategory(session.State, session.Data, visit.RequestCategory.Value);
+                    if (items.Count > 0) session.AcceptCurrentTrade(items[0].Id);
+                    else session.DeclineCurrentTrade();
+                }
+                else if (visit.Kind == VisitKind.TradeSellToShop && session.State.Cash - visit.FixedPrice >= 40)
+                {
+                    session.AcceptCurrentTrade();
+                }
+                else
+                {
+                    session.DeclineCurrentTrade();
+                }
+            }
+            else if (session.State.Phase == GamePhase.ClosingSettlement)
+            {
+                session.ProceedFromSettlement();
+            }
+        }
+
+        Assert.Equal(GamePhase.GoodEnding, session.State.Phase);
+        Assert.Equal(5, session.State.Story.GetFlag("sq5_chats"));
+        Assert.True(session.State.Story.HasFlag("sq5_chat_4")); // Day 12 color_tv no longer squeezed out!
+    }
+
+    [Fact]
+    public void TopicExpiryUrgency_PreventsSq5ColorTvFromBeingSqueezedOutOnDay12()
+    {
+        var session = CreateSession(1995);
+        session.State.Day = 12; // quota = 6, maxStoryPerDay = 2
+        session.State.Story.SetFlag("sq2_met", 1, 3);
+        session.State.Story.SetFlag("sq3_helped", 1, 4);
+        session.Story.UnlockStoryId("sq3_thief_followup", session.State, session.Data);
+        session.Economy.AddItem(session.State, "working_radio", 1);
+
+        // Read Day 12 paper (unlocks 'color_tv', which ONLY exists on Day 12!)
+        session.ReadTodayPaper();
+        session.OpenShopForToday();
+
+        // Day 12 has: sq1_oldman_son_farewell (prio 100), sq2_neighbor_radio_ready (prio 96),
+        // sq3_thief_followup (prio 82, non-urgent), AND sq5_reader_chat_colortv (prio 77, today-only topic!).
+        // Reader Chen MUST NOT be squeezed out by the non-urgent cap!
+        Assert.Contains(session.State.TodayQueue, v => v.ScheduledEventId == "sq1_oldman_son_farewell");
+        Assert.Contains(session.State.TodayQueue, v => v.ScheduledEventId == "sq2_neighbor_radio_ready");
+        Assert.Contains(session.State.TodayQueue, v => v.ScheduledEventId == "sq5_reader_chat_colortv");
+        // Non-urgent sq3_thief_followup gracefully defers to preserve trade slots.
+        Assert.DoesNotContain(session.State.TodayQueue, v => v.ScheduledEventId == "sq3_thief_followup");
+    }
+
+    [Fact]
+    public void SoftLockGuards_AllLockedChoicesFallback_AndCompleteOnFlagsPreventsOneShotBurn()
+    {
+        // 1. Runtime soft-lock prevention when ALL choices are resource-locked
+        var session = CreateSession(1995);
+        session.State.Cash = 0;
+        session.State.Inventory.Clear();
+        session.Data.Dialogues["locked_choices_test"] = new DialogueGraphDef
+        {
+            Id = "locked_choices_test",
+            EntryNodeId = "start",
+            Nodes = new Dictionary<string, DialogueNodeDef>
+            {
+                ["start"] = new()
+                {
+                    Id = "start",
+                    Speaker = "测试",
+                    Text = "全禁用选项测试",
+                    Choices = new List<DialogueChoiceDef>
+                    {
+                        new() { Text = "花 ¥500", RequireMinCash = 500 },
+                        new() { Text = "交出收音机", RequireItemId = "working_radio" }
+                    }
+                }
+            }
+        };
+
+        var notes = new List<string>();
+        var active = session.Narrative.StartDialogue("locked_choices_test", session.State, session.Data, notes);
+        Assert.NotNull(active);
+        Assert.Equal(3, active!.Choices.Count); // 2 unavailable + 1 emergency fallback
+        Assert.False(active.Choices[0].IsAvailable);
+        Assert.False(active.Choices[1].IsAvailable);
+        Assert.True(active.Choices[2].IsAvailable);
+        Assert.True(active.Choices[2].IsFallback);
+
+        bool staysOpen = session.Narrative.SelectChoice(active, 2, session.State, session.Data, notes);
+        Assert.False(staysOpen);
+
+        // 2. SQ2 sq2_neighbor_radio_ready uses CompleteOnFlags -> declining 'wait' does NOT permanently burn it!
+        var sq2Session = CreateSession(1995);
+        sq2Session.State.Cash = 200;
+        sq2Session.State.Day = 7;
+        sq2Session.State.Story.SetFlag("sq2_met", 1, 3);
+        sq2Session.Economy.AddItem(sq2Session.State, "working_radio", 1);
+
+        sq2Session.OpenShopForToday();
+        Assert.Contains(sq2Session.State.TodayQueue, v => v.ScheduledEventId == "sq2_neighbor_radio_ready");
+
+        while (sq2Session.State.Phase == GamePhase.CustomerServe &&
+               sq2Session.State.CurrentVisit?.ScheduledEventId != "sq2_neighbor_radio_ready")
+        {
+            StepPassivelyOnce(sq2Session);
+        }
+
+        // Player clicks choice 1 ("wait", declining to deliver right now)
+        sq2Session.SelectDialogueChoice(1);
+        sq2Session.AdvanceDialogue();
+        Assert.False(sq2Session.State.Story.HasFlag("sq2_got_radio"));
+        Assert.False(sq2Session.State.Story.HasCompletedEvent("sq2_neighbor_radio_ready"));
+
+        FinishDayPassively(sq2Session);
+        sq2Session.ProceedFromSettlement();
+
+        // Day 8 (after 1-day cooldown): sq2_neighbor_radio_ready is STILL available so player isn't soft-locked!
+        Assert.Equal(8, sq2Session.State.Day);
+        sq2Session.OpenShopForToday();
+        Assert.Contains(sq2Session.State.TodayQueue, v => v.ScheduledEventId == "sq2_neighbor_radio_ready");
+    }
+
+    [Fact]
+    public void LegacyVersion2Save_LoadsMigratesHydratesUnlocksAndResumesMidDialogue()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"shopkeeper_v2_compat_{Guid.NewGuid():N}");
+        var savesDir = Path.Combine(tempRoot, "saves");
+        Directory.CreateDirectory(savesDir);
+
+        try
+        {
+            var store = new SaveSlotStore(savesDir);
+            var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+
+            // 1. Hand-crafted Version 2 SaveSlotFile JSON (NO v3 StoryState fields) on Day 11 with sq3_strict
+            const string v2StrictJson = """
+                {
+                  "Version": 2,
+                  "Metadata": {
+                    "SlotId": "slot_1",
+                    "SlotIndex": 1,
+                    "IsAutoSave": false,
+                    "SavedAtUtc": "2026-11-23T12:00:00+00:00",
+                    "Day": 11,
+                    "TotalDays": 20,
+                    "Phase": "MorningBriefing",
+                    "Cash": 240,
+                    "StockCount": 2,
+                    "MemorialCount": 0,
+                    "CustomerIndex": 0,
+                    "CustomerCount": 0,
+                    "CustomerName": null
+                  },
+                  "State": {
+                    "Day": 11,
+                    "Phase": "MorningBriefing",
+                    "Cash": 240,
+                    "Inventory": { "enamel_mug": 2 },
+                    "MemorialIds": [],
+                    "ActiveCommissions": [],
+                    "UnlockedCommissions": ["comm_cloth_shoes", "comm_fix_radio", "comm_refurb_lamp"],
+                    "Story": {
+                      "Flags": { "sq3_resolved": 1, "sq3_strict": 1 },
+                      "QuestStages": { "sq3": 1 },
+                      "SonPerspective": 1,
+                      "NeighborHelpCount": 2,
+                      "ReadPaperDays": [1, 2, 3],
+                      "ReadMailIds": ["mail_father_day1"],
+                      "ClaimedMailAttachments": ["mail_father_day1"],
+                      "TodayTopics": [],
+                      "CompletedVisitDay": { "main_day1_opening": 1, "sq3_thief_incident": 4 }
+                    },
+                    "TodayLedger": { "Day": 11, "StartingCash": 240 },
+                    "LedgerHistory": [],
+                    "TodayQueue": [],
+                    "CurrentCustomerIndex": 0,
+                    "ActiveDialogueNodeId": null,
+                    "RngSeed": 1995,
+                    "RngStep": 15,
+                    "NextCommissionSerial": 2
+                  }
+                }
+                """;
+            File.WriteAllText(store.GetSlotFilePath("slot_1"), v2StrictJson);
+
+            var loadedV2 = store.LoadSlot("slot_1");
+            Assert.NotNull(loadedV2);
+            Assert.Equal("strict", loadedV2!.Story.GetVar("sq3_route"));
+            Assert.True(loadedV2.Story.HasCompletedEvent("sq3_thief_incident"));
+
+            var session = new GameSession(repo);
+            session.LoadState(loadedV2);
+
+            // Hydration unlocks Day 12 letter & Day 13 follow-up for legacy V2 saves
+            Assert.True(session.State.Story.IsUnlocked("mail_sq3_zhou_strict_day12"));
+            Assert.True(session.State.Story.IsUnlocked("sq3_thief_strict_followup"));
+
+            // Advance Day 11 -> Day 12 -> Day 13 and verify strict apology letter precedes Day 13 visit
+            session.OpenShopForToday();
+            FinishDayPassively(session);
+            session.ProceedFromSettlement();
+
+            Assert.Equal(12, session.State.Day);
+            Assert.Contains(
+                session.PressAndMail.GetAvailableMails(session.State, session.Data),
+                m => m.Id == "mail_sq3_zhou_strict_day12");
+
+            session.OpenShopForToday();
+            FinishDayPassively(session);
+            session.ProceedFromSettlement();
+
+            Assert.Equal(13, session.State.Day);
+            session.OpenShopForToday();
+            Assert.Contains(session.State.TodayQueue, v => v.ScheduledEventId == "sq3_thief_strict_followup");
+
+            // 2. Version 2 save on Day 16 that ALREADY read old mail_sq3_zhou_strict_day15 -> migrates cleanly without unread duplicate
+            const string v2ReadOldMailJson = """
+                {
+                  "Version": 2,
+                  "State": {
+                    "Day": 16,
+                    "Phase": "MorningBriefing",
+                    "Cash": 310,
+                    "Story": {
+                      "Flags": { "sq3_resolved": 1, "sq3_strict": 1, "sq3_followup_done": 1 },
+                      "ReadMailIds": ["mail_father_day1", "mail_sq3_zhou_strict_day15"],
+                      "CompletedVisitDay": { "sq3_thief_incident": 4, "sq3_thief_strict_followup": 13 }
+                    }
+                  }
+                }
+                """;
+            File.WriteAllText(store.GetSlotFilePath("slot_2"), v2ReadOldMailJson);
+            var loadedOldMail = store.LoadSlot("slot_2");
+            Assert.NotNull(loadedOldMail);
+            Assert.Contains("mail_sq3_zhou_strict_day12", loadedOldMail!.Story.ReadMailIds);
+            Assert.DoesNotContain("mail_sq3_zhou_strict_day15", loadedOldMail.Story.ReadMailIds);
+
+            // 3. Version 2 save paused mid-dialogue on sq3_zhou_return :: repay resumes cleanly without re-executing OnEnter
+            const string v2MidDialogueJson = """
+                {
+                  "Version": 2,
+                  "State": {
+                    "Day": 11,
+                    "Phase": "CustomerServe",
+                    "Cash": 250,
+                    "Inventory": { "cloth_bundle": 1 },
+                    "Story": {
+                      "Flags": { "sq3_resolved": 1, "sq3_helped": 1, "sq3_helped_cash": 1, "sq3_followup_done": 1 },
+                      "CompletedVisitDay": { "sq3_thief_incident": 4 }
+                    },
+                    "TodayQueue": [
+                      {
+                        "VisitId": "d11_v1",
+                        "ScheduledEventId": "sq3_thief_followup",
+                        "CustomerId": "customer_poor_zhou",
+                        "DisplayName": "小周",
+                        "PortraitKey": "poor_zhou",
+                        "Kind": "StoryDialogue",
+                        "DialogueId": "sq3_zhou_return"
+                      }
+                    ],
+                    "CurrentCustomerIndex": 0,
+                    "ActiveDialogueNodeId": "repay"
+                  }
+                }
+                """;
+            File.WriteAllText(store.GetSlotFilePath("slot_3"), v2MidDialogueJson);
+            var loadedMid = store.LoadSlot("slot_3");
+            Assert.NotNull(loadedMid);
+
+            var midSession = new GameSession(repo);
+            midSession.LoadState(loadedMid!);
+            Assert.Equal("repay", midSession.ActiveDialogue?.CurrentNode.Id);
+            Assert.Equal(250, midSession.State.Cash); // OnEnter (+20) must NOT re-execute on resume
+            Assert.Equal(1, midSession.Economy.GetItemCount(midSession.State, "cloth_bundle"));
+
+            // 4. Re-saving writes Version 3 and round-trips new StoryState fields
+            store.SaveManual(4, session.State);
+            var rawV3 = File.ReadAllText(store.GetSlotFilePath("slot_4"));
+            using var doc = JsonDocument.Parse(rawV3);
+            Assert.Equal(SaveSlotFile.CurrentVersion, doc.RootElement.GetProperty("Version").GetInt32());
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void GameDataValidator_DetectsStaticStoryBugsAndMarkdownRoundTripsNewSyntax()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+
+        // Inject multiple static bugs: duplicate event, unreachable topic, temporal contradiction,
+        // unknown flag producer, never-unlocked event, soft-lock choice node, unreachable node & cycle
+        repo.ScheduledVisits.Add(new ScheduledStoryVisitDef
+        {
+            Id = "main_day1_opening", // duplicate!
+            CustomerId = "town_aunt_wang",
+            DialogueId = "main_day1_opening",
+            MinDay = 1,
+            MaxDay = 1
+        });
+        repo.ScheduledVisits.Add(new ScheduledStoryVisitDef
+        {
+            Id = "bad_schedule_event",
+            CustomerId = "town_aunt_wang",
+            DialogueId = "main_day1_opening",
+            Time = new StoryTimeTriggerDef { MinDay = 2, MaxDay = 5 },
+            Lock = new StoryPrerequisiteLockDef
+            {
+                RequiresUnlock = true,
+                RequiredFlags = new() { "ghost_never_set_flag" },
+                RequiredTodayTopics = new() { "color_tv" }, // color_tv is only on Day 12, outside Days 2..5!
+                RequiredDeliveredMails = new() { "mail_father_day19" } // Day 19 > maxDay 5!
+            }
+        });
+        repo.Dialogues["bad_graph_checks"] = new DialogueGraphDef
+        {
+            Id = "bad_graph_checks",
+            EntryNodeId = "start",
+            Nodes = new Dictionary<string, DialogueNodeDef>
+            {
+                ["start"] = new()
+                {
+                    Id = "start",
+                    Text = "有软锁风险",
+                    Choices = new List<DialogueChoiceDef>
+                    {
+                        new() { Text = "只给有钱人", RequireMinCash = 999, NextNodeId = "loop_a" }
+                    }
+                },
+                ["loop_a"] = new() { Id = "loop_a", Text = "死循环A", NextNodeId = "loop_b" },
+                ["loop_b"] = new() { Id = "loop_b", Text = "死循环B", NextNodeId = "loop_a" },
+                ["orphan"] = new() { Id = "orphan", Text = "孤岛节点" }
+            }
+        };
+
+        var errors = GameDataValidator.Validate(repo);
+        Assert.Contains(errors, e => e.Contains("Duplicate scheduled visit id 'main_day1_opening'"));
+        Assert.Contains(errors, e => e.Contains("ghost_never_set_flag"));
+        Assert.Contains(errors, e => e.Contains("color_tv") && e.Contains("Days 2..5"));
+        Assert.Contains(errors, e => e.Contains("mail_father_day19") && e.Contains("temporally impossible"));
+        Assert.Contains(errors, e => e.Contains("bad_schedule_event") && e.Contains("never unlocked"));
+        Assert.Contains(errors, e => e.Contains("soft-lock risk"));
+        Assert.Contains(errors, e => e.Contains("orphan") && e.Contains("unreachable"));
+        Assert.Contains(errors, e => e.Contains("loop_a") && e.Contains("infinite dialogue cycle"));
+
+        // Verify Markdown round-trip of all new syntax extensions
+        const string extendedMd = """
+            ---
+            id: ext_syntax_test
+            entry: start
+            route: var:route_key==alt & event:sq3_thief_incident -> alt_entry
+            ---
+
+            ## start
+            - speaker: 小周
+            - portrait: poor_zhou
+            - expression: warm
+            - enter: UnlockStory sq3_thief_followup, SetStoryVar route_key primary
+            - branch: sq3_helped_cash -> branch_a
+            - next: end_node
+
+            主线入口台词。
+
+            ## alt_entry
+            - speaker: 小周
+            - portrait: poor_zhou
+            - expression: smile
+
+            条件入口台词。
+
+            ### Choices
+            - [检查继承变量和前置事件] -> end_node
+              - requireVars: route_key=alt
+              - requireEvents: sq3_thief_incident
+              - forbidEvents: sq3_thief_followup
+              - requireUnlocked: sq3_thief_followup
+              - do: ClearStoryVar route_key, CompleteEvent sq3_thief_followup
+            - [结束]
+
+            ## branch_a
+            - speaker: 小周
+            - portrait: poor_zhou
+            - next: end_node
+
+            分支节点。
+
+            ## end_node
+            - speaker: 小周
+            - portrait: poor_zhou
+
+            结束。
+            """;
+
+        var parsed = DialogueMarkdown.Parse(extendedMd);
+        Assert.Single(parsed.EntryBranches);
+        Assert.Equal("alt_entry", parsed.EntryBranches[0].NextNodeId);
+        Assert.Single(parsed.Nodes["start"].Branches);
+        Assert.Equal("branch_a", parsed.Nodes["start"].Branches[0].NextNodeId);
+        Assert.Equal("primary", parsed.Nodes["start"].OnEnterActions[1].Value);
+
+        var c0 = parsed.Nodes["alt_entry"].Choices[0];
+        Assert.Equal("alt", c0.RequiredVars["route_key"]);
+        Assert.Equal(["sq3_thief_incident"], c0.RequiredEvents);
+        Assert.Equal(["sq3_thief_followup"], c0.ForbiddenEvents);
+        Assert.Equal(["sq3_thief_followup"], c0.RequiredUnlocked);
+
+        var formatted = DialogueMarkdown.Format(parsed);
+        var reparsed = DialogueMarkdown.Parse(formatted);
+        Assert.Equal(JsonSerializer.Serialize(parsed), JsonSerializer.Serialize(reparsed));
+    }
+
+    [Fact]
+    public void StoryRulesOverlay_MergesAdditivelyWithoutWipingBaseArcs()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        int baseArcCount = repo.StoryRules.Arcs.Count;
+        int baseDirectiveCount = repo.StoryRules.ItemDirectives.Count;
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"shopkeeper_rules_overlay_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(tempDir, "story_rules.json"),
+                """
+                {
+                  "arcs": [
+                    { "id": "sq6", "title": "支线六 · 遗落的信件", "inheritedStateKeys": ["sq6_found_letter"] }
+                  ],
+                  "itemDirectives": [
+                    { "id": "sq6_lamp_boost", "storyArcId": "sq6", "itemId": "kerosene_lamp", "boostMinDay": 5, "boostMaxDay": 15, "boostChance": 0.3 }
+                  ]
+                }
+                """);
+
+            repo.ApplyDirectoryOverlay(tempDir);
+
+            Assert.Equal(baseArcCount + 1, repo.StoryRules.Arcs.Count);
+            Assert.Contains(repo.StoryRules.Arcs, a => a.Id == "sq1");
+            Assert.Contains(repo.StoryRules.Arcs, a => a.Id == "sq6");
+            Assert.Equal(baseDirectiveCount + 1, repo.StoryRules.ItemDirectives.Count);
+            Assert.Contains(repo.StoryRules.ItemDirectives, d => d.Id == "sq2_broken_radio_supply");
+            Assert.Contains(repo.StoryRules.ItemDirectives, d => d.Id == "sq6_lamp_boost");
+            Assert.Contains(repo.StoryRules.RecurringVisits, r => r.Id == "sq4_daily_collector");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void RelativeDelayTriggers_RejectWhenPrerequisiteMissing_AndLockUnlockKeyGatesWithoutExplicitFlag()
+    {
+        var session = CreateSession(1995);
+        session.State.Day = 5;
+
+        // 1. MinDaysAfterEvent MUST reject when event has never completed
+        var afterEvtTime = new StoryTimeTriggerDef
+        {
+            MinDay = 1,
+            MinDaysAfterEvent = new() { ["sq3_thief_incident"] = 2 }
+        };
+        Assert.False(session.Story.EvaluateTimeTrigger(afterEvtTime, null, null, session.State, session.Data));
+
+        session.State.Story.CompletedVisitDay["sq3_thief_incident"] = 4;
+        Assert.False(session.Story.EvaluateTimeTrigger(afterEvtTime, null, null, session.State, session.Data)); // 5 - 4 < 2
+        session.State.Day = 6;
+        Assert.True(session.Story.EvaluateTimeTrigger(afterEvtTime, null, null, session.State, session.Data)); // 6 - 4 >= 2
+
+        // 2. MinDaysAfterFlag MUST reject when flag is not set
+        var afterFlagTime = new StoryTimeTriggerDef
+        {
+            MinDay = 1,
+            MinDaysAfterFlag = new() { ["sq3_strict"] = 1 }
+        };
+        Assert.False(session.Story.EvaluateTimeTrigger(afterFlagTime, null, null, session.State, session.Data));
+        session.State.Story.SetFlag("sq3_strict", 1, 6);
+        Assert.False(session.Story.EvaluateTimeTrigger(afterFlagTime, null, null, session.State, session.Data)); // same day
+        session.State.Day = 7;
+        Assert.True(session.Story.EvaluateTimeTrigger(afterFlagTime, null, null, session.State, session.Data));
+
+        // 3. MinDaysAfterUnlock MUST reject when key is not unlocked
+        var afterUnlockTime = new StoryTimeTriggerDef { MinDay = 1, MinDaysAfterUnlock = 2 };
+        Assert.False(session.Story.EvaluateTimeTrigger(afterUnlockTime, null, "custom_key", session.State, session.Data));
+        session.Story.UnlockStoryId("custom_key", session.State, session.Data); // Day 7
+        Assert.False(session.Story.EvaluateTimeTrigger(afterUnlockTime, null, "custom_key", session.State, session.Data));
+        session.State.Day = 9;
+        Assert.True(session.Story.EvaluateTimeTrigger(afterUnlockTime, null, "custom_key", session.State, session.Data));
+
+        // 4. Setting Lock.UnlockKey without RequiresUnlock=true STILL gates on that UnlockKey
+        var implicitUnlockLock = new StoryPrerequisiteLockDef { UnlockKey = "secret_gate" };
+        Assert.True(implicitUnlockLock.NeedsUnlock);
+        Assert.False(session.Story.EvaluateLock(implicitUnlockLock, null, session.State, session.Data));
+        session.Story.UnlockStoryId("secret_gate", session.State, session.Data);
+        Assert.True(session.Story.EvaluateLock(implicitUnlockLock, null, session.State, session.Data));
+    }
+
+    [Fact]
+    public void MailDeliveryDay_ComputesAccuratePrereqDay_AndGuardsCyclicMailDependencies()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        repo.Mails["mail_chain_a"] = new MailDef
+        {
+            Id = "mail_chain_a",
+            Day = 12,
+            Sender = "张叔",
+            Title = "链式信A",
+            Body = "A"
+        };
+        repo.Mails["mail_chain_b"] = new MailDef
+        {
+            Id = "mail_chain_b",
+            Day = 5,
+            Time = new StoryTimeTriggerDef
+            {
+                MinDay = 5,
+                MinDaysAfterMailDelivered = new() { ["mail_chain_a"] = 2 }
+            },
+            Lock = new StoryPrerequisiteLockDef
+            {
+                RequiredDeliveredMails = new() { "mail_chain_a" }
+            },
+            Sender = "张叔",
+            Title = "链式信B",
+            Body = "B"
+        };
+        repo.Mails["mail_unlock_only"] = new MailDef
+        {
+            Id = "mail_unlock_only",
+            Day = 1,
+            Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true },
+            Sender = "张叔",
+            Title = "即时解锁信",
+            Body = "U"
+        };
+        // Cyclic mails must NOT stack-overflow
+        repo.Mails["mail_cycle_a"] = new MailDef
+        {
+            Id = "mail_cycle_a",
+            Day = 1,
+            Lock = new StoryPrerequisiteLockDef { RequiredDeliveredMails = new() { "mail_cycle_b" } },
+            Sender = "环A",
+            Title = "环A",
+            Body = "A"
+        };
+        repo.Mails["mail_cycle_b"] = new MailDef
+        {
+            Id = "mail_cycle_b",
+            Day = 1,
+            Lock = new StoryPrerequisiteLockDef { RequiredDeliveredMails = new() { "mail_cycle_a" } },
+            Sender = "环B",
+            Title = "环B",
+            Body = "B"
+        };
+
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+
+        // Unlock mail_unlock_only on Day 8 -> display day must be 8, not 1
+        session.State.Day = 8;
+        session.Story.UnlockStoryId("mail_unlock_only", session.State, session.Data);
+        var day8Mails = session.PressAndMail.GetAvailableMails(session.State, session.Data);
+        var unlockedMail = Assert.Single(day8Mails, m => m.Id == "mail_unlock_only");
+        Assert.Equal(8, session.PressAndMail.GetMailDisplayDay(session.State, unlockedMail));
+
+        // Cyclic mails are simply unavailable and never crash
+        Assert.DoesNotContain(day8Mails, m => m.Id is "mail_cycle_a" or "mail_cycle_b");
+
+        // Mail B waits for Mail A (Day 12) + 2 days -> unavailable Day 13, delivered Day 14 with display day 14
+        session.State.Day = 13;
+        Assert.DoesNotContain(session.PressAndMail.GetAvailableMails(session.State, session.Data), m => m.Id == "mail_chain_b");
+
+        session.State.Day = 14;
+        var day14Mails = session.PressAndMail.GetAvailableMails(session.State, session.Data);
+        var chainB = Assert.Single(day14Mails, m => m.Id == "mail_chain_b");
+        Assert.Equal(14, session.PressAndMail.GetMailDisplayDay(session.State, chainB));
+
+        // First collectible sale on Day 15 -> mail_ming_collector_day10 displays Day 15 (not Day 10)
+        session.State.Day = 15;
+        session.State.Story.AddFlag("collector_sales_count", 1, 15);
+        var day15Mails = session.PressAndMail.GetAvailableMails(session.State, session.Data);
+        var mingMail = Assert.Single(day15Mails, m => m.Id == "mail_ming_collector_day10");
+        Assert.Equal(15, session.PressAndMail.GetMailDisplayDay(session.State, mingMail));
+    }
+
+    [Fact]
+    public void ConditionExpressions_SupportLiteralsFailClosed_AndValidatorCatchesExpressionAndCycleBugs()
+    {
+        var session = CreateSession(1995);
+        session.State.Story.SetFlag("sq3_helped", 1, 4);
+
+        // Boolean literals (also emitted by DialogueMarkdown.Format for empty branches)
+        Assert.True(session.Story.EvaluateConditionExpression("true", session.State, session.Data));
+        Assert.False(session.Story.EvaluateConditionExpression("false", session.State, session.Data));
+        Assert.True(session.Story.EvaluateConditionExpression("!false & true", session.State, session.Data));
+
+        // Malformed expressions fail closed at runtime
+        Assert.False(session.Story.EvaluateConditionExpression("sq3_helped &", session.State, session.Data));
+        Assert.False(session.Story.EvaluateConditionExpression("(sq3_helped", session.State, session.Data));
+        Assert.False(session.Story.EvaluateConditionExpression("sq3_helped) & true", session.State, session.Data));
+        Assert.False(session.Story.EvaluateConditionExpression("vars:sq3_route==cash", session.State, session.Data));
+
+        // Static validator catches condition syntax/reference errors, parity impossibility, cycles, and directive/milestone errors
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        repo.Dialogues["cond_validation_test"] = new DialogueGraphDef
+        {
+            Id = "cond_validation_test",
+            EntryNodeId = "start",
+            EntryBranches = new()
+            {
+                new DialogueBranchDef { Condition = "(sq3_helped", NextNodeId = "end" },
+                new DialogueBranchDef { Condition = "vars:sq3_route==cash", NextNodeId = "end" },
+                new DialogueBranchDef { Condition = "event:missing_evt | mail_read:missing_mail | item:missing_item>=1", NextNodeId = "end" },
+                new DialogueBranchDef { Condition = "unlocked:never_unlocked_cond | ghost_cond_flag", NextNodeId = "end" }
+            },
+            Nodes = new Dictionary<string, DialogueNodeDef>
+            {
+                ["start"] = new()
+                {
+                    Id = "start",
+                    Text = "互补纯条件选项不应误报软锁",
+                    Choices = new()
+                    {
+                        new DialogueChoiceDef { Text = "已帮过小周", RequiredFlags = new() { "sq3_helped" }, NextNodeId = "end" },
+                        new DialogueChoiceDef { Text = "未帮过小周", ForbiddenFlags = new() { "sq3_helped" }, NextNodeId = "end" }
+                    }
+                },
+                ["end"] = new() { Id = "end", Text = "结束" }
+            }
+        };
+        repo.ScheduledVisits.Add(new ScheduledStoryVisitDef
+        {
+            Id = "parity_impossible_evt",
+            CustomerId = "town_aunt_wang",
+            DialogueId = "cond_validation_test",
+            Time = new StoryTimeTriggerDef { Day = 5, EvenDaysOnly = true }
+        });
+        repo.Mails["cyclic_mail_1"] = new MailDef
+        {
+            Id = "cyclic_mail_1",
+            Day = 2,
+            Time = new StoryTimeTriggerDef { MinDay = 2, MaxDay = 3 },
+            Lock = new StoryPrerequisiteLockDef
+            {
+                RequiredDeliveredMails = new() { "cyclic_mail_2" },
+                RequiredCompletedEvents = new() { "main_day20_inheritance" } // Day 20 > MaxDay 3!
+            },
+            Sender = "测",
+            Title = "测1",
+            Body = "1"
+        };
+        repo.Mails["cyclic_mail_2"] = new MailDef
+        {
+            Id = "cyclic_mail_2",
+            Day = 2,
+            Lock = new StoryPrerequisiteLockDef { RequiredDeliveredMails = new() { "cyclic_mail_1" } },
+            Sender = "测",
+            Title = "测2",
+            Body = "2"
+        };
+        repo.StoryRules.ItemDirectives.Add(new StoryItemDirectiveDef
+        {
+            Id = "bad_pity_directive",
+            ItemId = "broken_radio",
+            PityDays = new() { 25 },
+            Lock = new StoryPrerequisiteLockDef { UnlockKey = "never_unlocked_directive_key" }
+        });
+
+        var errors = GameDataValidator.Validate(repo);
+        Assert.Contains(errors, e => e.Contains("unclosed '('"));
+        Assert.Contains(errors, e => e.Contains("unknown prefix") && e.Contains("vars:sq3_route==cash"));
+        Assert.Contains(errors, e => e.Contains("unknown event 'missing_evt'"));
+        Assert.Contains(errors, e => e.Contains("unknown mail 'missing_mail'"));
+        Assert.Contains(errors, e => e.Contains("unknown item 'missing_item'"));
+        Assert.Contains(errors, e => e.Contains("never_unlocked_cond"));
+        Assert.Contains(errors, e => e.Contains("ghost_cond_flag"));
+        Assert.Contains(errors, e => e.Contains("parity_impossible_evt") && e.Contains("evenDaysOnly"));
+        Assert.Contains(errors, e => e.Contains("cyclic_mail_") && e.Contains("circular prerequisite dependency cycle"));
+        Assert.Contains(errors, e => e.Contains("cyclic_mail_1") && e.Contains("temporally impossible"));
+        Assert.Contains(errors, e => e.Contains("bad_pity_directive") && e.Contains("pityDay 25"));
+        Assert.Contains(errors, e => e.Contains("never_unlocked_directive_key"));
+        Assert.DoesNotContain(errors, e => e.Contains("cond_validation_test") && e.Contains("soft-lock risk"));
+    }
+
+    [Fact]
+    public void MidDialogueSaveReload_PreservesSnapshot_OnCompleteRecords_AndFixesLegacyV1V2EdgeCases()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"shopkeeper_v3_edge_{Guid.NewGuid():N}");
+        var savesDir = Path.Combine(tempRoot, "saves");
+        Directory.CreateDirectory(savesDir);
+
+        try
+        {
+            var store = new SaveSlotStore(savesDir);
+            var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+
+            // 1. V3 mid-dialogue save/load preserves PreVisitSnapshot so RecordedFlags/RecordedVars are NOT lost!
+            var session = new GameSession(repo);
+            session.StartNewGame(1995);
+            session.State.Cash = 200;
+            session.State.Day = 4;
+            session.State.Phase = GamePhase.MorningBriefing;
+            session.State.Story.SetFlag("sq1_visit_1", 1, 2);
+            session.OpenShopForToday();
+
+            while (session.State.Phase == GamePhase.CustomerServe &&
+                   session.State.CurrentVisit?.ScheduledEventId != "sq3_thief_incident")
+            {
+                StepPassivelyOnce(session);
+            }
+            Assert.Equal("sq3_thief_incident", session.State.CurrentVisit?.ScheduledEventId);
+            session.AdvanceDialogue(); // start -> decide
+            session.SelectDialogueChoice(0); // kind (mutates sq3_helped_cash, sq3_route=cash!)
+            Assert.Equal("kind", session.ActiveDialogue?.CurrentNode.Id);
+
+            store.SaveManual(1, session.State);
+            var reloadedState = store.LoadSlot("slot_1");
+            Assert.NotNull(reloadedState);
+            Assert.NotNull(reloadedState!.ActiveVisitSnapshot);
+
+            var reloadedSession = new GameSession(repo);
+            reloadedSession.LoadState(reloadedState);
+            Assert.Equal("kind", reloadedSession.ActiveDialogue?.CurrentNode.Id);
+            reloadedSession.AdvanceDialogue(); // kind -> kind_2
+            reloadedSession.AdvanceDialogue(); // finishes visit
+
+            Assert.True(reloadedSession.State.Story.EventRecords.TryGetValue("sq3_thief_incident", out var incRec));
+            Assert.Equal("cash", incRec!.RecordedVars["sq3_route"]);
+            Assert.Equal(1, incRec.RecordedFlags["sq3_helped_cash"]);
+
+            // 2. evt.OnComplete.Actions mutations are captured into EventRecords.RecordedVars
+            repo.ScheduledVisits.Add(new ScheduledStoryVisitDef
+            {
+                Id = "oncomplete_record_evt",
+                CustomerId = "town_aunt_wang",
+                DialogueId = "main_day1_opening",
+                OnComplete = new StoryOutcomeDef
+                {
+                    Actions = new() { new DialogueActionDef { Type = DialogueActionType.SetStoryVar, Target = "oncomplete_tag", Value = "captured" } }
+                }
+            });
+            var ocVisit = new CustomerVisit
+            {
+                ScheduledEventId = "oncomplete_record_evt",
+                CustomerId = "town_aunt_wang",
+                DialogueId = "main_day1_opening",
+                QueueSlot = 1
+            };
+            var ocSnap = reloadedSession.Story.CaptureVisitSnapshot(ocVisit, reloadedSession.State);
+            reloadedSession.Story.CompleteStoryVisit(ocVisit, ocSnap, reloadedSession.State, repo, new List<string>());
+            Assert.Equal("captured", reloadedSession.State.Story.EventRecords["oncomplete_record_evt"].RecordedVars["oncomplete_tag"]);
+
+            // 3. V2 save paused on sq3_zhou_return :: start (after V2 start already gave +20 & cloth_bundle) MUST NOT double-grant!
+            const string v2StartPauseJson = """
+                {
+                  "Version": 2,
+                  "State": {
+                    "Day": 11,
+                    "Phase": "CustomerServe",
+                    "Cash": 270,
+                    "Inventory": { "cloth_bundle": 1 },
+                    "Story": {
+                      "Flags": { "sq3_resolved": 1, "sq3_helped": 1, "sq3_helped_cash": 1, "sq3_followup_done": 1 },
+                      "CompletedVisitDay": { "sq3_thief_incident": 4 }
+                    },
+                    "TodayQueue": [
+                      {
+                        "VisitId": "d11_v1",
+                        "ScheduledEventId": "sq3_thief_followup",
+                        "CustomerId": "customer_poor_zhou",
+                        "DisplayName": "小周",
+                        "PortraitKey": "poor_zhou",
+                        "Kind": "StoryDialogue",
+                        "DialogueId": "sq3_zhou_return"
+                      },
+                      {
+                        "VisitId": "d11_v2",
+                        "CustomerId": "town_aunt_wang",
+                        "DisplayName": "王婶",
+                        "Kind": "TradeSellToShop",
+                        "OfferItemId": "enamel_mug",
+                        "FixedPrice": 8
+                      }
+                    ],
+                    "CurrentCustomerIndex": 0,
+                    "ActiveDialogueNodeId": "start"
+                  }
+                }
+                """;
+            File.WriteAllText(store.GetSlotFilePath("slot_2"), v2StartPauseJson);
+            var v2StartState = store.LoadSlot("slot_2");
+            Assert.NotNull(v2StartState);
+            var v2StartSession = new GameSession(repo);
+            v2StartSession.LoadState(v2StartState!);
+            Assert.Equal("repay", v2StartSession.ActiveDialogue?.CurrentNode.Id);
+            Assert.Equal(270, v2StartSession.State.Cash);
+            Assert.Equal(1, v2StartSession.Economy.GetItemCount(v2StartSession.State, "cloth_bundle"));
+            v2StartSession.SelectDialogueChoice(0);
+            v2StartSession.AdvanceDialogue();
+            Assert.Equal(270, v2StartSession.State.Cash);
+            Assert.Equal(1, v2StartSession.Economy.GetItemCount(v2StartSession.State, "cloth_bundle"));
+
+            // 3b. Contrast with a V3 save paused on sq3_zhou_return :: start -> MUST stay on start and grant +20 + cloth_bundle once!
+            var v3StartState = new GameState
+            {
+                Day = 11,
+                Phase = GamePhase.CustomerServe,
+                Cash = 250,
+                CurrentCustomerIndex = 0,
+                ActiveDialogueNodeId = "start",
+                TodayQueue = new List<CustomerVisit>
+                {
+                    new()
+                    {
+                        VisitId = "d11_v1",
+                        ScheduledEventId = "sq3_thief_followup",
+                        CustomerId = "customer_poor_zhou",
+                        DisplayName = "小周",
+                        PortraitKey = "poor_zhou",
+                        Kind = VisitKind.StoryDialogue,
+                        DialogueId = "sq3_zhou_return"
+                    },
+                    new()
+                    {
+                        VisitId = "d11_v2",
+                        CustomerId = "town_aunt_wang",
+                        DisplayName = "王婶",
+                        Kind = VisitKind.TradeSellToShop,
+                        OfferItemId = "enamel_mug",
+                        FixedPrice = 8
+                    }
+                }
+            };
+            v3StartState.Story.SetFlag("sq3_resolved", 1, 4);
+            v3StartState.Story.SetFlag("sq3_helped", 1, 4);
+            v3StartState.Story.SetFlag("sq3_helped_cash", 1, 4);
+            v3StartState.Story.SetFlag("sq3_followup_done", 1, 11);
+            store.SaveManual(5, v3StartState);
+            var loadedV3Start = store.LoadSlot("slot_5");
+            Assert.NotNull(loadedV3Start);
+            var v3StartSession = new GameSession(repo);
+            v3StartSession.LoadState(loadedV3Start!);
+            Assert.Equal("start", v3StartSession.ActiveDialogue?.CurrentNode.Id);
+            v3StartSession.AdvanceDialogue(); // start -> repay (+20 & +1 cloth_bundle)
+            Assert.Equal("repay", v3StartSession.ActiveDialogue?.CurrentNode.Id);
+            Assert.Equal(270, v3StartSession.State.Cash);
+            Assert.Equal(1, v3StartSession.Economy.GetItemCount(v3StartSession.State, "cloth_bundle"));
+
+            // 4. V2 save with burned sq2_neighbor_radio_ready (CompletedVisitDay set without sq2_got_radio) is rescued!
+            //    AND Day 14 sq1_oldman_son_farewell backfills FlagSetDay so mail_sq1_zhou_son_day13 waits for Day 15!
+            const string v2RescueAndBackfillJson = """
+                {
+                  "Version": 2,
+                  "State": {
+                    "Day": 14,
+                    "Phase": "MorningBriefing",
+                    "Cash": 220,
+                    "Inventory": { "working_radio": 1 },
+                    "Story": {
+                      "Flags": { "sq2_met": 1, "sq1_completed": 1 },
+                      "CompletedVisitDay": {
+                        "sq2_neighbor_radio_ready": 7,
+                        "sq1_oldman_son_farewell": 14
+                      }
+                    }
+                  }
+                }
+                """;
+            File.WriteAllText(store.GetSlotFilePath("slot_3"), v2RescueAndBackfillJson);
+            var rescueState = store.LoadSlot("slot_3");
+            Assert.NotNull(rescueState);
+            var rescueSession = new GameSession(repo);
+            rescueSession.LoadState(rescueState!);
+
+            Assert.False(rescueSession.State.Story.HasCompletedEvent("sq2_neighbor_radio_ready"));
+            Assert.Equal(14, rescueSession.State.Story.FlagSetDay["sq1_completed"]);
+            // mail_sq1_zhou_son_day13 requires minDaysAfterFlag=1 -> MUST NOT arrive on Day 14!
+            Assert.DoesNotContain(
+                rescueSession.PressAndMail.GetAvailableMails(rescueSession.State, repo),
+                m => m.Id == "mail_sq1_zhou_son_day13");
+
+            rescueSession.OpenShopForToday();
+            Assert.Contains(rescueSession.State.TodayQueue, v => v.ScheduledEventId == "sq2_neighbor_radio_ready");
+            FinishDayPassively(rescueSession);
+            rescueSession.ProceedFromSettlement();
+
+            // Day 15: mail_sq1_zhou_son_day13 arrives and displays Day 15!
+            Assert.Equal(15, rescueSession.State.Day);
+            var sonMail = Assert.Single(
+                rescueSession.PressAndMail.GetAvailableMails(rescueSession.State, repo),
+                m => m.Id == "mail_sq1_zhou_son_day13");
+            Assert.Equal(15, rescueSession.PressAndMail.GetMailDisplayDay(rescueSession.State, sonMail));
+
+            // 5. Unsupported future Version=99 save is cleanly rejected
+            const string futureVersionJson = """
+                {
+                  "Version": 99,
+                  "State": { "Day": 5, "Phase": "MorningBriefing", "Cash": 200 }
+                }
+                """;
+            File.WriteAllText(store.GetSlotFilePath("slot_4"), futureVersionJson);
+            Assert.Null(store.LoadSlot("slot_4"));
+            Assert.True(store.GetSlot("slot_4").IsCorrupted);
+
+            // 6. Real Version 1 raw GameState save shape migrates cleanly and unlocks SQ3 follow-ups
+            const string realV1RawJson = """
+                {
+                  "Day": 5,
+                  "Phase": "MorningBriefing",
+                  "Cash": 187,
+                  "Inventory": { "broken_radio": 1, "enamel_mug": 1, "radio_parts": 1 },
+                  "UnlockedCommissions": ["comm_cloth_shoes", "comm_fix_radio", "comm_refurb_lamp"],
+                  "Story": {
+                    "Flags": { "sq3_resolved": 1, "sq3_helped": 1, "sq3_helped_cash": 1, "sq2_met": 1 },
+                    "ReadMailIds": ["mail_father_day1"],
+                    "ClaimedMailAttachments": ["mail_father_day1"],
+                    "CompletedVisitDay": { "main_day1_opening": 1, "sq2_neighbor_intro": 3, "sq3_thief_incident": 4 }
+                  },
+                  "RngSeed": 1995,
+                  "RngStep": 26,
+                  "CurrentVisit": null
+                }
+                """;
+            var v1State = SaveManager.Deserialize(realV1RawJson);
+            Assert.NotNull(v1State);
+            var v1Session = new GameSession(repo);
+            v1Session.LoadState(v1State!);
+            Assert.Equal("cash", v1Session.State.Story.GetVar("sq3_route"));
+            Assert.True(v1Session.State.Story.IsUnlocked("sq3_thief_followup"));
+            Assert.True(v1Session.State.Story.IsUnlocked("mail_sq3_zhou_helped_day15"));
+            Assert.Equal(4, v1Session.State.Story.FlagSetDay["sq3_helped_cash"]);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void SchedulerAndCommissions_RespectPinnedRecurringSlot_QueueSaturation_ParityUrgency_AndDynamicCommissionLocks()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+
+        // 1. Pinned recurring visit at Slot #1 must not be displaced by an unpinned story visit
+        repo.ScheduledVisits.Clear();
+        repo.ScheduledVisits.Add(new ScheduledStoryVisitDef
+        {
+            Id = "unpinned_story",
+            CustomerId = "town_aunt_wang",
+            DialogueId = "main_day1_opening",
+            Priority = 95,
+            Time = new StoryTimeTriggerDef { MinDay = 5, MaxDay = 10 }
+        });
+        repo.StoryRules.RecurringVisits.Clear();
+        repo.StoryRules.RecurringVisits.Add(new RecurringTradeVisitDef
+        {
+            Id = "pinned_slot1_collector",
+            CustomerId = "customer_collector",
+            Kind = VisitKind.TradeBuyCategoryFromShop,
+            RequestCategory = ItemCategory.Collectible,
+            Priority = 50,
+            Time = new StoryTimeTriggerDef { CustomerSlot = 1 }
+        });
+
+        var slotSession = new GameSession(repo);
+        slotSession.StartNewGame(1995);
+        slotSession.State.Day = 5;
+        slotSession.OpenShopForToday();
+
+        Assert.Equal("pinned_slot1_collector", slotSession.State.TodayQueue[0].RecurringRuleId);
+        Assert.Equal("unpinned_story", slotSession.State.TodayQueue[1].ScheduledEventId);
+
+        // 2. Parity-aware last-chance urgency: minDay 10, maxDay 11, evenDaysOnly -> Day 10 IS last chance!
+        var parityEvt = new ScheduledStoryVisitDef
+        {
+            Id = "parity_evt",
+            CustomerId = "customer_oldman",
+            DialogueId = "sq1_oldman_regular",
+            Priority = 70,
+            Time = new StoryTimeTriggerDef { MinDay = 10, MaxDay = 11, EvenDaysOnly = true }
+        };
+        Assert.True(slotSession.Story.IsEventUrgent(
+            parityEvt,
+            parityEvt.GetEffectiveTimeTrigger(),
+            parityEvt.GetEffectiveLock(),
+            currentDay: 10,
+            repo));
+
+        // 3. Queue saturation: 5 urgent non-pinned stories on a quota=5 day still reserve SQ4 collector + >=1 ordinary trade slot
+        var satRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        satRepo.ScheduledVisits.Clear();
+        string[] customers = ["town_aunt_wang", "town_uncle_zhang", "customer_oldman", "customer_neighbor_li", "customer_poor_zhou"];
+        for (int i = 0; i < 5; i++)
+        {
+            satRepo.ScheduledVisits.Add(new ScheduledStoryVisitDef
+            {
+                Id = $"urgent_story_{i}",
+                CustomerId = customers[i],
+                DialogueId = "main_day1_opening",
+                Priority = 90 - i,
+                Urgent = true,
+                Time = new StoryTimeTriggerDef { MinDay = 4, MaxDay = 10 }
+            });
+        }
+        var satSession = new GameSession(satRepo);
+        satSession.StartNewGame(1995);
+        satSession.State.Day = 4; // quota = 5, pity day for broken_radio
+        satSession.OpenShopForToday();
+
+        Assert.Equal(5, satSession.State.TodayQueue.Count);
+        Assert.Contains(satSession.State.TodayQueue, v => v.RecurringRuleId == "sq4_daily_collector");
+        Assert.Contains(satSession.State.TodayQueue, v => v.Kind is VisitKind.TradeSellToShop or VisitKind.TradeBuyFromShop);
+
+        // 4. End-to-end locked commission with Time + Lock + OnCompleteUnlocks + OnCompleteActions
+        var commRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        commRepo.Mails["comm_done_mail"] = new MailDef
+        {
+            Id = "comm_done_mail",
+            Day = 1,
+            Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true },
+            Sender = "林婆婆",
+            Title = "特制布鞋做好了",
+            Body = "多谢照顾。"
+        };
+        commRepo.Commissions["comm_secret_craft"] = new CommissionRecipeDef
+        {
+            Id = "comm_secret_craft",
+            Title = "特制布鞋",
+            CraftsmanName = "林婆婆",
+            Inputs = new() { new ItemStack { ItemId = "cloth_bundle", Quantity = 1 } },
+            Fee = 10,
+            LeadDays = 1,
+            OutputItemId = "cloth_shoes",
+            OutputQuantity = 1,
+            UnlockedByDefault = false,
+            Time = new StoryTimeTriggerDef { MinDay = 3 },
+            Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true, RequiredFlags = new() { "sq2_met" } },
+            OnCompleteUnlocks = new() { "comm_done_mail" },
+            OnCompleteActions = new() { new DialogueActionDef { Type = DialogueActionType.SetStoryVar, Target = "secret_crafted", Value = "yes" } }
+        };
+        var commSession = new GameSession(commRepo);
+        commSession.StartNewGame(1995);
+        commSession.Economy.AddItem(commSession.State, "cloth_bundle", 1);
+
+        // Locked initially (Day 1, not unlocked, no sq2_met)
+        Assert.False(commSession.Commissions.IsUnlocked(commSession.State, commRepo.Commissions["comm_secret_craft"], commRepo));
+        commSession.Story.UnlockStoryId("comm_secret_craft", commSession.State, commRepo);
+        commSession.State.Story.SetFlag("sq2_met", 1, 2);
+        // Still locked on Day 2 (Time.MinDay = 3)
+        commSession.State.Day = 2;
+        Assert.False(commSession.Commissions.IsUnlocked(commSession.State, commRepo.Commissions["comm_secret_craft"], commRepo));
+        // Unlocked on Day 3 -> start commission -> completes on Day 4 morning -> unlocks mail & sets story var!
+        commSession.State.Day = 3;
+        Assert.True(commSession.Commissions.IsUnlocked(commSession.State, commRepo.Commissions["comm_secret_craft"], commRepo));
+        Assert.True(commSession.StartCommission("comm_secret_craft").Success);
+        commSession.OpenShopForToday();
+        FinishDayPassively(commSession);
+        commSession.ProceedFromSettlement();
+
+        Assert.Equal(4, commSession.State.Day);
+        Assert.Equal("yes", commSession.State.Story.GetVar("secret_crafted"));
+        Assert.True(commSession.State.Story.IsUnlocked("comm_done_mail"));
+        Assert.Contains(commSession.PressAndMail.GetAvailableMails(commSession.State, commRepo), m => m.Id == "comm_done_mail");
+    }
+
+    [Fact]
+    public void MidDayPaperRead_InjectsReaderChenIntoRemainingQueueWithoutMutatingPastOrRecurringSlots()
+    {
+        // 1. Day 1: open shop WITHOUT reading newspaper, then read newspaper during CustomerServe (on Customer #1).
+        var session = CreateSession(1995);
+        session.OpenShopForToday();
+
+        Assert.Equal(5, session.State.TodayQueue.Count);
+        Assert.Equal("main_day1_opening", session.State.TodayQueue[0].ScheduledEventId);
+        Assert.Equal("sq4_daily_collector", session.State.TodayQueue[1].RecurringRuleId);
+        Assert.DoesNotContain(session.State.TodayQueue, v => v.CustomerId == "customer_reader_chen");
+
+        var activeNodeBefore = session.ActiveDialogue?.CurrentNode.Id;
+        session.ReadTodayPaper();
+
+        Assert.Equal(5, session.State.TodayQueue.Count);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5 }, session.State.TodayQueue.Select(v => v.QueueSlot).ToArray());
+        Assert.Equal(0, session.State.CurrentCustomerIndex);
+        Assert.Equal("main_day1_opening", session.State.TodayQueue[0].ScheduledEventId);
+        Assert.Equal(activeNodeBefore, session.ActiveDialogue?.CurrentNode.Id);
+        Assert.Equal("sq4_daily_collector", session.State.TodayQueue[1].RecurringRuleId);
+
+        int chenIdx = session.State.TodayQueue.FindIndex(v => v.ScheduledEventId == "sq5_reader_chat_day1");
+        Assert.True(chenIdx > session.State.CurrentCustomerIndex, $"Expected Reader Chen after index 0, got {chenIdx}");
+        Assert.Equal(chenIdx + 1, session.State.TodayQueue[chenIdx].QueueSlot);
+
+        // Advance through the rest of Day 1 and verify Reader Chen's dialogue actually triggers and completes.
+        FinishDayPassively(session);
+        Assert.Equal(GamePhase.ClosingSettlement, session.State.Phase);
+        Assert.True(session.State.Story.HasFlag("sq5_chat_1"));
+        Assert.Equal(1, session.State.Story.GetFlag("sq5_chats"));
+
+        // 2. Reading paper on the VERY LAST customer cannot mutate current/past slots or grow queue.
+        var lateSession = CreateSession(1995);
+        lateSession.OpenShopForToday();
+        while (lateSession.State.Phase == GamePhase.CustomerServe &&
+               lateSession.State.CurrentCustomerIndex < lateSession.State.TodayQueue.Count - 1)
+        {
+            StepPassivelyOnce(lateSession);
+        }
+        Assert.Equal(lateSession.State.TodayQueue.Count - 1, lateSession.State.CurrentCustomerIndex);
+        var lastVisitBefore = lateSession.State.CurrentVisit!;
+        lateSession.ReadTodayPaper();
+        Assert.Equal(5, lateSession.State.TodayQueue.Count);
+        Assert.Same(lastVisitBefore, lateSession.State.CurrentVisit);
+        Assert.DoesNotContain(lateSession.State.TodayQueue, v => v.CustomerId == "customer_reader_chen");
+
+        // 3. Day 12: mid-day paper read unlocks last-chance 'color_tv' even when 2 stories are already queued,
+        //    while still preserving SQ4 collector and ordinary trade slots.
+        var day12Session = CreateSession(1995);
+        day12Session.State.Day = 12; // quota = 6, maxStoryPerDay = 2, maxUrgentNonPinned = 4
+        day12Session.State.Story.SetFlag("sq2_met", 1, 3);
+        day12Session.Economy.AddItem(day12Session.State, "working_radio", 1);
+        day12Session.OpenShopForToday();
+
+        Assert.Equal(6, day12Session.State.TodayQueue.Count);
+        Assert.Contains(day12Session.State.TodayQueue, v => v.ScheduledEventId == "sq1_oldman_son_farewell");
+        Assert.Contains(day12Session.State.TodayQueue, v => v.ScheduledEventId == "sq2_neighbor_radio_ready");
+        Assert.DoesNotContain(day12Session.State.TodayQueue, v => v.ScheduledEventId == "sq5_reader_chat_colortv");
+
+        day12Session.ReadTodayPaper();
+        Assert.Equal(6, day12Session.State.TodayQueue.Count);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6 }, day12Session.State.TodayQueue.Select(v => v.QueueSlot).ToArray());
+        Assert.Contains(day12Session.State.TodayQueue, v => v.ScheduledEventId == "sq5_reader_chat_colortv");
+        Assert.Contains(day12Session.State.TodayQueue, v => v.RecurringRuleId == "sq4_daily_collector");
+        Assert.Contains(day12Session.State.TodayQueue, v => v.Kind is VisitKind.TradeSellToShop or VisitKind.TradeBuyFromShop);
+    }
+
+    [Fact]
+    public void MidDaySameDayUnlock_Slot1CustomerUnlocksSlot3Customer_AndHonorsFallbackCapAndDedup()
+    {
+        // 1. Same-day Slot #1 customer unlocks Slot #3 customer via UnlockStory + SetStoryVar,
+        //    preserving TodayQueue.Count, QueueSlot, and inherited state.
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        repo.StoryRules.Arcs.Add(new StoryArcDef
+        {
+            Id = "same_day_arc",
+            Title = "同日联动测试",
+            InheritedStateKeys = new() { "same_day_token" }
+        });
+        repo.Dialogues["same_day_s1_dlg"] = DialogueMarkdown.Parse("""
+            ---
+            id: same_day_s1_dlg
+            entry: start
+            ---
+
+            ## start
+            - speaker: 王婶
+            - portrait: town_aunt
+            - expression: warm
+            - enter: UnlockStory same_day_slot3, SetStoryVar same_day_token relayed
+
+            待会儿第三位来的张叔，我让他顺道来找你。
+            """);
+        repo.Dialogues["same_day_s3_dlg"] = DialogueMarkdown.Parse("""
+            ---
+            id: same_day_s3_dlg
+            entry: start
+            route: var:same_day_token==relayed -> relayed_node
+            ---
+
+            ## start
+            - speaker: 张叔
+            - portrait: town_uncle
+
+            默认入口。
+
+            ## relayed_node
+            - speaker: 张叔
+            - portrait: town_uncle
+            - expression: smile
+            - enter: SetFlag same_day_s3_done 1
+
+            王婶刚跟我打过招呼，我按约第三位来啦！
+            """);
+        repo.ScheduledVisits.Clear();
+        repo.ScheduledVisits.AddRange(new[]
+        {
+            new ScheduledStoryVisitDef
+            {
+                Id = "same_day_slot1",
+                StoryArcId = "same_day_arc",
+                CustomerId = "town_aunt_wang",
+                DialogueId = "same_day_s1_dlg",
+                Priority = 95,
+                Time = new StoryTimeTriggerDef { Day = 5, CustomerSlot = 1 }
+            },
+            new ScheduledStoryVisitDef
+            {
+                Id = "same_day_slot3",
+                StoryArcId = "same_day_arc",
+                CustomerId = "town_uncle_zhang",
+                DialogueId = "same_day_s3_dlg",
+                Priority = 90,
+                InheritFromEvents = new() { "same_day_slot1" },
+                Time = new StoryTimeTriggerDef { Day = 5, CustomerSlot = 3 },
+                Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true }
+            }
+        });
+
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+        session.State.Day = 5; // quota = 5
+        session.OpenShopForToday();
+
+        Assert.Equal(5, session.State.TodayQueue.Count);
+        Assert.Equal("same_day_slot1", session.State.TodayQueue[0].ScheduledEventId);
+        Assert.Equal("sq4_daily_collector", session.State.TodayQueue[1].RecurringRuleId);
+        Assert.DoesNotContain(session.State.TodayQueue, v => v.ScheduledEventId == "same_day_slot3");
+
+        // Finish Slot #1 customer -> triggers CompleteStoryVisit + RefreshRemainingQueue before moving to Slot #2.
+        session.AdvanceDialogue();
+
+        Assert.Equal(1, session.State.CurrentCustomerIndex);
+        Assert.Equal(5, session.State.TodayQueue.Count);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5 }, session.State.TodayQueue.Select(v => v.QueueSlot).ToArray());
+        Assert.Equal("same_day_slot3", session.State.TodayQueue[2].ScheduledEventId);
+        Assert.Equal(3, session.State.TodayQueue[2].QueueSlot);
+        Assert.Equal("relayed", session.State.TodayQueue[2].InheritedVars["same_day_token"]);
+
+        // Step past Slot #2 (SQ4 collector) -> Slot #3 opens directly on inherited route!
+        session.DeclineCurrentTrade();
+        Assert.Equal(2, session.State.CurrentCustomerIndex);
+        Assert.Equal("same_day_slot3", session.State.CurrentVisit?.ScheduledEventId);
+        Assert.Equal("relayed_node", session.ActiveDialogue?.CurrentNode.Id);
+        Assert.True(session.State.Story.HasFlag("same_day_s3_done"));
+
+        // 2. Mid-day ReadMail unlocks: fallback when CustomerSlot collides with SQ4 recurring slot,
+        //    windowed MinCustomerSlot/MaxCustomerSlot, character dedup, and non-urgent daily story cap.
+        var mailRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        mailRepo.Mails["midday_unlock_mail"] = new MailDef
+        {
+            Id = "midday_unlock_mail",
+            Day = 5,
+            Sender = "张叔",
+            Title = "今日加急安排",
+            Body = "读完信后安排后续街坊登门。",
+            OnReadUnlocks = new()
+            {
+                "mail_slot2_fallback",
+                "mail_window_4_5",
+                "mail_same_customer_blocked",
+                "mail_non_urgent_cap_blocked"
+            }
+        };
+        mailRepo.ScheduledVisits.Clear();
+        mailRepo.ScheduledVisits.AddRange(new[]
+        {
+            new ScheduledStoryVisitDef
+            {
+                Id = "opening_s1",
+                CustomerId = "town_aunt_wang",
+                DialogueId = "main_day1_opening",
+                Priority = 95,
+                Time = new StoryTimeTriggerDef { Day = 5, CustomerSlot = 1 }
+            },
+            new ScheduledStoryVisitDef
+            {
+                Id = "mail_slot2_fallback",
+                CustomerId = "town_uncle_zhang",
+                DialogueId = "main_day9_midgame",
+                Priority = 90,
+                Time = new StoryTimeTriggerDef { Day = 5, CustomerSlot = 2 }, // slot 2 is SQ4 collector -> shifts to slot 3!
+                Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true }
+            },
+            new ScheduledStoryVisitDef
+            {
+                Id = "mail_window_4_5",
+                CustomerId = "customer_reader_chen",
+                DialogueId = "sq5_chen_paper_chat",
+                Priority = 85,
+                Urgent = true,
+                Time = new StoryTimeTriggerDef { Day = 5, MinCustomerSlot = 4, MaxCustomerSlot = 5 },
+                Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true }
+            },
+            new ScheduledStoryVisitDef
+            {
+                Id = "mail_same_customer_blocked",
+                CustomerId = "town_aunt_wang", // already at slot 1, AllowSameCustomerMultipleVisits = false!
+                DialogueId = "main_day1_opening",
+                Priority = 99,
+                Time = new StoryTimeTriggerDef { Day = 5, CustomerSlot = 5 },
+                Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true }
+            },
+            new ScheduledStoryVisitDef
+            {
+                Id = "mail_non_urgent_cap_blocked",
+                CustomerId = "customer_oldman",
+                DialogueId = "sq1_oldman_regular",
+                Priority = 60,
+                Urgent = false,
+                Time = new StoryTimeTriggerDef { MinDay = 5, MaxDay = 10 }, // non-urgent -> blocked once storyCount >= 2!
+                Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true }
+            }
+        });
+
+        var mailSession = new GameSession(mailRepo);
+        mailSession.StartNewGame(1995);
+        mailSession.State.Day = 5; // quota = 5, maxStoryPerDay = 2, maxUrgentNonPinned = 3
+        mailSession.OpenShopForToday();
+
+        Assert.Equal("opening_s1", mailSession.State.TodayQueue[0].ScheduledEventId);
+        Assert.Equal("sq4_daily_collector", mailSession.State.TodayQueue[1].RecurringRuleId);
+
+        Assert.True(mailSession.ReadMail("midday_unlock_mail").Success);
+
+        Assert.Equal(5, mailSession.State.TodayQueue.Count);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5 }, mailSession.State.TodayQueue.Select(v => v.QueueSlot).ToArray());
+        Assert.Equal("opening_s1", mailSession.State.TodayQueue[0].ScheduledEventId);
+        Assert.Equal("sq4_daily_collector", mailSession.State.TodayQueue[1].RecurringRuleId);
+        Assert.Equal("mail_slot2_fallback", mailSession.State.TodayQueue[2].ScheduledEventId); // shifted from slot 2 -> slot 3
+        Assert.Equal("mail_window_4_5", mailSession.State.TodayQueue[3].ScheduledEventId); // placed in window [4..5] -> slot 4
+        Assert.DoesNotContain(mailSession.State.TodayQueue, v => v.ScheduledEventId == "mail_same_customer_blocked");
+        Assert.DoesNotContain(mailSession.State.TodayQueue, v => v.ScheduledEventId == "mail_non_urgent_cap_blocked");
+        Assert.True(mailSession.State.TodayQueue[4].Kind is VisitKind.TradeSellToShop or VisitKind.TradeBuyFromShop);
+    }
+
+    [Fact]
+    public void Sq2Epilogue_RequiresTwoDaysAfterRadioDelivery()
+    {
+        var session = CreateSession(1995);
+        var epilogueEvt = session.Data.GetScheduledVisit("sq2_neighbor_epilogue");
+        Assert.NotNull(epilogueEvt);
+
+        // Simulate delivering working_radio on Day 8
+        session.State.Story.SetFlag("sq2_met", 1, 3);
+        session.State.Story.SetFlag("sq2_got_radio", 1, 8);
+
+        // Day 8 (0 days elapsed) -> not eligible
+        session.State.Day = 8;
+        Assert.False(session.Story.IsEventEligible(epilogueEvt!, session.State, session.Data));
+
+        // Day 9 (1 day elapsed) -> STILL not eligible (requires 2 days!)
+        session.State.Day = 9;
+        Assert.False(session.Story.IsEventEligible(epilogueEvt!, session.State, session.Data));
+
+        // Day 10 (2 days elapsed) -> eligible!
+        session.State.Day = 10;
+        Assert.True(session.Story.IsEventEligible(epilogueEvt!, session.State, session.Data));
+    }
+
+    [Fact]
+    public void MidDayRefresh_SaveReloadPreservesInjectedVisit_AndLiveContextUpdatesBeforeEnter()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"shopkeeper_midday_reload_{Guid.NewGuid():N}");
+        var savesDir = Path.Combine(tempRoot, "saves");
+        Directory.CreateDirectory(savesDir);
+
+        try
+        {
+            var store = new SaveSlotStore(savesDir);
+            var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+            repo.StoryRules.Arcs.Add(new StoryArcDef
+            {
+                Id = "live_ctx_arc",
+                Title = "营业中热刷新与存档测试",
+                InheritedStateKeys = new() { "live_token", "oncomplete_token" }
+            });
+            repo.Dialogues["live_s1_dlg"] = DialogueMarkdown.Parse("""
+                ---
+                id: live_s1_dlg
+                entry: start
+                ---
+
+                ## start
+                - speaker: 王婶
+                - portrait: town_aunt
+                - enter: UnlockStory live_s3, SetStoryVar live_token initial
+                - next: closing
+
+                先打声招呼。
+
+                ## closing
+                - speaker: 王婶
+                - portrait: town_aunt
+                - enter: SetStoryVar live_token final
+
+                临走前再托你一句话。
+                """);
+            repo.Dialogues["live_s3_dlg"] = DialogueMarkdown.Parse("""
+                ---
+                id: live_s3_dlg
+                entry: start
+                route: var:live_token==final & var:oncomplete_token==sealed -> live_routed
+                ---
+
+                ## start
+                - speaker: 张叔
+                - portrait: town_uncle
+
+                如果继承上下文过时就会落到这里。
+
+                ## live_routed
+                - speaker: 张叔
+                - portrait: town_uncle
+                - enter: SetFlag live_s3_routed 1
+
+                拿到最新上下文啦！
+                """);
+            repo.ScheduledVisits.Clear();
+            repo.ScheduledVisits.AddRange(new[]
+            {
+                new ScheduledStoryVisitDef
+                {
+                    Id = "live_s1",
+                    StoryArcId = "live_ctx_arc",
+                    CustomerId = "town_aunt_wang",
+                    DialogueId = "live_s1_dlg",
+                    Priority = 95,
+                    Time = new StoryTimeTriggerDef { Day = 5, CustomerSlot = 1 },
+                    OnComplete = new StoryOutcomeDef
+                    {
+                        Actions = new() { new DialogueActionDef { Type = DialogueActionType.SetStoryVar, Target = "oncomplete_token", Value = "sealed" } }
+                    }
+                },
+                new ScheduledStoryVisitDef
+                {
+                    Id = "live_s3",
+                    StoryArcId = "live_ctx_arc",
+                    CustomerId = "town_uncle_zhang",
+                    DialogueId = "live_s3_dlg",
+                    Priority = 90,
+                    InheritFromEvents = new() { "live_s1" },
+                    Time = new StoryTimeTriggerDef { Day = 5, CustomerSlot = 3 },
+                    Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true }
+                }
+            });
+
+            var session = new GameSession(repo);
+            session.StartNewGame(1995);
+            session.State.Day = 5;
+            session.OpenShopForToday();
+
+            // Slot #1 is paused on 'start' (which already unlocked live_s3 with live_token=initial, BEFORE 'closing' & OnComplete!).
+            Assert.Equal("start", session.ActiveDialogue?.CurrentNode.Id);
+
+            // Reading paper mid-dialogue triggers RefreshRemainingQueue right now, injecting live_s3 early.
+            session.ReadTodayPaper();
+            Assert.Equal(5, session.State.TodayQueue.Count);
+            Assert.Equal("live_s3", session.State.TodayQueue[2].ScheduledEventId);
+            Assert.Equal(3, session.State.TodayQueue[2].QueueSlot);
+
+            // Save & reload right after mid-day injection!
+            store.SaveManual(1, session.State);
+            var reloadedState = store.LoadSlot("slot_1");
+            Assert.NotNull(reloadedState);
+
+            var reloaded = new GameSession(repo);
+            reloaded.LoadState(reloadedState!);
+            Assert.Equal(5, reloaded.State.TodayQueue.Count);
+            Assert.Equal(new[] { 1, 2, 3, 4, 5 }, reloaded.State.TodayQueue.Select(v => v.QueueSlot).ToArray());
+            Assert.Equal("live_s3", reloaded.State.TodayQueue[2].ScheduledEventId);
+            Assert.Equal("initial", reloaded.State.TodayQueue[2].InheritedVars["live_token"]);
+
+            // Finish Slot #1 ('start' -> 'closing' -> OnComplete sets oncomplete_token=sealed):
+            // must NOT duplicate live_s3 in remaining queue!
+            reloaded.AdvanceDialogue();
+            Assert.Equal("closing", reloaded.ActiveDialogue?.CurrentNode.Id);
+            reloaded.AdvanceDialogue();
+            Assert.Equal(1, reloaded.State.TodayQueue.Count(v => v.ScheduledEventId == "live_s3"));
+            Assert.Equal(5, reloaded.State.TodayQueue.Count);
+
+            // Step past Slot #2 (SQ4 collector) into Slot #3: EnterCurrentCustomer MUST refresh live InheritedVars & route!
+            reloaded.DeclineCurrentTrade();
+            Assert.Equal("live_s3", reloaded.State.CurrentVisit?.ScheduledEventId);
+            Assert.Equal("final", reloaded.State.CurrentVisit!.InheritedVars["live_token"]);
+            Assert.Equal("sealed", reloaded.State.CurrentVisit.InheritedVars["oncomplete_token"]);
+            Assert.Equal("5", reloaded.State.CurrentVisit.InheritedVars["event.live_s1.day"]);
+            Assert.Equal("live_routed", reloaded.ActiveDialogue?.CurrentNode.Id);
+            Assert.True(reloaded.State.Story.HasFlag("live_s3_routed"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void MidDayRefresh_DeduplicatesOrdinaryNpc_ProtectsPityOffers_AndHonorsWindowAndSlotFallbacks()
+    {
+        // 1. Ordinary NPC story injection must NOT leave the same NPC in another unserved ordinary slot.
+        var npcRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        npcRepo.Mails["npc_story_mail"] = new MailDef
+        {
+            Id = "npc_story_mail",
+            Day = 5,
+            Sender = "周师傅",
+            Title = "一会儿来铺子聊两句",
+            Body = "第五位来找你。",
+            OnReadUnlocks = new() { "npc_male_001_story" }
+        };
+        npcRepo.ScheduledVisits.Clear();
+        npcRepo.ScheduledVisits.AddRange(new[]
+        {
+            new ScheduledStoryVisitDef
+            {
+                Id = "s1_open",
+                CustomerId = "town_aunt_wang",
+                DialogueId = "main_day1_opening",
+                Priority = 95,
+                Time = new StoryTimeTriggerDef { Day = 5, CustomerSlot = 1 }
+            },
+            new ScheduledStoryVisitDef
+            {
+                Id = "npc_male_001_story",
+                CustomerId = "npc_male_001", // ordinary NPC (IsStoryCharacter == false)!
+                DialogueId = "main_day9_midgame",
+                Priority = 90,
+                Time = new StoryTimeTriggerDef { Day = 5, CustomerSlot = 5 },
+                Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true }
+            }
+        });
+
+        var npcSession = new GameSession(npcRepo);
+        npcSession.StartNewGame(1995);
+        npcSession.State.Day = 5;
+        npcSession.OpenShopForToday();
+
+        // Force replaceable Slot #4 (index 3) to be npc_male_001 before mid-day injection at Slot #5 (index 4).
+        var zhouShifu = npcRepo.Customers["npc_male_001"];
+        npcSession.State.TodayQueue[3] = new CustomerVisit
+        {
+            VisitId = "d5_v4",
+            QueueSlot = 4,
+            CustomerId = zhouShifu.Id,
+            DisplayName = zhouShifu.Name,
+            RoleTitle = zhouShifu.RoleTitle,
+            PortraitKey = zhouShifu.PortraitKey,
+            Kind = VisitKind.TradeSellToShop,
+            OfferItemId = "flashlight",
+            FixedPrice = 15,
+            Greeting = "测试"
+        };
+
+        Assert.True(npcSession.ReadMail("npc_story_mail").Success);
+        Assert.Equal("npc_male_001_story", npcSession.State.TodayQueue[4].ScheduledEventId);
+        Assert.Equal("npc_male_001", npcSession.State.TodayQueue[4].CustomerId);
+        Assert.NotEqual("npc_male_001", npcSession.State.TodayQueue[3].CustomerId); // colliding ordinary slot reassigned!
+        Assert.Equal(4, npcSession.State.TodayQueue[3].QueueSlot);
+        Assert.Equal("d5_v4", npcSession.State.TodayQueue[3].VisitId);
+        Assert.Equal(1, npcSession.State.TodayQueue.Count(v => v.CustomerId == "npc_male_001"));
+
+        // 2. Pity-item protection: Day 4 (broken_radio pity day)
+        //    (a) Windowed [4..5] prefers non-pity Slot #5 over pity Slot #4;
+        //    (b) Pinned Slot #4 relocates pity offer to a remaining free non-pity slot (preserving QueueSlot/VisitId).
+        var pityRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        pityRepo.Mails["pity_test_mail"] = new MailDef
+        {
+            Id = "pity_test_mail",
+            Day = 4,
+            Sender = "张叔",
+            Title = "插队测试",
+            Body = "测试保底道具迁移。",
+            OnReadUnlocks = new() { "pity_pin_slot4", "pity_win_4_5" }
+        };
+        pityRepo.ScheduledVisits.Clear();
+        pityRepo.ScheduledVisits.AddRange(new[]
+        {
+            new ScheduledStoryVisitDef
+            {
+                Id = "d4_s1",
+                CustomerId = "town_aunt_wang",
+                DialogueId = "main_day1_opening",
+                Priority = 95,
+                Time = new StoryTimeTriggerDef { Day = 4, CustomerSlot = 1 }
+            },
+            new ScheduledStoryVisitDef
+            {
+                Id = "pity_pin_slot4",
+                CustomerId = "town_uncle_zhang",
+                DialogueId = "main_day9_midgame",
+                Priority = 92,
+                Time = new StoryTimeTriggerDef { Day = 4, CustomerSlot = 4 },
+                Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true }
+            },
+            new ScheduledStoryVisitDef
+            {
+                Id = "pity_win_4_5",
+                CustomerId = "customer_reader_chen",
+                DialogueId = "sq5_chen_paper_chat",
+                Priority = 88,
+                Urgent = true,
+                Time = new StoryTimeTriggerDef { Day = 4, MinCustomerSlot = 4, MaxCustomerSlot = 5 },
+                Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true }
+            }
+        });
+
+        var pitySession = new GameSession(pityRepo);
+        pitySession.StartNewGame(1995);
+        pitySession.State.Day = 4; // broken_radio pity day
+        pitySession.OpenShopForToday();
+
+        // Ensure deterministic ordinary slots: Slot #3 non-pity, Slot #4 pity broken_radio, Slot #5 non-pity.
+        pitySession.State.TodayQueue[2] = new CustomerVisit
+        {
+            VisitId = "d4_v3",
+            QueueSlot = 3,
+            CustomerId = "npc_child_001",
+            DisplayName = "小梅",
+            Kind = VisitKind.TradeSellToShop,
+            OfferItemId = "milk_candy",
+            FixedPrice = 4
+        };
+        pitySession.State.TodayQueue[3] = new CustomerVisit
+        {
+            VisitId = "d4_v4",
+            QueueSlot = 4,
+            CustomerId = "npc_male_001",
+            DisplayName = "周师傅",
+            Kind = VisitKind.TradeSellToShop,
+            OfferItemId = "broken_radio",
+            FixedPrice = 20
+        };
+        pitySession.State.TodayQueue[4] = new CustomerVisit
+        {
+            VisitId = "d4_v5",
+            QueueSlot = 5,
+            CustomerId = "npc_female_001",
+            DisplayName = "林老师",
+            Kind = VisitKind.TradeBuyFromShop,
+            RequestItemId = "enamel_mug",
+            FixedPrice = 12
+        };
+
+        Assert.True(pitySession.ReadMail("pity_test_mail").Success);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5 }, pitySession.State.TodayQueue.Select(v => v.QueueSlot).ToArray());
+        Assert.Equal("pity_pin_slot4", pitySession.State.TodayQueue[3].ScheduledEventId);
+        Assert.Equal("pity_win_4_5", pitySession.State.TodayQueue[4].ScheduledEventId);
+        // Pity broken_radio offer was relocated cleanly to Slot #3 instead of overwritten!
+        Assert.Equal("broken_radio", pitySession.State.TodayQueue[2].OfferItemId);
+        Assert.Equal(3, pitySession.State.TodayQueue[2].QueueSlot);
+        Assert.Equal("d4_v3", pitySession.State.TodayQueue[2].VisitId);
+
+        // 3. Two competing pinned unlocks after CurrentCustomerIndex passed their target slot with only 1 free slot left,
+        //    PLUS symmetric nearest-slot window fallback when window [3..5] on quota=6 is full (picks Slot #6, not Slot #1).
+        var competeRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        competeRepo.Mails["compete_mail"] = new MailDef
+        {
+            Id = "compete_mail",
+            Day = 5,
+            Sender = "张叔",
+            Title = "竞争槽位测试",
+            Body = "测试仅剩一空位时的优先级竞争。",
+            OnReadUnlocks = new() { "pinned_high", "pinned_low" }
+        };
+        competeRepo.ScheduledVisits.Clear();
+        competeRepo.ScheduledVisits.AddRange(new[]
+        {
+            new ScheduledStoryVisitDef
+            {
+                Id = "pinned_high",
+                CustomerId = "town_aunt_wang",
+                DialogueId = "main_day1_opening",
+                Priority = 95,
+                Time = new StoryTimeTriggerDef { Day = 5, CustomerSlot = 2, MinCustomerSlot = 2, MaxCustomerSlot = 3 },
+                Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true }
+            },
+            new ScheduledStoryVisitDef
+            {
+                Id = "pinned_low",
+                CustomerId = "town_uncle_zhang",
+                DialogueId = "main_day9_midgame",
+                Priority = 80,
+                Time = new StoryTimeTriggerDef { Day = 5, CustomerSlot = 2, MinCustomerSlot = 2, MaxCustomerSlot = 3 },
+                Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true }
+            }
+        });
+        var competeSession = new GameSession(competeRepo);
+        competeSession.StartNewGame(1995);
+        competeSession.State.Day = 5;
+        competeSession.OpenShopForToday();
+        // Advance to index 3 (Slot #4, past MinCustomerSlot=2 and MaxCustomerSlot=3), leaving ONLY Slot #5 replaceable.
+        while (competeSession.State.CurrentCustomerIndex < 3)
+        {
+            StepPassivelyOnce(competeSession);
+        }
+        var currentBefore = competeSession.State.CurrentVisit!;
+        Assert.True(competeSession.ReadMail("compete_mail").Success);
+        Assert.Equal(5, competeSession.State.TodayQueue.Count);
+        Assert.Same(currentBefore, competeSession.State.CurrentVisit);
+        Assert.Equal("pinned_high", competeSession.State.TodayQueue[4].ScheduledEventId);
+        Assert.DoesNotContain(competeSession.State.TodayQueue, v => v.ScheduledEventId == "pinned_low");
+
+        // Symmetric window fallback on BuildDailyQueue (quota=6, Day 12): window [3..5] occupied by pinned events ->
+        // free slots are #1 (index 0, distance 2) and #6 (index 5, distance 1) -> windowed event picks Slot #6!
+        var winRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        winRepo.StoryRules.RecurringVisits.Clear();
+        winRepo.ScheduledVisits.Clear();
+        winRepo.ScheduledVisits.AddRange(new[]
+        {
+            new ScheduledStoryVisitDef { Id = "pin2", CustomerId = "town_aunt_wang", DialogueId = "main_day1_opening", Priority = 99, Time = new StoryTimeTriggerDef { Day = 12, CustomerSlot = 2 } },
+            new ScheduledStoryVisitDef { Id = "pin3", CustomerId = "town_uncle_zhang", DialogueId = "main_day9_midgame", Priority = 98, Time = new StoryTimeTriggerDef { Day = 12, CustomerSlot = 3 } },
+            new ScheduledStoryVisitDef { Id = "pin4", CustomerId = "customer_oldman", DialogueId = "sq1_oldman_regular", Priority = 97, Time = new StoryTimeTriggerDef { Day = 12, CustomerSlot = 4 } },
+            new ScheduledStoryVisitDef { Id = "pin5", CustomerId = "customer_neighbor_li", DialogueId = "sq2_li_intro", Priority = 96, Time = new StoryTimeTriggerDef { Day = 12, CustomerSlot = 5 } },
+            new ScheduledStoryVisitDef { Id = "win_3_5", CustomerId = "customer_reader_chen", DialogueId = "sq5_chen_paper_chat", Priority = 90, Urgent = true, Time = new StoryTimeTriggerDef { Day = 12, MinCustomerSlot = 3, MaxCustomerSlot = 5 } }
+        });
+        var winSession = new GameSession(winRepo);
+        winSession.StartNewGame(1995);
+        winSession.State.Day = 12; // quota = 6
+        winSession.OpenShopForToday();
+        Assert.Equal(6, winSession.State.TodayQueue.Count);
+        Assert.Equal("win_3_5", winSession.State.TodayQueue[5].ScheduledEventId); // distance 1 from [3..5], NOT index 0 (distance 2)!
+
+        // 4. Locked recurring visit trade-slot protection even if the recurring rule's lock flips false mid-day.
+        var recRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        recRepo.StoryRules.RecurringVisits.Clear();
+        recRepo.StoryRules.RecurringVisits.Add(new RecurringTradeVisitDef
+        {
+            Id = "gated_collector",
+            CustomerId = "customer_collector",
+            Kind = VisitKind.TradeBuyCategoryFromShop,
+            RequestCategory = ItemCategory.Collectible,
+            Priority = 50,
+            Lock = new StoryPrerequisiteLockDef { ForbiddenFlags = new() { "stop_recurring_today" } }
+        });
+        recRepo.Mails["flip_and_flood_mail"] = new MailDef
+        {
+            Id = "flip_and_flood_mail",
+            Day = 5,
+            Sender = "张叔",
+            Title = "翻锁测试",
+            Body = "测试常驻锁变化后仍保护普通交易位。",
+            OnReadActions = new() { new DialogueActionDef { Type = DialogueActionType.SetFlag, Target = "stop_recurring_today", Amount = 1 } },
+            OnReadUnlocks = new() { "urgent_a", "urgent_b" }
+        };
+        recRepo.ScheduledVisits.Clear();
+        recRepo.ScheduledVisits.AddRange(new[]
+        {
+            new ScheduledStoryVisitDef { Id = "m_s1", CustomerId = "town_aunt_wang", DialogueId = "main_day1_opening", Priority = 95, Urgent = true, Time = new StoryTimeTriggerDef { Day = 5, CustomerSlot = 1 } },
+            new ScheduledStoryVisitDef { Id = "m_s2", CustomerId = "town_uncle_zhang", DialogueId = "main_day9_midgame", Priority = 94, Urgent = true, Time = new StoryTimeTriggerDef { Day = 5, CustomerSlot = 2 } },
+            new ScheduledStoryVisitDef { Id = "urgent_a", CustomerId = "customer_oldman", DialogueId = "sq1_oldman_regular", Priority = 90, Urgent = true, Time = new StoryTimeTriggerDef { Day = 5 }, Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true } },
+            new ScheduledStoryVisitDef { Id = "urgent_b", CustomerId = "customer_neighbor_li", DialogueId = "sq2_li_intro", Priority = 85, Urgent = true, Time = new StoryTimeTriggerDef { Day = 5 }, Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true } }
+        });
+        var recSession = new GameSession(recRepo);
+        recSession.StartNewGame(1995);
+        recSession.State.Day = 5; // quota = 5: 2 stories + 1 recurring + 2 ordinary
+        recSession.OpenShopForToday();
+        Assert.True(recSession.ReadMail("flip_and_flood_mail").Success);
+        // Existing recurring visit is still locked in TodayQueue -> maxUrgentNonPinned = 5 - (1 + 1) = 3 -> only 1 urgent injected, 1 ordinary preserved!
+        Assert.Contains(recSession.State.TodayQueue, v => v.ScheduledEventId == "urgent_a");
+        Assert.DoesNotContain(recSession.State.TodayQueue, v => v.ScheduledEventId == "urgent_b");
+        Assert.Contains(recSession.State.TodayQueue, v => v.Kind is VisitKind.TradeSellToShop or VisitKind.TradeBuyFromShop);
+    }
+
+    [Fact]
+    public void GameDataValidator_ValidatesMinDaysAfterUnlock_MinDaysAfterFlagSyntax_AndLegacyUnlockProducers()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        repo.ScheduledVisits.Add(new ScheduledStoryVisitDef
+        {
+            Id = "implicit_unlock_delay_evt",
+            CustomerId = "town_aunt_wang",
+            DialogueId = "main_day1_opening",
+            Time = new StoryTimeTriggerDef
+            {
+                MinDay = 2,
+                MaxDay = 10,
+                MinDaysAfterUnlock = 2, // implicitly requires unlock even without Lock.RequiresUnlock!
+                MinDaysAfterFlag = new() { ["sq2_got_radio>=1"] = 1 }
+            }
+        });
+
+        var errors = GameDataValidator.Validate(repo);
+        Assert.Contains(errors, e => e.Contains("implicit_unlock_delay_evt") && e.Contains("never unlocked"));
+        Assert.Contains(errors, e => e.Contains("sq2_got_radio>=1") && e.Contains("plain flag name"));
+
+        // Producing a legacy mail ID via UnlockStory satisfies canonical mail unlock requirement
+        var legacyRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        legacyRepo.Mails["canonical_mail_new"] = new MailDef
+        {
+            Id = "canonical_mail_new",
+            LegacyIds = new() { "legacy_mail_old" },
+            Day = 5,
+            Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true },
+            Sender = "张叔",
+            Title = "旧ID解锁测试",
+            Body = "内容"
+        };
+        legacyRepo.ScheduledVisits[0].OnComplete = new StoryOutcomeDef
+        {
+            UnlockIds = new() { "legacy_mail_old" }
+        };
+        Assert.Empty(GameDataValidator.Validate(legacyRepo));
+    }
+
+    private static void RunSq3IncidentChoice(GameSession session, int day, int choiceIndex)
+    {
+        session.State.Day = day;
+        session.State.Phase = GamePhase.CustomerServe;
+        session.State.TodayQueue = new List<CustomerVisit>
+        {
+            new()
+            {
+                VisitId = $"d{day}_v1",
+                ScheduledEventId = "sq3_thief_incident",
+                StoryArcId = "sq3",
+                QueueSlot = 1,
+                CustomerId = "customer_poor_zhou",
+                DisplayName = "小周",
+                PortraitKey = "poor_zhou",
+                Kind = VisitKind.StoryDialogue,
+                DialogueId = "sq3_zhou_steal"
+            }
+        };
+        session.State.CurrentCustomerIndex = 0;
+        session.LoadState(session.State);
+
+        session.AdvanceDialogue(); // start -> decide
+        session.SelectDialogueChoice(choiceIndex);
+        while (session.ActiveDialogue is not null)
+        {
+            session.AdvanceDialogue();
+        }
+    }
+
+    private static void StepPassivelyOnce(GameSession session)
+    {
+        if (session.State.Phase != GamePhase.CustomerServe) return;
+        var visit = session.State.CurrentVisit!;
+        if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
+        {
+            int guard = 0;
+            var startIdx = session.State.CurrentCustomerIndex;
+            while (session.State.Phase == GamePhase.CustomerServe &&
+                   session.State.CurrentCustomerIndex == startIdx &&
+                   session.ActiveDialogue is not null &&
+                   guard++ < 30)
+            {
+                if (session.ActiveDialogue.Choices.Count > 0)
+                {
+                    var fallback = session.ActiveDialogue.Choices.Last(c => c.IsAvailable);
+                    session.SelectDialogueChoice(fallback.Index);
+                }
+                else
+                {
+                    session.AdvanceDialogue();
+                }
+            }
+        }
+        else
+        {
+            session.DeclineCurrentTrade();
+        }
+    }
+
+    private static void FinishDayPassively(GameSession session)
+    {
+        int guard = 0;
+        while (session.State.Phase == GamePhase.CustomerServe && guard++ < 100)
+        {
+            StepPassivelyOnce(session);
+        }
+    }
+}

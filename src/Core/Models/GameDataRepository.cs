@@ -22,11 +22,28 @@ public sealed class GameDataRepository
     public Dictionary<string, DialogueGraphDef> Dialogues { get; set; } = new(StringComparer.Ordinal);
     public EndingsDef Endings { get; set; } = new();
     public NarrativeTextsDef NarrativeTexts { get; set; } = new();
+    public StoryRulesDef StoryRules { get; set; } = new();
+    private bool _storyRulesLoaded;
 
     public ItemDef? GetItem(string itemId) => Items.TryGetValue(itemId, out var item) ? item : null;
     public CommissionRecipeDef? GetCommission(string id) => Commissions.TryGetValue(id, out var c) ? c : null;
     public CustomerDef? GetCustomer(string id) => Customers.TryGetValue(id, out var c) ? c : null;
     public DialogueGraphDef? GetDialogue(string id) => Dialogues.TryGetValue(id, out var d) ? d : null;
+
+    public ScheduledStoryVisitDef? GetScheduledVisit(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        return ScheduledVisits.FirstOrDefault(v =>
+            string.Equals(v.Id, id, StringComparison.Ordinal) ||
+            v.LegacyIds.Contains(id, StringComparer.Ordinal));
+    }
+
+    public MailDef? GetMail(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        if (Mails.TryGetValue(id, out var mail)) return mail;
+        return Mails.Values.FirstOrDefault(m => m.LegacyIds.Contains(id, StringComparer.Ordinal));
+    }
 
     public DailyPaperDef GetPaperForDay(int day)
     {
@@ -88,7 +105,8 @@ public sealed class GameDataRepository
         "customers.json",
         "schedule.json",
         "endings.json",
-        "narrative_texts.json"
+        "narrative_texts.json",
+        "story_rules.json"
     };
 
     public void ApplyTableFileContent(string fileName, string json)
@@ -173,6 +191,105 @@ public sealed class GameDataRepository
                 var texts = JsonSerializer.Deserialize<NarrativeTextsDef>(json, JsonOptions);
                 if (texts is not null) NarrativeTexts = texts;
                 break;
+
+            case "story_rules.json":
+                ApplyStoryRulesJson(json);
+                break;
+        }
+    }
+
+    private void ApplyStoryRulesJson(string json)
+    {
+        using var doc = JsonDocument.Parse(json, new JsonDocumentOptions
+        {
+            CommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true
+        });
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object) return;
+
+        bool hasArcs = TryGetPropertyIgnoreCase(root, "arcs", out var arcsElem);
+        bool hasRecurring = TryGetPropertyIgnoreCase(root, "recurringVisits", out var recElem);
+        bool hasDirectives = TryGetPropertyIgnoreCase(root, "itemDirectives", out var dirElem);
+        bool hasPerspective = TryGetPropertyIgnoreCase(root, "perspectiveMilestones", out var pmElem);
+
+        if (!_storyRulesLoaded)
+        {
+            _storyRulesLoaded = true;
+            if (hasArcs)
+                StoryRules.Arcs = JsonSerializer.Deserialize<List<StoryArcDef>>(arcsElem.GetRawText(), JsonOptions) ?? new();
+            if (hasRecurring)
+                StoryRules.RecurringVisits = JsonSerializer.Deserialize<List<RecurringTradeVisitDef>>(recElem.GetRawText(), JsonOptions) ?? new();
+            if (hasDirectives)
+                StoryRules.ItemDirectives = JsonSerializer.Deserialize<List<StoryItemDirectiveDef>>(dirElem.GetRawText(), JsonOptions) ?? new();
+            if (hasPerspective)
+                StoryRules.PerspectiveMilestones = JsonSerializer.Deserialize<List<PerspectiveMilestoneDef>>(pmElem.GetRawText(), JsonOptions) ?? new();
+            return;
+        }
+
+        // Additive overlay merge by ID so expansion/mod overlays only need to declare new or modified rules.
+        if (hasArcs)
+        {
+            var incoming = JsonSerializer.Deserialize<List<StoryArcDef>>(arcsElem.GetRawText(), JsonOptions) ?? new();
+            MergeById(StoryRules.Arcs, incoming, a => a.Id);
+        }
+        if (hasRecurring)
+        {
+            var incoming = JsonSerializer.Deserialize<List<RecurringTradeVisitDef>>(recElem.GetRawText(), JsonOptions) ?? new();
+            MergeById(StoryRules.RecurringVisits, incoming, r => r.Id);
+        }
+        if (hasDirectives)
+        {
+            var incoming = JsonSerializer.Deserialize<List<StoryItemDirectiveDef>>(dirElem.GetRawText(), JsonOptions) ?? new();
+            MergeById(StoryRules.ItemDirectives, incoming, d => d.Id);
+        }
+        if (hasPerspective)
+        {
+            var incoming = JsonSerializer.Deserialize<List<PerspectiveMilestoneDef>>(pmElem.GetRawText(), JsonOptions) ?? new();
+            foreach (var pm in incoming)
+            {
+                int existingIdx = StoryRules.PerspectiveMilestones.FindIndex(p => p.TargetPerspective == pm.TargetPerspective);
+                if (existingIdx >= 0) StoryRules.PerspectiveMilestones[existingIdx] = pm;
+                else StoryRules.PerspectiveMilestones.Add(pm);
+            }
+        }
+    }
+
+    private static bool TryGetPropertyIgnoreCase(JsonElement obj, string name, out JsonElement value)
+    {
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = prop.Value;
+                return true;
+            }
+        }
+        value = default;
+        return false;
+    }
+
+    private static void MergeById<T>(List<T> target, List<T> incoming, Func<T, string> getId)
+    {
+        var indexById = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < target.Count; i++)
+        {
+            var id = getId(target[i]);
+            if (!string.IsNullOrWhiteSpace(id)) indexById[id] = i;
+        }
+        foreach (var item in incoming)
+        {
+            var id = getId(item);
+            if (string.IsNullOrWhiteSpace(id)) continue;
+            if (indexById.TryGetValue(id, out int existingIdx))
+            {
+                target[existingIdx] = item;
+            }
+            else
+            {
+                indexById[id] = target.Count;
+                target.Add(item);
+            }
         }
     }
 

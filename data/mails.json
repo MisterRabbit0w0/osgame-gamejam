@@ -1,6 +1,7 @@
 [
   {
     "id": "mail_father_day1",
+    "storyArcId": "main",
     "day": 1,
     "sender": "父亲",
     "title": "交给你看店这二十天",
@@ -10,6 +11,7 @@
   },
   {
     "id": "mail_zhao_craftsman_day3",
+    "storyArcId": "sq2",
     "day": 3,
     "sender": "修车铺赵师傅",
     "title": "有坏收音机记得送来",
@@ -17,6 +19,7 @@
   },
   {
     "id": "mail_father_day5",
+    "storyArcId": "main",
     "day": 5,
     "sender": "父亲",
     "title": "县城病房里的来信",
@@ -24,6 +27,7 @@
   },
   {
     "id": "mail_father_day7",
+    "storyArcId": "main",
     "day": 7,
     "sender": "父亲",
     "title": "铺子还顺手吗",
@@ -31,6 +35,7 @@
   },
   {
     "id": "mail_ming_collector_day10",
+    "storyArcId": "sq4",
     "day": 10,
     "requiredFlags": ["collector_sales_count"],
     "sender": "阿明",
@@ -39,14 +44,41 @@
   },
   {
     "id": "mail_father_day11",
+    "storyArcId": "main",
     "day": 11,
     "sender": "父亲",
     "title": "天凉了，多照看街坊",
     "body": "阿林：\n听运输队张叔进城拉货时说，镇上要降温了，你把货架理得井井有条，连煤油灯和手电都提前备着。\n爸守这间小铺二十年，靠的正是街坊信得过。小地方物资转得慢，有间明码标价的铺子在街口撑着，东家闲置的物件就能解西家的急用。账面赚得慢，心里却踏实。不知你这十来天，是不是也摸出点门道了？\n爸"
   },
   {
+    "id": "mail_sq3_zhou_strict_day12",
+    "storyArcId": "sq3",
+    "legacyIds": ["mail_sq3_zhou_strict_day15"],
+    "day": 12,
+    "time": {
+      "minDay": 12,
+      "minDaysAfterFlag": {
+        "sq3_strict": 1
+      }
+    },
+    "lock": {
+      "requiresUnlock": true,
+      "requiredFlags": ["sq3_strict"]
+    },
+    "sender": "小周",
+    "title": "一封迟来的道歉信",
+    "body": "阿林老板：\n思来想去还是写这封信向你赔个不是。那天你当场喝住我，我又羞又怕，走回冷风里反而清醒了。真要顺手拿走了东西，往后我就彻底成了街坊戳脊梁骨的小偷。\n我第二天就去了县城建筑队扛水泥，挣了第一笔干净钱给妹妹买了药。等我攒够体面，一定大大方方进你店里买一回东西。\n巷尾小周"
+  },
+  {
     "id": "mail_sq1_zhou_son_day13",
+    "storyArcId": "sq1",
     "day": 13,
+    "time": {
+      "minDay": 13,
+      "minDaysAfterFlag": {
+        "sq1_completed": 1
+      }
+    },
     "requiredFlags": ["sq1_completed"],
     "sender": "周大哥",
     "title": "整理父亲遗物时想起的话",
@@ -54,6 +86,7 @@
   },
   {
     "id": "mail_father_day14",
+    "storyArcId": "main",
     "day": 14,
     "sender": "父亲",
     "title": "快回镇上了",
@@ -61,7 +94,14 @@
   },
   {
     "id": "mail_sq2_li_thanks_day14",
+    "storyArcId": "sq2",
     "day": 14,
+    "time": {
+      "minDay": 14,
+      "minDaysAfterFlag": {
+        "sq2_got_radio": 1
+      }
+    },
     "requiredFlags": ["sq2_got_radio"],
     "sender": "老李",
     "title": "这几天睡得真踏实",
@@ -69,22 +109,25 @@
   },
   {
     "id": "mail_sq3_zhou_helped_day15",
+    "storyArcId": "sq3",
     "day": 15,
-    "requiredFlags": ["sq3_helped"],
+    "time": {
+      "minDay": 15,
+      "minDaysAfterFlag": {
+        "sq3_helped": 2
+      }
+    },
+    "lock": {
+      "requiresUnlock": true,
+      "requiredFlags": ["sq3_helped"]
+    },
     "sender": "小周",
     "title": "妹妹退烧了，托人捎封信",
     "body": "阿林老板：\n托运输队张叔带回这封短笺。我妹妹吃完药早就退烧上学了，我在县城工地也站稳了脚，工头说我肯吃苦，下月还让我跟着学砌砖。\n那日若是你把我当街戳穿，我这辈子怕都抬不起头来。是你留的那份体面，让我晓得人再难也得走正道。\n巷尾小周"
   },
   {
-    "id": "mail_sq3_zhou_strict_day15",
-    "day": 15,
-    "requiredFlags": ["sq3_strict"],
-    "sender": "小周",
-    "title": "一封迟来的道歉信",
-    "body": "阿林老板：\n思来想去还是写这封信向你赔个不是。那天你当场喝住我，我又羞又怕，走回冷风里反而清醒了。真要顺手拿走了东西，往后我就彻底成了街坊戳脊梁骨的小偷。\n我第二天就去了县城建筑队扛水泥，挣了第一笔干净钱给妹妹买了药。等我攒够体面，一定大大方方进你店里买一回东西。\n巷尾小周"
-  },
-  {
     "id": "mail_ming_exhibit_day17",
+    "storyArcId": "sq4",
     "day": 17,
     "requiredFlags": ["sq4_milestone_3"],
     "sender": "阿明",
@@ -93,6 +136,7 @@
   },
   {
     "id": "mail_chen_reader_day18",
+    "storyArcId": "sq5",
     "day": 18,
     "requiredFlags": ["sq5_chats"],
     "sender": "老陈",
@@ -101,6 +145,7 @@
   },
   {
     "id": "mail_father_day19",
+    "storyArcId": "main",
     "day": 19,
     "sender": "父亲",
     "title": "明晚搭班车回家",

@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Shopkeeper.Core.Extensions;
 using Shopkeeper.Core.Models;
 using Shopkeeper.Core.State;
@@ -32,6 +31,7 @@ public sealed class GameSession
     public GameDataRepository Data { get; }
     public GameState State { get; private set; } = new();
     public EconomySystem Economy { get; } = new();
+    public StoryProcessor Story { get; }
     public CommissionSystem Commissions { get; }
     public PressAndMailSystem PressAndMail { get; }
     public CustomerScheduler Scheduler { get; }
@@ -47,10 +47,11 @@ public sealed class GameSession
     public GameSession(GameDataRepository data)
     {
         Data = data;
-        Commissions = new CommissionSystem(Economy);
-        PressAndMail = new PressAndMailSystem(Economy);
-        Scheduler = new CustomerScheduler(Economy);
-        Narrative = new NarrativeRunner(Economy);
+        Story = new StoryProcessor(Economy);
+        Commissions = new CommissionSystem(Economy, Story);
+        PressAndMail = new PressAndMailSystem(Economy, Story);
+        Scheduler = new CustomerScheduler(Economy, Story);
+        Narrative = new NarrativeRunner(Economy, Story);
     }
 
     public void StartNewGame(int seed = 1995)
@@ -72,9 +73,11 @@ public sealed class GameSession
         foreach (var recipe in Data.Commissions.Values.Where(r => r.UnlockedByDefault))
         {
             State.UnlockedCommissions.Add(recipe.Id);
+            State.Story.Unlock(recipe.Id, 1);
         }
 
         ActiveDialogue = null;
+        State.ActiveVisitSnapshot = null;
         RecentNotifications.Clear();
         BeginMorning();
     }
@@ -82,16 +85,40 @@ public sealed class GameSession
     public void LoadState(GameState loaded)
     {
         State = loaded;
+        Story.HydrateLegacySave(State, Data);
+
         ActiveDialogue = null;
+
         if (State.Phase == GamePhase.CustomerServe)
         {
             if (State.CurrentVisit is null)
             {
+                State.ActiveVisitSnapshot = null;
                 EnterClosingSettlement();
             }
             else if (State.CurrentVisit is { Kind: VisitKind.StoryDialogue, DialogueId: not null } visit)
             {
-                ActiveDialogue = Narrative.ResumeDialogue(visit.DialogueId, State.ActiveDialogueNodeId, State, Data);
+                if (visit.InheritedVars.Count == 0 && !string.IsNullOrWhiteSpace(visit.ScheduledEventId))
+                {
+                    var scheduledEvt = Data.GetScheduledVisit(visit.ScheduledEventId);
+                    if (scheduledEvt is not null)
+                    {
+                        visit.InheritedVars = Story.BuildInheritedContext(scheduledEvt, State, Data);
+                    }
+                }
+
+                if (State.ActiveVisitSnapshot is null ||
+                    !string.Equals(State.ActiveVisitSnapshot.EventId, visit.ScheduledEventId, StringComparison.Ordinal))
+                {
+                    State.ActiveVisitSnapshot = Story.CaptureVisitSnapshot(visit, State);
+                }
+
+                ActiveDialogue = Narrative.ResumeDialogue(
+                    visit.DialogueId,
+                    State.ActiveDialogueNodeId,
+                    State,
+                    Data,
+                    visit.InheritedVars);
                 if (ActiveDialogue is null)
                 {
                     CompleteCurrentVisit();
@@ -101,6 +128,14 @@ public sealed class GameSession
                     State.ActiveDialogueNodeId = ActiveDialogue.CurrentNode.Id;
                 }
             }
+            else
+            {
+                State.ActiveVisitSnapshot = null;
+            }
+        }
+        else
+        {
+            State.ActiveVisitSnapshot = null;
         }
         NotifyChanged();
     }
@@ -108,6 +143,15 @@ public sealed class GameSession
     public DailyPaperDef ReadTodayPaper(bool notify = true)
     {
         var paper = PressAndMail.ReadTodayPaper(State, Data);
+        var notes = new List<string>();
+        Story.SyncDeliveredMails(State, Data);
+        Story.EvaluateMilestones(State, Data, notes);
+        EmitNotifications(notes);
+
+        if (State.Phase == GamePhase.CustomerServe)
+        {
+            Scheduler.RefreshRemainingQueue(State, Data);
+        }
         if (ActiveDialogue is not null)
         {
             Narrative.RefreshChoices(ActiveDialogue, State, Data);
@@ -122,10 +166,20 @@ public sealed class GameSession
 
     public ActionResult ReadMail(string mailId, bool claimAttachment = true)
     {
-        var result = PressAndMail.ReadMail(State, Data, mailId, claimAttachment);
-        if (result.Success && ActiveDialogue is not null)
+        var notes = new List<string>();
+        var result = PressAndMail.ReadMail(State, Data, mailId, claimAttachment, notes);
+        EmitNotifications(notes);
+
+        if (result.Success)
         {
-            Narrative.RefreshChoices(ActiveDialogue, State, Data);
+            if (State.Phase == GamePhase.CustomerServe)
+            {
+                Scheduler.RefreshRemainingQueue(State, Data);
+            }
+            if (ActiveDialogue is not null)
+            {
+                Narrative.RefreshChoices(ActiveDialogue, State, Data);
+            }
         }
         if (claimAttachment || !result.Success)
         {
@@ -139,6 +193,7 @@ public sealed class GameSession
     {
         if (State.Phase != GamePhase.MorningBriefing) return;
 
+        Story.SyncDeliveredMails(State, Data);
         State.TodayQueue = Scheduler.BuildDailyQueue(State, Data);
         State.CurrentCustomerIndex = 0;
         State.Phase = GamePhase.CustomerServe;
@@ -160,10 +215,22 @@ public sealed class GameSession
         {
             case VisitKind.TradeSellToShop when !string.IsNullOrWhiteSpace(visit.OfferItemId):
                 result = Economy.BuyFromCustomer(State, Data, visit.OfferItemId);
+                if (result.Success && !string.IsNullOrWhiteSpace(visit.SalesCounterFlag))
+                {
+                    var notes = new List<string>();
+                    Story.OnRecurringTradeCompleted(visit, State, Data, notes);
+                    EmitNotifications(notes);
+                }
                 break;
 
             case VisitKind.TradeBuyFromShop when !string.IsNullOrWhiteSpace(visit.RequestItemId):
                 result = Economy.SellToCustomer(State, Data, visit.RequestItemId);
+                if (result.Success && !string.IsNullOrWhiteSpace(visit.SalesCounterFlag))
+                {
+                    var notes = new List<string>();
+                    Story.OnRecurringTradeCompleted(visit, State, Data, notes);
+                    EmitNotifications(notes);
+                }
                 break;
 
             case VisitKind.TradeBuyCategoryFromShop when visit.RequestCategory.HasValue:
@@ -176,8 +243,9 @@ public sealed class GameSession
                 result = Economy.SellToCustomer(State, Data, chosenId);
                 if (result.Success)
                 {
-                    State.Story.AddFlag("collector_sales_count", 1);
-                    UpdateCollectorMilestones();
+                    var notes = new List<string>();
+                    Story.OnRecurringTradeCompleted(visit, State, Data, notes);
+                    EmitNotifications(notes);
                 }
                 break;
 
@@ -250,9 +318,17 @@ public sealed class GameSession
         }
 
         var result = Commissions.StartCommission(State, Data, recipeId);
-        if (result.Success && ActiveDialogue is not null)
+        if (result.Success)
         {
-            Narrative.RefreshChoices(ActiveDialogue, State, Data);
+            Story.SyncDeliveredMails(State, Data);
+            if (State.Phase == GamePhase.CustomerServe)
+            {
+                Scheduler.RefreshRemainingQueue(State, Data);
+            }
+            if (ActiveDialogue is not null)
+            {
+                Narrative.RefreshChoices(ActiveDialogue, State, Data);
+            }
         }
         RaiseNotification(result.Message);
         NotifyChanged();
@@ -300,19 +376,22 @@ public sealed class GameSession
         State.TodayQueue.Clear();
         State.CurrentCustomerIndex = 0;
         State.ActiveDialogueNodeId = null;
+        State.ActiveVisitSnapshot = null;
         State.TodayLedger = new DailyLedger
         {
             Day = State.Day,
             StartingCash = State.Cash
         };
 
-        var delivered = Commissions.CollectDueCommissions(State, Data);
+        var notes = new List<string>();
+        var delivered = Commissions.CollectDueCommissions(State, Data, notes);
         foreach (var itemLabel in delivered)
         {
             RaiseNotification($"委托成品已送达：{itemLabel}");
         }
 
-        UpdateSonPerspectiveMilestone();
+        Story.OnMorningStarted(State, Data, notes);
+        EmitNotifications(notes);
         NotifyChanged();
     }
 
@@ -320,6 +399,8 @@ public sealed class GameSession
     {
         ActiveDialogue = null;
         State.ActiveDialogueNodeId = null;
+        State.ActiveVisitSnapshot = null;
+
         var visit = State.CurrentVisit;
         if (visit is null)
         {
@@ -329,12 +410,43 @@ public sealed class GameSession
 
         if (visit.Kind == VisitKind.StoryDialogue && !string.IsNullOrWhiteSpace(visit.DialogueId))
         {
+            // Refresh inherited context & route right when the customer steps up to the counter so
+            // same-day earlier visits, OnComplete outcomes, or mid-day mail/paper reads are never stale.
+            if (!string.IsNullOrWhiteSpace(visit.ScheduledEventId))
+            {
+                var scheduledEvt = Data.GetScheduledVisit(visit.ScheduledEventId);
+                if (scheduledEvt is not null)
+                {
+                    var liveInherited = Story.BuildInheritedContext(scheduledEvt, State, Data);
+                    foreach (var (k, v) in liveInherited)
+                    {
+                        visit.InheritedVars[k] = v;
+                    }
+                    var (resolvedDialogueId, resolvedEntryNodeId) =
+                        Story.ResolveVisitDialogue(scheduledEvt, State, Data, visit.InheritedVars);
+                    if (!string.IsNullOrWhiteSpace(resolvedDialogueId) &&
+                        Data.Dialogues.ContainsKey(resolvedDialogueId))
+                    {
+                        visit.DialogueId = resolvedDialogueId;
+                        visit.EntryNodeId = resolvedEntryNodeId;
+                    }
+                }
+            }
+
+            State.ActiveVisitSnapshot = Story.CaptureVisitSnapshot(visit, State);
             var notes = new List<string>();
-            ActiveDialogue = Narrative.StartDialogue(visit.DialogueId, State, Data, notes);
+            ActiveDialogue = Narrative.StartDialogue(
+                visit.DialogueId,
+                State,
+                Data,
+                notes,
+                entryNodeOverride: visit.EntryNodeId,
+                inheritedVars: visit.InheritedVars);
             EmitNotifications(notes);
+
             if (ActiveDialogue is null)
             {
-                CompleteCurrentVisit();
+                FinishDialogueVisit();
             }
             else
             {
@@ -347,10 +459,18 @@ public sealed class GameSession
     {
         ActiveDialogue = null;
         State.ActiveDialogueNodeId = null;
-        if (State.CurrentVisit?.ScheduledEventId is { Length: > 0 } eventId)
+
+        var visit = State.CurrentVisit;
+        var snapshot = State.ActiveVisitSnapshot;
+        State.ActiveVisitSnapshot = null;
+
+        if (visit is not null)
         {
-            State.Story.CompletedVisitDay[eventId] = State.Day;
+            var notes = new List<string>();
+            Story.CompleteStoryVisit(visit, snapshot, State, Data, notes);
+            EmitNotifications(notes);
         }
+
         CompleteCurrentVisit();
     }
 
@@ -360,6 +480,12 @@ public sealed class GameSession
         {
             State.CurrentVisit.Resolved = true;
             State.TodayLedger.CustomersServed++;
+        }
+
+        if (State.Phase == GamePhase.CustomerServe)
+        {
+            Story.SyncDeliveredMails(State, Data);
+            Scheduler.RefreshRemainingQueue(State, Data);
         }
 
         State.CurrentCustomerIndex++;
@@ -377,42 +503,13 @@ public sealed class GameSession
     {
         ActiveDialogue = null;
         State.ActiveDialogueNodeId = null;
+        State.ActiveVisitSnapshot = null;
         State.Phase = GamePhase.ClosingSettlement;
         Economy.ApplyClosingSettlement(State, Data);
-        UpdateSonPerspectiveMilestone();
-    }
 
-    private void UpdateCollectorMilestones()
-    {
-        var count = State.Story.GetFlag("collector_sales_count");
-        foreach (var ms in Data.NarrativeTexts.CollectorMilestones.OrderBy(m => m.RequiredSales))
-        {
-            if (count < ms.RequiredSales || string.IsNullOrWhiteSpace(ms.Flag) || State.Story.HasFlag(ms.Flag))
-            {
-                continue;
-            }
-
-            State.Story.SetFlag(ms.Flag, 1);
-            foreach (var extra in ms.ExtraFlags)
-            {
-                if (!string.IsNullOrWhiteSpace(extra))
-                {
-                    State.Story.SetFlag(extra, 1);
-                }
-            }
-            if (!string.IsNullOrWhiteSpace(ms.QuestId) && ms.QuestStage > 0)
-            {
-                State.Story.QuestStages[ms.QuestId] = Math.Max(State.Story.QuestStages.GetValueOrDefault(ms.QuestId), ms.QuestStage);
-            }
-            if (ms.NeighborHelpBonus > 0)
-            {
-                State.Story.NeighborHelpCount += ms.NeighborHelpBonus;
-            }
-            if (!string.IsNullOrWhiteSpace(ms.Notification))
-            {
-                RaiseNotification(FormatStoryTemplate(ms.Notification, State));
-            }
-        }
+        var notes = new List<string>();
+        Story.OnClosingSettlement(State, Data, notes);
+        EmitNotifications(notes);
     }
 
     public EndingSummary GetEndingSummary()
@@ -435,19 +532,6 @@ public sealed class GameSession
             Sq5ChatCount: State.Story.GetFlag("sq5_chats"));
     }
 
-    private void UpdateSonPerspectiveMilestone()
-    {
-        // Tracks the son's gradual shift from pure profit mindset to valuing neighborhood stewardship.
-        if (State.Day >= 14 || State.Story.NeighborHelpCount >= 3)
-        {
-            State.Story.SonPerspective = Math.Max(State.Story.SonPerspective, 2);
-        }
-        else if (State.Day >= 7 || State.Story.NeighborHelpCount >= 1)
-        {
-            State.Story.SonPerspective = Math.Max(State.Story.SonPerspective, 1);
-        }
-    }
-
     public string GetSonEveningReflection()
     {
         var reflections = Data.NarrativeTexts.SonEveningReflections;
@@ -459,58 +543,11 @@ public sealed class GameSession
         return match is not null ? FormatStoryTemplate(match.Text, State) : string.Empty;
     }
 
-    public EndingPresentation BuildEndingPresentation()
-    {
-        if (State.Phase == GamePhase.Bankruptcy)
-        {
-            var b = Data.Endings.Bankruptcy;
-            var notes = b.Notes
-                .Where(n => !string.IsNullOrWhiteSpace(n))
-                .Select(n => FormatStoryTemplate(n, State))
-                .ToList();
-            return new EndingPresentation(
-                FormatStoryTemplate(b.Title, State),
-                FormatStoryTemplate(b.LeadParagraph, State),
-                notes);
-        }
+    public EndingPresentation BuildEndingPresentation() =>
+        Story.BuildEndingPresentation(State, Data);
 
-        var g = Data.Endings.GoodEnding;
-        var epilogueLines = new List<string>();
-        foreach (var ep in g.Epilogues)
-        {
-            bool met = string.IsNullOrWhiteSpace(ep.ConditionFlag) || State.Story.HasFlag(ep.ConditionFlag);
-            var raw = met ? ep.Text : ep.FallbackText;
-            if (!string.IsNullOrWhiteSpace(raw))
-            {
-                epilogueLines.Add(FormatStoryTemplate(raw, State));
-            }
-        }
-
-        return new EndingPresentation(
-            FormatStoryTemplate(g.Title, State),
-            FormatStoryTemplate(g.LeadParagraph, State),
-            epilogueLines);
-    }
-
-    public static string FormatStoryTemplate(string template, GameState state)
-    {
-        if (string.IsNullOrEmpty(template)) return string.Empty;
-
-        return Regex.Replace(template, @"\{([a-zA-Z0-9_]+)\}", m =>
-        {
-            var key = m.Groups[1].Value;
-            return key switch
-            {
-                "day" => state.Day.ToString(),
-                "cash" => state.Cash < 0 ? $"-¥{-state.Cash}" : $"¥{state.Cash}",
-                "total_trades" => state.LedgerHistory.Sum(l => l.TradesCompleted).ToString(),
-                "memorial_count" => state.MemorialIds.Count.ToString(),
-                "neighbor_help_count" => state.Story.NeighborHelpCount.ToString(),
-                "son_perspective" => state.Story.SonPerspective.ToString(),
-                _ => state.Story.GetFlag(key).ToString()
-            };
-        });
-    }
+    public static string FormatStoryTemplate(string template, GameState state) =>
+        StoryProcessor.FormatStoryTemplate(template, state);
 
     private void EmitNotifications(List<string> notes)
     {

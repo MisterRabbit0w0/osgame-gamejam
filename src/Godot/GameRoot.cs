@@ -195,7 +195,7 @@ public partial class GameRoot : Control
     private void OnSessionNotification(string msg)
     {
         if (_session.State.Phase == GamePhase.CustomerServe &&
-            (msg.Contains("售出") || msg.Contains("收下") || msg.Contains("收购") || msg.Contains("婉拒") || msg.Contains("获得") || msg.Contains("交付") || msg.Contains("留念") || msg.Contains("现金")))
+            (msg.Contains("售出") || msg.Contains("收下") || msg.Contains("收购") || msg.Contains("婉拒") || msg.Contains("获得") || msg.Contains("交付") || msg.Contains("留念") || msg.Contains("现金") || msg.Contains("丢弃")))
         {
             _history.RecordLine(_session.State.Day, "柜台", msg, LogEntryKind.Trade);
         }
@@ -488,7 +488,9 @@ public partial class GameRoot : Control
         _session.StartNewGame(1995);
         _session.State.Day = 2;
         _session.State.Cash = 8;
-        _session.State.Inventory.Clear();
+        _session.State.WarehouseItems.Clear();
+        _session.State.CounterItem = null;
+        _session.State.PendingDeliveryItemIds.Clear();
         _session.OpenShopForToday();
         await WaitFrames(2);
         var renderedChoiceLabels = _shopView.GetRenderedChoiceTexts();
@@ -720,9 +722,297 @@ public partial class GameRoot : Control
         PushKeyPress(Key.Escape);
         if (!AssertCheck(!_saveLoadView.IsOpen && _endingView.Visible, "Esc closes Ending SaveLoadView")) return;
 
+        // Verify Finite Grid Warehouse, 1-Slot Counter, Two-Step Sell Consistency Check, Drag-and-Drop, and Trash Bin
+        if (!await RunWarehouseAndCounterSmokeChecks()) return;
+
         GD.Print($"[SmokeTest] PASS! Day={_session.State.Day}, Cash={_session.State.Cash}, Queue={_session.State.TodayQueue.Count}, ItemsLoaded={_session.Data.Items.Count}, AssetsLoaded={assetsLoaded}/{assetsExpected}");
         CleanupTempRunSaveDir();
         GetTree().Quit(0);
+    }
+
+    private async System.Threading.Tasks.Task<bool> RunWarehouseAndCounterSmokeChecks()
+    {
+        _endingView.Visible = false;
+        _titleView.Visible = false;
+        _overlaysView.ForceClose();
+        _saveLoadView.Close();
+        _settingsView.Close();
+        _shopView.Visible = true;
+
+        _session.StartNewGame(1995);
+        _session.State.Story.SetFlag("main_opening_done", 1);
+        _session.State.Cash = 200;
+        _session.State.WarehouseItems.Clear();
+        _session.State.CounterItem = null;
+        _session.State.PendingDeliveryItemIds.Clear();
+
+        // Place all four footprints: 2x2, 1x2, 2x1, 1x1
+        var add2x2 = _session.Economy.TryAddItemToWarehouse(_session.State, _session.Data, "working_radio", out var radioItem, 0, 0);
+        var add1x2 = _session.Economy.TryAddItemToWarehouse(_session.State, _session.Data, "thermos", out var thermosItem, 3, 0);
+        var add2x1 = _session.Economy.TryAddItemToWarehouse(_session.State, _session.Data, "flashlight", out var flashItem, 0, 3);
+        var add1x1 = _session.Economy.TryAddItemToWarehouse(_session.State, _session.Data, "enamel_mug", out var mugItem, 4, 3);
+        if (!AssertCheck(add2x2.Success && add1x2.Success && add2x1.Success && add1x1.Success, "Seed 2x2, 1x2, 2x1, 1x1 items into warehouse")) return false;
+        if (!AssertCheck(radioItem!.Width == 2 && radioItem.Height == 2 &&
+                         thermosItem!.Width == 1 && thermosItem.Height == 2 &&
+                         flashItem!.Width == 2 && flashItem.Height == 1 &&
+                         mugItem!.Width == 1 && mugItem.Height == 1, "All 4 footprints verified in GameState")) return false;
+
+        // Visit 0: Customer sells milk_candy (1x1) -> player buys -> appears on Counter
+        // Visit 1: Customer sells comic_book (1x1) -> counter occupied blocks buy until counter cleared
+        // Visit 2: Customer buys thermos (1x2) -> 2-step drag + sell with mismatch rejection then match success
+        _session.State.Phase = GamePhase.CustomerServe;
+        _session.State.TodayQueue = new List<CustomerVisit>
+        {
+            new()
+            {
+                VisitId = "smoke_buy_1",
+                CustomerId = "npc_male_001",
+                DisplayName = "张叔",
+                PortraitKey = "npc_male_001",
+                Kind = VisitKind.TradeSellToShop,
+                OfferItemId = "milk_candy",
+                Greeting = "这盒奶糖你收不收？"
+            },
+            new()
+            {
+                VisitId = "smoke_buy_2",
+                CustomerId = "npc_female_001",
+                DisplayName = "王婶",
+                PortraitKey = "npc_female_001",
+                Kind = VisitKind.TradeSellToShop,
+                OfferItemId = "comic_book",
+                Greeting = "这本小人书拿来换点零钱。"
+            },
+            new()
+            {
+                VisitId = "smoke_sell_1",
+                CustomerId = "npc_male_002",
+                DisplayName = "赵哥",
+                PortraitKey = "npc_male_002",
+                Kind = VisitKind.TradeBuyFromShop,
+                RequestItemId = "thermos",
+                Greeting = "想买个铁皮暖水瓶。"
+            },
+            new()
+            {
+                VisitId = "smoke_tail",
+                CustomerId = "npc_female_002",
+                DisplayName = "李姐",
+                PortraitKey = "npc_female_002",
+                Kind = VisitKind.TradeSellToShop,
+                OfferItemId = "tin_frog",
+                Greeting = "铁皮青蛙收吗？"
+            }
+        };
+        _session.State.CurrentCustomerIndex = 0;
+        _session.LoadState(_session.State);
+        await WaitFrames(3);
+
+        // 1. Shift 2x2 item (working_radio) 1 cell right from (0,0) to (1,0) via real mouse drag (overlapping prior self cells!)
+        var radioStart = _shopView.WarehouseGrid.GetItemCenterGlobal(radioItem.InstanceId);
+        float pitch = _shopView.WarehouseGrid.CellSize + WarehouseGridControl.CellGap;
+        PushMouseDrag(radioStart, radioStart + new Vector2(pitch, 0));
+        await WaitFrames(2);
+        var movedRadio = _session.Economy.GetWarehouseItem(_session.State, radioItem.InstanceId);
+        if (!AssertCheck(movedRadio is not null && movedRadio.X == 1 && movedRadio.Y == 0,
+                $"Drag 2x2 item 1 cell right onto self-overlapping cells (got {movedRadio?.X},{movedRadio?.Y})")) return false;
+
+        // 2. Click Buy on TradeSellToShop -> item lands on CounterItem (NOT directly into warehouse)
+        int countBeforeBuy = _session.State.WarehouseItems.Count;
+        var buyBtn = _shopView.FindChild("TradePrimaryButton", owned: false) as Button;
+        if (!AssertCheck(buyBtn is not null && !buyBtn.Disabled, "Buy button enabled when counter empty")) return false;
+        buyBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(2);
+        if (!AssertCheck(_session.State.CounterItem is { ItemId: "milk_candy" } &&
+                         _session.State.WarehouseItems.Count == countBeforeBuy &&
+                         _session.State.CurrentCustomerIndex == 1,
+                "Buying places item on counter and advances customer")) return false;
+
+        // 3. Second TradeSellToShop while counter occupied -> button disabled with '柜台已满' & Core returns CounterOccupied
+        var buyBtn2 = _shopView.FindChild("TradePrimaryButton", owned: false) as Button;
+        if (!AssertCheck(buyBtn2 is not null && buyBtn2.Disabled && buyBtn2.Text == "柜台已满",
+                $"Buy disabled when counter occupied (got '{buyBtn2?.Text}')")) return false;
+        if (!AssertCheck(_session.BuyFromCurrentCustomer().ErrorCode == ActionErrorCode.CounterOccupied,
+                "Core blocks buying when counter occupied")) return false;
+
+        // 4. Drag bought milk_candy from Counter -> empty Warehouse cell (5, 0) -> counter clears & buy unlocks
+        var counterCenter = _shopView.CounterSlot.GetGlobalRect().GetCenter();
+        var freeCellPos = _shopView.WarehouseGrid.GetCellCenterGlobal(5, 0);
+        PushMouseDrag(counterCenter, freeCellPos);
+        await WaitFrames(2);
+        if (!AssertCheck(_session.State.CounterItem is null &&
+                         _session.Economy.GetItemAtCell(_session.State, 5, 0)?.ItemId == "milk_candy",
+                "Drag counter item to warehouse cell (5,0)")) return false;
+        var buyBtn2Unlocked = _shopView.FindChild("TradePrimaryButton", owned: false) as Button;
+        if (!AssertCheck(buyBtn2Unlocked is not null && !buyBtn2Unlocked.Disabled, "Buy unlocks after clearing counter")) return false;
+
+        // Decline visit 1 so we enter visit 2 (TradeBuyFromShop requesting thermos)
+        _session.DeclineCurrentTrade();
+        await WaitFrames(2);
+
+        // 5. Two-step Sell consistency check: drag WRONG item (enamel_mug) to counter -> Sell fails with CounterItemMismatch
+        var sellBtnEmpty = _shopView.FindChild("TradePrimaryButton", owned: false) as Button;
+        if (!AssertCheck(sellBtnEmpty is not null && sellBtnEmpty.Disabled, "Sell disabled while counter empty")) return false;
+
+        var mugCenter = _shopView.WarehouseGrid.GetItemCenterGlobal(mugItem!.InstanceId);
+        PushMouseDrag(mugCenter, _shopView.CounterSlot.GetGlobalRect().GetCenter());
+        await WaitFrames(2);
+        if (!AssertCheck(_session.State.CounterItem?.ItemId == "enamel_mug" &&
+                         _session.CheckCounterForCurrentVisit() == CounterMatchStatus.Mismatched,
+                "Wrong item on counter reports Mismatched")) return false;
+
+        int cashBeforeMismatch = _session.State.Cash;
+        var sellBtnMismatch = _shopView.FindChild("TradePrimaryButton", owned: false) as Button;
+        if (!AssertCheck(sellBtnMismatch is not null && !sellBtnMismatch.Disabled, "Sell button triggers consistency check on mismatch")) return false;
+        sellBtnMismatch!.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(2);
+        if (!AssertCheck(_session.State.Cash == cashBeforeMismatch &&
+                         _session.State.CounterItem?.ItemId == "enamel_mug" &&
+                         _session.State.CurrentCustomerIndex == 2,
+                "Mismatch sell does not mutate cash, counter, or advance customer")) return false;
+
+        // 6. Drag Counter item (enamel_mug) -> Trash Bin -> destroys counter item!
+        PushMouseDrag(_shopView.CounterSlot.GetGlobalRect().GetCenter(), _shopView.TrashBin.GetGlobalRect().GetCenter());
+        await WaitFrames(2);
+        if (!AssertCheck(_session.State.CounterItem is null &&
+                         _session.Economy.GetItemCount(_session.State, "enamel_mug") == 0,
+                "Drag counter item onto TrashBin destroys it")) return false;
+
+        // 7. Drag Warehouse item (flashlight) -> Trash Bin -> destroys warehouse item!
+        var flashCenter = _shopView.WarehouseGrid.GetItemCenterGlobal(flashItem!.InstanceId);
+        PushMouseDrag(flashCenter, _shopView.TrashBin.GetGlobalRect().GetCenter());
+        await WaitFrames(2);
+        if (!AssertCheck(_session.Economy.GetWarehouseItem(_session.State, flashItem.InstanceId) is null &&
+                         _session.Economy.GetItemCount(_session.State, "flashlight") == 0,
+                "Drag warehouse item onto TrashBin destroys it")) return false;
+
+        // 8. Drag MATCHING item (thermos, 1x2) -> Counter -> click Sell -> completes sale!
+        var thermosCenter = _shopView.WarehouseGrid.GetItemCenterGlobal(thermosItem!.InstanceId);
+        PushMouseDrag(thermosCenter, _shopView.CounterSlot.GetGlobalRect().GetCenter());
+        await WaitFrames(2);
+        if (!AssertCheck(_session.State.CounterItem?.ItemId == "thermos" &&
+                         _session.CheckCounterForCurrentVisit() == CounterMatchStatus.Matched,
+                "Matching item on counter reports Matched")) return false;
+
+        int cashBeforeSell = _session.State.Cash;
+        var sellBtnMatch = _shopView.FindChild("TradePrimaryButton", owned: false) as Button;
+        if (!AssertCheck(sellBtnMatch is not null && !sellBtnMatch.Disabled && sellBtnMatch.Text.Contains("出售"),
+                $"Sell button ready for matched item (got '{sellBtnMatch?.Text}')")) return false;
+        sellBtnMatch!.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(2);
+        if (!AssertCheck(_session.State.CounterItem is null &&
+                         _session.State.Cash == cashBeforeSell + 37,
+                $"Matched sell clears counter and adds ¥37 (cash {cashBeforeSell} -> {_session.State.Cash})")) return false;
+
+        // 9. Verify Inventory Overlay renders grid, counter, and trash bin cleanly
+        _overlaysView.Open(OverlayMode.Inventory);
+        await WaitFrames(2);
+        if (!AssertCheck(_overlaysView.OverlayWarehouseGrid is not null &&
+                         _overlaysView.OverlayCounterSlot is not null &&
+                         _overlaysView.OverlayTrashBin is not null,
+                "Inventory overlay mounts interactive WarehouseGrid, CounterSlot, and TrashBin")) return false;
+        _overlaysView.Close();
+
+        // 10. Verify separate Memorial Vault: never occupies warehouse cells or counter (even when 6x5 warehouse is 100% full & counter occupied)
+        _session.State.WarehouseItems.Clear();
+        _session.State.CounterItem = null;
+        _session.State.PendingDeliveryItemIds.Clear();
+        _session.State.MemorialItems.Clear();
+
+        // Fill all 30 cells (6x5) with 1x1 enamel_mug and occupy CounterItem with milk_candy
+        for (int i = 0; i < _session.State.WarehouseWidth * _session.State.WarehouseHeight; i++)
+        {
+            if (!_session.Economy.TryAddItemToWarehouse(_session.State, _session.Data, "enamel_mug", out _).Success)
+            {
+                return AssertCheck(false, $"Failed to fill full 6x5 warehouse at cell {i}");
+            }
+        }
+        _session.State.CounterItem = new CounterItem
+        {
+            InstanceId = _session.Economy.NextInstanceId(_session.State),
+            ItemId = "milk_candy",
+            Width = 1,
+            Height = 1
+        };
+        if (!AssertCheck(_session.Economy.GetOccupiedCellCount(_session.State) == 30 &&
+                         _session.State.CounterItem?.ItemId == "milk_candy",
+                "Setup full 30/30 warehouse and occupied counter")) return false;
+
+        // Direct warehouse placement of memorial must be rejected
+        var rejectMem = _session.Economy.TryAddItemToWarehouse(_session.State, _session.Data, "memorial_pocket_watch", out _);
+        if (!AssertCheck(!rejectMem.Success && rejectMem.ErrorCode == ActionErrorCode.ItemNotTradable,
+                $"Direct warehouse placement of memorial rejected (got {rejectMem.ErrorCode})")) return false;
+
+        // Receiving both memorials routes to MemorialVault without touching full warehouse or counter
+        var locWatch = _session.Economy.AddItemWithFallback(_session.State, _session.Data, "memorial_pocket_watch");
+        var locCup = _session.Economy.AddItemWithFallback(_session.State, _session.Data, "memorial_teacup");
+        if (!AssertCheck(locWatch == ItemPlacementLocation.MemorialVault &&
+                         locCup == ItemPlacementLocation.MemorialVault &&
+                         _session.State.MemorialItems.Count == 2 &&
+                         _session.Economy.GetOccupiedCellCount(_session.State) == 30 &&
+                         _session.State.WarehouseItems.Count == 30 &&
+                         _session.State.CounterItem?.ItemId == "milk_candy" &&
+                         _session.State.PendingDeliveryItemIds.Count == 0,
+                "Memorials route to MemorialVault even when 6x5 warehouse is 100% full and counter is occupied")) return false;
+
+        // Empty warehouse + counter while keeping both memorials -> 0/30 cells occupied and dedicated UI section visible
+        _session.State.WarehouseItems.Clear();
+        _session.State.CounterItem = null;
+        _shopView.Refresh();
+        await WaitFrames(2);
+
+        var shopMemSection = _shopView.FindChild("ShopMemorialSection", owned: false) as Control;
+        var shopMemFlow = _shopView.FindChild("ShopMemorialFlow", owned: false) as Control;
+        if (!AssertCheck(_session.Economy.GetOccupiedCellCount(_session.State) == 0 &&
+                         _session.State.WarehouseItems.Count == 0 &&
+                         _session.State.CounterItem is null &&
+                         _session.State.TotalOwnedItemCount == 0 &&
+                         _session.State.MemorialItems.Count == 2 &&
+                         shopMemSection is not null && shopMemSection.Visible &&
+                         shopMemFlow is not null && shopMemFlow.GetChildCount() == 2,
+                "Memorials consume 0 warehouse cells and render in ShopView dedicated vault")) return false;
+
+        _overlaysView.Open(OverlayMode.Inventory);
+        await WaitFrames(2);
+        var overlayMemSection = _overlaysView.FindChild("OverlayMemorialSection", owned: false) as Control;
+        var overlayMemFlow = _overlaysView.FindChild("OverlayMemorialFlow", owned: false) as Control;
+        if (!AssertCheck(overlayMemSection is not null && overlayMemSection.Visible &&
+                         overlayMemFlow is not null && overlayMemFlow.GetChildCount() == 2,
+                "Memorials render in OverlaysView Inventory dedicated vault")) return false;
+        _overlaysView.Close();
+        return true;
+    }
+
+    private void PushMouseDrag(Vector2 from, Vector2 to)
+    {
+        GetViewport().PushInput(new InputEventMouseMotion { Position = from, GlobalPosition = from }, true);
+        GetViewport().PushInput(new InputEventMouseButton
+        {
+            Position = from,
+            GlobalPosition = from,
+            ButtonIndex = MouseButton.Left,
+            Pressed = true
+        }, true);
+
+        const int steps = 5;
+        for (int i = 1; i <= steps; i++)
+        {
+            var p = from.Lerp(to, i / (float)steps);
+            GetViewport().PushInput(new InputEventMouseMotion
+            {
+                Position = p,
+                GlobalPosition = p,
+                ButtonMask = MouseButtonMask.Left
+            }, true);
+        }
+
+        GetViewport().PushInput(new InputEventMouseButton
+        {
+            Position = to,
+            GlobalPosition = to,
+            ButtonIndex = MouseButton.Left,
+            Pressed = false
+        }, true);
     }
 
     private void PushKeyPress(Key key)
@@ -786,13 +1076,15 @@ public partial class GameRoot : Control
 
         // Seed realistic save slots in the isolated temp directory so Title & SaveLoad screenshots show rich data
         var sampleAuto = new GameState { Day = 5, Cash = 214, Phase = GamePhase.MorningBriefing };
-        sampleAuto.Inventory["comic_book"] = 2;
-        sampleAuto.Inventory["thermos"] = 1;
+        _session.Economy.TryAddItemToWarehouse(sampleAuto, _session.Data, "comic_book", out _);
+        _session.Economy.TryAddItemToWarehouse(sampleAuto, _session.Data, "comic_book", out _);
+        _session.Economy.TryAddItemToWarehouse(sampleAuto, _session.Data, "thermos", out _);
         _saveService.SaveAuto(sampleAuto, _session.Data.Config.TotalDays);
 
         var sampleSlot1 = new GameState { Day = 2, Cash = 168, Phase = GamePhase.CustomerServe };
-        sampleSlot1.Inventory["cloth_bundle"] = 1;
-        sampleSlot1.Inventory["enamel_mug"] = 2;
+        _session.Economy.TryAddItemToWarehouse(sampleSlot1, _session.Data, "cloth_bundle", out _);
+        _session.Economy.TryAddItemToWarehouse(sampleSlot1, _session.Data, "enamel_mug", out _);
+        _session.Economy.TryAddItemToWarehouse(sampleSlot1, _session.Data, "enamel_mug", out _);
         sampleSlot1.TodayQueue.Add(new CustomerVisit
         {
             VisitId = "cap_v1",
@@ -807,10 +1099,11 @@ public partial class GameRoot : Control
         _saveService.SaveManual(1, sampleSlot1, _session.Data.Config.TotalDays);
 
         var sampleSlot3 = new GameState { Day = 14, Cash = 342, Phase = GamePhase.ClosingSettlement };
-        sampleSlot3.Inventory["working_radio"] = 1;
-        sampleSlot3.Inventory["cloth_shoes"] = 2;
-        sampleSlot3.MemorialIds.Add("memorial_pocket_watch");
-        sampleSlot3.MemorialIds.Add("memorial_teacup");
+        _session.Economy.TryAddItemToWarehouse(sampleSlot3, _session.Data, "working_radio", out _);
+        _session.Economy.TryAddItemToWarehouse(sampleSlot3, _session.Data, "cloth_shoes", out _);
+        _session.Economy.TryAddItemToWarehouse(sampleSlot3, _session.Data, "cloth_shoes", out _);
+        _session.Economy.AddMemorial(sampleSlot3, "memorial_pocket_watch");
+        _session.Economy.AddMemorial(sampleSlot3, "memorial_teacup");
         _saveService.SaveManual(3, sampleSlot3, _session.Data.Config.TotalDays);
 
         RefreshSaveEntryPoints();
@@ -937,7 +1230,8 @@ public partial class GameRoot : Control
         int finishGuard = 0;
         while (_session.State.Phase == GamePhase.CustomerServe && finishGuard++ < 30)
         {
-            if (_session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue && _session.ActiveDialogue is not null)
+            var curVisit = _session.State.CurrentVisit;
+            if (curVisit?.Kind == VisitKind.StoryDialogue && _session.ActiveDialogue is not null)
             {
                 if (_session.ActiveDialogue.Choices.Count > 0)
                 {
@@ -946,13 +1240,24 @@ public partial class GameRoot : Control
                 }
                 else _session.AdvanceDialogue();
             }
+            else if (curVisit?.Kind == VisitKind.TradeSellToShop)
+            {
+                if (_session.State.CounterItem is not null) _session.TryStoreCounterItemInWarehouse();
+                if (!_session.BuyFromCurrentCustomer().Success) _session.DeclineCurrentTrade();
+            }
+            else if (curVisit?.Kind == VisitKind.TradeBuyFromShop && curVisit.RequestItemId is not null)
+            {
+                var match = _session.State.WarehouseItems.FirstOrDefault(w => w.ItemId == curVisit.RequestItemId);
+                if (match is not null)
+                {
+                    if (_session.State.CounterItem is not null) _session.TryStoreCounterItemInWarehouse();
+                    _session.MoveWarehouseToCounter(match.InstanceId);
+                }
+                if (!_session.SellCounterItem().Success) _session.DeclineCurrentTrade();
+            }
             else
             {
-                _session.AcceptCurrentTrade();
-                if (_session.State.Phase == GamePhase.CustomerServe && finishGuard > 15)
-                {
-                    _session.DeclineCurrentTrade();
-                }
+                _session.DeclineCurrentTrade();
             }
         }
         await WaitFrames(2);
@@ -984,58 +1289,133 @@ public partial class GameRoot : Control
 
         _session.State.Day = 8;
         _session.State.Cash = -12;
-        _session.State.MemorialIds.Clear();
+        _session.State.MemorialItems.Clear();
         _session.State.Phase = GamePhase.Bankruptcy;
         _endingView.ShowEnding(_session);
         await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "12_ending_bankruptcy.png"));
 
-        // Stress Screenshots: 14-item hoarding on Morning + Trade rack, 3-choice wrap, and Day 19 multi-mail split
+        // Stress & Showcase Screenshots: Grid Warehouse (1x1/1x2/2x1/2x2), Buy onto Counter, Two-step Sell Match & Mismatch, Inventory Overlay
         _endingView.Visible = false;
         _shopView.Visible = true;
         _session.StartNewGame(1995);
-        _session.State.Cash = 10; // Below ¥14 commission fee while holding cloth_bundle -> tests "资金不足" button!
-        foreach (var itemDef in _session.Data.Items.Values.Where(i => !i.IsMemorial))
-        {
-            _session.Economy.AddItem(_session.State, itemDef.Id, 2);
-        }
+        _session.State.Story.SetFlag("main_opening_done", 1);
+        _session.State.Cash = 220;
+        _session.State.WarehouseItems.Clear();
+        _session.State.CounterItem = null;
+        _session.State.PendingDeliveryItemIds.Clear();
+
+        _session.Economy.TryAddItemToWarehouse(_session.State, _session.Data, "working_radio", out _, 0, 0); // 2x2
+        _session.Economy.TryAddItemToWarehouse(_session.State, _session.Data, "thermos", out _, 2, 0);       // 1x2
+        _session.Economy.TryAddItemToWarehouse(_session.State, _session.Data, "kerosene_lamp", out _, 3, 0); // 1x2
+        _session.Economy.TryAddItemToWarehouse(_session.State, _session.Data, "flashlight", out _, 4, 0);    // 2x1
+        _session.Economy.TryAddItemToWarehouse(_session.State, _session.Data, "cloth_shoes", out _, 0, 2);   // 2x1
+        _session.Economy.TryAddItemToWarehouse(_session.State, _session.Data, "enamel_mug", out _, 2, 2);    // 1x1
+        _session.Economy.TryAddItemToWarehouse(_session.State, _session.Data, "milk_candy", out _, 3, 2);    // 1x1
+        _session.Economy.TryAddItemToWarehouse(_session.State, _session.Data, "comic_book", out _, 4, 1);    // 1x1
+        _session.Economy.TryAddItemToWarehouse(_session.State, _session.Data, "stamp_album", out _, 4, 2);   // 2x2
         _session.Economy.AddMemorial(_session.State, "memorial_pocket_watch");
         _session.Economy.AddMemorial(_session.State, "memorial_teacup");
         _session.State.ActiveCommissions.Add(new ActiveCommission { InstanceId = "c1", RecipeId = "comm_cloth_shoes", StartDay = 1, DueDay = 2 });
-        _session.State.ActiveCommissions.Add(new ActiveCommission { InstanceId = "c2", RecipeId = "comm_fix_radio", StartDay = 1, DueDay = 3 });
-        _session.State.ActiveCommissions.Add(new ActiveCommission { InstanceId = "c3", RecipeId = "comm_refurb_lamp", StartDay = 1, DueDay = 2 });
-        _shopView.Refresh();
-        await WaitFrames(2);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "13_stress_morning_14items.png"));
-
-        _session.OpenShopForToday();
-        // Jump to trade visit while hoarding 14 items + 3 active commissions + 2 memorials
-        while (_session.State.Phase == GamePhase.CustomerServe &&
-               _session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue)
+        _session.State.Phase = GamePhase.CustomerServe;
+        _session.State.TodayQueue = new List<CustomerVisit>
         {
-            if (_session.ActiveDialogue is { Choices.Count: > 0 } d)
-                _session.SelectDialogueChoice(d.Choices.First(c => c.IsAvailable).Index);
-            else
-                _session.AdvanceDialogue();
+            new()
+            {
+                VisitId = "cap_trade_buy_from_npc",
+                CustomerId = "npc_male_001",
+                DisplayName = "张叔",
+                RoleTitle = "镇上常客",
+                PortraitKey = "npc_male_001",
+                Kind = VisitKind.TradeSellToShop,
+                OfferItemId = "malted_milk",
+                Greeting = "家里多出一罐麦乳精，老板看看收不收？"
+            },
+            new()
+            {
+                VisitId = "cap_trade_buy_blocked",
+                CustomerId = "npc_male_002",
+                DisplayName = "阿强",
+                RoleTitle = "码头搬运工",
+                PortraitKey = "npc_male_002",
+                Kind = VisitKind.TradeSellToShop,
+                OfferItemId = "broken_radio",
+                Greeting = "收了台坏收音机，老板看能要不？"
+            },
+            new()
+            {
+                VisitId = "cap_trade_sell_to_npc",
+                CustomerId = "npc_female_001",
+                DisplayName = "王婶",
+                RoleTitle = "街坊",
+                PortraitKey = "npc_female_001",
+                Kind = VisitKind.TradeBuyFromShop,
+                RequestItemId = "thermos",
+                Greeting = "家里暖水瓶胆碎了，想带个铁皮暖水瓶回去。"
+            }
+        };
+        _session.State.CurrentCustomerIndex = 0;
+        _session.LoadState(_session.State);
+        await WaitFrames(3);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "13_grid_buy_empty_counter.png"));
+
+        // Buy malted_milk -> lands on Counter Slot! Visit 1 (TradeSellToShop) is now blocked ('柜台已满')!
+        _session.BuyFromCurrentCustomer();
+        await WaitFrames(3);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "13b_grid_buy_counter_occupied.png"));
+
+        // Pass Visit 1 -> Visit 2 (Wang Shen wants thermos) has mismatched malted_milk on counter!
+        _session.DeclineCurrentTrade();
+        await WaitFrames(3);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "14_grid_sell_mismatch_counter.png"));
+
+        // Swap thermos (at 2,0) onto counter so Wang Shen sees matching thermos ready to sell!
+        var capThermos = _session.Economy.GetItemAtCell(_session.State, 2, 0);
+        if (capThermos is not null)
+        {
+            _session.SwapWarehouseAndCounter(capThermos.InstanceId);
         }
-        await WaitFrames(2);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "14_stress_hoarding_trade.png"));
+        await WaitFrames(3);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "15_grid_sell_match_counter.png"));
+
+        // Open Inventory workbench overlay showing Grid + Counter + Trash + Memorials
+        _overlaysView.Open(OverlayMode.Inventory);
+        await WaitFrames(3);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "16_overlay_grid_inventory.png"));
+        _overlaysView.Close();
+
+        // Dedicated Separate Memorial Vault showcase: 0/30 warehouse cells used, Counter empty, 2 memorials in separate vault
+        _session.State.WarehouseItems.Clear();
+        _session.State.CounterItem = null;
+        _session.State.PendingDeliveryItemIds.Clear();
+        _session.State.ActiveCommissions.Clear();
+        _shopView.ResetSceneState();
+        _shopView.Refresh();
+        await WaitFrames(3);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "16b_memorial_vault_zero_cells_trade.png"));
+
+        _overlaysView.Open(OverlayMode.Inventory);
+        await WaitFrames(3);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "16c_memorial_vault_zero_cells_overlay.png"));
+        _overlaysView.Close();
 
         // Stress 3-choice dialogue with unavailable cash/item reasons (sq1_oldman_regular on Day 2)
         _session.StartNewGame(1995);
         _session.State.Day = 2;
         _session.State.Cash = 8;
-        _session.State.Inventory.Clear();
+        _session.State.WarehouseItems.Clear();
+        _session.State.CounterItem = null;
+        _session.State.PendingDeliveryItemIds.Clear();
         _session.OpenShopForToday();
         await WaitFrames(2);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "15_stress_3choices_wrapped.png"));
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "17_stress_3choices_wrapped.png"));
 
         // 3-choice dialogue with enabled cash/item tags (-¥14 / +¥19) + Wang Aunt linear intro
         _session.StartNewGame(1995);
         _session.State.Day = 2;
         _session.OpenShopForToday();
         await WaitFrames(2);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "15b_avg_3choices_enabled.png"));
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "18_avg_3choices_enabled.png"));
 
         // Stress Day 19 multi-mail split in PaperAndMail overlay
         _session.State.Day = 19;
@@ -1048,7 +1428,7 @@ public partial class GameRoot : Control
         _session.State.Story.SetFlag("sq5_chats", 3);
         _overlaysView.Open(OverlayMode.PaperAndMail);
         await WaitFrames(2);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "16_stress_mail_scroll_day19.png"));
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "19_stress_mail_scroll_day19.png"));
 
         // Capture pure-narration + 3-choice AVG scene (sq3_zhou_steal :: decide)
         _overlaysView.Close();
@@ -1069,7 +1449,7 @@ public partial class GameRoot : Control
         _session.State.ActiveDialogueNodeId = "decide";
         _session.LoadState(_session.State);
         await WaitFrames(2);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "17_pure_narration_avg.png"));
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "20_pure_narration_avg.png"));
 
         GD.Print($"[Capture] Saved screenshots to {outDir}");
         CleanupTempRunSaveDir();
@@ -1081,6 +1461,10 @@ public partial class GameRoot : Control
         for (int i = 0; i < count; i++)
         {
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        if (DisplayServer.GetName() != "headless")
+        {
+            RenderingServer.ForceDraw(false);
         }
     }
 }

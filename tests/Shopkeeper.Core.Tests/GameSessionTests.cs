@@ -37,7 +37,24 @@ public sealed class GameSessionTests
         var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
 
         Assert.Equal(20, repo.Config.TotalDays);
+        Assert.Equal(6, repo.Config.WarehouseWidth);
+        Assert.Equal(5, repo.Config.WarehouseHeight);
+        Assert.Equal(0.5, repo.Config.NormalNpcBuyProbability, precision: 6);
+        Assert.True(repo.Config.NormalNpcInStockBuyWeight > repo.Config.NormalNpcOutOfStockBuyWeight);
+
         Assert.True(repo.Items.Count >= 14);
+        Assert.All(repo.Items.Values, item =>
+            Assert.True(ItemDef.IsAllowedGridSize(item.GridWidth, item.GridHeight),
+                $"Item '{item.Id}' has invalid footprint {item.GridWidth}x{item.GridHeight}."));
+
+        var footprints = repo.Items.Values
+            .Select(i => (i.GridWidth, i.GridHeight))
+            .ToHashSet();
+        Assert.Contains((1, 1), footprints);
+        Assert.Contains((1, 2), footprints);
+        Assert.Contains((2, 1), footprints);
+        Assert.Contains((2, 2), footprints);
+
         Assert.True(repo.Commissions.ContainsKey("comm_fix_radio"));
         Assert.True(repo.Dialogues.ContainsKey("sq1_son_memorial"));
         Assert.True(repo.Dialogues.ContainsKey("sq2_li_deliver_radio"));
@@ -64,6 +81,11 @@ public sealed class GameSessionTests
 
         Assert.Equal(2, session.State.Day);
         Assert.Equal(1, session.Economy.GetItemCount(session.State, "cloth_shoes"));
+
+        var delivered = Assert.Single(session.State.WarehouseItems, w => w.ItemId == "cloth_shoes");
+        Assert.Equal(2, delivered.Width);
+        Assert.Equal(1, delivered.Height);
+        Assert.True(session.Economy.IsInBounds(session.State, delivered.X, delivered.Y, delivered.Width, delivered.Height));
     }
 
     [Fact]
@@ -87,10 +109,41 @@ public sealed class GameSessionTests
     {
         var session = CreateSession();
         session.Economy.AddMemorial(session.State, "memorial_pocket_watch");
-        session.Economy.AddItem(session.State, "memorial_pocket_watch", 1);
+        session.State.CounterItem = new CounterItem
+        {
+            InstanceId = session.Economy.NextInstanceId(session.State),
+            ItemId = "memorial_pocket_watch",
+            Width = 1,
+            Height = 1
+        };
 
-        var sellResult = session.Economy.SellToCustomer(session.State, session.Data, "memorial_pocket_watch");
+        var cashBefore = session.State.Cash;
+        var sellResult = session.Economy.SellCounterItem(session.State, session.Data);
         Assert.False(sellResult.Success);
+        Assert.Equal(ActionErrorCode.ItemNotTradable, sellResult.ErrorCode);
+        Assert.Equal(cashBefore, session.State.Cash);
+        Assert.NotNull(session.State.CounterItem);
+
+        // Also check through GameSession against a category buyer
+        session.State.TodayQueue = new List<CustomerVisit>
+        {
+            new CustomerVisit
+            {
+                VisitId = "mem_test",
+                CustomerId = "customer_collector",
+                DisplayName = "阿明",
+                Kind = VisitKind.TradeBuyCategoryFromShop,
+                RequestCategory = ItemCategory.Memorial
+            }
+        };
+        session.State.CurrentCustomerIndex = 0;
+        session.State.Phase = GamePhase.CustomerServe;
+
+        Assert.Equal(CounterMatchStatus.Mismatched, session.CheckCounterForCurrentVisit());
+        var sessionSell = session.SellCounterItem();
+        Assert.False(sessionSell.Success);
+        Assert.Equal(ActionErrorCode.ItemNotTradable, sessionSell.ErrorCode);
+        Assert.Equal(0, session.State.CurrentCustomerIndex);
     }
 
     [Fact]
@@ -131,10 +184,13 @@ public sealed class GameSessionTests
 
         while (session.State.Phase != GamePhase.GoodEnding &&
                session.State.Phase != GamePhase.Bankruptcy &&
-               safetyLoops++ < 500)
+               safetyLoops++ < 600)
         {
             if (session.State.Phase == GamePhase.MorningBriefing)
             {
+                StoreCounterItemIfPossible(session);
+                ClaimAnyReadyCommissions(session);
+
                 session.ReadTodayPaper();
                 foreach (var mail in session.PressAndMail.GetAvailableMails(session.State, session.Data))
                 {
@@ -174,10 +230,19 @@ public sealed class GameSessionTests
                 }
                 else if (visit.Kind == VisitKind.TradeSellToShop && visit.OfferItemId is not null)
                 {
-                    // Buy if we keep a cash buffer above utility cost
-                    if (session.State.Cash - visit.FixedPrice >= 35)
+                    StoreCounterItemIfPossible(session);
+                    var (w, h) = session.Economy.GetItemFootprint(session.Data, visit.OfferItemId);
+                    bool canFitLater = session.Economy.TryFindFreeSlot(session.State, w, h, out _, out _);
+
+                    // Buy if counter is free, warehouse can store it, and we keep a cash buffer above utility cost
+                    if (session.State.CounterItem is null && canFitLater && session.State.Cash - visit.FixedPrice >= 35)
                     {
-                        session.AcceptCurrentTrade();
+                        var buyRes = session.BuyFromCurrentCustomer();
+                        Assert.True(buyRes.Success);
+                        if (session.State.Phase == GamePhase.CustomerServe || session.State.Phase == GamePhase.MorningBriefing)
+                        {
+                            session.TryStoreCounterItemInWarehouse();
+                        }
                     }
                     else
                     {
@@ -191,9 +256,9 @@ public sealed class GameSessionTests
                     {
                         session.DeclineCurrentTrade();
                     }
-                    else if (session.Economy.GetItemCount(session.State, visit.RequestItemId) > 0)
+                    else if (TryStageAndSellItem(session, visit.RequestItemId))
                     {
-                        session.AcceptCurrentTrade();
+                        // Sold in two steps: staged onto counter -> sold
                     }
                     else
                     {
@@ -203,9 +268,9 @@ public sealed class GameSessionTests
                 else if (visit.Kind == VisitKind.TradeBuyCategoryFromShop && visit.RequestCategory.HasValue)
                 {
                     var items = session.Economy.GetSellableItemsInCategory(session.State, session.Data, visit.RequestCategory.Value);
-                    if (items.Count > 0)
+                    if (items.Count > 0 && TryStageAndSellItem(session, items[0].Id))
                     {
-                        session.AcceptCurrentTrade(items[0].Id);
+                        // Sold to collector via counter
                     }
                     else
                     {
@@ -227,13 +292,62 @@ public sealed class GameSessionTests
         Assert.True(session.State.Story.HasFlag("sq3_resolved"));
         Assert.True(session.State.Story.GetFlag("sq5_chats") >= 1);
 
-        // Verify JSON save/load roundtrip preserves exact state
+        // Verify JSON save/load roundtrip preserves exact grid state and counter
         var json = SaveManager.Serialize(session.State);
-        var restored = SaveManager.Deserialize(json);
+        var restored = SaveManager.Deserialize(json, session.Data);
         Assert.NotNull(restored);
         Assert.Equal(session.State.Cash, restored!.Cash);
         Assert.Equal(session.State.Day, restored.Day);
+        Assert.Equal(session.State.WarehouseWidth, restored.WarehouseWidth);
+        Assert.Equal(session.State.WarehouseHeight, restored.WarehouseHeight);
+        Assert.Equal(session.State.WarehouseItems.Count, restored.WarehouseItems.Count);
+        Assert.Equal(session.State.CounterItem?.InstanceId, restored.CounterItem?.InstanceId);
         Assert.Equal(session.State.MemorialIds, restored.MemorialIds);
+    }
+
+    private static void StoreCounterItemIfPossible(GameSession session)
+    {
+        if (session.State.CounterItem is not null &&
+            session.State.Phase is GamePhase.MorningBriefing or GamePhase.CustomerServe)
+        {
+            session.TryStoreCounterItemInWarehouse();
+        }
+    }
+
+    private static void ClaimAnyReadyCommissions(GameSession session)
+    {
+        foreach (var comm in session.GetReadyToClaimCommissions())
+        {
+            session.ClaimCommission(comm.InstanceId);
+        }
+    }
+
+    private static bool TryStageAndSellItem(GameSession session, string itemId)
+    {
+        if (session.State.CounterItem is not null &&
+            string.Equals(session.State.CounterItem.ItemId, itemId, StringComparison.Ordinal))
+        {
+            return session.SellCounterItem().Success;
+        }
+
+        var warehouseMatch = session.State.WarehouseItems
+            .FirstOrDefault(w => string.Equals(w.ItemId, itemId, StringComparison.Ordinal));
+        if (warehouseMatch is null)
+        {
+            return false;
+        }
+
+        var moveRes = session.State.CounterItem is null
+            ? session.MoveWarehouseToCounter(warehouseMatch.InstanceId)
+            : session.SwapWarehouseAndCounter(warehouseMatch.InstanceId);
+
+        if (!moveRes.Success)
+        {
+            return false;
+        }
+
+        Assert.Equal(CounterMatchStatus.Matched, session.CheckCounterForCurrentVisit());
+        return session.SellCounterItem().Success;
     }
 
     private static void FinishDayPassively(GameSession session)

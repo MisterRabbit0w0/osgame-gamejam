@@ -139,7 +139,7 @@ public sealed class CustomerScheduler
             .OrderBy(c => c.Id, StringComparer.Ordinal)
             .ToList();
         var allTradeItems = data.Items.Values
-            .Where(i => !i.IsMemorial && i.BuyPrice > 0 && i.SellPrice > 0)
+            .Where(i => !i.IsNonSellableKeepsake && i.BuyPrice > 0 && i.SellPrice > 0)
             .OrderBy(i => i.Id, StringComparer.Ordinal)
             .ToList();
 
@@ -175,49 +175,14 @@ public sealed class CustomerScheduler
             var usedRequestItemIds = new HashSet<string>(StringComparer.Ordinal);
             var offeredDirectiveItems = new HashSet<string>(StringComparer.Ordinal);
 
+            var buyProbability = Math.Clamp(data.Config.NormalNpcBuyProbability, 0.0, 1.0);
             var ordinaryVisits = new List<CustomerVisit>();
-            var buyFromShopCount = 0;
-            var sellToShopCount = 0;
             int remainingSlots = freeIndices.Count;
 
             for (int slot = 0; slot < remainingSlots; slot++)
             {
-                var remainingProjectedUnits = projectedStock.Values.Sum();
-                int pendingPityCount = pityItemIds.Count(id => !offeredDirectiveItems.Contains(id));
-                int slotsLeftAfterThis = remainingSlots - 1 - slot;
-                bool wantToBuyFromShop;
-
-                if (remainingProjectedUnits <= 0)
-                {
-                    wantToBuyFromShop = false;
-                }
-                else if (state.Cash < 20 && buyFromShopCount == 0)
-                {
-                    // Low-cash rescue: guarantee a buyer when player has sellable stock.
-                    wantToBuyFromShop = true;
-                }
-                else if (pendingPityCount > 0 && pendingPityCount >= slotsLeftAfterThis + 1)
-                {
-                    wantToBuyFromShop = false;
-                }
-                else if (sellToShopCount == 0 && slot == remainingSlots - 1)
-                {
-                    wantToBuyFromShop = false;
-                }
-                else if (buyFromShopCount == 0 && sellToShopCount >= 1)
-                {
-                    wantToBuyFromShop = true;
-                }
-                else
-                {
-                    double buyChance = remainingProjectedUnits switch
-                    {
-                        <= 4 => 0.35,
-                        >= 8 => 0.65,
-                        _ => 0.48
-                    };
-                    wantToBuyFromShop = DeterministicRng.NextDouble(state) < buyChance;
-                }
+                // Ordinary NPC buy vs sell probability is unbiased and configurable (default 50% / 50%).
+                bool wantToBuyFromShop = DeterministicRng.NextDouble(state) < buyProbability;
 
                 if (wantToBuyFromShop)
                 {
@@ -227,13 +192,16 @@ public sealed class CustomerScheduler
                         ordinaryPool,
                         usedOrdinaryCustomerIds,
                         lastOrdinaryCustomerId,
-                        c => stockedItems.Any(i => c.BuyPoolItemIds.Contains(i.Id)),
+                        stockedItems.Count > 0
+                            ? c => stockedItems.Any(i => c.BuyPoolItemIds.Contains(i.Id))
+                            : null,
                         requireFilterMatch: false);
 
                     var target = PickBuyTarget(
                         state,
+                        data.Config,
                         customer,
-                        stockedItems,
+                        projectedStock,
                         allTradeItems,
                         usedRequestItemIds,
                         protectedItemIds);
@@ -259,7 +227,6 @@ public sealed class CustomerScheduler
                             state.Day,
                             slot)
                     });
-                    buyFromShopCount++;
                 }
                 else
                 {
@@ -321,11 +288,10 @@ public sealed class CustomerScheduler
                             state.Day,
                             slot)
                     });
-                    sellToShopCount++;
                 }
             }
 
-            // When cash is tight, let ordinary buyers arrive before ordinary sellers so the player can sell stock first.
+            // When cash is tight, order ordinary buyers ahead of sellers without changing their counts/ratio.
             if (state.Cash < 45)
             {
                 ordinaryVisits = ordinaryVisits
@@ -839,18 +805,19 @@ public sealed class CustomerScheduler
         return -1;
     }
 
-    private static Dictionary<string, int> BuildProjectedStock(
+    private Dictionary<string, int> BuildProjectedStock(
         GameState state,
         GameDataRepository data,
         List<ItemCategory> reservedCategories,
         List<string> reservedItemIds)
     {
         var stock = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var (itemId, qty) in state.Inventory)
+        var rawCounts = _economy.GetStockCountsByItemId(state, includeCounter: true, includePending: false);
+        foreach (var (itemId, qty) in rawCounts)
         {
             if (qty <= 0) continue;
             var def = data.GetItem(itemId);
-            if (def is not null && !def.IsMemorial && def.SellPrice > 0)
+            if (def is not null && !def.IsNonSellableKeepsake && def.SellPrice > 0)
             {
                 stock[itemId] = qty;
             }
@@ -858,11 +825,17 @@ public sealed class CustomerScheduler
 
         foreach (var itemId in reservedItemIds)
         {
-            DecrementStock(stock, itemId);
+            if (stock.Values.Sum() > 1)
+            {
+                DecrementStock(stock, itemId);
+            }
         }
 
+        // Reserve 1 item per recurring category buyer (e.g. Collector) when multiple units are held,
+        // so ordinary buyers still see stock when only a single item exists.
         foreach (var category in reservedCategories)
         {
+            if (stock.Values.Sum() <= 1) break;
             var match = stock
                 .Where(kv => kv.Value > 0 && data.GetItem(kv.Key)?.Category == category)
                 .OrderBy(kv => kv.Key, StringComparer.Ordinal)
@@ -991,54 +964,71 @@ public sealed class CustomerScheduler
 
     private static ItemDef PickBuyTarget(
         GameState state,
+        GameConfig config,
         CustomerDef customer,
-        List<ItemDef> stockedItems,
+        Dictionary<string, int> projectedStock,
         List<ItemDef> allTradeItems,
         HashSet<string> usedRequestItemIds,
         HashSet<string> protectedItemIds)
     {
-        if (stockedItems.Count > 0 && DeterministicRng.NextDouble(state) < 0.90)
+        double inStockWeight = config.NormalNpcInStockBuyWeight > 0 ? config.NormalNpcInStockBuyWeight : 20.0;
+        double outOfStockWeight = config.NormalNpcOutOfStockBuyWeight >= 0 ? config.NormalNpcOutOfStockBuyWeight : 1.0;
+        double preferredMul = config.NormalNpcPreferredItemMultiplier > 0 ? config.NormalNpcPreferredItemMultiplier : 1.5;
+
+        bool hasNonProtectedStock = projectedStock.Any(kv =>
+            kv.Value > 0 && !protectedItemIds.Contains(kv.Key));
+
+        var weights = new double[allTradeItems.Count];
+        double totalWeight = 0.0;
+
+        for (int i = 0; i < allTradeItems.Count; i++)
         {
-            // Keep quest-protected items and collectibles from being poached by ordinary buyers when other stock exists.
-            var normalStock = stockedItems
-                .Where(i => i.Category != ItemCategory.Collectible && !protectedItemIds.Contains(i.Id))
-                .ToList();
-            var stockPool = normalStock.Count > 0 ? normalStock : stockedItems;
+            var item = allTradeItems[i];
+            bool inStock = projectedStock.GetValueOrDefault(item.Id) > 0;
 
-            var preferredFresh = stockPool
-                .Where(i => customer.BuyPoolItemIds.Contains(i.Id) && !usedRequestItemIds.Contains(i.Id))
-                .ToList();
-            if (preferredFresh.Count > 0)
+            double weight;
+            if (inStock)
             {
-                return preferredFresh[DeterministicRng.NextInt(state, preferredFresh.Count)];
+                // Avoid poaching quest-protected items when other stock is available.
+                bool isProtectedQuestPart = hasNonProtectedStock && protectedItemIds.Contains(item.Id);
+                weight = isProtectedQuestPart ? Math.Max(outOfStockWeight, 0.5) : inStockWeight;
+            }
+            else
+            {
+                weight = outOfStockWeight;
             }
 
-            var preferredStock = stockPool
-                .Where(i => customer.BuyPoolItemIds.Contains(i.Id))
-                .ToList();
-            if (preferredStock.Count > 0)
+            if (customer.BuyPoolItemIds.Contains(item.Id))
             {
-                return preferredStock[DeterministicRng.NextInt(state, preferredStock.Count)];
+                weight *= preferredMul;
             }
 
-            var freshStock = stockPool
-                .Where(i => !usedRequestItemIds.Contains(i.Id))
-                .ToList();
-            if (freshStock.Count > 0)
+            if (usedRequestItemIds.Contains(item.Id))
             {
-                return freshStock[DeterministicRng.NextInt(state, freshStock.Count)];
+                weight *= 0.25;
             }
 
-            return stockPool[DeterministicRng.NextInt(state, stockPool.Count)];
+            weights[i] = weight;
+            totalWeight += weight;
         }
 
-        var pool = allTradeItems.Where(i => customer.BuyPoolItemIds.Contains(i.Id)).ToList();
-        if (pool.Count == 0) pool = allTradeItems;
+        if (totalWeight <= 0.0)
+        {
+            return allTradeItems[DeterministicRng.NextInt(state, allTradeItems.Count)];
+        }
 
-        var freshPool = pool.Where(i => !usedRequestItemIds.Contains(i.Id)).ToList();
-        if (freshPool.Count > 0) pool = freshPool;
+        double roll = DeterministicRng.NextDouble(state) * totalWeight;
+        double cumulative = 0.0;
+        for (int i = 0; i < allTradeItems.Count; i++)
+        {
+            cumulative += weights[i];
+            if (roll < cumulative)
+            {
+                return allTradeItems[i];
+            }
+        }
 
-        return pool[DeterministicRng.NextInt(state, pool.Count)];
+        return allTradeItems[^1];
     }
 
     private static ItemDef PickSellOffer(

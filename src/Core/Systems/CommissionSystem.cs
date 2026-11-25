@@ -29,27 +29,34 @@ public sealed class CommissionSystem
             .ToList();
     }
 
+    public List<ActiveCommission> GetReadyToClaimCommissions(GameState state)
+    {
+        return state.ActiveCommissions
+            .Where(c => !c.Claimed && state.Day >= c.DueDay)
+            .ToList();
+    }
+
     public ActionResult CanStartCommission(GameState state, GameDataRepository data, string recipeId)
     {
         var recipe = data.GetCommission(recipeId);
         if (recipe is null)
         {
-            return new ActionResult(false, "未找到该委托配方。");
+            return new ActionResult(false, "未找到该委托配方。", ActionErrorCode.CommissionNotFound);
         }
         if (!IsUnlocked(state, recipe, data))
         {
-            return new ActionResult(false, "该委托尚未解锁。");
+            return new ActionResult(false, "该委托尚未解锁。", ActionErrorCode.CommissionLocked);
         }
         if (state.Cash < recipe.Fee)
         {
-            return new ActionResult(false, $"资金不足，派发委托需要 ¥{recipe.Fee}。");
+            return new ActionResult(false, $"资金不足，派发委托需要 ¥{recipe.Fee}。", ActionErrorCode.InsufficientCash);
         }
         foreach (var input in recipe.Inputs)
         {
             if (_economy.GetItemCount(state, input.ItemId) < input.Quantity)
             {
                 var itemName = data.GetItem(input.ItemId)?.Name ?? input.ItemId;
-                return new ActionResult(false, $"缺少原材料「{itemName}」x{input.Quantity}。");
+                return new ActionResult(false, $"缺少原材料「{itemName}」x{input.Quantity}。", ActionErrorCode.InsufficientMaterial);
             }
         }
         return new ActionResult(true, "可派发委托。");
@@ -85,7 +92,119 @@ public sealed class CommissionSystem
         return new ActionResult(true, $"已派发「{recipe.Title}」，预计第 {active.DueDay} 天送达。");
     }
 
-    public List<string> CollectDueCommissions(GameState state, GameDataRepository data, List<string>? notifications = null)
+    public ActionResult ClaimCommission(
+        GameState state,
+        GameDataRepository data,
+        string commissionInstanceId,
+        List<string>? notifications = null)
+    {
+        var comm = state.ActiveCommissions.FirstOrDefault(
+            c => string.Equals(c.InstanceId, commissionInstanceId, StringComparison.Ordinal));
+        if (comm is null)
+        {
+            return new ActionResult(false, "未找到该委托。", ActionErrorCode.CommissionNotFound);
+        }
+        if (comm.Claimed)
+        {
+            return new ActionResult(false, "该委托成品已领取。", ActionErrorCode.CommissionAlreadyClaimed);
+        }
+        if (state.Day < comm.DueDay)
+        {
+            return new ActionResult(false, $"该委托预计第 {comm.DueDay} 天完工。", ActionErrorCode.CommissionNotDue);
+        }
+
+        var recipe = data.GetCommission(comm.RecipeId);
+        if (recipe is null)
+        {
+            comm.Claimed = true;
+            return new ActionResult(false, "未找到该委托配方。", ActionErrorCode.CommissionNotFound);
+        }
+
+        var qty = Math.Max(1, recipe.OutputQuantity);
+
+        // Non-sellable keepsake/memorial outputs go straight to the separate memorial vault
+        // without requiring warehouse or counter space.
+        if (_economy.IsMemorialStorageItem(data, recipe.OutputItemId))
+        {
+            for (int k = 0; k < qty; k++)
+            {
+                _economy.AddMemorial(state, recipe.OutputItemId);
+            }
+
+            comm.Claimed = true;
+            _story.OnCommissionCompleted(recipe, state, data, notifications ?? new List<string>());
+
+            var memName = data.GetItem(recipe.OutputItemId)?.Name ?? recipe.OutputItemId;
+            state.TodayLedger.CompletedCommissionOutputs.Add(memName);
+            return new ActionResult(true, $"已将委托留念品「{memName}」收入留念库。");
+        }
+
+        var (w, h) = _economy.GetItemFootprint(data, recipe.OutputItemId);
+
+        // Atomically plan placement for every produced unit into warehouse -> fallback empty counter.
+        var simulatedRects = state.WarehouseItems
+            .Select(i => (i.X, i.Y, i.Width, i.Height))
+            .ToList();
+        bool counterAvailable = state.CounterItem is null;
+        var placements = new List<(bool ToCounter, int X, int Y)>(qty);
+
+        for (int k = 0; k < qty; k++)
+        {
+            if (TryFindSimulatedFreeSlot(state.WarehouseWidth, state.WarehouseHeight, simulatedRects, w, h, out int fx, out int fy))
+            {
+                simulatedRects.Add((fx, fy, w, h));
+                placements.Add((false, fx, fy));
+            }
+            else if (counterAvailable)
+            {
+                counterAvailable = false;
+                placements.Add((true, 0, 0));
+            }
+            else
+            {
+                return new ActionResult(false, "仓库已满，请先腾出空间再领取。", ActionErrorCode.WarehouseFull);
+            }
+        }
+
+        foreach (var (toCounter, px, py) in placements)
+        {
+            if (toCounter)
+            {
+                state.CounterItem = new CounterItem
+                {
+                    InstanceId = _economy.NextInstanceId(state),
+                    ItemId = recipe.OutputItemId,
+                    Width = w,
+                    Height = h
+                };
+            }
+            else
+            {
+                state.WarehouseItems.Add(new WarehouseItem
+                {
+                    InstanceId = _economy.NextInstanceId(state),
+                    ItemId = recipe.OutputItemId,
+                    X = px,
+                    Y = py,
+                    Width = w,
+                    Height = h
+                });
+            }
+        }
+
+        comm.Claimed = true;
+        _story.OnCommissionCompleted(recipe, state, data, notifications ?? new List<string>());
+
+        var outputName = data.GetItem(recipe.OutputItemId)?.Name ?? recipe.OutputItemId;
+        state.TodayLedger.CompletedCommissionOutputs.Add(outputName);
+        return new ActionResult(true, $"已领取委托成品「{outputName}」x{qty}。");
+    }
+
+    public List<string> CollectDueCommissions(
+        GameState state,
+        GameDataRepository data,
+        List<string>? notifications = null,
+        List<ActiveCommission>? blockedBySpace = null)
     {
         var deliveredNames = new List<string>();
         foreach (var comm in state.ActiveCommissions)
@@ -94,6 +213,7 @@ public sealed class CommissionSystem
             {
                 continue;
             }
+
             var recipe = data.GetCommission(comm.RecipeId);
             if (recipe is null)
             {
@@ -101,16 +221,54 @@ public sealed class CommissionSystem
                 continue;
             }
 
-            _economy.AddItem(state, recipe.OutputItemId, recipe.OutputQuantity);
-            comm.Claimed = true;
-
-            _story.OnCommissionCompleted(recipe, state, data, notifications ?? new List<string>());
-
-            var outputName = data.GetItem(recipe.OutputItemId)?.Name ?? recipe.OutputItemId;
-            deliveredNames.Add($"{outputName} x{recipe.OutputQuantity}");
-            state.TodayLedger.CompletedCommissionOutputs.Add(outputName);
+            var claimResult = ClaimCommission(state, data, comm.InstanceId, notifications);
+            if (claimResult.Success)
+            {
+                var outputName = data.GetItem(recipe.OutputItemId)?.Name ?? recipe.OutputItemId;
+                deliveredNames.Add($"{outputName} x{Math.Max(1, recipe.OutputQuantity)}");
+            }
+            else if (claimResult.ErrorCode == ActionErrorCode.WarehouseFull)
+            {
+                blockedBySpace?.Add(comm);
+            }
         }
 
         return deliveredNames;
+    }
+
+    private static bool TryFindSimulatedFreeSlot(
+        int gridW,
+        int gridH,
+        List<(int X, int Y, int W, int H)> occupied,
+        int itemW,
+        int itemH,
+        out int foundX,
+        out int foundY)
+    {
+        for (int cy = 0; cy <= gridH - itemH; cy++)
+        {
+            for (int cx = 0; cx <= gridW - itemW; cx++)
+            {
+                bool blocked = false;
+                foreach (var rect in occupied)
+                {
+                    if (EconomySystem.RectanglesOverlap(cx, cy, itemW, itemH, rect.X, rect.Y, rect.W, rect.H))
+                    {
+                        blocked = true;
+                        break;
+                    }
+                }
+                if (!blocked)
+                {
+                    foundX = cx;
+                    foundY = cy;
+                    return true;
+                }
+            }
+        }
+
+        foundX = -1;
+        foundY = -1;
+        return false;
     }
 }

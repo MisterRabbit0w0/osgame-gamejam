@@ -42,8 +42,8 @@ public sealed class SaveSlotMetadata
             TotalDays = Math.Max(1, totalDays),
             Phase = state.Phase,
             Cash = state.Cash,
-            StockCount = state.Inventory.Values.Where(qty => qty > 0).Sum(),
-            MemorialCount = state.MemorialIds.Count,
+            StockCount = state.TotalOwnedItemCount,
+            MemorialCount = state.MemorialItems.Count,
             CustomerIndex = customerIndex,
             CustomerCount = customerCount,
             CustomerName = string.IsNullOrWhiteSpace(visit?.DisplayName) ? null : visit.DisplayName
@@ -53,7 +53,7 @@ public sealed class SaveSlotMetadata
 
 public sealed class SaveSlotFile
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     public int Version { get; set; } = CurrentVersion;
     public SaveSlotMetadata Metadata { get; set; } = new();

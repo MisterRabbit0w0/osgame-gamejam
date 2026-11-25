@@ -61,13 +61,28 @@ public sealed class GameSession
             Day = 1,
             Phase = GamePhase.MorningBriefing,
             Cash = Data.Config.StartingCash,
+            WarehouseWidth = Math.Max(2, Data.Config.WarehouseWidth),
+            WarehouseHeight = Math.Max(2, Data.Config.WarehouseHeight),
             RngSeed = seed,
             RngStep = 0
         };
 
+        var startingItems = new List<(string ItemId, int Area)>();
         foreach (var (itemId, qty) in Data.Config.StartingInventory)
         {
-            Economy.AddItem(State, itemId, qty);
+            if (qty <= 0) continue;
+            var (w, h) = Economy.GetItemFootprint(Data, itemId);
+            for (int i = 0; i < qty; i++)
+            {
+                startingItems.Add((itemId, w * h));
+            }
+        }
+
+        foreach (var entry in startingItems
+                     .OrderByDescending(e => e.Area)
+                     .ThenBy(e => e.ItemId, StringComparer.Ordinal))
+        {
+            Economy.AddItemWithFallback(State, Data, entry.ItemId, allowPendingOverflow: true);
         }
 
         foreach (var recipe in Data.Commissions.Values.Where(r => r.UnlockedByDefault))
@@ -85,6 +100,7 @@ public sealed class GameSession
     public void LoadState(GameState loaded)
     {
         State = loaded;
+        Economy.NormalizeLoadedState(State, Data);
         Story.HydrateLegacySave(State, Data);
 
         ActiveDialogue = null;
@@ -201,30 +217,283 @@ public sealed class GameSession
         NotifyChanged();
     }
 
-    public ActionResult AcceptCurrentTrade(string? selectedItemId = null)
+    private bool CanManageInventory =>
+        State.Phase is GamePhase.MorningBriefing or GamePhase.CustomerServe;
+
+    public ActionResult MoveWarehouseItem(string instanceId, int targetX, int targetY)
+    {
+        if (!CanManageInventory)
+        {
+            return new ActionResult(false, "当前阶段不能整理仓库。", ActionErrorCode.InvalidPhase);
+        }
+
+        var result = Economy.MoveWarehouseItem(State, instanceId, targetX, targetY);
+        if (result.Success)
+        {
+            NotifyChanged();
+        }
+        return result;
+    }
+
+    public ActionResult MoveWarehouseToCounter(string instanceId)
+    {
+        if (!CanManageInventory)
+        {
+            return new ActionResult(false, "当前阶段不能移动物品。", ActionErrorCode.InvalidPhase);
+        }
+
+        var result = Economy.MoveWarehouseToCounter(State, instanceId, Data);
+        if (result.Success)
+        {
+            if (ActiveDialogue is not null)
+            {
+                Narrative.RefreshChoices(ActiveDialogue, State, Data);
+            }
+            NotifyChanged();
+        }
+        return result;
+    }
+
+    public ActionResult SwapWarehouseAndCounter(string instanceId)
+    {
+        if (!CanManageInventory)
+        {
+            return new ActionResult(false, "当前阶段不能移动物品。", ActionErrorCode.InvalidPhase);
+        }
+
+        var result = Economy.SwapWarehouseAndCounter(State, instanceId, Data);
+        if (result.Success)
+        {
+            if (ActiveDialogue is not null)
+            {
+                Narrative.RefreshChoices(ActiveDialogue, State, Data);
+            }
+            NotifyChanged();
+        }
+        return result;
+    }
+
+    public ActionResult MoveCounterToWarehouse(int targetX, int targetY)
+    {
+        if (!CanManageInventory)
+        {
+            return new ActionResult(false, "当前阶段不能移动物品。", ActionErrorCode.InvalidPhase);
+        }
+
+        var result = Economy.MoveCounterToWarehouse(State, targetX, targetY, Data);
+        if (result.Success)
+        {
+            if (ActiveDialogue is not null)
+            {
+                Narrative.RefreshChoices(ActiveDialogue, State, Data);
+            }
+            NotifyChanged();
+        }
+        return result;
+    }
+
+    public ActionResult TryStoreCounterItemInWarehouse()
+    {
+        if (!CanManageInventory)
+        {
+            return new ActionResult(false, "当前阶段不能移动物品。", ActionErrorCode.InvalidPhase);
+        }
+
+        var result = Economy.TryStoreCounterItemInWarehouse(State, Data);
+        if (result.Success)
+        {
+            if (ActiveDialogue is not null)
+            {
+                Narrative.RefreshChoices(ActiveDialogue, State, Data);
+            }
+            NotifyChanged();
+        }
+        return result;
+    }
+
+    public IReadOnlyList<MemorialItem> GetMemorialItems() => State.MemorialItems;
+
+    public List<ItemDef> GetMemorialItemDefs() => Economy.GetMemorialItems(State, Data);
+
+    public ActionResult AddMemorialItem(string itemId)
+    {
+        var item = Data.GetItem(itemId);
+        if (item is null)
+        {
+            return new ActionResult(false, $"未知物品：{itemId}", ActionErrorCode.UnknownItem);
+        }
+        if (!Economy.IsMemorialStorageItem(item))
+        {
+            return new ActionResult(false, $"「{item.Name}」不是不可出售留念品。", ActionErrorCode.ItemNotTradable);
+        }
+
+        Economy.AddMemorial(State, item.Id);
+        Story.SyncDeliveredMails(State, Data);
+        if (State.Phase == GamePhase.CustomerServe)
+        {
+            Scheduler.RefreshRemainingQueue(State, Data);
+        }
+        if (ActiveDialogue is not null)
+        {
+            Narrative.RefreshChoices(ActiveDialogue, State, Data);
+        }
+        NotifyChanged();
+        return new ActionResult(true, $"已收入留念库「{item.Name}」。");
+    }
+
+    public ActionResult DiscardWarehouseItem(string instanceId)
+    {
+        if (!CanManageInventory)
+        {
+            return new ActionResult(false, "当前阶段不能销毁物品。", ActionErrorCode.InvalidPhase);
+        }
+
+        var existing = Economy.GetWarehouseItem(State, instanceId);
+        var itemName = existing is not null ? Data.GetItem(existing.ItemId)?.Name ?? existing.ItemId : null;
+
+        var result = Economy.DiscardWarehouseItem(State, instanceId);
+        if (result.Success)
+        {
+            if (!string.IsNullOrEmpty(itemName))
+            {
+                RaiseNotification($"已丢弃「{itemName}」。");
+            }
+            DrainAndNotifyPendingDeliveries();
+            if (ActiveDialogue is not null)
+            {
+                Narrative.RefreshChoices(ActiveDialogue, State, Data);
+            }
+            NotifyChanged();
+        }
+        return result;
+    }
+
+    public ActionResult DiscardCounterItem()
+    {
+        if (!CanManageInventory)
+        {
+            return new ActionResult(false, "当前阶段不能销毁物品。", ActionErrorCode.InvalidPhase);
+        }
+
+        var existing = State.CounterItem;
+        var itemName = existing is not null ? Data.GetItem(existing.ItemId)?.Name ?? existing.ItemId : null;
+
+        var result = Economy.DiscardCounterItem(State);
+        if (result.Success)
+        {
+            if (!string.IsNullOrEmpty(itemName))
+            {
+                RaiseNotification($"已丢弃柜台上的「{itemName}」。");
+            }
+            if (ActiveDialogue is not null)
+            {
+                Narrative.RefreshChoices(ActiveDialogue, State, Data);
+            }
+            NotifyChanged();
+        }
+        return result;
+    }
+
+    public int TryDrainPendingDeliveries()
+    {
+        var count = DrainAndNotifyPendingDeliveries();
+        if (count > 0)
+        {
+            Story.SyncDeliveredMails(State, Data);
+            if (State.Phase == GamePhase.CustomerServe)
+            {
+                Scheduler.RefreshRemainingQueue(State, Data);
+            }
+            if (ActiveDialogue is not null)
+            {
+                Narrative.RefreshChoices(ActiveDialogue, State, Data);
+            }
+            NotifyChanged();
+        }
+        return count;
+    }
+
+    public CounterMatchStatus CheckCounterForCurrentVisit()
     {
         if (State.Phase != GamePhase.CustomerServe || State.CurrentVisit is null)
         {
-            return new ActionResult(false, "当前没有待接待的顾客。");
+            return CounterMatchStatus.NotSellingVisit;
+        }
+
+        var visit = State.CurrentVisit;
+        if (visit.Kind != VisitKind.TradeBuyFromShop && visit.Kind != VisitKind.TradeBuyCategoryFromShop)
+        {
+            return CounterMatchStatus.NotSellingVisit;
+        }
+
+        if (State.CounterItem is null)
+        {
+            return CounterMatchStatus.Empty;
+        }
+
+        var item = Data.GetItem(State.CounterItem.ItemId);
+        if (item is null || item.IsNonSellableKeepsake)
+        {
+            return CounterMatchStatus.Mismatched;
+        }
+
+        if (visit.Kind == VisitKind.TradeBuyFromShop)
+        {
+            return string.Equals(item.Id, visit.RequestItemId, StringComparison.Ordinal)
+                ? CounterMatchStatus.Matched
+                : CounterMatchStatus.Mismatched;
+        }
+
+        if (visit.RequestCategory.HasValue && item.Category == visit.RequestCategory.Value)
+        {
+            return CounterMatchStatus.Matched;
+        }
+
+        return CounterMatchStatus.Mismatched;
+    }
+
+    public ActionResult BuyFromCurrentCustomer()
+    {
+        if (State.Phase != GamePhase.CustomerServe || State.CurrentVisit is null)
+        {
+            return new ActionResult(false, "当前没有待接待的顾客。", ActionErrorCode.NoActiveVisit);
+        }
+
+        var visit = State.CurrentVisit;
+        if (visit.Kind != VisitKind.TradeSellToShop || string.IsNullOrWhiteSpace(visit.OfferItemId))
+        {
+            return new ActionResult(false, "当前顾客并非来出售物品。", ActionErrorCode.InvalidVisitKind);
+        }
+
+        var result = Economy.BuyFromCustomer(State, Data, visit.OfferItemId);
+        if (result.Success && !string.IsNullOrWhiteSpace(visit.SalesCounterFlag))
+        {
+            var notes = new List<string>();
+            Story.OnRecurringTradeCompleted(visit, State, Data, notes);
+            EmitNotifications(notes);
+        }
+        RaiseNotification(result.Message);
+        if (result.Success)
+        {
+            CompleteCurrentVisit();
+            NotifyChanged();
+        }
+        return result;
+    }
+
+    public ActionResult SellCounterItem()
+    {
+        if (State.Phase != GamePhase.CustomerServe || State.CurrentVisit is null)
+        {
+            return new ActionResult(false, "当前没有待接待的顾客。", ActionErrorCode.NoActiveVisit);
         }
 
         var visit = State.CurrentVisit;
         ActionResult result;
-
         switch (visit.Kind)
         {
-            case VisitKind.TradeSellToShop when !string.IsNullOrWhiteSpace(visit.OfferItemId):
-                result = Economy.BuyFromCustomer(State, Data, visit.OfferItemId);
-                if (result.Success && !string.IsNullOrWhiteSpace(visit.SalesCounterFlag))
-                {
-                    var notes = new List<string>();
-                    Story.OnRecurringTradeCompleted(visit, State, Data, notes);
-                    EmitNotifications(notes);
-                }
-                break;
-
             case VisitKind.TradeBuyFromShop when !string.IsNullOrWhiteSpace(visit.RequestItemId):
-                result = Economy.SellToCustomer(State, Data, visit.RequestItemId);
+                result = Economy.SellCounterItem(State, Data, expectedItemId: visit.RequestItemId);
                 if (result.Success && !string.IsNullOrWhiteSpace(visit.SalesCounterFlag))
                 {
                     var notes = new List<string>();
@@ -234,13 +503,7 @@ public sealed class GameSession
                 break;
 
             case VisitKind.TradeBuyCategoryFromShop when visit.RequestCategory.HasValue:
-                var sellable = Economy.GetSellableItemsInCategory(State, Data, visit.RequestCategory.Value);
-                var chosenId = selectedItemId ?? sellable.FirstOrDefault()?.Id;
-                if (string.IsNullOrWhiteSpace(chosenId) || sellable.All(i => i.Id != chosenId))
-                {
-                    return new ActionResult(false, "店内暂无该类别可出售的物品。");
-                }
-                result = Economy.SellToCustomer(State, Data, chosenId);
+                result = Economy.SellCounterItem(State, Data, expectedCategory: visit.RequestCategory.Value);
                 if (result.Success)
                 {
                     var notes = new List<string>();
@@ -250,16 +513,32 @@ public sealed class GameSession
                 break;
 
             default:
-                return new ActionResult(false, "当前访客处于对话环节。");
+                return new ActionResult(false, "当前顾客并非来购买物品。", ActionErrorCode.InvalidVisitKind);
         }
 
         RaiseNotification(result.Message);
         if (result.Success)
         {
+            DrainAndNotifyPendingDeliveries();
             CompleteCurrentVisit();
+            NotifyChanged();
         }
-        NotifyChanged();
         return result;
+    }
+
+    public ActionResult AcceptCurrentTrade()
+    {
+        if (State.Phase != GamePhase.CustomerServe || State.CurrentVisit is null)
+        {
+            return new ActionResult(false, "当前没有待接待的顾客。", ActionErrorCode.NoActiveVisit);
+        }
+
+        return State.CurrentVisit.Kind switch
+        {
+            VisitKind.TradeSellToShop => BuyFromCurrentCustomer(),
+            VisitKind.TradeBuyFromShop or VisitKind.TradeBuyCategoryFromShop => SellCounterItem(),
+            _ => new ActionResult(false, "当前访客处于对话环节。", ActionErrorCode.InvalidVisitKind)
+        };
     }
 
     public void DeclineCurrentTrade()
@@ -312,12 +591,40 @@ public sealed class GameSession
 
     public ActionResult StartCommission(string recipeId)
     {
-        if (State.Phase != GamePhase.MorningBriefing && State.Phase != GamePhase.CustomerServe)
+        if (!CanManageInventory)
         {
-            return new ActionResult(false, "当前阶段不能派发委托。");
+            return new ActionResult(false, "当前阶段不能派发委托。", ActionErrorCode.InvalidPhase);
         }
 
         var result = Commissions.StartCommission(State, Data, recipeId);
+        if (result.Success)
+        {
+            DrainAndNotifyPendingDeliveries();
+            Story.SyncDeliveredMails(State, Data);
+            if (State.Phase == GamePhase.CustomerServe)
+            {
+                Scheduler.RefreshRemainingQueue(State, Data);
+            }
+            if (ActiveDialogue is not null)
+            {
+                Narrative.RefreshChoices(ActiveDialogue, State, Data);
+            }
+        }
+        RaiseNotification(result.Message);
+        NotifyChanged();
+        return result;
+    }
+
+    public ActionResult ClaimCommission(string commissionInstanceId)
+    {
+        if (!CanManageInventory)
+        {
+            return new ActionResult(false, "当前阶段不能领取委托。", ActionErrorCode.InvalidPhase);
+        }
+
+        var notes = new List<string>();
+        var result = Commissions.ClaimCommission(State, Data, commissionInstanceId, notes);
+        EmitNotifications(notes);
         if (result.Success)
         {
             Story.SyncDeliveredMails(State, Data);
@@ -334,6 +641,9 @@ public sealed class GameSession
         NotifyChanged();
         return result;
     }
+
+    public List<ActiveCommission> GetReadyToClaimCommissions() =>
+        Commissions.GetReadyToClaimCommissions(State);
 
     public void ProceedFromSettlement()
     {
@@ -383,16 +693,36 @@ public sealed class GameSession
             StartingCash = State.Cash
         };
 
+        DrainAndNotifyPendingDeliveries();
+
         var notes = new List<string>();
-        var delivered = Commissions.CollectDueCommissions(State, Data, notes);
+        var blocked = new List<ActiveCommission>();
+        var delivered = Commissions.CollectDueCommissions(State, Data, notes, blocked);
         foreach (var itemLabel in delivered)
         {
             RaiseNotification($"委托成品已送达：{itemLabel}");
+        }
+        foreach (var pendingComm in blocked)
+        {
+            var recipe = Data.GetCommission(pendingComm.RecipeId);
+            var outName = recipe is not null ? Data.GetItem(recipe.OutputItemId)?.Name ?? recipe.OutputItemId : pendingComm.RecipeId;
+            RaiseNotification($"委托成品「{outName}」已完工，请清理仓库空间后领取。");
         }
 
         Story.OnMorningStarted(State, Data, notes);
         EmitNotifications(notes);
         NotifyChanged();
+    }
+
+    private int DrainAndNotifyPendingDeliveries()
+    {
+        var arrived = Economy.DrainPendingDeliveries(State, Data);
+        foreach (var item in arrived)
+        {
+            var name = Data.GetItem(item.ItemId)?.Name ?? item.ItemId;
+            RaiseNotification($"暂存物品「{name}」已收入仓库。");
+        }
+        return arrived.Count;
     }
 
     private void EnterCurrentCustomer()

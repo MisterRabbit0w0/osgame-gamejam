@@ -2,6 +2,7 @@ using Godot;
 using Shopkeeper.Core;
 using Shopkeeper.Core.Models;
 using Shopkeeper.Core.State;
+using Shopkeeper.Core.Systems;
 
 namespace Shopkeeper.GodotUI.Views;
 
@@ -38,9 +39,20 @@ public partial class OverlaysView : Control
     private VBoxContainer _staticBox = null!;
     private VBoxContainer _footerBox = null!;
 
+    private ShopDragController _overlayDrag = null!;
+    private WarehouseGridControl? _overlayGrid;
+    private CounterSlotControl? _overlayCounter;
+    private TrashBinControl? _overlayTrash;
+    private Label? _overlayInspectName;
+    private Label? _overlayInspectPrice;
+    private Label? _overlayInspectDesc;
+
     public OverlayMode CurrentMode => _mode;
     public bool IsOpen => Visible && _mode != OverlayMode.None;
     public Func<bool>? IsBlockedByTopModal { get; set; }
+    public WarehouseGridControl? OverlayWarehouseGrid => _overlayGrid;
+    public CounterSlotControl? OverlayCounterSlot => _overlayCounter;
+    public TrashBinControl? OverlayTrashBin => _overlayTrash;
 
     public void Bind(GameSession session, DialogueHistory? history = null)
     {
@@ -154,12 +166,23 @@ public partial class OverlaysView : Control
         };
         _footerBox.AddThemeConstantOverride("separation", 8);
         vbox.AddChild(_footerBox);
+
+        _overlayDrag = new ShopDragController
+        {
+            Name = "OverlayDragController",
+            IsBlocked = () => !IsOpen || _mode != OverlayMode.Inventory || IsBlockedByTopModal?.Invoke() == true
+        };
+        _overlayDrag.DroppedOnWarehouse += OnOverlayDroppedOnWarehouse;
+        _overlayDrag.DroppedOnCounter += OnOverlayDroppedOnCounter;
+        _overlayDrag.DroppedOnTrash += OnOverlayDroppedOnTrash;
+        AddChild(_overlayDrag);
     }
 
     public override void _Input(InputEvent @event)
     {
         if (!Visible || _mode == OverlayMode.Settlement) return;
         if (IsBlockedByTopModal?.Invoke() == true) return;
+        if (_overlayDrag?.IsDragging == true) return;
 
         if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
         {
@@ -172,6 +195,7 @@ public partial class OverlaysView : Control
     {
         if (!Visible || _mode == OverlayMode.Settlement) return;
         if (IsBlockedByTopModal?.Invoke() == true) return;
+        if (_overlayDrag?.IsDragging == true) return;
 
         if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
         {
@@ -183,6 +207,7 @@ public partial class OverlaysView : Control
     private void OnScrimGuiInput(InputEvent @event)
     {
         if (_mode == OverlayMode.Settlement) return;
+        if (_overlayDrag?.IsDragging == true) return;
         if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
         {
             Close();
@@ -222,12 +247,14 @@ public partial class OverlaysView : Control
     public void Close()
     {
         if (_mode == OverlayMode.Settlement) return;
+        _overlayDrag?.CancelDrag();
         _mode = OverlayMode.None;
         Visible = false;
     }
 
     public void ForceClose()
     {
+        _overlayDrag?.CancelDrag();
         _mode = OverlayMode.None;
         Visible = false;
     }
@@ -236,12 +263,21 @@ public partial class OverlaysView : Control
     {
         if (!Visible || _session is null) return;
 
+        _overlayDrag?.CancelDrag();
+        _overlayGrid = null;
+        _overlayCounter = null;
+        _overlayTrash = null;
+        _overlayInspectName = null;
+        _overlayInspectPrice = null;
+        _overlayInspectDesc = null;
+        _overlayDrag?.BindTargets(null, null, null);
+
         ShopTheme.ClearChildrenImmediate(_contentBox);
         ShopTheme.ClearChildrenImmediate(_splitHost);
         ShopTheme.ClearChildrenImmediate(_staticBox);
         ShopTheme.ClearChildrenImmediate(_footerBox);
 
-        bool isSplitMode = _mode is OverlayMode.PaperAndMail or OverlayMode.Ledger;
+        bool isSplitMode = _mode is OverlayMode.Inventory or OverlayMode.PaperAndMail or OverlayMode.Ledger;
         bool isSettlement = _mode == OverlayMode.Settlement;
         _scroll.Visible = !isSplitMode && !isSettlement;
         _splitHost.Visible = isSplitMode;
@@ -296,6 +332,8 @@ public partial class OverlaysView : Control
 
         _tabBar.Visible = isTabbedWorkbench;
         _singleTitleLabel.Visible = !isTabbedWorkbench && _mode != OverlayMode.Newspaper;
+        _singleTitleLabel.AddThemeFontOverride("font", isSettlement ? ShopTheme.SettlementTitleFont : ShopTheme.FontSemibold);
+        _singleTitleLabel.AddThemeFontSizeOverride("font_size", isSettlement ? 26 : 21);
         _headerRule.Visible = _mode != OverlayMode.Newspaper;
         _closeBtn.Visible = !isSettlement;
         _closeBtn.FocusMode = isReading ? FocusModeEnum.All : FocusModeEnum.None;
@@ -348,14 +386,15 @@ public partial class OverlaysView : Control
         ShopTheme.ClearChildrenImmediate(_tabBar);
 
         var st = _session.State;
-        int stockCount = st.Inventory.Values.Sum();
+        int usedCells = _session.Economy.GetOccupiedCellCount(st);
+        int totalCells = _session.Economy.GetTotalCellCount(st);
         int activeComm = st.ActiveCommissions.Count(c => !c.Claimed);
         var mails = _session.PressAndMail.GetAvailableMails(st, _session.Data);
         int unread = (st.Story.ReadPaperDays.Contains(st.Day) ? 0 : 1)
                      + mails.Count(m => !st.Story.ReadMailIds.Contains(m.Id) ||
                                         (!string.IsNullOrWhiteSpace(m.AttachedItemId) && !st.Story.ClaimedMailAttachments.Contains(m.Id)));
 
-        AddTabButton($"货架 {stockCount}", OverlayMode.Inventory);
+        AddTabButton($"仓库 {usedCells}/{totalCells}", OverlayMode.Inventory);
         AddTabButton(activeComm > 0 ? $"委托 {activeComm}" : "委托", OverlayMode.Commissions);
         AddTabButton(unread > 0 ? $"报箱 {unread}" : "报箱", OverlayMode.PaperAndMail);
         AddTabButton("账本", OverlayMode.Ledger);
@@ -392,126 +431,284 @@ public partial class OverlaysView : Control
     private void RenderInventory()
     {
         var st = _session.State;
-        int totalUnits = st.Inventory.Values.Sum();
+        int usedCells = _session.Economy.GetOccupiedCellCount(st);
+        int totalCells = _session.Economy.GetTotalCellCount(st);
         int totalSellValue = _session.Economy.GetInventorySellValue(st, _session.Data);
 
-        var summaryText = $"货架现存 {totalUnits} 件   ·   转售总估值 ¥{totalSellValue}   ·   店墙留念 {st.MemorialIds.Count} 件";
-        _contentBox.AddChild(ShopTheme.MakeLabel(summaryText, 13, ShopTheme.InkSecondary));
-        _contentBox.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRule, 1));
-
-        if (st.Inventory.Count == 0)
+        // Left Column: Finite Grid Warehouse
+        var leftCol = new VBoxContainer
         {
-            var empty = ShopTheme.MakeLabel("当前货架已空。", 15, ShopTheme.InkMuted);
-            _contentBox.AddChild(empty);
+            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        leftCol.AddThemeConstantOverride("separation", 8);
+        _splitHost.AddChild(leftCol);
+
+        var leftHead = new HBoxContainer();
+        leftHead.AddThemeConstantOverride("separation", 10);
+        leftCol.AddChild(leftHead);
+
+        leftHead.AddChild(ShopTheme.MakeHeading($"仓库 {st.WarehouseWidth}×{st.WarehouseHeight}", 15, ShopTheme.Ink));
+        leftHead.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+
+        if (st.PendingDeliveryItemIds.Count > 0)
+        {
+            var drainBtn = new Button
+            {
+                Name = "OverlayPendingDeliveryButton",
+                Text = $"暂存 +{st.PendingDeliveryItemIds.Count}",
+                CustomMinimumSize = new Vector2(72, 24),
+                FocusMode = FocusModeEnum.None
+            };
+            ShopTheme.StyleStampButton(drainBtn, 8, 2, 12);
+            drainBtn.Pressed += () => _session.TryDrainPendingDeliveries();
+            leftHead.AddChild(drainBtn);
+        }
+
+        var capLbl = ShopTheme.MakeLabel($"{usedCells}/{totalCells}格 · {st.WarehouseItems.Count}件", 13, ShopTheme.InkSecondary);
+        capLbl.VerticalAlignment = VerticalAlignment.Center;
+        leftHead.AddChild(capLbl);
+
+        _overlayGrid = new WarehouseGridControl
+        {
+            Name = "OverlayWarehouseGrid",
+            SizeFlagsHorizontal = SizeFlags.ShrinkBegin
+        };
+        _overlayGrid.Bind(_session, _overlayDrag, cellSize: 54f);
+        _overlayGrid.ItemHovered += (item, def) => UpdateOverlayInspector(def, item?.Width ?? 0, item?.Height ?? 0);
+        _overlayGrid.ItemSelected += (item, def) => UpdateOverlayInspector(def, item?.Width ?? 0, item?.Height ?? 0);
+        _overlayGrid.Refresh();
+        leftCol.AddChild(_overlayGrid);
+
+        // Vertical divider
+        _splitHost.AddChild(new ColorRect
+        {
+            Color = ShopTheme.PaperRule,
+            CustomMinimumSize = new Vector2(1, 0),
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore
+        });
+
+        // Right Column: Counter Slot + Trash Bin + Compact Item Details + Memorials
+        var rightCol = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        rightCol.AddThemeConstantOverride("separation", 10);
+        _splitHost.AddChild(rightCol);
+
+        var summaryRow = new HBoxContainer();
+        summaryRow.AddThemeConstantOverride("separation", 12);
+        rightCol.AddChild(summaryRow);
+
+        var memorials = _session.GetMemorialItems();
+        summaryRow.AddChild(ShopTheme.MakeHeading($"估值 ¥{totalSellValue}", 15, ShopTheme.Ink));
+        summaryRow.AddChild(ShopTheme.MakeLabel($"商品 {st.TotalOwnedItemCount} 件", 13, ShopTheme.InkSecondary));
+        if (memorials.Count > 0)
+        {
+            summaryRow.AddChild(ShopTheme.MakeLabel($"留念库 {memorials.Count} 件", 13, ShopTheme.InkMuted));
+        }
+
+        var counterRow = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        counterRow.AddThemeConstantOverride("separation", 10);
+        rightCol.AddChild(counterRow);
+
+        _overlayCounter = new CounterSlotControl
+        {
+            Name = "OverlayCounterSlot",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0, 124)
+        };
+        _overlayCounter.Bind(_session, _overlayDrag);
+        _overlayCounter.CounterHovered += (item, def) => UpdateOverlayInspector(def, item?.Width ?? 0, item?.Height ?? 0);
+        _overlayCounter.Refresh(_session.CheckCounterForCurrentVisit(), isBuyingVisit: false);
+        counterRow.AddChild(_overlayCounter);
+
+        _overlayTrash = new TrashBinControl
+        {
+            Name = "OverlayTrashBin",
+            CustomMinimumSize = new Vector2(96, 124)
+        };
+        counterRow.AddChild(_overlayTrash);
+
+        _overlayDrag.BindTargets(_overlayGrid, _overlayCounter, _overlayTrash);
+
+        rightCol.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRule, 1));
+
+        // Compact Inspector panel (fixed layout, zero explanatory copy)
+        var inspectPanel = new VBoxContainer
+        {
+            CustomMinimumSize = new Vector2(0, 74)
+        };
+        inspectPanel.AddThemeConstantOverride("separation", 4);
+        rightCol.AddChild(inspectPanel);
+
+        _overlayInspectName = ShopTheme.MakeHeading("—", 16, ShopTheme.Ink);
+        inspectPanel.AddChild(_overlayInspectName);
+
+        _overlayInspectPrice = ShopTheme.MakeLabel("", 13, ShopTheme.InkSecondary);
+        inspectPanel.AddChild(_overlayInspectPrice);
+
+        _overlayInspectDesc = ShopTheme.MakeLabel("", 13, ShopTheme.InkMuted);
+        _overlayInspectDesc.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        inspectPanel.AddChild(_overlayInspectDesc);
+
+        if (st.CounterItem is { } ci && _session.Data.GetItem(ci.ItemId) is { } cDef)
+        {
+            UpdateOverlayInspector(cDef, ci.Width, ci.Height);
+        }
+        else if (st.WarehouseItems.Count > 0 && _session.Data.GetItem(st.WarehouseItems[0].ItemId) is { } firstDef)
+        {
+            UpdateOverlayInspector(firstDef, st.WarehouseItems[0].Width, st.WarehouseItems[0].Height);
+        }
+        else if (memorials.Count > 0 && _session.Data.GetItem(memorials[0].ItemId) is { } firstMemDef)
+        {
+            UpdateOverlayMemorialInspector(firstMemDef, memorials[0].AcquiredDay);
+        }
+
+        if (memorials.Count > 0)
+        {
+            var memSection = new VBoxContainer
+            {
+                Name = "OverlayMemorialSection",
+                SizeFlagsHorizontal = SizeFlags.ExpandFill
+            };
+            memSection.AddThemeConstantOverride("separation", 6);
+            rightCol.AddChild(memSection);
+
+            memSection.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRule, 1));
+
+            var memHeader = new HBoxContainer();
+            memHeader.AddThemeConstantOverride("separation", 8);
+            memHeader.AddChild(ShopTheme.MakeHeading("店墙留念", 14, ShopTheme.Ink));
+            memHeader.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+            memHeader.AddChild(ShopTheme.MakeLabel($"{memorials.Count} 件", 12, ShopTheme.InkMuted));
+            memSection.AddChild(memHeader);
+
+            var memFlow = new HFlowContainer
+            {
+                Name = "OverlayMemorialFlow",
+                SizeFlagsHorizontal = SizeFlags.ExpandFill
+            };
+            memFlow.AddThemeConstantOverride("h_separation", 10);
+            memFlow.AddThemeConstantOverride("v_separation", 6);
+            memSection.AddChild(memFlow);
+
+            foreach (var entry in memorials)
+            {
+                var def = _session.Data.GetItem(entry.ItemId);
+                if (def is null) continue;
+
+                var mRow = new HBoxContainer
+                {
+                    Name = $"OverlayMemorialItem_{entry.ItemId}",
+                    MouseFilter = MouseFilterEnum.Stop,
+                    MouseDefaultCursorShape = CursorShape.PointingHand
+                };
+                mRow.AddThemeConstantOverride("separation", 8);
+                var iconWidget = ShopTheme.MakeItemIconWidget(def.Id, def.Name, 36, isMemorial: true);
+                iconWidget.MouseFilter = MouseFilterEnum.Ignore;
+                mRow.AddChild(iconWidget);
+
+                var metaCol = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+                metaCol.AddThemeConstantOverride("separation", 1);
+                var nameLbl = ShopTheme.MakeLabel(def.Name, 13, ShopTheme.Ink);
+                nameLbl.MouseFilter = MouseFilterEnum.Ignore;
+                metaCol.AddChild(nameLbl);
+                var dayLbl = ShopTheme.MakeLabel($"第 {entry.AcquiredDay} 日", 11, ShopTheme.InkMuted);
+                dayLbl.MouseFilter = MouseFilterEnum.Ignore;
+                metaCol.AddChild(dayLbl);
+                mRow.AddChild(metaCol);
+
+                var capturedDef = def;
+                var capturedDay = entry.AcquiredDay;
+                mRow.MouseEntered += () => UpdateOverlayMemorialInspector(capturedDef, capturedDay);
+                mRow.GuiInput += ev =>
+                {
+                    if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+                    {
+                        UpdateOverlayMemorialInspector(capturedDef, capturedDay);
+                        AcceptEvent();
+                    }
+                };
+                memFlow.AddChild(mRow);
+            }
+        }
+    }
+
+    private void UpdateOverlayInspector(ItemDef? def, int width, int height)
+    {
+        if (_overlayInspectName is null || _overlayInspectPrice is null || _overlayInspectDesc is null) return;
+        if (def is null)
+        {
+            _overlayInspectName.Text = "—";
+            _overlayInspectPrice.Text = "";
+            _overlayInspectDesc.Text = "";
+            return;
+        }
+
+        if (def.IsNonSellableKeepsake)
+        {
+            UpdateOverlayMemorialInspector(def, 1);
+            return;
+        }
+
+        int margin = def.SellPrice - def.BuyPrice;
+        _overlayInspectName.Text = $"{def.Name}   {width}×{height} · {ShopView.CategoryLabel(def.Category)}";
+        _overlayInspectPrice.Text = $"进 ¥{def.BuyPrice}   售 ¥{def.SellPrice}   利 {ShopTheme.FormatSignedMoney(margin)}";
+        _overlayInspectDesc.Text = def.Description;
+    }
+
+    private void UpdateOverlayMemorialInspector(ItemDef def, int acquiredDay)
+    {
+        if (_overlayInspectName is null || _overlayInspectPrice is null || _overlayInspectDesc is null) return;
+        _overlayInspectName.Text = $"{def.Name}   {ShopView.CategoryLabel(def.Category)}";
+        _overlayInspectPrice.Text = $"留念库 · 第 {acquiredDay} 日";
+        _overlayInspectDesc.Text = def.Description;
+    }
+
+    private void OnOverlayDroppedOnWarehouse(DragPayload payload, int cellX, int cellY)
+    {
+        if (_session is null) return;
+        if (payload.Source == DragSourceKind.Warehouse)
+        {
+            var existing = _session.Economy.GetWarehouseItem(_session.State, payload.InstanceId);
+            if (existing is not null && existing.X == cellX && existing.Y == cellY) return;
+            _session.MoveWarehouseItem(payload.InstanceId, cellX, cellY);
         }
         else
         {
-            var grid = new GridContainer
+            _session.MoveCounterToWarehouse(cellX, cellY);
+        }
+    }
+
+    private void OnOverlayDroppedOnCounter(DragPayload payload)
+    {
+        if (_session is null || payload.Source == DragSourceKind.Counter) return;
+        if (_session.State.CounterItem is null)
+        {
+            _session.MoveWarehouseToCounter(payload.InstanceId);
+        }
+        else
+        {
+            var res = _session.SwapWarehouseAndCounter(payload.InstanceId);
+            if (!res.Success)
             {
-                Columns = 2,
-                SizeFlagsHorizontal = SizeFlags.ExpandFill
-            };
-            grid.AddThemeConstantOverride("h_separation", 24);
-            grid.AddThemeConstantOverride("v_separation", 0);
-            _contentBox.AddChild(grid);
-
-            foreach (var (itemId, qty) in st.Inventory.OrderBy(k => k.Key))
-            {
-                var def = _session.Data.GetItem(itemId);
-                if (def is null) continue;
-
-                var cell = new PanelContainer
-                {
-                    SizeFlagsHorizontal = SizeFlags.ExpandFill
-                };
-                cell.AddThemeStyleboxOverride(
-                    "panel",
-                    ShopTheme.MakeBottomBorderBox(Colors.Transparent, ShopTheme.PaperRule, 2, 10, 1));
-                grid.AddChild(cell);
-
-                var row = new HBoxContainer();
-                row.AddThemeConstantOverride("separation", 12);
-                cell.AddChild(row);
-
-                row.AddChild(ShopTheme.MakeItemIconWidget(def.Id, def.Name, 44, def.IsMemorial, qty));
-
-                var infoCol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-                infoCol.AddThemeConstantOverride("separation", 2);
-                row.AddChild(infoCol);
-
-                var topLine = new HBoxContainer();
-                topLine.AddThemeConstantOverride("separation", 8);
-                infoCol.AddChild(topLine);
-
-                topLine.AddChild(ShopTheme.MakeHeading(def.Name, 16, ShopTheme.Ink));
-                var catLbl = ShopTheme.MakeLabel(ShopView.CategoryLabel(def.Category), 12, ShopTheme.InkMuted);
-                catLbl.VerticalAlignment = VerticalAlignment.Bottom;
-                topLine.AddChild(catLbl);
-
-                var descLbl = ShopTheme.MakeLabel(def.Description, 13, ShopTheme.InkSecondary);
-                descLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-                infoCol.AddChild(descLbl);
-
-                int margin = def.SellPrice - def.BuyPrice;
-                var priceCol = new VBoxContainer
-                {
-                    SizeFlagsVertical = SizeFlags.ShrinkCenter,
-                    CustomMinimumSize = new Vector2(96, 0)
-                };
-                priceCol.AddThemeConstantOverride("separation", 2);
-                row.AddChild(priceCol);
-
-                var sellLbl = ShopTheme.MakeHeading($"售 ¥{def.SellPrice}", 16, ShopTheme.Ink);
-                sellLbl.HorizontalAlignment = HorizontalAlignment.Right;
-                priceCol.AddChild(sellLbl);
-
-                var costLbl = ShopTheme.MakeLabel($"进 ¥{def.BuyPrice} · 利 +{margin}", 12, ShopTheme.InkMuted);
-                costLbl.HorizontalAlignment = HorizontalAlignment.Right;
-                priceCol.AddChild(costLbl);
+                _overlayCounter?.PlayRejectShake(res.ErrorCode == ActionErrorCode.WarehouseFull ? "仓库已满" : null);
             }
         }
+    }
 
-        if (st.MemorialIds.Count > 0)
+    private void OnOverlayDroppedOnTrash(DragPayload payload)
+    {
+        if (_session is null) return;
+        var res = payload.Source == DragSourceKind.Warehouse
+            ? _session.DiscardWarehouseItem(payload.InstanceId)
+            : _session.DiscardCounterItem();
+        if (res.Success)
         {
-            _contentBox.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
-            _contentBox.AddChild(ShopTheme.MakeHeading("店墙留念", 16, ShopTheme.Ink));
-            _contentBox.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRule, 1));
-
-            var memGrid = new GridContainer
-            {
-                Columns = 2,
-                SizeFlagsHorizontal = SizeFlags.ExpandFill
-            };
-            memGrid.AddThemeConstantOverride("h_separation", 24);
-            memGrid.AddThemeConstantOverride("v_separation", 0);
-            _contentBox.AddChild(memGrid);
-
-            foreach (var mid in st.MemorialIds)
-            {
-                var def = _session.Data.GetItem(mid);
-                if (def is null) continue;
-
-                var cell = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-                cell.AddThemeStyleboxOverride(
-                    "panel",
-                    ShopTheme.MakeBottomBorderBox(Colors.Transparent, ShopTheme.PaperRule, 2, 10, 1));
-                memGrid.AddChild(cell);
-
-                var row = new HBoxContainer();
-                row.AddThemeConstantOverride("separation", 12);
-                cell.AddChild(row);
-
-                row.AddChild(ShopTheme.MakeItemIconWidget(def.Id, def.Name, 44, isMemorial: true));
-
-                var infoCol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-                infoCol.AddThemeConstantOverride("separation", 2);
-                row.AddChild(infoCol);
-
-                infoCol.AddChild(ShopTheme.MakeHeading(def.Name, 15, ShopTheme.Ink));
-                var descLbl = ShopTheme.MakeLabel(def.Description, 13, ShopTheme.InkSecondary);
-                descLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-                infoCol.AddChild(descLbl);
-            }
+            _overlayTrash?.PlayDiscardFeedback();
         }
     }
 
@@ -552,10 +749,29 @@ public partial class OverlaysView : Control
                 hbox.AddChild(titleLbl);
 
                 var craftsmanLbl = ShopTheme.MakeLabel(recipe?.CraftsmanName ?? "", 13, ShopTheme.InkMuted);
+                craftsmanLbl.VerticalAlignment = VerticalAlignment.Center;
                 hbox.AddChild(craftsmanLbl);
 
-                var dueLbl = ShopTheme.MakeHeading($"第 {c.DueDay} 日交货 · 剩 {remain} 日", 13, ShopTheme.PineInk);
-                hbox.AddChild(dueLbl);
+                if (c.DueDay <= st.Day)
+                {
+                    var claimBtn = new Button
+                    {
+                        Name = $"ClaimCommissionButton_{c.InstanceId}",
+                        Text = "领取",
+                        CustomMinimumSize = new Vector2(76, 30),
+                        FocusMode = FocusModeEnum.None
+                    };
+                    ShopTheme.StyleStampButton(claimBtn, 12, 4, 13);
+                    var commId = c.InstanceId;
+                    claimBtn.Pressed += () => _session.ClaimCommission(commId);
+                    hbox.AddChild(claimBtn);
+                }
+                else
+                {
+                    var dueLbl = ShopTheme.MakeHeading($"第 {c.DueDay} 日交货 · 剩 {remain} 日", 13, ShopTheme.PineInk);
+                    dueLbl.VerticalAlignment = VerticalAlignment.Center;
+                    hbox.AddChild(dueLbl);
+                }
             }
 
             _contentBox.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });

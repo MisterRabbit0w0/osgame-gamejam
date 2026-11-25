@@ -725,13 +725,46 @@ public sealed class StoryProcessor
                     state.Story.AddFlag(act.Target, act.Amount, state.Day);
                     break;
                 case DialogueActionType.GivePlayerItem:
-                    _economy.AddItem(state, act.Target, Math.Max(1, act.Amount));
-                    notifications.Add($"获得物品「{data.GetItem(act.Target)?.Name ?? act.Target}」");
+                {
+                    int qty = Math.Max(1, act.Amount);
+                    int toCounter = 0;
+                    int toPending = 0;
+                    int toMemorial = 0;
+                    for (int k = 0; k < qty; k++)
+                    {
+                        var loc = _economy.AddItemWithFallback(state, data, act.Target, allowPendingOverflow: true);
+                        if (loc == ItemPlacementLocation.Counter) toCounter++;
+                        else if (loc == ItemPlacementLocation.PendingDelivery) toPending++;
+                        else if (loc == ItemPlacementLocation.MemorialVault) toMemorial++;
+                    }
+                    var itemName = data.GetItem(act.Target)?.Name ?? act.Target;
+                    if (toMemorial > 0)
+                    {
+                        notifications.Add($"已收入留念库「{itemName}」");
+                    }
+                    else if (toPending > 0)
+                    {
+                        notifications.Add($"获得物品「{itemName}」（仓库已满，暂存待收）");
+                    }
+                    else if (toCounter > 0)
+                    {
+                        notifications.Add($"获得物品「{itemName}」（已置于柜台）");
+                    }
+                    else
+                    {
+                        notifications.Add($"获得物品「{itemName}」");
+                    }
                     break;
+                }
                 case DialogueActionType.TakePlayerItem:
                     if (_economy.RemoveItem(state, act.Target, Math.Max(1, act.Amount)))
                     {
                         notifications.Add($"交付物品「{data.GetItem(act.Target)?.Name ?? act.Target}」");
+                        var drained = _economy.DrainPendingDeliveries(state, data);
+                        foreach (var arrived in drained)
+                        {
+                            notifications.Add($"暂存物品「{data.GetItem(arrived.ItemId)?.Name ?? arrived.ItemId}」已入库");
+                        }
                     }
                     break;
                 case DialogueActionType.GiveMemorial:
@@ -937,7 +970,7 @@ public sealed class StoryProcessor
                 "day" => state.Day.ToString(),
                 "cash" => state.Cash < 0 ? $"-¥{-state.Cash}" : $"¥{state.Cash}",
                 "total_trades" => state.LedgerHistory.Sum(l => l.TradesCompleted).ToString(),
-                "memorial_count" => state.MemorialIds.Count.ToString(),
+                "memorial_count" => state.MemorialItems.Count.ToString(),
                 "neighbor_help_count" => state.Story.NeighborHelpCount.ToString(),
                 "son_perspective" => state.Story.SonPerspective.ToString(),
                 _ => state.Story.GetFlag(key).ToString()
@@ -1169,7 +1202,7 @@ public sealed class StoryProcessor
 
         foreach (var memId in lockDef.RequiredMemorialIds)
         {
-            if (!state.MemorialIds.Contains(memId)) return false;
+            if (!_economy.HasMemorial(state, memId)) return false;
         }
 
         foreach (var commId in lockDef.ForbiddenActiveCommissions)

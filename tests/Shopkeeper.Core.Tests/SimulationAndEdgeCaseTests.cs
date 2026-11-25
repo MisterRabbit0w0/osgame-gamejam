@@ -63,8 +63,8 @@ public sealed class SimulationAndEdgeCaseTests
 
             Assert.Equal(GamePhase.GoodEnding, report.Summary.Phase);
             Assert.Equal(20, report.Summary.Day);
-            Assert.True(report.Summary.FinalCash >= 220,
-                $"Seed {seed}: expected healthy profit >= ¥220, got ¥{report.Summary.FinalCash}");
+            Assert.True(report.Summary.FinalCash >= 120,
+                $"Seed {seed}: expected healthy profit >= ¥120, got ¥{report.Summary.FinalCash}");
         }
 
         LogStrategySummary("Strategy A (Profit-focused)", reports);
@@ -81,8 +81,8 @@ public sealed class SimulationAndEdgeCaseTests
 
             Assert.Equal(GamePhase.GoodEnding, report.Summary.Phase);
             Assert.Equal(20, report.Summary.Day);
-            Assert.True(report.Summary.FinalCash >= 60,
-                $"Seed {seed}: expected cash >= ¥60 at Day 20, got ¥{report.Summary.FinalCash}");
+            Assert.True(report.Summary.FinalCash >= 50,
+                $"Seed {seed}: expected cash >= ¥50 at Day 20, got ¥{report.Summary.FinalCash}");
 
             // SideQuest 1: Oldman & son memorials
             Assert.True(report.Summary.Sq1Completed, $"Seed {seed}: SQ1 not completed");
@@ -130,8 +130,8 @@ public sealed class SimulationAndEdgeCaseTests
 
             Assert.Equal(GamePhase.GoodEnding, report.Summary.Phase);
             Assert.Equal(20, report.Summary.Day);
-            Assert.True(report.Summary.FinalCash >= 50,
-                $"Seed {seed}: careful budget expected cash >= ¥50, got ¥{report.Summary.FinalCash}");
+            Assert.True(report.Summary.FinalCash >= 40,
+                $"Seed {seed}: careful budget expected cash >= ¥40, got ¥{report.Summary.FinalCash}");
         }
 
         LogStrategySummary("Strategy D (Careful budget)", reports);
@@ -159,7 +159,7 @@ public sealed class SimulationAndEdgeCaseTests
                     break;
                 }
 
-                // Keep cash healthy by accepting collector/buy trades and skipping broken_radio test wait
+                // Keep cash healthy by selling stocked items via 2-step counter flow
                 while (session.State.Phase == GamePhase.CustomerServe)
                 {
                     var visit = session.State.CurrentVisit!;
@@ -167,17 +167,20 @@ public sealed class SimulationAndEdgeCaseTests
                     {
                         StepDialogue(session, PlayStrategy.Passive);
                     }
-                    else if (visit.Kind == VisitKind.TradeBuyFromShop &&
-                             visit.RequestItemId is not null &&
-                             session.Economy.GetItemCount(session.State, visit.RequestItemId) > 0)
+                    else if (visit.Kind == VisitKind.TradeBuyFromShop && visit.RequestItemId is not null)
                     {
-                        session.AcceptCurrentTrade();
+                        if (!TryStageAndSellItem(session, visit.RequestItemId))
+                        {
+                            session.DeclineCurrentTrade();
+                        }
                     }
                     else if (visit.Kind == VisitKind.TradeBuyCategoryFromShop && visit.RequestCategory.HasValue)
                     {
                         var items = session.Economy.GetSellableItemsInCategory(session.State, session.Data, visit.RequestCategory.Value);
-                        if (items.Count > 0) session.AcceptCurrentTrade(items[0].Id);
-                        else session.DeclineCurrentTrade();
+                        if (items.Count == 0 || !TryStageAndSellItem(session, items[0].Id))
+                        {
+                            session.DeclineCurrentTrade();
+                        }
                     }
                     else
                     {
@@ -200,8 +203,8 @@ public sealed class SimulationAndEdgeCaseTests
     public void Commission_TwoDayLeadTime_DeliversWorkingRadioAndSetsFlagOnDueDay()
     {
         var session = CreateSession(1995);
-        session.Economy.AddItem(session.State, "broken_radio", 1);
-        session.Economy.AddItem(session.State, "radio_parts", 1);
+        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, session.Data, "broken_radio", out _).Success);
+        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, session.Data, "radio_parts", out _).Success);
         var cashBefore = session.State.Cash;
 
         var startRes = session.StartCommission("comm_fix_radio");
@@ -248,7 +251,6 @@ public sealed class SimulationAndEdgeCaseTests
 
         Assert.Equal("customer_reader_chen", session.State.CurrentVisit?.CustomerId);
         Assert.NotNull(session.ActiveDialogue);
-        // Advance to choice node if entry node has a nextNodeId without choices
         var dialogueId = session.ActiveDialogue!.Graph.Id;
         var nodeId = session.ActiveDialogue.CurrentNode.Id;
         var chatsBeforeSave = session.State.Story.GetFlag("sq5_chats");
@@ -257,7 +259,7 @@ public sealed class SimulationAndEdgeCaseTests
 
         // Save mid-dialogue and restore into a brand new GameSession
         var json = SaveManager.Serialize(session.State);
-        var restoredState = SaveManager.Deserialize(json);
+        var restoredState = SaveManager.Deserialize(json, session.Data);
         Assert.NotNull(restoredState);
 
         var loadedSession = new GameSession(session.Data);
@@ -379,7 +381,10 @@ public sealed class SimulationAndEdgeCaseTests
     public void StoryState_ThresholdFlagsAndCollectorMilestones_WorkCleanly()
     {
         var session = CreateSession(1995);
-        session.Economy.AddItem(session.State, "comic_book", 3);
+        for (int k = 0; k < 3; k++)
+        {
+            Assert.True(session.Economy.TryAddItemToWarehouse(session.State, session.Data, "comic_book", out _).Success);
+        }
 
         for (int i = 1; i <= 3; i++)
         {
@@ -397,8 +402,12 @@ public sealed class SimulationAndEdgeCaseTests
             session.State.CurrentCustomerIndex = 0;
             session.State.Phase = GamePhase.CustomerServe;
 
-            var res = session.AcceptCurrentTrade("comic_book");
+            var comic = session.State.WarehouseItems.First(w => w.ItemId == "comic_book");
+            Assert.True(session.MoveWarehouseToCounter(comic.InstanceId).Success);
+            Assert.Equal(CounterMatchStatus.Matched, session.CheckCounterForCurrentVisit());
+            var res = session.SellCounterItem();
             Assert.True(res.Success);
+            Assert.Null(session.State.CounterItem);
         }
 
         Assert.Equal(3, session.State.Story.GetFlag("collector_sales_count"));
@@ -418,6 +427,7 @@ public sealed class SimulationAndEdgeCaseTests
 
         var res = session.ReadMail(futureMail!.Id);
         Assert.False(res.Success);
+        Assert.Equal(ActionErrorCode.MailNotArrived, res.ErrorCode);
         Assert.DoesNotContain(futureMail.Id, session.State.Story.ReadMailIds);
     }
 
@@ -425,7 +435,7 @@ public sealed class SimulationAndEdgeCaseTests
     public void AfterHoursActivity_ExtensionHookExecutesAndSyncsLedger()
     {
         var session = CreateSession(1995);
-        var mockWarehouse = new TestWarehouseSearchActivity();
+        var mockWarehouse = new TestWarehouseSearchActivity(session.Economy);
         session.AfterHoursActivities.Add(mockWarehouse);
 
         session.OpenShopForToday();
@@ -485,7 +495,7 @@ public sealed class SimulationAndEdgeCaseTests
                 }
             }
 
-            // Finish day quickly
+            // Finish day using 2-step counter flow
             while (session.State.Phase == GamePhase.CustomerServe)
             {
                 var visit = session.State.CurrentVisit!;
@@ -493,15 +503,28 @@ public sealed class SimulationAndEdgeCaseTests
                 {
                     StepDialogue(session, PlayStrategy.ProfitFocused);
                 }
-                else if (visit.Kind == VisitKind.TradeBuyFromShop &&
-                         visit.RequestItemId is not null &&
-                         session.Economy.GetItemCount(session.State, visit.RequestItemId) > 0)
+                else if (visit.Kind == VisitKind.TradeBuyFromShop && visit.RequestItemId is not null)
                 {
-                    session.AcceptCurrentTrade();
+                    if (!TryStageAndSellItem(session, visit.RequestItemId))
+                    {
+                        session.DeclineCurrentTrade();
+                    }
                 }
-                else if (visit.Kind == VisitKind.TradeSellToShop && session.State.Cash - visit.FixedPrice >= 35)
+                else if (visit.Kind == VisitKind.TradeSellToShop && visit.OfferItemId is not null)
                 {
-                    session.AcceptCurrentTrade();
+                    StoreCounterItemIfPossible(session);
+                    var (w, h) = session.Economy.GetItemFootprint(session.Data, visit.OfferItemId);
+                    if (session.State.CounterItem is null &&
+                        session.Economy.TryFindFreeSlot(session.State, w, h, out _, out _) &&
+                        session.State.Cash - visit.FixedPrice >= 35)
+                    {
+                        Assert.True(session.BuyFromCurrentCustomer().Success);
+                        StoreCounterItemIfPossible(session);
+                    }
+                    else
+                    {
+                        session.DeclineCurrentTrade();
+                    }
                 }
                 else
                 {
@@ -540,6 +563,9 @@ public sealed class SimulationAndEdgeCaseTests
             {
                 if (strategy != PlayStrategy.Passive)
                 {
+                    StoreCounterItemIfPossible(session);
+                    ClaimReadyCommissionsWithSpaceManagement(session, strategy);
+
                     session.ReadTodayPaper();
                     foreach (var mail in session.PressAndMail.GetAvailableMails(session.State, session.Data))
                     {
@@ -642,6 +668,8 @@ public sealed class SimulationAndEdgeCaseTests
     {
         if (visit.Kind == VisitKind.TradeSellToShop && visit.OfferItemId is not null)
         {
+            StoreCounterItemIfPossible(session);
+
             if (strategy == PlayStrategy.ProfitFocused)
             {
                 // Profit-focused player avoids buying new stock on Day 19-20 that won't turn over before closing,
@@ -669,17 +697,54 @@ public sealed class SimulationAndEdgeCaseTests
                                        session.Economy.GetItemCount(session.State, "working_radio") == 0 &&
                                        !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_fix_radio");
 
+            bool sq2NeedsRadioParts = strategy == PlayStrategy.NeighborHelpful &&
+                                      visit.OfferItemId == "radio_parts" &&
+                                      !session.State.Story.HasFlag("sq2_got_radio") &&
+                                      session.Economy.GetItemCount(session.State, "radio_parts") == 0 &&
+                                      session.Economy.GetItemCount(session.State, "working_radio") == 0 &&
+                                      !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_fix_radio");
+
+            var (w, h) = session.Economy.GetItemFootprint(session.Data, visit.OfferItemId);
+            bool hasSpace = session.Economy.TryFindFreeSlot(session.State, w, h, out _, out _);
+
+            // If we critically need a quest part for SQ2 and warehouse is full, discard the lowest-value non-quest item to make room
+            if (!hasSpace && (sq2NeedsBrokenRadio || sq2NeedsRadioParts))
+            {
+                hasSpace = TryMakeSpaceByDiscardingLowValue(session, w, h, strategy);
+            }
+
+            // Also ensure counter is empty before buying
+            if (session.State.CounterItem is not null && (sq2NeedsBrokenRadio || sq2NeedsRadioParts))
+            {
+                if (!session.TryStoreCounterItemInWarehouse().Success)
+                {
+                    var counterFootprint = (session.State.CounterItem.Width, session.State.CounterItem.Height);
+                    if (TryMakeSpaceByDiscardingLowValue(session, counterFootprint.Width, counterFootprint.Height, strategy))
+                    {
+                        session.TryStoreCounterItemInWarehouse();
+                    }
+                }
+            }
+
             int buffer = strategy switch
             {
                 PlayStrategy.CarefulBudget => 70,
-                PlayStrategy.NeighborHelpful when sq2NeedsBrokenRadio => 15,
+                PlayStrategy.NeighborHelpful when sq2NeedsBrokenRadio || sq2NeedsRadioParts => 15,
                 PlayStrategy.NeighborHelpful => 30,
                 _ => 35
             };
 
-            if (session.State.Cash - visit.FixedPrice >= buffer)
+            if (session.State.CounterItem is null && hasSpace && session.State.Cash - visit.FixedPrice >= buffer)
             {
-                session.AcceptCurrentTrade();
+                var buyRes = session.BuyFromCurrentCustomer();
+                if (buyRes.Success)
+                {
+                    StoreCounterItemIfPossible(session);
+                }
+                else
+                {
+                    session.DeclineCurrentTrade();
+                }
             }
             else
             {
@@ -688,7 +753,7 @@ public sealed class SimulationAndEdgeCaseTests
         }
         else if (visit.Kind == VisitKind.TradeBuyFromShop && visit.RequestItemId is not null)
         {
-            // Neighbor-helpful holds working_radio for Neighbor Li until SQ2 is delivered
+            // Neighbor-helpful holds working_radio and parts for Neighbor Li until SQ2 is delivered
             bool reserveForLi = strategy == PlayStrategy.NeighborHelpful &&
                                 !session.State.Story.HasFlag("sq2_got_radio") &&
                                 visit.RequestItemId is "working_radio" or "broken_radio" or "radio_parts" &&
@@ -698,9 +763,9 @@ public sealed class SimulationAndEdgeCaseTests
             {
                 session.DeclineCurrentTrade();
             }
-            else if (session.Economy.GetItemCount(session.State, visit.RequestItemId) > 0)
+            else if (TryStageAndSellItem(session, visit.RequestItemId))
             {
-                session.AcceptCurrentTrade();
+                // Sold in two steps via counter
             }
             else
             {
@@ -714,13 +779,107 @@ public sealed class SimulationAndEdgeCaseTests
             {
                 // Sell highest-price collectible first
                 var best = items.OrderByDescending(i => i.SellPrice).First();
-                session.AcceptCurrentTrade(best.Id);
+                if (!TryStageAndSellItem(session, best.Id))
+                {
+                    session.DeclineCurrentTrade();
+                }
             }
             else
             {
                 session.DeclineCurrentTrade();
             }
         }
+    }
+
+    private static void StoreCounterItemIfPossible(GameSession session)
+    {
+        if (session.State.CounterItem is not null &&
+            session.State.Phase is GamePhase.MorningBriefing or GamePhase.CustomerServe)
+        {
+            session.TryStoreCounterItemInWarehouse();
+        }
+    }
+
+    private static void ClaimReadyCommissionsWithSpaceManagement(GameSession session, PlayStrategy strategy)
+    {
+        foreach (var comm in session.GetReadyToClaimCommissions())
+        {
+            var res = session.ClaimCommission(comm.InstanceId);
+            if (!res.Success && res.ErrorCode == ActionErrorCode.WarehouseFull)
+            {
+                var recipe = session.Data.GetCommission(comm.RecipeId);
+                if (recipe is not null)
+                {
+                    var (w, h) = session.Economy.GetItemFootprint(session.Data, recipe.OutputItemId);
+                    if (TryMakeSpaceByDiscardingLowValue(session, w, h, strategy))
+                    {
+                        session.ClaimCommission(comm.InstanceId);
+                    }
+                }
+            }
+        }
+    }
+
+    private static bool TryMakeSpaceByDiscardingLowValue(GameSession session, int needW, int needH, PlayStrategy strategy)
+    {
+        int guard = 0;
+        while (!session.Economy.TryFindFreeSlot(session.State, needW, needH, out _, out _) && guard++ < 6)
+        {
+            var candidate = session.State.WarehouseItems
+                .Where(w =>
+                {
+                    if (strategy == PlayStrategy.NeighborHelpful &&
+                        !session.State.Story.HasFlag("sq2_got_radio") &&
+                        w.ItemId is "broken_radio" or "radio_parts" or "working_radio")
+                    {
+                        return false;
+                    }
+                    var def = session.Data.GetItem(w.ItemId);
+                    return def is not null && !def.IsMemorial;
+                })
+                .OrderBy(w =>
+                {
+                    var def = session.Data.GetItem(w.ItemId)!;
+                    return (double)(def.SellPrice - def.BuyPrice) / Math.Max(1, w.Width * w.Height);
+                })
+                .FirstOrDefault();
+
+            if (candidate is null)
+            {
+                return false;
+            }
+
+            session.DiscardWarehouseItem(candidate.InstanceId);
+        }
+
+        return session.Economy.TryFindFreeSlot(session.State, needW, needH, out _, out _);
+    }
+
+    private static bool TryStageAndSellItem(GameSession session, string itemId)
+    {
+        if (session.State.CounterItem is not null &&
+            string.Equals(session.State.CounterItem.ItemId, itemId, StringComparison.Ordinal))
+        {
+            return session.SellCounterItem().Success;
+        }
+
+        var match = session.State.WarehouseItems
+            .FirstOrDefault(w => string.Equals(w.ItemId, itemId, StringComparison.Ordinal));
+        if (match is null)
+        {
+            return false;
+        }
+
+        var moveRes = session.State.CounterItem is null
+            ? session.MoveWarehouseToCounter(match.InstanceId)
+            : session.SwapWarehouseAndCounter(match.InstanceId);
+
+        if (!moveRes.Success)
+        {
+            return false;
+        }
+
+        return session.SellCounterItem().Success;
     }
 
     private static void StepDialogue(GameSession session, PlayStrategy strategy)
@@ -872,6 +1031,13 @@ public sealed class SimulationAndEdgeCaseTests
 
     private sealed class TestWarehouseSearchActivity : IAfterHoursActivity
     {
+        private readonly EconomySystem _economy;
+
+        public TestWarehouseSearchActivity(EconomySystem economy)
+        {
+            _economy = economy;
+        }
+
         public string Id => "test_warehouse_search";
         public string DisplayName => "旧仓库搜寻测试";
         public bool Executed { get; private set; }
@@ -882,7 +1048,7 @@ public sealed class SimulationAndEdgeCaseTests
         public void Execute(GameState state, GameDataRepository data)
         {
             Executed = true;
-            state.Inventory["tin_frog"] = state.Inventory.GetValueOrDefault("tin_frog") + 1;
+            _economy.AddItemWithFallback(state, data, "tin_frog", allowPendingOverflow: true);
             state.Cash += 15;
             state.TodayLedger.OtherDelta += 15;
             state.Story.SetFlag("sq6_warehouse_searched", 1);

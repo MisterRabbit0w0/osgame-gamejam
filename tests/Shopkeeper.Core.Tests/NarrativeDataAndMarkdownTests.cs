@@ -72,6 +72,55 @@ public sealed class NarrativeDataAndMarkdownTests
     }
 
     [Fact]
+    public void GameDataValidator_DetectsInvalidItemGridSizesWarehouseDimensionsAndStartingOverflow()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        repo.Config.WarehouseWidth = 1;
+        repo.Config.NormalNpcBuyProbability = 1.5;
+        repo.Config.NormalNpcInStockBuyWeight = 0.0;
+        repo.Config.NormalNpcOutOfStockBuyWeight = -1.0;
+        repo.Config.NormalNpcPreferredItemMultiplier = 0.0;
+        repo.Items["bad_3x1"] = new ItemDef { Id = "bad_3x1", Name = "过宽物件", GridWidth = 3, GridHeight = 1 };
+        repo.Items["bad_1x3"] = new ItemDef { Id = "bad_1x3", Name = "过高物件", GridWidth = 1, GridHeight = 3 };
+        repo.Items["bad_0x1"] = new ItemDef { Id = "bad_0x1", Name = "零宽物件", GridWidth = 0, GridHeight = 1 };
+        repo.Items["bad_2x3"] = new ItemDef { Id = "bad_2x3", Name = "超大物件", GridWidth = 2, GridHeight = 3 };
+
+        var errors = GameDataValidator.Validate(repo);
+        Assert.Contains(errors, e => e.Contains("warehouse size"));
+        Assert.Contains(errors, e => e.Contains("normalNpcBuyProbability"));
+        Assert.Contains(errors, e => e.Contains("normalNpcInStockBuyWeight"));
+        Assert.Contains(errors, e => e.Contains("normalNpcOutOfStockBuyWeight"));
+        Assert.Contains(errors, e => e.Contains("normalNpcPreferredItemMultiplier"));
+        Assert.Contains(errors, e => e.Contains("bad_3x1") && e.Contains("3x1"));
+        Assert.Contains(errors, e => e.Contains("bad_1x3") && e.Contains("1x3"));
+        Assert.Contains(errors, e => e.Contains("bad_0x1") && e.Contains("0x1"));
+        Assert.Contains(errors, e => e.Contains("bad_2x3") && e.Contains("2x3"));
+
+        // Separate repo verifying startingInventory overflow on a valid 2x2 warehouse
+        var overflowRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        overflowRepo.Config.WarehouseWidth = 2;
+        overflowRepo.Config.WarehouseHeight = 2;
+        overflowRepo.Config.StartingInventory = new Dictionary<string, int>
+        {
+            ["broken_radio"] = 2 // 2 x (2x2) = 8 cells > 4 cells
+        };
+        var overflowErrors = GameDataValidator.Validate(overflowRepo);
+        Assert.Contains(overflowErrors, e => e.Contains("startingInventory does not fit"));
+
+        // Keepsake/memorial items in startingInventory bypass the grid and must NOT trigger warehouse overflow
+        var keepsakeStartRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        keepsakeStartRepo.Config.WarehouseWidth = 2;
+        keepsakeStartRepo.Config.WarehouseHeight = 2;
+        keepsakeStartRepo.Config.StartingInventory = new Dictionary<string, int>
+        {
+            ["broken_radio"] = 1,          // fills all 4 cells of 2x2 grid
+            ["memorial_pocket_watch"] = 1, // separate memorial vault (0 cells)
+            ["memorial_teacup"] = 1        // separate memorial vault (0 cells)
+        };
+        Assert.Empty(GameDataValidator.Validate(keepsakeStartRepo));
+    }
+
+    [Fact]
     public void PortraitRulesAndValidator_ValidatePortraitKeysAndExpressions()
     {
         // Candidate fallback chain: exact variant+expression -> variant base -> customer base+expression -> customer base
@@ -366,15 +415,45 @@ public sealed class NarrativeDataAndMarkdownTests
 
             var session = new GameSession(repo);
             session.StartNewGame(1995);
-            session.OpenShopForToday();
 
-            var buyVisit = session.State.TodayQueue.First(v => v.Kind == VisitKind.TradeBuyFromShop);
-            var reqItem = repo.Items[buyVisit.RequestItemId!];
+            CustomerVisit? buyVisit = null;
+            CustomerVisit? sellVisit = null;
+            for (int day = 1; day <= 4 && (buyVisit is null || sellVisit is null); day++)
+            {
+                session.OpenShopForToday();
+                buyVisit ??= session.State.TodayQueue.FirstOrDefault(v => v.Kind == VisitKind.TradeBuyFromShop);
+                sellVisit ??= session.State.TodayQueue.FirstOrDefault(v => v.Kind == VisitKind.TradeSellToShop);
+                while (session.State.Phase == GamePhase.CustomerServe)
+                {
+                    if (session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
+                    {
+                        if (session.ActiveDialogue.Choices.Count > 0)
+                        {
+                            session.SelectDialogueChoice(session.ActiveDialogue.Choices.Last(c => c.IsAvailable).Index);
+                        }
+                        else
+                        {
+                            session.AdvanceDialogue();
+                        }
+                    }
+                    else
+                    {
+                        session.DeclineCurrentTrade();
+                    }
+                }
+                if (session.State.Phase == GamePhase.ClosingSettlement)
+                {
+                    session.ProceedFromSettlement();
+                }
+            }
+
+            Assert.NotNull(buyVisit);
+            var reqItem = repo.Items[buyVisit!.RequestItemId!];
             Assert.Contains($"「{reqItem.Name}」", buyVisit.Greeting);
             Assert.Contains($"¥{reqItem.SellPrice}", buyVisit.Greeting);
 
-            var sellVisit = session.State.TodayQueue.First(v => v.Kind == VisitKind.TradeSellToShop);
-            var cust = repo.Customers[sellVisit.CustomerId];
+            Assert.NotNull(sellVisit);
+            var cust = repo.Customers[sellVisit!.CustomerId];
             Assert.Contains(sellVisit.Greeting, cust.SellGreetingTemplates);
         }
         finally

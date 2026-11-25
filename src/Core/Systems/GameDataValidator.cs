@@ -9,6 +9,84 @@ public static class GameDataValidator
     {
         var errors = new List<string>();
 
+        // 0. Warehouse grid, customer weights, item sizes, and startingInventory packing
+        if (repo.Config.WarehouseWidth < 2 || repo.Config.WarehouseHeight < 2)
+        {
+            errors.Add(
+                $"Config warehouse size {repo.Config.WarehouseWidth}x{repo.Config.WarehouseHeight} must be at least 2x2.");
+        }
+        if (repo.Config.NormalNpcBuyProbability is < 0.0 or > 1.0)
+        {
+            errors.Add($"Config normalNpcBuyProbability {repo.Config.NormalNpcBuyProbability} must be in [0, 1].");
+        }
+        if (repo.Config.NormalNpcInStockBuyWeight <= 0.0)
+        {
+            errors.Add($"Config normalNpcInStockBuyWeight {repo.Config.NormalNpcInStockBuyWeight} must be positive.");
+        }
+        if (repo.Config.NormalNpcOutOfStockBuyWeight < 0.0)
+        {
+            errors.Add($"Config normalNpcOutOfStockBuyWeight {repo.Config.NormalNpcOutOfStockBuyWeight} must be non-negative.");
+        }
+        if (repo.Config.NormalNpcPreferredItemMultiplier <= 0.0)
+        {
+            errors.Add($"Config normalNpcPreferredItemMultiplier {repo.Config.NormalNpcPreferredItemMultiplier} must be positive.");
+        }
+
+        foreach (var item in repo.Items.Values)
+        {
+            if (!ItemDef.IsAllowedGridSize(item.GridWidth, item.GridHeight))
+            {
+                errors.Add(
+                    $"Item '{item.Id}' has invalid grid size {item.GridWidth}x{item.GridHeight}. Allowed: 1x1, 1x2, 2x1, 2x2.");
+            }
+        }
+
+        // Verify startingInventory references valid items and tradable items pack cleanly into the warehouse grid.
+        // Non-sellable keepsake/memorial items route directly to the separate memorial vault (0 warehouse cells).
+        var startingExpand = new List<ItemDef>();
+        foreach (var (itemId, qty) in repo.Config.StartingInventory)
+        {
+            if (qty <= 0)
+            {
+                errors.Add($"Config startingInventory item '{itemId}' has non-positive quantity {qty}.");
+                continue;
+            }
+            if (!repo.Items.TryGetValue(itemId, out var def))
+            {
+                errors.Add($"Config startingInventory references unknown item '{itemId}'.");
+                continue;
+            }
+            if (def.IsNonSellableKeepsake)
+            {
+                continue;
+            }
+            for (int i = 0; i < qty; i++)
+            {
+                startingExpand.Add(def);
+            }
+        }
+
+        if (repo.Config.WarehouseWidth >= 2 && repo.Config.WarehouseHeight >= 2 && startingExpand.Count > 0)
+        {
+            var simState = new GameState
+            {
+                WarehouseWidth = repo.Config.WarehouseWidth,
+                WarehouseHeight = repo.Config.WarehouseHeight
+            };
+            var simEconomy = new EconomySystem();
+            foreach (var def in startingExpand
+                         .OrderByDescending(i => i.CellArea)
+                         .ThenBy(i => i.Id, StringComparer.Ordinal))
+            {
+                if (!simEconomy.TryAddItemToWarehouse(simState, repo, def.Id, out _).Success)
+                {
+                    errors.Add(
+                        $"Config startingInventory does not fit into {repo.Config.WarehouseWidth}x{repo.Config.WarehouseHeight} warehouse (failed placing '{def.Id}' {def.GridWidth}x{def.GridHeight}).");
+                    break;
+                }
+            }
+        }
+
         var knownEventIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var evt in repo.ScheduledVisits)
         {
@@ -1079,7 +1157,7 @@ public static class GameDataValidator
             {
                 errors.Add($"{ctx} lock references unknown memorial item '{memId}'.");
             }
-            else if (!memItem.IsMemorial)
+            else if (!memItem.IsNonSellableKeepsake)
             {
                 errors.Add($"{ctx} lock requiredMemorialIds targets non-memorial item '{memId}'.");
             }
@@ -1294,7 +1372,7 @@ public static class GameDataValidator
                     {
                         errors.Add($"{context} action GiveMemorial references unknown item '{act.Target}'.");
                     }
-                    else if (!memItem.IsMemorial)
+                    else if (!memItem.IsNonSellableKeepsake)
                     {
                         errors.Add($"{context} action GiveMemorial targets non-memorial item '{act.Target}'.");
                     }

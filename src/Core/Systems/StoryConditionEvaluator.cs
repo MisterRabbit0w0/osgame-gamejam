@@ -178,7 +178,7 @@ public sealed class StoryConditionEvaluator
 
         if (trimmed.StartsWith("memorial:", StringComparison.OrdinalIgnoreCase))
         {
-            return state.MemorialIds.Contains(trimmed[9..].Trim());
+            return _economy.HasMemorial(state, trimmed[9..].Trim());
         }
 
         if (trimmed.StartsWith("quest:", StringComparison.OrdinalIgnoreCase))
@@ -598,7 +598,7 @@ public sealed class StoryConditionEvaluator
                 {
                     _errors.Add($"{_context} condition '{_src}' references unknown memorial item '{memId}'.");
                 }
-                else if (!memItem.IsMemorial)
+                else if (!memItem.IsNonSellableKeepsake)
                 {
                     _errors.Add($"{_context} condition '{_src}' targets non-memorial item '{memId}'.");
                 }

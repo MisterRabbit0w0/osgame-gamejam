@@ -521,6 +521,10 @@ public sealed class StoryProcessorTests
         {
             if (session.State.Phase == GamePhase.MorningBriefing)
             {
+                if (session.State.CounterItem is not null)
+                {
+                    session.TryStoreCounterItemInWarehouse();
+                }
                 session.ReadTodayPaper();
                 session.OpenShopForToday();
             }
@@ -539,21 +543,42 @@ public sealed class StoryProcessorTests
                         session.AdvanceDialogue();
                     }
                 }
-                else if (visit.Kind == VisitKind.TradeBuyFromShop &&
-                         visit.RequestItemId is not null &&
-                         session.Economy.GetItemCount(session.State, visit.RequestItemId) > 0)
+                else if (visit.Kind == VisitKind.TradeBuyFromShop && visit.RequestItemId is not null)
                 {
-                    session.AcceptCurrentTrade();
+                    if (!TryStageAndSellItem(session, visit.RequestItemId))
+                    {
+                        session.DeclineCurrentTrade();
+                    }
                 }
                 else if (visit.Kind == VisitKind.TradeBuyCategoryFromShop && visit.RequestCategory.HasValue)
                 {
                     var items = session.Economy.GetSellableItemsInCategory(session.State, session.Data, visit.RequestCategory.Value);
-                    if (items.Count > 0) session.AcceptCurrentTrade(items[0].Id);
-                    else session.DeclineCurrentTrade();
+                    if (items.Count == 0 || !TryStageAndSellItem(session, items[0].Id))
+                    {
+                        session.DeclineCurrentTrade();
+                    }
                 }
-                else if (visit.Kind == VisitKind.TradeSellToShop && session.State.Cash - visit.FixedPrice >= 40)
+                else if (visit.Kind == VisitKind.TradeSellToShop && visit.OfferItemId is not null)
                 {
-                    session.AcceptCurrentTrade();
+                    if (session.State.CounterItem is not null)
+                    {
+                        session.TryStoreCounterItemInWarehouse();
+                    }
+                    var (w, h) = session.Economy.GetItemFootprint(session.Data, visit.OfferItemId);
+                    if (session.State.CounterItem is null &&
+                        session.Economy.TryFindFreeSlot(session.State, w, h, out _, out _) &&
+                        session.State.Cash - visit.FixedPrice >= 40)
+                    {
+                        if (session.BuyFromCurrentCustomer().Success &&
+                            session.State.Phase is GamePhase.CustomerServe or GamePhase.MorningBriefing)
+                        {
+                            session.TryStoreCounterItemInWarehouse();
+                        }
+                    }
+                    else
+                    {
+                        session.DeclineCurrentTrade();
+                    }
                 }
                 else
                 {
@@ -579,7 +604,7 @@ public sealed class StoryProcessorTests
         session.State.Story.SetFlag("sq2_met", 1, 3);
         session.State.Story.SetFlag("sq3_helped", 1, 4);
         session.Story.UnlockStoryId("sq3_thief_followup", session.State, session.Data);
-        session.Economy.AddItem(session.State, "working_radio", 1);
+        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, session.Data, "working_radio", out _).Success);
 
         // Read Day 12 paper (unlocks 'color_tv', which ONLY exists on Day 12!)
         session.ReadTodayPaper();
@@ -601,7 +626,10 @@ public sealed class StoryProcessorTests
         // 1. Runtime soft-lock prevention when ALL choices are resource-locked
         var session = CreateSession(1995);
         session.State.Cash = 0;
-        session.State.Inventory.Clear();
+        session.State.WarehouseItems.Clear();
+        session.State.CounterItem = null;
+        session.State.PendingDeliveryItemIds.Clear();
+        session.State.MemorialItems.Clear();
         session.Data.Dialogues["locked_choices_test"] = new DialogueGraphDef
         {
             Id = "locked_choices_test",
@@ -639,7 +667,7 @@ public sealed class StoryProcessorTests
         sq2Session.State.Cash = 200;
         sq2Session.State.Day = 7;
         sq2Session.State.Story.SetFlag("sq2_met", 1, 3);
-        sq2Session.Economy.AddItem(sq2Session.State, "working_radio", 1);
+        Assert.True(sq2Session.Economy.TryAddItemToWarehouse(sq2Session.State, sq2Session.Data, "working_radio", out _).Success);
 
         sq2Session.OpenShopForToday();
         Assert.Contains(sq2Session.State.TodayQueue, v => v.ScheduledEventId == "sq2_neighbor_radio_ready");
@@ -1598,7 +1626,7 @@ public sealed class StoryProcessorTests
         };
         var commSession = new GameSession(commRepo);
         commSession.StartNewGame(1995);
-        commSession.Economy.AddItem(commSession.State, "cloth_bundle", 1);
+        Assert.True(commSession.Economy.TryAddItemToWarehouse(commSession.State, commSession.Data, "cloth_bundle", out _).Success);
 
         // Locked initially (Day 1, not unlocked, no sq2_met)
         Assert.False(commSession.Commissions.IsUnlocked(commSession.State, commRepo.Commissions["comm_secret_craft"], commRepo));
@@ -1673,7 +1701,7 @@ public sealed class StoryProcessorTests
         var day12Session = CreateSession(1995);
         day12Session.State.Day = 12; // quota = 6, maxStoryPerDay = 2, maxUrgentNonPinned = 4
         day12Session.State.Story.SetFlag("sq2_met", 1, 3);
-        day12Session.Economy.AddItem(day12Session.State, "working_radio", 1);
+        Assert.True(day12Session.Economy.TryAddItemToWarehouse(day12Session.State, day12Session.Data, "working_radio", out _).Success);
         day12Session.OpenShopForToday();
 
         Assert.Equal(6, day12Session.State.TodayQueue.Count);
@@ -2407,6 +2435,28 @@ public sealed class StoryProcessorTests
         {
             session.DeclineCurrentTrade();
         }
+    }
+
+    private static bool TryStageAndSellItem(GameSession session, string itemId)
+    {
+        if (session.State.CounterItem is not null &&
+            string.Equals(session.State.CounterItem.ItemId, itemId, StringComparison.Ordinal))
+        {
+            return session.SellCounterItem().Success;
+        }
+
+        var match = session.State.WarehouseItems
+            .FirstOrDefault(w => string.Equals(w.ItemId, itemId, StringComparison.Ordinal));
+        if (match is null)
+        {
+            return false;
+        }
+
+        var moveRes = session.State.CounterItem is null
+            ? session.MoveWarehouseToCounter(match.InstanceId)
+            : session.SwapWarehouseAndCounter(match.InstanceId);
+
+        return moveRes.Success && session.SellCounterItem().Success;
     }
 
     private static void FinishDayPassively(GameSession session)

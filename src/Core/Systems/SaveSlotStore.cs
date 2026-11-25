@@ -217,7 +217,7 @@ public sealed class SaveSlotStore
         return SaveManual(slotIndex, state, totalDays);
     }
 
-    public GameState? LoadSlot(string slotId)
+    public GameState? LoadSlot(string slotId, GameDataRepository? data = null)
     {
         if (!TryParseSlotId(slotId, out int slotIndex, out bool isAutoSave))
         {
@@ -231,7 +231,7 @@ public sealed class SaveSlotStore
             return null;
         }
 
-        return TryReadSlotFile(path, slotId, slotIndex, isAutoSave, totalDays: 20, out _, out var state)
+        return TryReadSlotFile(path, slotId, slotIndex, isAutoSave, totalDays: 20, data, out _, out var state)
             ? state
             : null;
     }
@@ -329,7 +329,7 @@ public sealed class SaveSlotStore
             return new SaveSlotSummary(slotId, slotIndex, isAutoSave, HasSave: false, IsCorrupted: false, Metadata: null);
         }
 
-        if (TryReadSlotFile(path, slotId, slotIndex, isAutoSave, totalDays, out var metadata, out _))
+        if (TryReadSlotFile(path, slotId, slotIndex, isAutoSave, totalDays, data: null, out var metadata, out _))
         {
             return new SaveSlotSummary(slotId, slotIndex, isAutoSave, HasSave: true, IsCorrupted: false, Metadata: metadata);
         }
@@ -343,6 +343,7 @@ public sealed class SaveSlotStore
         int slotIndex,
         bool isAutoSave,
         int totalDays,
+        GameDataRepository? data,
         out SaveSlotMetadata? metadata,
         out GameState? state)
     {
@@ -376,44 +377,54 @@ public sealed class SaveSlotStore
                 return false;
             }
 
-            bool hasStateProp = HasPropertyIgnoreCase(doc.RootElement, "State");
-            if (hasStateProp)
+            if (SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "State", out var stateElem))
             {
-                var file = JsonSerializer.Deserialize<SaveSlotFile>(json, Options);
-                if (file?.State is null ||
-                    file.Version < 1 ||
-                    file.Version > SaveSlotFile.CurrentVersion ||
-                    file.State.Day < 1 ||
-                    !Enum.IsDefined(file.State.Phase))
+                int version = SaveSlotFile.CurrentVersion;
+                if (SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "Version", out var versionElem))
+                {
+                    if (versionElem.ValueKind != JsonValueKind.Number || !versionElem.TryGetInt32(out version))
+                    {
+                        return false;
+                    }
+                }
+                if (version < 1 || version > SaveSlotFile.CurrentVersion)
                 {
                     return false;
                 }
 
-                SaveStateMigrator.MigrateBasic(file.State, file.Version);
+                var parsedState = SaveManager.DeserializeElement(stateElem, data, sourceVersion: version);
+                if (parsedState is null || parsedState.Day < 1 || !Enum.IsDefined(parsedState.Phase))
+                {
+                    return false;
+                }
 
-                var savedAt = file.Metadata is not null && file.Metadata.SavedAtUtc != default
-                    ? file.Metadata.SavedAtUtc
+                SaveSlotMetadata? fileMeta = null;
+                if (SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "Metadata", out var metaElem))
+                {
+                    fileMeta = metaElem.Deserialize<SaveSlotMetadata>(Options);
+                }
+
+                var savedAt = fileMeta is not null && fileMeta.SavedAtUtc != default
+                    ? fileMeta.SavedAtUtc
                     : GetFileLastWriteUtcSafe(path);
-                int effectiveTotalDays = file.Metadata is not null && file.Metadata.TotalDays > 0
-                    ? file.Metadata.TotalDays
+                int effectiveTotalDays = fileMeta is not null && fileMeta.TotalDays > 0
+                    ? fileMeta.TotalDays
                     : totalDays;
 
                 // Always derive authoritative summary fields from State so UI matches loaded state even if edited.
-                metadata = SaveSlotMetadata.FromState(slotId, slotIndex, isAutoSave, file.State, savedAt, effectiveTotalDays);
-                state = file.State;
+                metadata = SaveSlotMetadata.FromState(slotId, slotIndex, isAutoSave, parsedState, savedAt, effectiveTotalDays);
+                state = parsedState;
                 return true;
             }
 
-            if (HasPropertyIgnoreCase(doc.RootElement, "Day") && HasPropertyIgnoreCase(doc.RootElement, "Phase"))
+            if (SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "Day", out _) &&
+                SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "Phase", out _))
             {
-                var legacyState = JsonSerializer.Deserialize<GameState>(json, Options);
+                var legacyState = SaveManager.DeserializeElement(doc.RootElement, data);
                 if (legacyState is null || legacyState.Day < 1 || !Enum.IsDefined(legacyState.Phase))
                 {
                     return false;
                 }
-
-                int detectedVersion = SaveStateMigrator.DetectRawStateVersion(doc.RootElement);
-                SaveStateMigrator.MigrateBasic(legacyState, detectedVersion);
 
                 var savedAt = GetFileLastWriteUtcSafe(path);
                 metadata = SaveSlotMetadata.FromState(slotId, slotIndex, isAutoSave, legacyState, savedAt, totalDays);
@@ -427,18 +438,6 @@ public sealed class SaveSlotStore
         {
             return false;
         }
-    }
-
-    private static bool HasPropertyIgnoreCase(JsonElement element, string name)
-    {
-        foreach (var prop in element.EnumerateObject())
-        {
-            if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static DateTimeOffset GetFileLastWriteUtcSafe(string path)

@@ -46,8 +46,24 @@ public static class ShopTheme
     public static readonly Color PineInk = new("355E42");
     public static readonly Color DangerInk = new("B03425");
 
+    // Tactile grid & drag-drop feedback colors (warm 90s shop palette)
+    public static readonly Color GridBoardBg = new("1D140F");
+    public static readonly Color GridCellEmpty = new("281C15");
+    public static readonly Color GridCellBorder = new("4B3728");
+    public static readonly Color CounterRecessBg = new("E7DAC4");
+    public static readonly Color CounterRecessBorder = new("8E7557");
+    public static readonly Color DropValidFill = new(0.22f, 0.58f, 0.34f, 0.36f);
+    public static readonly Color DropValidBorder = new(0.36f, 0.82f, 0.48f, 0.95f);
+    public static readonly Color DropInvalidFill = new(0.76f, 0.22f, 0.16f, 0.38f);
+    public static readonly Color DropInvalidBorder = new(0.95f, 0.36f, 0.28f, 0.95f);
+    public static readonly Color DropSwapFill = new(0.85f, 0.69f, 0.42f, 0.28f);
+    public static readonly Color DropSwapBorder = new("D9B06A");
+
     private static SystemFont? _fontRegular;
     private static SystemFont? _fontSemibold;
+    private static FontFile? _dialogueFontRegular;
+    private static FontFile? _dialogueFontMedium;
+    private static FontFile? _settlementTitleFont;
     private static Texture2D? _sliderGrabberNormal;
     private static Texture2D? _sliderGrabberHighlight;
     private static Texture2D? _sliderGrabberDisabled;
@@ -71,6 +87,16 @@ public static class ShopTheme
         },
         FontWeight = 600
     };
+
+    public static FontFile DialogueFontRegular => _dialogueFontRegular ??=
+        GD.Load<FontFile>("res://assets/fonts/SourceHanSansCN-Regular.otf");
+
+    public static FontFile DialogueFontMedium => _dialogueFontMedium ??=
+        GD.Load<FontFile>("res://assets/fonts/SourceHanSansCN-Medium.otf");
+
+    // WenYuan Rounded SC v1.110 Medium, subset to the settlement title and day digits.
+    public static FontFile SettlementTitleFont => _settlementTitleFont ??=
+        GD.Load<FontFile>("res://assets/fonts/ShopkeeperRounded-Medium.otf");
 
     public static Theme BuildTheme()
     {
@@ -290,13 +316,14 @@ public static class ShopTheme
         bool hasNotice = false,
         int padH = 10,
         int padV = 4,
-        int fontSize = 13)
+        int fontSize = 13,
+        Font? font = null)
     {
         var bg = active ? StampRed : StageSurface;
         var hoverBg = active ? StampRedHover : StageHover;
         var border = active ? StageInkBrass : (hasNotice ? StageRuleStrong : StageRule);
 
-        btn.AddThemeFontOverride("font", active ? FontSemibold : FontRegular);
+        btn.AddThemeFontOverride("font", font ?? (active ? FontSemibold : FontRegular));
         btn.AddThemeFontSizeOverride("font_size", fontSize);
         btn.AddThemeStyleboxOverride("normal", MakeBox(bg, border, RadiusSmall, padH, padV, 1));
         btn.AddThemeStyleboxOverride("hover", MakeBox(hoverBg, StageRuleStrong, RadiusSmall, padH, padV, 1));
@@ -387,19 +414,19 @@ public static class ShopTheme
         return ImageTexture.CreateFromImage(img);
     }
 
-    public static Label MakeHeading(string text, int fontSize = 20, Color? color = null)
+    public static Label MakeHeading(string text, int fontSize = 20, Color? color = null, Font? font = null)
     {
         var label = new Label { Text = text };
-        label.AddThemeFontOverride("font", FontSemibold);
+        label.AddThemeFontOverride("font", font ?? FontSemibold);
         label.AddThemeFontSizeOverride("font_size", fontSize);
         label.AddThemeColorOverride("font_color", color ?? Ink);
         return label;
     }
 
-    public static Label MakeLabel(string text, int fontSize = 15, Color? color = null)
+    public static Label MakeLabel(string text, int fontSize = 15, Color? color = null, Font? font = null)
     {
         var label = new Label { Text = text };
-        label.AddThemeFontOverride("font", FontRegular);
+        label.AddThemeFontOverride("font", font ?? FontRegular);
         label.AddThemeFontSizeOverride("font_size", fontSize);
         label.AddThemeColorOverride("font_color", color ?? Ink);
         return label;
@@ -598,6 +625,10 @@ public static class ShopTheme
         if (raw.Contains("尚未解锁", StringComparison.Ordinal))
         {
             return "未解锁";
+        }
+        if (raw.Contains("仓库", StringComparison.Ordinal) || raw.Contains("空间不足", StringComparison.Ordinal) || raw.Contains("已满", StringComparison.Ordinal))
+        {
+            return "仓库已满";
         }
         return raw.Length > 8 ? raw[..8] : raw;
     }

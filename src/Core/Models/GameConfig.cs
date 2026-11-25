@@ -2,10 +2,19 @@ namespace Shopkeeper.Core.Models;
 
 public sealed class GameConfig
 {
+    public const int DefaultWarehouseWidth = 6;
+    public const int DefaultWarehouseHeight = 5;
+
     public int TotalDays { get; set; } = 20;
     public int StartingCash { get; set; } = 180;
     public int DailyUtilityCost { get; set; } = 25;
     public int BankruptcyThreshold { get; set; } = 0;
+    public int WarehouseWidth { get; set; } = DefaultWarehouseWidth;
+    public int WarehouseHeight { get; set; } = DefaultWarehouseHeight;
+    public double NormalNpcBuyProbability { get; set; } = 0.5;
+    public double NormalNpcInStockBuyWeight { get; set; } = 20.0;
+    public double NormalNpcOutOfStockBuyWeight { get; set; } = 1.0;
+    public double NormalNpcPreferredItemMultiplier { get; set; } = 1.5;
     public Dictionary<string, int> StartingInventory { get; set; } = new();
     public List<DayQuotaBand> DailyQuotaBands { get; set; } = new()
     {

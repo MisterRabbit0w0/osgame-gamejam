@@ -164,7 +164,7 @@ public partial class EndingView : Control
         _statsRow.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 30));
         AddStatCell(_statsRow, "累计成交", $"{totalTrades} 笔", ShopTheme.StageInk);
         _statsRow.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 30));
-        AddStatCell(_statsRow, "店墙留念", $"{st.MemorialIds.Count} 件", ShopTheme.StageInk);
+        AddStatCell(_statsRow, "店墙留念", $"{st.MemorialItems.Count} 件", ShopTheme.StageInk);
 
         var presentation = session.BuildEndingPresentation();
         _titleLabel.Text = presentation.Title;
@@ -196,15 +196,16 @@ public partial class EndingView : Control
                 AddParagraph(line, ShopTheme.StageInkMuted, 15);
             }
 
-            _memorialSection.Visible = st.MemorialIds.Count > 0;
-            foreach (var mid in st.MemorialIds)
+            var memorials = session.GetMemorialItems();
+            _memorialSection.Visible = memorials.Count > 0;
+            foreach (var entry in memorials)
             {
-                var def = session.Data.GetItem(mid);
-                var name = def?.Name ?? mid;
+                var def = session.Data.GetItem(entry.ItemId);
+                var name = def?.Name ?? entry.ItemId;
 
                 var itemRow = new HBoxContainer();
                 itemRow.AddThemeConstantOverride("separation", 8);
-                itemRow.AddChild(ShopTheme.MakeItemIconWidget(mid, name, 36, isMemorial: true, onDarkSurface: true));
+                itemRow.AddChild(ShopTheme.MakeItemIconWidget(entry.ItemId, name, 36, isMemorial: true, onDarkSurface: true));
 
                 var lbl = ShopTheme.MakeLabel(name, 14, ShopTheme.StageInk);
                 lbl.VerticalAlignment = VerticalAlignment.Center;

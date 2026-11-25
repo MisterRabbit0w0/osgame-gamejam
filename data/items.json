@@ -5,6 +5,8 @@
     "category": "Daily",
     "buyPrice": 12,
     "sellPrice": 20,
+    "gridWidth": 1,
+    "gridHeight": 1,
     "description": "印着红字的大号搪瓷茶缸，家家户户都少不了。",
     "tags": ["daily"]
   },
@@ -14,6 +16,8 @@
     "category": "Daily",
     "buyPrice": 24,
     "sellPrice": 37,
+    "gridWidth": 1,
+    "gridHeight": 2,
     "description": "竹壳换成了红铁皮壳，冬天装一壶滚水能暖半宿。",
     "tags": ["daily"]
   },
@@ -23,6 +27,8 @@
     "category": "Appliance",
     "buyPrice": 18,
     "sellPrice": 29,
+    "gridWidth": 2,
+    "gridHeight": 1,
     "description": "两节一号电池驱动，走夜路回村最靠得住。",
     "tags": ["appliance"]
   },
@@ -32,6 +38,8 @@
     "category": "Food",
     "buyPrice": 11,
     "sellPrice": 19,
+    "gridWidth": 1,
+    "gridHeight": 1,
     "description": "镇上孩子逢年过节最馋的甜嘴零嘴。",
     "tags": ["food"]
   },
@@ -41,6 +49,8 @@
     "category": "Food",
     "buyPrice": 24,
     "sellPrice": 38,
+    "gridWidth": 1,
+    "gridHeight": 2,
     "description": "看望老人和病号时最体面的营养礼盒。",
     "tags": ["food"]
   },
@@ -50,6 +60,8 @@
     "category": "Daily",
     "buyPrice": 15,
     "sellPrice": 25,
+    "gridWidth": 1,
+    "gridHeight": 2,
     "description": "停电夜里照亮饭桌的老物件。",
     "tags": ["daily"]
   },
@@ -59,6 +71,8 @@
     "category": "Collectible",
     "buyPrice": 14,
     "sellPrice": 26,
+    "gridWidth": 1,
+    "gridHeight": 1,
     "description": "边角起毛却页码齐全的小人书，收藏客最爱淘。",
     "tags": ["collectible"]
   },
@@ -68,6 +82,8 @@
     "category": "Collectible",
     "buyPrice": 16,
     "sellPrice": 30,
+    "gridWidth": 1,
+    "gridHeight": 1,
     "description": "拧紧发条能在柜台上跳三下，漆色保存得还算鲜亮。",
     "tags": ["collectible"]
   },
@@ -77,6 +93,8 @@
     "category": "Collectible",
     "buyPrice": 30,
     "sellPrice": 48,
+    "gridWidth": 2,
+    "gridHeight": 2,
     "description": "夹着几十张八九十年代的实寄邮票。",
     "tags": ["collectible"]
   },
@@ -86,6 +104,8 @@
     "category": "Material",
     "buyPrice": 20,
     "sellPrice": 28,
+    "gridWidth": 2,
+    "gridHeight": 2,
     "description": "旋钮松动、只剩沙沙电流声，找老师傅配零件还能修好。",
     "tags": ["material", "quest_radio"]
   },
@@ -95,6 +115,8 @@
     "category": "Material",
     "buyPrice": 12,
     "sellPrice": 20,
+    "gridWidth": 1,
+    "gridHeight": 1,
     "description": "拆机攒下的常用电子零件，修收音机和手电都用得上。",
     "tags": ["material"]
   },
@@ -104,6 +126,8 @@
     "category": "Appliance",
     "buyPrice": 55,
     "sellPrice": 95,
+    "gridWidth": 2,
+    "gridHeight": 2,
     "description": "波段清晰，夜里能清楚收到省台评书和晚间新闻。",
     "tags": ["appliance", "quest_radio_fixed"]
   },
@@ -113,6 +137,8 @@
     "category": "Material",
     "buyPrice": 14,
     "sellPrice": 22,
+    "gridWidth": 2,
+    "gridHeight": 1,
     "description": "耐穿的本色棉布和纳鞋底用的麻线。",
     "tags": ["material"]
   },
@@ -122,6 +148,8 @@
     "category": "Daily",
     "buyPrice": 35,
     "sellPrice": 58,
+    "gridWidth": 2,
+    "gridHeight": 1,
     "description": "镇西裁缝婆婆纳出的千层底，轻便跟脚，镇上抢手货。",
     "tags": ["daily", "crafted"]
   },
@@ -131,6 +159,8 @@
     "category": "Memorial",
     "buyPrice": 0,
     "sellPrice": 0,
+    "gridWidth": 1,
+    "gridHeight": 1,
     "isMemorial": true,
     "description": "表盖磨得发亮，老伯生前每次来买糖都要掏出来对对时辰。",
     "tags": ["memorial", "sidequest_1"]
@@ -141,6 +171,8 @@
     "category": "Memorial",
     "buyPrice": 0,
     "sellPrice": 0,
+    "gridWidth": 1,
+    "gridHeight": 1,
     "isMemorial": true,
     "description": "老伯儿子送来留在柜台后的念想，像老人还在隔日坐着喝茶。",
     "tags": ["memorial", "sidequest_1"]

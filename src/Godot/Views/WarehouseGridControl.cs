@@ -277,7 +277,7 @@ public partial class WarehouseGridControl : Control
     {
         var boardRect = new Rect2(Vector2.Zero, Size);
         DrawRect(boardRect, ShopTheme.GridBoardBg);
-        DrawRect(boardRect, ShopTheme.StageRule, false, 1f);
+        DrawRect(boardRect, ShopTheme.PaperRuleStrong, false, 1f);
 
         // 1. Draw recessed empty shelf cells
         float pitch = _cellSize + CellGap;
@@ -296,7 +296,7 @@ public partial class WarehouseGridControl : Control
                 DrawLine(
                     cellRect.Position + new Vector2(1, 1),
                     cellRect.Position + new Vector2(cellRect.Size.X - 1, 1),
-                    new Color(0f, 0f, 0f, 0.25f),
+                    new Color(0f, 0f, 0f, 0.07f),
                     1f);
             }
         }
@@ -366,28 +366,13 @@ public partial class WarehouseGridControl : Control
                     new Color(ShopTheme.InkSecondary.R, ShopTheme.InkSecondary.G, ShopTheme.InkSecondary.B, alpha));
             }
 
-            // Multi-cell size micro-tag (top-left) so 1x2 / 2x1 / 2x2 is immediately scannable
-            if (item.Width > 1 || item.Height > 1)
-            {
-                var tagRect = new Rect2(rect.Position + new Vector2(2, 2), new Vector2(26, 13));
-                DrawRect(tagRect, new Color(0.14f, 0.10f, 0.07f, 0.78f * alpha));
-                DrawString(
-                    ShopTheme.FontSemibold,
-                    tagRect.Position + new Vector2(0, 10.5f),
-                    $"{item.Width}×{item.Height}",
-                    HorizontalAlignment.Center,
-                    tagRect.Size.X,
-                    9,
-                    new Color(ShopTheme.StageInk.R, ShopTheme.StageInk.G, ShopTheme.StageInk.B, alpha));
-            }
-
             // Sell price micro-tag (bottom-right)
             if (def.SellPrice > 0)
             {
                 string priceText = $"¥{def.SellPrice}";
                 float tagW = priceText.Length >= 3 ? 28f : 22f;
                 var priceRect = new Rect2(rect.End - new Vector2(tagW + 1, 14), new Vector2(tagW, 13));
-                DrawRect(priceRect, new Color(0.12f, 0.08f, 0.06f, 0.84f * alpha));
+                DrawRect(priceRect, new Color(ShopTheme.PaperBg.R, ShopTheme.PaperBg.G, ShopTheme.PaperBg.B, 0.90f * alpha));
                 DrawString(
                     ShopTheme.FontSemibold,
                     priceRect.Position + new Vector2(0, 10.5f),
@@ -395,7 +380,7 @@ public partial class WarehouseGridControl : Control
                     HorizontalAlignment.Center,
                     priceRect.Size.X,
                     10,
-                    new Color(ShopTheme.StageInkBrass.R, ShopTheme.StageInkBrass.G, ShopTheme.StageInkBrass.B, alpha));
+                    new Color(ShopTheme.InkSecondary.R, ShopTheme.InkSecondary.G, ShopTheme.InkSecondary.B, alpha));
             }
 
             // Subtle demand match corner pip during Sell visits

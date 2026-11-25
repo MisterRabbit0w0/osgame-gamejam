@@ -11,7 +11,7 @@ public partial class TrashBinControl : Control
 
     public override void _Ready()
     {
-        CustomMinimumSize = new Vector2(96, 124);
+        CustomMinimumSize = new Vector2(52, 62);
         SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
         MouseFilter = MouseFilterEnum.Stop;
     }
@@ -83,10 +83,10 @@ public partial class TrashBinControl : Control
 
         // Draw crisp flat-shaded 1990s metal shop wastebin in center
         float cx = Size.X * 0.5f;
-        float binTopY = 40f;
-        float binBotY = 88f;
-        float topHalfW = 22f;
-        float botHalfW = 16f;
+        float binTopY = 16f;
+        float binBotY = 45f;
+        float topHalfW = 13f;
+        float botHalfW = 10f;
 
         Color metalFill = _dropHover ? new Color("9E3D31") : new Color("7D6B5B");
         Color metalDark = _dropHover ? new Color("6D231A") : new Color("534336");
@@ -109,10 +109,10 @@ public partial class TrashBinControl : Control
         // Corrugated vertical ribs
         for (int i = -1; i <= 1; i++)
         {
-            float tx = cx + i * 9f;
-            float bx = cx + i * 6.5f;
-            DrawLine(new Vector2(tx, binTopY + 6f), new Vector2(bx, binBotY - 5f), metalDark, 1.5f, true);
-            DrawLine(new Vector2(tx + 1.5f, binTopY + 6f), new Vector2(bx + 1.5f, binBotY - 5f), metalLight, 1f, true);
+            float tx = cx + i * 5.5f;
+            float bx = cx + i * 4f;
+            DrawLine(new Vector2(tx, binTopY + 3f), new Vector2(bx, binBotY - 3f), metalDark, 1f, true);
+            DrawLine(new Vector2(tx + 1f, binTopY + 3f), new Vector2(bx + 1f, binBotY - 3f), metalLight, 1f, true);
         }
 
         // Top rim lip
@@ -153,8 +153,8 @@ public partial class TrashBinControl : Control
         // Crisp label underneath
         DrawString(
             _dropHover ? ShopTheme.FontSemibold : ShopTheme.FontRegular,
-            new Vector2(0, Size.Y - 12f),
-            _dropHover ? "丢弃" : "垃圾桶",
+            new Vector2(0, Size.Y - 11f),
+            _dropHover ? "丢弃" : "废品筐",
             HorizontalAlignment.Center,
             Size.X,
             13,

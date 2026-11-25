@@ -65,7 +65,7 @@ public partial class OverlaysView : Control
         ShopTheme.FillParent(this);
         Visible = false;
 
-        _scrim = new ColorRect { Color = new Color(0.06f, 0.04f, 0.03f, 0.62f) };
+        _scrim = new ColorRect { Color = new Color(0.20f, 0.15f, 0.10f, 0.34f) };
         _scrim.GuiInput += OnScrimGuiInput;
         AddChild(_scrim);
         ShopTheme.FillParent(_scrim);
@@ -79,7 +79,8 @@ public partial class OverlaysView : Control
 
         _modalCard = new PanelContainer
         {
-            CustomMinimumSize = new Vector2(920, 540)
+            CustomMinimumSize = new Vector2(920, 540),
+            Modulate = new Color(1f, 1f, 1f, 0.97f)
         };
         center.AddChild(_modalCard);
 
@@ -95,7 +96,7 @@ public partial class OverlaysView : Control
         _tabBar.AddThemeConstantOverride("separation", 6);
         header.AddChild(_tabBar);
 
-        _singleTitleLabel = ShopTheme.MakeHeading("", 21, ShopTheme.Ink);
+        _singleTitleLabel = ShopTheme.MakeHeading("", 20, ShopTheme.Ink);
         header.AddChild(_singleTitleLabel);
 
         header.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
@@ -219,6 +220,7 @@ public partial class OverlaysView : Control
     {
         _mode = mode;
         Visible = mode != OverlayMode.None;
+        Opened?.Invoke();
         _scroll.ScrollVertical = 0;
 
         if (mode == OverlayMode.Newspaper && !_session.State.Story.ReadPaperDays.Contains(_session.State.Day))
@@ -244,12 +246,16 @@ public partial class OverlaysView : Control
         }
     }
 
+    public event Action? Opened;
+    public event Action? Closed;
+
     public void Close()
     {
         if (_mode == OverlayMode.Settlement) return;
         _overlayDrag?.CancelDrag();
         _mode = OverlayMode.None;
         Visible = false;
+        Closed?.Invoke();
     }
 
     public void ForceClose()
@@ -257,6 +263,7 @@ public partial class OverlaysView : Control
         _overlayDrag?.CancelDrag();
         _mode = OverlayMode.None;
         Visible = false;
+        Closed?.Invoke();
     }
 
     public void Refresh()
@@ -295,7 +302,7 @@ public partial class OverlaysView : Control
             _modalCard.AddThemeStyleboxOverride(
                 "panel",
                 ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRuleStrong, 24, 18, 18, 24, 1, ShopTheme.RadiusPanel, withShadow: true));
-            ShopTheme.StyleStageButton(_closeBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 13);
+            ShopTheme.StyleStageButton(_closeBtn, active: false, padH: 12, padV: 4, fontSize: 16);
             _headerRule.Color = ShopTheme.StageRule;
         }
         else if (isSettlement)
@@ -305,7 +312,7 @@ public partial class OverlaysView : Control
             _modalCard.AddThemeStyleboxOverride(
                 "panel",
                 ShopTheme.MakePanelPadding(ShopTheme.PaperBg, ShopTheme.PaperRuleStrong, 24, 20, 20, 24, 1, ShopTheme.RadiusPanel, withShadow: true));
-            ShopTheme.StylePaperButton(_closeBtn, 12, 4, 13);
+            ShopTheme.StylePaperButton(_closeBtn, 12, 4, 15);
             _headerRule.Color = ShopTheme.PaperRuleStrong;
         }
         else if (isReading)
@@ -316,7 +323,7 @@ public partial class OverlaysView : Control
             _modalCard.AddThemeStyleboxOverride(
                 "panel",
                 ShopTheme.MakePanelPadding(ShopTheme.PaperBg, ShopTheme.PaperRuleStrong, 28, 20, 26, 28, 1, ShopTheme.RadiusSmall, withShadow: true));
-            ShopTheme.StylePaperButton(_closeBtn, 12, 4, 13);
+            ShopTheme.StylePaperButton(_closeBtn, 12, 4, 15);
             _headerRule.Color = ShopTheme.PaperRuleStrong;
         }
         else
@@ -326,11 +333,11 @@ public partial class OverlaysView : Control
             _modalCard.AddThemeStyleboxOverride(
                 "panel",
                 ShopTheme.MakePanelPadding(ShopTheme.PaperBg, ShopTheme.PaperRuleStrong, 22, 18, 18, 22, 1, ShopTheme.RadiusPanel, withShadow: true));
-            ShopTheme.StylePaperButton(_closeBtn, 12, 4, 13);
+            ShopTheme.StylePaperButton(_closeBtn, 12, 4, 15);
             _headerRule.Color = ShopTheme.PaperRuleStrong;
         }
 
-        _tabBar.Visible = isTabbedWorkbench;
+        _tabBar.Visible = false;
         _singleTitleLabel.Visible = !isTabbedWorkbench && _mode != OverlayMode.Newspaper;
         _singleTitleLabel.AddThemeFontOverride("font", isSettlement ? ShopTheme.SettlementTitleFont : ShopTheme.FontSemibold);
         _singleTitleLabel.AddThemeFontSizeOverride("font_size", isSettlement ? 26 : 21);
@@ -448,7 +455,7 @@ public partial class OverlaysView : Control
         leftHead.AddThemeConstantOverride("separation", 10);
         leftCol.AddChild(leftHead);
 
-        leftHead.AddChild(ShopTheme.MakeHeading($"仓库 {st.WarehouseWidth}×{st.WarehouseHeight}", 15, ShopTheme.Ink));
+        leftHead.AddChild(ShopTheme.MakeHeading($"仓库 {st.WarehouseWidth}×{st.WarehouseHeight}", 16, ShopTheme.Ink));
         leftHead.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
         if (st.PendingDeliveryItemIds.Count > 0)
@@ -465,7 +472,7 @@ public partial class OverlaysView : Control
             leftHead.AddChild(drainBtn);
         }
 
-        var capLbl = ShopTheme.MakeLabel($"{usedCells}/{totalCells}格 · {st.WarehouseItems.Count}件", 13, ShopTheme.InkSecondary);
+        var capLbl = ShopTheme.MakeLabel($"{usedCells}/{totalCells}格 · {st.WarehouseItems.Count}件", 14, ShopTheme.InkSecondary);
         capLbl.VerticalAlignment = VerticalAlignment.Center;
         leftHead.AddChild(capLbl);
 
@@ -503,11 +510,11 @@ public partial class OverlaysView : Control
         rightCol.AddChild(summaryRow);
 
         var memorials = _session.GetMemorialItems();
-        summaryRow.AddChild(ShopTheme.MakeHeading($"估值 ¥{totalSellValue}", 15, ShopTheme.Ink));
-        summaryRow.AddChild(ShopTheme.MakeLabel($"商品 {st.TotalOwnedItemCount} 件", 13, ShopTheme.InkSecondary));
+        summaryRow.AddChild(ShopTheme.MakeHeading($"估值 ¥{totalSellValue}", 16, ShopTheme.Ink));
+        summaryRow.AddChild(ShopTheme.MakeLabel($"商品 {st.TotalOwnedItemCount} 件", 14, ShopTheme.InkSecondary));
         if (memorials.Count > 0)
         {
-            summaryRow.AddChild(ShopTheme.MakeLabel($"留念库 {memorials.Count} 件", 13, ShopTheme.InkMuted));
+            summaryRow.AddChild(ShopTheme.MakeLabel($"留念库 {memorials.Count} 件", 14, ShopTheme.InkMuted));
         }
 
         var counterRow = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -547,10 +554,10 @@ public partial class OverlaysView : Control
         _overlayInspectName = ShopTheme.MakeHeading("—", 16, ShopTheme.Ink);
         inspectPanel.AddChild(_overlayInspectName);
 
-        _overlayInspectPrice = ShopTheme.MakeLabel("", 13, ShopTheme.InkSecondary);
+        _overlayInspectPrice = ShopTheme.MakeLabel("", 14, ShopTheme.InkSecondary);
         inspectPanel.AddChild(_overlayInspectPrice);
 
-        _overlayInspectDesc = ShopTheme.MakeLabel("", 13, ShopTheme.InkMuted);
+        _overlayInspectDesc = ShopTheme.MakeLabel("", 14, ShopTheme.InkMuted);
         _overlayInspectDesc.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         inspectPanel.AddChild(_overlayInspectDesc);
 
@@ -613,10 +620,10 @@ public partial class OverlaysView : Control
 
                 var metaCol = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
                 metaCol.AddThemeConstantOverride("separation", 1);
-                var nameLbl = ShopTheme.MakeLabel(def.Name, 13, ShopTheme.Ink);
+                var nameLbl = ShopTheme.MakeLabel(def.Name, 14, ShopTheme.Ink);
                 nameLbl.MouseFilter = MouseFilterEnum.Ignore;
                 metaCol.AddChild(nameLbl);
-                var dayLbl = ShopTheme.MakeLabel($"第 {entry.AcquiredDay} 日", 11, ShopTheme.InkMuted);
+                var dayLbl = ShopTheme.MakeLabel($"第 {entry.AcquiredDay} 日", 12, ShopTheme.InkMuted);
                 dayLbl.MouseFilter = MouseFilterEnum.Ignore;
                 metaCol.AddChild(dayLbl);
                 mRow.AddChild(metaCol);
@@ -719,7 +726,7 @@ public partial class OverlaysView : Control
 
         if (active.Count > 0)
         {
-            _contentBox.AddChild(ShopTheme.MakeHeading("在途委托", 15, ShopTheme.Ink));
+            _contentBox.AddChild(ShopTheme.MakeHeading("在途委托", 16, ShopTheme.Ink));
             _contentBox.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRule, 1));
 
             foreach (var c in active)
@@ -744,11 +751,11 @@ public partial class OverlaysView : Control
                     hbox.AddChild(ShopTheme.MakeItemIconWidget(outItem.Id, outItem.Name, 36));
                 }
 
-                var titleLbl = ShopTheme.MakeHeading(outItem?.Name ?? recipe?.Title ?? c.RecipeId, 15, ShopTheme.Ink);
+                var titleLbl = ShopTheme.MakeHeading(outItem?.Name ?? recipe?.Title ?? c.RecipeId, 16, ShopTheme.Ink);
                 titleLbl.SizeFlagsHorizontal = SizeFlags.ExpandFill;
                 hbox.AddChild(titleLbl);
 
-                var craftsmanLbl = ShopTheme.MakeLabel(recipe?.CraftsmanName ?? "", 13, ShopTheme.InkMuted);
+                var craftsmanLbl = ShopTheme.MakeLabel(recipe?.CraftsmanName ?? "", 14, ShopTheme.InkMuted);
                 craftsmanLbl.VerticalAlignment = VerticalAlignment.Center;
                 hbox.AddChild(craftsmanLbl);
 
@@ -768,7 +775,7 @@ public partial class OverlaysView : Control
                 }
                 else
                 {
-                    var dueLbl = ShopTheme.MakeHeading($"第 {c.DueDay} 日交货 · 剩 {remain} 日", 13, ShopTheme.PineInk);
+                    var dueLbl = ShopTheme.MakeHeading($"第 {c.DueDay} 日交货 · 剩 {remain} 日", 14, ShopTheme.PineInk);
                     dueLbl.VerticalAlignment = VerticalAlignment.Center;
                     hbox.AddChild(dueLbl);
                 }
@@ -777,7 +784,7 @@ public partial class OverlaysView : Control
             _contentBox.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
         }
 
-        _contentBox.AddChild(ShopTheme.MakeHeading("可派委托", 15, ShopTheme.Ink));
+        _contentBox.AddChild(ShopTheme.MakeHeading("可派委托", 16, ShopTheme.Ink));
         _contentBox.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRule, 1));
 
         foreach (var recipe in _session.Commissions.GetAvailableRecipes(st, _session.Data))
@@ -811,15 +818,15 @@ public partial class OverlaysView : Control
             headerLine.AddThemeConstantOverride("separation", 10);
             leftCol.AddChild(headerLine);
 
-            headerLine.AddChild(ShopTheme.MakeHeading(outName, 17, ShopTheme.Ink));
+            headerLine.AddChild(ShopTheme.MakeHeading(outName, 16, ShopTheme.Ink));
             var meta = ShopTheme.MakeLabel(
                 $"售 ¥{outItem?.SellPrice ?? 0}  ·  工期 {recipe.LeadDays} 日  ·  {recipe.CraftsmanName}",
-                13,
+                14,
                 ShopTheme.InkSecondary);
             meta.VerticalAlignment = VerticalAlignment.Bottom;
             headerLine.AddChild(meta);
 
-            var desc = ShopTheme.MakeLabel(recipe.Description, 13, ShopTheme.InkMuted);
+            var desc = ShopTheme.MakeLabel(recipe.Description, 14, ShopTheme.InkMuted);
             desc.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             leftCol.AddChild(desc);
 
@@ -841,11 +848,11 @@ public partial class OverlaysView : Control
                 bool enough = own >= inp.Quantity;
 
                 var rLine = new HBoxContainer();
-                var nLbl = ShopTheme.MakeLabel(inName, 13, ShopTheme.InkSecondary);
+                var nLbl = ShopTheme.MakeLabel(inName, 14, ShopTheme.InkSecondary);
                 nLbl.SizeFlagsHorizontal = SizeFlags.ExpandFill;
                 rLine.AddChild(nLbl);
 
-                var qLbl = ShopTheme.MakeHeading($"{own} / {inp.Quantity}", 13, enough ? ShopTheme.PineInk : ShopTheme.DangerInk);
+                var qLbl = ShopTheme.MakeHeading($"{own} / {inp.Quantity}", 14, enough ? ShopTheme.PineInk : ShopTheme.DangerInk);
                 rLine.AddChild(qLbl);
                 reqCol.AddChild(rLine);
             }
@@ -853,11 +860,11 @@ public partial class OverlaysView : Control
             if (recipe.Fee > 0)
             {
                 var feeLine = new HBoxContainer();
-                var fKey = ShopTheme.MakeLabel("加工工费", 13, ShopTheme.InkMuted);
+                var fKey = ShopTheme.MakeLabel("加工工费", 14, ShopTheme.InkMuted);
                 fKey.SizeFlagsHorizontal = SizeFlags.ExpandFill;
                 feeLine.AddChild(fKey);
 
-                var fVal = ShopTheme.MakeHeading($"¥{recipe.Fee}", 13, st.Cash >= recipe.Fee ? ShopTheme.Ink : ShopTheme.DangerInk);
+                var fVal = ShopTheme.MakeHeading($"¥{recipe.Fee}", 14, st.Cash >= recipe.Fee ? ShopTheme.Ink : ShopTheme.DangerInk);
                 feeLine.AddChild(fVal);
                 reqCol.AddChild(feeLine);
             }
@@ -921,16 +928,31 @@ public partial class OverlaysView : Control
         mailPane.AddThemeConstantOverride("separation", 6);
         _splitHost.AddChild(mailPane);
 
-        mailPane.AddChild(ShopTheme.MakeHeading("柜台来信", 17, ShopTheme.Ink));
+        mailPane.AddChild(ShopTheme.MakeHeading("柜台来信", 16, ShopTheme.Ink));
         mailPane.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRuleStrong, 1));
 
-        var mailScroll = new ScrollContainer
+        // Host lets the scroll view keep its own size while edge fades sit on top of it,
+        // so long letters fade out instead of being sliced by the panel border.
+        var mailScrollHost = new Control
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        mailPane.AddChild(mailScrollHost);
+
+        var mailScroll = new ScrollContainer
+        {
+            AnchorLeft = 0f,
+            AnchorTop = 0f,
+            AnchorRight = 1f,
+            AnchorBottom = 1f,
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
         };
-        mailPane.AddChild(mailScroll);
+        mailScrollHost.AddChild(mailScroll);
+
+        mailScrollHost.AddChild(MakeScrollFade(top: true));
+        mailScrollHost.AddChild(MakeScrollFade(top: false));
 
         var mailPad = new MarginContainer
         {
@@ -963,6 +985,41 @@ public partial class OverlaysView : Control
         }
     }
 
+    private static Control MakeScrollFade(bool top)
+    {
+        var c = ShopTheme.PaperBg;
+        var gradient = new Gradient
+        {
+            Colors = new[]
+            {
+                new Color(c.R, c.G, c.B, top ? 1f : 0f),
+                new Color(c.R, c.G, c.B, top ? 0f : 1f)
+            },
+            Offsets = new[] { 0f, 1f }
+        };
+        var tex = new GradientTexture2D
+        {
+            Gradient = gradient,
+            FillFrom = new Vector2(0f, 0f),
+            FillTo = new Vector2(0f, 1f),
+            Width = 16,
+            Height = 24
+        };
+        return new TextureRect
+        {
+            Texture = tex,
+            StretchMode = TextureRect.StretchModeEnum.Scale,
+            AnchorLeft = 0f,
+            AnchorRight = 1f,
+            AnchorTop = top ? 0f : 1f,
+            AnchorBottom = top ? 0f : 1f,
+            OffsetTop = top ? 0f : -26f,
+            OffsetBottom = top ? 20f : 0f,
+            GrowVertical = top ? GrowDirection.End : GrowDirection.Begin,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+    }
+
     private void AddNewspaperContents(VBoxContainer page, int headlineSize, int bodySize)
     {
         var paper = _session.PressAndMail.GetTodayPaper(_session.State, _session.Data);
@@ -974,11 +1031,11 @@ public partial class OverlaysView : Control
         rulesBox.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRuleStrong, 1));
         page.AddChild(rulesBox);
 
-        var headline = ShopTheme.MakeHeading(paper.Headline, headlineSize, ShopTheme.Ink);
+        var headline = ShopTheme.MakeHeading(paper.Headline, headlineSize, ShopTheme.Ink, ShopTheme.FontSerif);
         headline.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         page.AddChild(headline);
 
-        var body = ShopTheme.MakeLabel(paper.Body, bodySize, ShopTheme.InkSecondary);
+        var body = ShopTheme.MakeLabel(paper.Body, bodySize, ShopTheme.InkSecondary, ShopTheme.FontSerif);
         body.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         body.SizeFlagsVertical = SizeFlags.ExpandFill;
         body.AddThemeConstantOverride("line_spacing", 5);
@@ -1071,7 +1128,7 @@ public partial class OverlaysView : Control
             top.AddChild(senderMeta);
         }
 
-        var bodyLbl = ShopTheme.MakeLabel(mail.Body, isReading ? 17 : 14, ShopTheme.InkSecondary);
+        var bodyLbl = ShopTheme.MakeLabel(mail.Body, isReading ? 17 : 14, ShopTheme.InkSecondary, ShopTheme.FontSerif);
         bodyLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         bodyLbl.AddThemeConstantOverride("line_spacing", isReading ? 8 : 4);
         mv.AddChild(bodyLbl);
@@ -1088,7 +1145,7 @@ public partial class OverlaysView : Control
             var attachedName = attachedDef?.Name ?? mail.AttachedItemId;
             footer.AddChild(ShopTheme.MakeItemIconWidget(mail.AttachedItemId, attachedName, 26));
             var attText = hasUnclaimed ? $"随信附物：{attachedName} · 待领" : $"随信附物：{attachedName} · 已收";
-            var attLbl = ShopTheme.MakeLabel(attText, 13, hasUnclaimed ? ShopTheme.StampRed : ShopTheme.InkMuted);
+            var attLbl = ShopTheme.MakeLabel(attText, 14, hasUnclaimed ? ShopTheme.StampRed : ShopTheme.InkMuted);
             attLbl.VerticalAlignment = VerticalAlignment.Center;
             footer.AddChild(attLbl);
         }
@@ -1129,7 +1186,7 @@ public partial class OverlaysView : Control
         tv.AddThemeConstantOverride("separation", 8);
         _splitHost.AddChild(tv);
 
-        tv.AddChild(ShopTheme.MakeHeading($"第 {st.Day} 日 · 今日流水", 17, ShopTheme.Ink));
+        tv.AddChild(ShopTheme.MakeHeading($"第 {st.Day} 日 · 今日流水", 16, ShopTheme.Ink));
         tv.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRuleStrong, 1));
         AddReceiptRow(tv, "已接待顾客", $"{today.CustomersServed} 客 / 成交 {today.TradesCompleted} 笔", ShopTheme.Ink);
         AddReceiptRow(tv, "期初现金", ShopTheme.FormatMoney(today.StartingCash), ShopTheme.Ink);
@@ -1167,15 +1224,15 @@ public partial class OverlaysView : Control
         hv.AddThemeConstantOverride("separation", 0);
         _splitHost.AddChild(hv);
 
-        hv.AddChild(ShopTheme.MakeHeading("往日账目", 17, ShopTheme.Ink));
+        hv.AddChild(ShopTheme.MakeHeading("往日账目", 16, ShopTheme.Ink));
         hv.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
 
         var colHead = new HBoxContainer();
-        colHead.AddChild(MakeFixedCell("日期", 72, ShopTheme.InkMuted, 12, HorizontalAlignment.Left));
-        colHead.AddChild(MakeExpandCell("接待与成交", ShopTheme.InkMuted, 12));
-        colHead.AddChild(MakeFixedCell("收支", 112, ShopTheme.InkMuted, 12, HorizontalAlignment.Right));
-        colHead.AddChild(MakeFixedCell("净收支", 76, ShopTheme.InkMuted, 12, HorizontalAlignment.Right));
-        colHead.AddChild(MakeFixedCell("打烊结余", 88, ShopTheme.InkMuted, 12, HorizontalAlignment.Right));
+        colHead.AddChild(MakeFixedCell("日期", 72, ShopTheme.InkMuted, 14, HorizontalAlignment.Left));
+        colHead.AddChild(MakeExpandCell("接待与成交", ShopTheme.InkMuted, 14));
+        colHead.AddChild(MakeFixedCell("收支", 112, ShopTheme.InkMuted, 14, HorizontalAlignment.Right));
+        colHead.AddChild(MakeFixedCell("净收支", 76, ShopTheme.InkMuted, 14, HorizontalAlignment.Right));
+        colHead.AddChild(MakeFixedCell("打烊结余", 88, ShopTheme.InkMuted, 14, HorizontalAlignment.Right));
         hv.AddChild(colHead);
         hv.AddChild(new Control { CustomMinimumSize = new Vector2(0, 4) });
         hv.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRuleStrong, 1));
@@ -1262,7 +1319,7 @@ public partial class OverlaysView : Control
     {
         if (_history is null || _history.Entries.Count == 0)
         {
-            _contentBox.AddChild(ShopTheme.MakeLabel("暂无对话记录。", 15, ShopTheme.StageInkMuted));
+            _contentBox.AddChild(ShopTheme.MakeLabel("暂无对话记录。", 16, ShopTheme.StageInkMuted));
             return;
         }
 
@@ -1302,7 +1359,7 @@ public partial class OverlaysView : Control
                 _ => entry.Speaker == "阿林" ? ShopTheme.StageInkBrass : ShopTheme.StageInk
             };
 
-            var spk = ShopTheme.MakeHeading(entry.Speaker, 15, spkColor);
+            var spk = ShopTheme.MakeHeading(entry.Speaker, 16, spkColor);
             spk.CustomMinimumSize = new Vector2(88, 0);
             spk.SizeFlagsVertical = SizeFlags.ShrinkBegin;
             hbox.AddChild(spk);
@@ -1373,9 +1430,9 @@ public partial class OverlaysView : Control
         var noteCol = new VBoxContainer();
         noteCol.AddThemeConstantOverride("separation", 3);
         noteBox.AddChild(noteCol);
-        noteCol.AddChild(ShopTheme.MakeLabel("今日手记", 12, ShopTheme.InkMuted));
+        noteCol.AddChild(ShopTheme.MakeLabel("今日手记", 14, ShopTheme.InkMuted));
 
-        var reflect = ShopTheme.MakeLabel(_session.GetSonEveningReflection(), 14, ShopTheme.InkSecondary);
+        var reflect = ShopTheme.MakeLabel(_session.GetSonEveningReflection(), 16, ShopTheme.InkSecondary);
         reflect.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         reflect.AddThemeConstantOverride("line_spacing", 3);
         noteCol.AddChild(reflect);
@@ -1408,14 +1465,14 @@ public partial class OverlaysView : Control
     {
         var row = new HBoxContainer();
         var kLbl = bold
-            ? ShopTheme.MakeHeading(key, 16, ShopTheme.Ink)
-            : ShopTheme.MakeLabel(key, 14, ShopTheme.InkSecondary);
+            ? ShopTheme.MakeHeading(key, 20, ShopTheme.Ink)
+            : ShopTheme.MakeLabel(key, 16, ShopTheme.InkSecondary);
         kLbl.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         row.AddChild(kLbl);
 
         var vLbl = bold
             ? ShopTheme.MakeHeading(val, 20, valColor)
-            : ShopTheme.MakeHeading(val, 15, valColor);
+            : ShopTheme.MakeHeading(val, 16, valColor);
         vLbl.HorizontalAlignment = HorizontalAlignment.Right;
         row.AddChild(vLbl);
 

@@ -114,12 +114,12 @@ public partial class SaveLoadView : Control
         _modeTabs.AddChild(_saveTabBtn);
         _modeTabs.AddChild(_loadTabBtn);
 
-        _titleHeading = ShopTheme.MakeHeading("读档", 21, ShopTheme.StageInk);
+        _titleHeading = ShopTheme.MakeHeading("读档", 20, ShopTheme.StageInk);
         header.AddChild(_titleHeading);
 
         header.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
-        _currentChip = ShopTheme.MakeLabel("", 13, ShopTheme.StageInkMuted);
+        _currentChip = ShopTheme.MakeLabel("", 14, ShopTheme.StageInkMuted);
         _currentChip.VerticalAlignment = VerticalAlignment.Center;
         header.AddChild(_currentChip);
 
@@ -130,7 +130,7 @@ public partial class SaveLoadView : Control
             CustomMinimumSize = new Vector2(60, 32),
             FocusMode = FocusModeEnum.None
         };
-        ShopTheme.StyleStageButton(_closeBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 13);
+        ShopTheme.StyleStageButton(_closeBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 14);
         _closeBtn.Pressed += Close;
         header.AddChild(_closeBtn);
 
@@ -327,7 +327,7 @@ public partial class SaveLoadView : Control
 
             emptyRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
-            var emptyLbl = ShopTheme.MakeLabel("空档位", 13, ShopTheme.StageInkMuted);
+            var emptyLbl = ShopTheme.MakeLabel("空档位", 14, ShopTheme.StageInkMuted);
             emptyLbl.VerticalAlignment = VerticalAlignment.Center;
             emptyRow.AddChild(emptyLbl);
             return;
@@ -343,7 +343,7 @@ public partial class SaveLoadView : Control
             title.VerticalAlignment = VerticalAlignment.Center;
             corruptRow.AddChild(title);
 
-            var errLbl = ShopTheme.MakeHeading("存档损坏", 13, new Color("E06B58"));
+            var errLbl = ShopTheme.MakeHeading("存档损坏", 14, new Color("E06B58"));
             errLbl.VerticalAlignment = VerticalAlignment.Center;
             corruptRow.AddChild(errLbl);
 
@@ -373,7 +373,7 @@ public partial class SaveLoadView : Control
         topRow.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 12));
         topRow.AddChild(ShopTheme.MakeHeading($"第 {meta.Day} / {meta.TotalDays} 日", 14, ShopTheme.StageInk));
 
-        var phaseLbl = ShopTheme.MakeLabel(GameSaveService.FormatPhaseLabel(meta), 13, ShopTheme.StageInkMuted);
+        var phaseLbl = ShopTheme.MakeLabel(GameSaveService.FormatPhaseLabel(meta), 14, ShopTheme.StageInkMuted);
         phaseLbl.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         phaseLbl.ClipText = true;
         phaseLbl.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
@@ -475,7 +475,7 @@ public partial class SaveLoadView : Control
             midRow.AddThemeConstantOverride("separation", 8);
             col.AddChild(midRow);
 
-            midRow.AddChild(ShopTheme.MakeHeading($"第 {meta.Day} / {meta.TotalDays} 日", 15, ShopTheme.StageInk));
+            midRow.AddChild(ShopTheme.MakeHeading($"第 {meta.Day} / {meta.TotalDays} 日", 16, ShopTheme.StageInk));
 
             var phaseLbl = ShopTheme.MakeLabel(GameSaveService.FormatPhaseLabel(meta), 12, ShopTheme.StageInkMuted);
             phaseLbl.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -486,11 +486,11 @@ public partial class SaveLoadView : Control
         }
         else if (slot.IsCorrupted)
         {
-            col.AddChild(ShopTheme.MakeHeading("存档损坏", 13, new Color("E06B58")));
+            col.AddChild(ShopTheme.MakeHeading("存档损坏", 14, new Color("E06B58")));
         }
         else
         {
-            col.AddChild(ShopTheme.MakeLabel("空档位", 13, ShopTheme.StageInkMuted));
+            col.AddChild(ShopTheme.MakeLabel("空档位", 14, ShopTheme.StageInkMuted));
         }
 
         col.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });

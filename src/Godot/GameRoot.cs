@@ -77,6 +77,8 @@ public partial class GameRoot : Control
             IsBlockedByTopModal = () => _settingsView.IsOpen || _saveLoadView.IsOpen
         };
         _overlaysView.Bind(_session, _history);
+        _overlaysView.Opened += () => _shopView.SetActiveOverlay(_overlaysView.CurrentMode);
+        _overlaysView.Closed += () => _shopView.SetActiveOverlay(OverlayMode.None);
 
         _shopView = new ShopView
         {
@@ -85,13 +87,13 @@ public partial class GameRoot : Control
         };
         _shopView.Bind(_session);
         _settingsService.SettingsChanged += _shopView.ApplySettings;
-        _shopView.OpenInventoryRequested += () => _overlaysView.Open(OverlayMode.Inventory);
-        _shopView.OpenCommissionsRequested += () => _overlaysView.Open(OverlayMode.Commissions);
-        _shopView.OpenPaperMailRequested += () => _overlaysView.Open(OverlayMode.PaperAndMail);
-        _shopView.OpenNewspaperRequested += () => _overlaysView.Open(OverlayMode.Newspaper);
-        _shopView.OpenLettersRequested += () => _overlaysView.Open(OverlayMode.Letters);
-        _shopView.OpenLedgerRequested += () => _overlaysView.Open(OverlayMode.Ledger);
-        _shopView.OpenBacklogRequested += () => _overlaysView.Open(OverlayMode.Backlog);
+        _shopView.OpenInventoryRequested += () => OpenOverlay(OverlayMode.Inventory);
+        _shopView.OpenCommissionsRequested += () => OpenOverlay(OverlayMode.Commissions);
+        _shopView.OpenPaperMailRequested += () => OpenOverlay(OverlayMode.PaperAndMail);
+        _shopView.OpenNewspaperRequested += () => OpenOverlay(OverlayMode.Newspaper);
+        _shopView.OpenLettersRequested += () => OpenOverlay(OverlayMode.Letters);
+        _shopView.OpenLedgerRequested += () => OpenOverlay(OverlayMode.Ledger);
+        _shopView.OpenBacklogRequested += () => OpenOverlay(OverlayMode.Backlog);
         _shopView.OpenSettingsRequested += OpenInGameSettings;
         _shopView.SaveRequested += () => OpenInGameSaveLoad(SaveLoadMode.Save);
         _shopView.ChoiceSelectedForLog += text =>
@@ -109,6 +111,7 @@ public partial class GameRoot : Control
         AddChild(_saveLoadView);
 
         _settingsService.Initialize();
+        Sfx.Init(this);
         ShowTitle();
 
         // Headless/CLI smoke test hook for automated verification via Godot runtime
@@ -185,6 +188,7 @@ public partial class GameRoot : Control
         _saveLoadView.Close();
         _settingsView.Close();
         _overlaysView.ForceClose();
+        _shopView.SetActiveOverlay(OverlayMode.None);
         _saveService.ClearActiveManualSlot();
         _shopView.ResetSceneState();
         _history.Clear();
@@ -201,11 +205,19 @@ public partial class GameRoot : Control
         }
     }
 
+    private void OpenOverlay(OverlayMode mode)
+    {
+        Sfx.Play("paper", -8f);
+        _overlaysView.Open(mode);
+        _shopView.SetActiveOverlay(_overlaysView.IsOpen ? _overlaysView.CurrentMode : OverlayMode.None);
+    }
+
     private void ShowTitle()
     {
         _saveLoadView.Close();
         _settingsView.Close();
         _overlaysView.ForceClose();
+        _shopView.SetActiveOverlay(OverlayMode.None);
         _shopView.ResetSceneState();
         _titleView.Visible = true;
         _shopView.Visible = false;
@@ -270,6 +282,7 @@ public partial class GameRoot : Control
                 _titleView.Visible = false;
                 _shopView.Visible = false;
                 _overlaysView.ForceClose();
+        _shopView.SetActiveOverlay(OverlayMode.None);
                 _endingView.Visible = true;
                 _endingView.ShowEnding(_session);
                 RefreshSaveEntryPoints();
@@ -314,6 +327,7 @@ public partial class GameRoot : Control
         _saveLoadView.Close();
         _settingsView.Close();
         _overlaysView.ForceClose();
+        _shopView.SetActiveOverlay(OverlayMode.None);
         _shopView.ResetSceneState();
         _history.Clear();
         _lastAutoSavedDay = loaded.Day;
@@ -735,6 +749,7 @@ public partial class GameRoot : Control
         _endingView.Visible = false;
         _titleView.Visible = false;
         _overlaysView.ForceClose();
+        _shopView.SetActiveOverlay(OverlayMode.None);
         _saveLoadView.Close();
         _settingsView.Close();
         _shopView.Visible = true;
@@ -828,10 +843,10 @@ public partial class GameRoot : Control
                          _session.State.CurrentCustomerIndex == 1,
                 "Buying places item on counter and advances customer")) return false;
 
-        // 3. Second TradeSellToShop while counter occupied -> button disabled with '柜台已满' & Core returns CounterOccupied
+        // 3. Second TradeSellToShop while counter occupied -> primary button stores counter item into warehouse
         var buyBtn2 = _shopView.FindChild("TradePrimaryButton", owned: false) as Button;
-        if (!AssertCheck(buyBtn2 is not null && buyBtn2.Disabled && buyBtn2.Text == "柜台已满",
-                $"Buy disabled when counter occupied (got '{buyBtn2?.Text}')")) return false;
+        if (!AssertCheck(buyBtn2 is not null && !buyBtn2.Disabled && buyBtn2.Text == "收进仓库",
+                $"Primary button stores counter item when occupied (got '{buyBtn2?.Text}')")) return false;
         if (!AssertCheck(_session.BuyFromCurrentCustomer().ErrorCode == ActionErrorCode.CounterOccupied,
                 "Core blocks buying when counter occupied")) return false;
 
@@ -912,6 +927,7 @@ public partial class GameRoot : Control
                          _overlaysView.OverlayTrashBin is not null,
                 "Inventory overlay mounts interactive WarehouseGrid, CounterSlot, and TrashBin")) return false;
         _overlaysView.Close();
+        _shopView.SetActiveOverlay(OverlayMode.None);
 
         // 10. Verify separate Memorial Vault: never occupies warehouse cells or counter (even when 6x5 warehouse is 100% full & counter occupied)
         _session.State.WarehouseItems.Clear();
@@ -980,6 +996,7 @@ public partial class GameRoot : Control
                          overlayMemFlow is not null && overlayMemFlow.GetChildCount() == 2,
                 "Memorials render in OverlaysView Inventory dedicated vault")) return false;
         _overlaysView.Close();
+        _shopView.SetActiveOverlay(OverlayMode.None);
         return true;
     }
 
@@ -1132,6 +1149,7 @@ public partial class GameRoot : Control
         await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "02a_morning_newspaper.png"));
         _overlaysView.Close();
+        _shopView.SetActiveOverlay(OverlayMode.None);
 
         if (!OpenCounterOverlayForCapture("Letters", OverlayMode.Letters)) return;
         var letter = _session.PressAndMail.GetAvailableMails(_session.State, _session.Data).Single();
@@ -1141,11 +1159,13 @@ public partial class GameRoot : Control
         await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "02b_morning_letter.png"));
         _overlaysView.Close();
+        _shopView.SetActiveOverlay(OverlayMode.None);
 
         if (!OpenCounterOverlayForCapture("Commissions", OverlayMode.Commissions)) return;
         await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "02c_morning_commissions.png"));
         _overlaysView.Close();
+        _shopView.SetActiveOverlay(OverlayMode.None);
 
         _session.OpenShopForToday();
         // Day 1 Slot #1 is Wang Aunt's opening dialogue whose 'start' node is linear -> advance to its choice node
@@ -1227,6 +1247,7 @@ public partial class GameRoot : Control
 
         // Finish Day 1 to inspect Settlement + Day 2 Ledger with real history
         _overlaysView.Close();
+        _shopView.SetActiveOverlay(OverlayMode.None);
         int finishGuard = 0;
         while (_session.State.Phase == GamePhase.CustomerServe && finishGuard++ < 30)
         {
@@ -1270,6 +1291,7 @@ public partial class GameRoot : Control
 
         // Capture Good Ending & Bankruptcy Ending views
         _overlaysView.Close();
+        _shopView.SetActiveOverlay(OverlayMode.None);
         _shopView.Visible = false;
         _endingView.Visible = true;
         _session.State.Day = 20;
@@ -1360,7 +1382,8 @@ public partial class GameRoot : Control
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "13_grid_buy_empty_counter.png"));
 
         // Buy malted_milk -> lands on Counter Slot! Visit 1 (TradeSellToShop) is now blocked ('柜台已满')!
-        _session.BuyFromCurrentCustomer();
+        // Go through the real button so the transaction beat (seal + flying delta) is exercised.
+        await PressTradePrimary();
         await WaitFrames(3);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "13b_grid_buy_counter_occupied.png"));
 
@@ -1383,6 +1406,7 @@ public partial class GameRoot : Control
         await WaitFrames(3);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "16_overlay_grid_inventory.png"));
         _overlaysView.Close();
+        _shopView.SetActiveOverlay(OverlayMode.None);
 
         // Dedicated Separate Memorial Vault showcase: 0/30 warehouse cells used, Counter empty, 2 memorials in separate vault
         _session.State.WarehouseItems.Clear();
@@ -1398,6 +1422,7 @@ public partial class GameRoot : Control
         await WaitFrames(3);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "16c_memorial_vault_zero_cells_overlay.png"));
         _overlaysView.Close();
+        _shopView.SetActiveOverlay(OverlayMode.None);
 
         // Stress 3-choice dialogue with unavailable cash/item reasons (sq1_oldman_regular on Day 2)
         _session.StartNewGame(1995);
@@ -1432,6 +1457,7 @@ public partial class GameRoot : Control
 
         // Capture pure-narration + 3-choice AVG scene (sq3_zhou_steal :: decide)
         _overlaysView.Close();
+        _shopView.SetActiveOverlay(OverlayMode.None);
         _session.State.Cash = 50;
         _session.State.TodayQueue = new List<CustomerVisit>
         {
@@ -1454,6 +1480,14 @@ public partial class GameRoot : Control
         GD.Print($"[Capture] Saved screenshots to {outDir}");
         CleanupTempRunSaveDir();
         GetTree().Quit(0);
+    }
+
+    private async System.Threading.Tasks.Task PressTradePrimary()
+    {
+        if (_shopView.FindChild("TradePrimaryButton", recursive: true, owned: false) is not Button btn) return;
+        if (btn.Disabled) return;
+        btn.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(2);
     }
 
     private async System.Threading.Tasks.Task WaitFrames(int count)

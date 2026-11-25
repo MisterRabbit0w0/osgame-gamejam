@@ -113,7 +113,7 @@ public partial class SettingsView : Control
         header.AddThemeConstantOverride("separation", 8);
         root.AddChild(header);
 
-        header.AddChild(ShopTheme.MakeHeading("设置", 21, ShopTheme.StageInk));
+        header.AddChild(ShopTheme.MakeHeading("设置", 20, ShopTheme.StageInk));
         header.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
         _closeBtn = new Button
@@ -123,7 +123,7 @@ public partial class SettingsView : Control
             CustomMinimumSize = new Vector2(60, 32),
             FocusMode = FocusModeEnum.None
         };
-        ShopTheme.StyleStageButton(_closeBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 13);
+        ShopTheme.StyleStageButton(_closeBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 14);
         _closeBtn.Pressed += Close;
         header.AddChild(_closeBtn);
 
@@ -201,7 +201,7 @@ public partial class SettingsView : Control
             CustomMinimumSize = new Vector2(88, 34),
             FocusMode = FocusModeEnum.None
         };
-        ShopTheme.StyleStageButton(_resetBtn, active: false, hasNotice: false, padH: 12, padV: 4, fontSize: 13);
+        ShopTheme.StyleStageButton(_resetBtn, active: false, hasNotice: false, padH: 12, padV: 4, fontSize: 14);
         _resetBtn.Pressed += () =>
         {
             ResetConfirmations();
@@ -222,7 +222,7 @@ public partial class SettingsView : Control
             CustomMinimumSize = new Vector2(72, 34),
             FocusMode = FocusModeEnum.None
         };
-        ShopTheme.StyleStageButton(_saveBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 13);
+        ShopTheme.StyleStageButton(_saveBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 14);
         _saveBtn.Pressed += OnSavePressed;
         _inGameActions.AddChild(_saveBtn);
 
@@ -233,7 +233,7 @@ public partial class SettingsView : Control
             CustomMinimumSize = new Vector2(72, 34),
             FocusMode = FocusModeEnum.None
         };
-        ShopTheme.StyleStageButton(_loadBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 13);
+        ShopTheme.StyleStageButton(_loadBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 14);
         _loadBtn.Pressed += OnLoadPressed;
         _inGameActions.AddChild(_loadBtn);
 
@@ -244,7 +244,7 @@ public partial class SettingsView : Control
             CustomMinimumSize = new Vector2(88, 34),
             FocusMode = FocusModeEnum.None
         };
-        ShopTheme.StyleStageButton(_returnTitleBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 13);
+        ShopTheme.StyleStageButton(_returnTitleBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 14);
         _returnTitleBtn.Pressed += OnReturnTitlePressed;
         _inGameActions.AddChild(_returnTitleBtn);
 
@@ -255,7 +255,7 @@ public partial class SettingsView : Control
             CustomMinimumSize = new Vector2(88, 34),
             FocusMode = FocusModeEnum.None
         };
-        ShopTheme.StyleStageButton(_quitBtn, active: false, hasNotice: false, padH: 12, padV: 4, fontSize: 13);
+        ShopTheme.StyleStageButton(_quitBtn, active: false, hasNotice: false, padH: 12, padV: 4, fontSize: 14);
         _quitBtn.Pressed += OnQuitPressed;
         _inGameActions.AddChild(_quitBtn);
 
@@ -317,7 +317,7 @@ public partial class SettingsView : Control
             _saveBtn.Visible = _canSave;
             _loadBtn.Visible = _context == SettingsContext.InGame;
             _loadBtn.Disabled = !_canLoad;
-            ShopTheme.StyleStageButton(_loadBtn, active: false, hasNotice: _canLoad, padH: 12, padV: 4, fontSize: 13);
+            ShopTheme.StyleStageButton(_loadBtn, active: false, hasNotice: _canLoad, padH: 12, padV: 4, fontSize: 14);
         }
 
         if (_settingsService is not null)
@@ -462,7 +462,7 @@ public partial class SettingsView : Control
         if (_returnTitleBtn is not null && IsInstanceValid(_returnTitleBtn))
         {
             _returnTitleBtn.Text = "返回标题";
-            ShopTheme.StyleStageButton(_returnTitleBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 13);
+            ShopTheme.StyleStageButton(_returnTitleBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 14);
         }
     }
 
@@ -473,7 +473,7 @@ public partial class SettingsView : Control
         if (_quitBtn is not null && IsInstanceValid(_quitBtn))
         {
             _quitBtn.Text = "退出游戏";
-            ShopTheme.StyleStageButton(_quitBtn, active: false, hasNotice: false, padH: 12, padV: 4, fontSize: 13);
+            ShopTheme.StyleStageButton(_quitBtn, active: false, hasNotice: false, padH: 12, padV: 4, fontSize: 14);
         }
     }
 
@@ -483,7 +483,7 @@ public partial class SettingsView : Control
         section.AddThemeConstantOverride("separation", 8);
         parent.AddChild(section);
 
-        section.AddChild(ShopTheme.MakeHeading(title, 13, ShopTheme.StageInkBrass));
+        section.AddChild(ShopTheme.MakeHeading(title, 14, ShopTheme.StageInkBrass));
         return section;
     }
 
@@ -535,7 +535,7 @@ public partial class SettingsView : Control
         slider.ValueChanged += value => onChanged((int)Math.Round(value));
         row.AddChild(slider);
 
-        var valLabel = ShopTheme.MakeHeading("100%", 13, ShopTheme.StageInk);
+        var valLabel = ShopTheme.MakeHeading("100%", 14, ShopTheme.StageInk);
         valLabel.CustomMinimumSize = new Vector2(46, 0);
         valLabel.HorizontalAlignment = HorizontalAlignment.Right;
         valLabel.VerticalAlignment = VerticalAlignment.Center;
@@ -585,20 +585,20 @@ public partial class SettingsView : Control
             var activeBg = new Color("35241A");
             var activeHover = new Color("422D20");
             btn.AddThemeFontOverride("font", ShopTheme.FontSemibold);
-            btn.AddThemeFontSizeOverride("font_size", 13);
+            btn.AddThemeFontSizeOverride("font_size", 14);
             btn.AddThemeStyleboxOverride("normal", ShopTheme.MakeBox(activeBg, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 10, 4, 1));
             btn.AddThemeStyleboxOverride("hover", ShopTheme.MakeBox(activeHover, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 10, 4, 1));
             btn.AddThemeStyleboxOverride("pressed", ShopTheme.MakeBox(activeBg, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 10, 4, 1));
             btn.AddThemeStyleboxOverride("focus", ShopTheme.MakeBox(activeHover, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 10, 4, 1));
             btn.AddThemeStyleboxOverride("disabled", ShopTheme.MakeBox(ShopTheme.StageDisabled, ShopTheme.StageRule, ShopTheme.RadiusSmall, 10, 4, 1));
-            btn.AddThemeColorOverride("font_color", ShopTheme.StageInk);
+            btn.AddThemeColorOverride("font_color", Colors.White);
             btn.AddThemeColorOverride("font_hover_color", Colors.White);
-            btn.AddThemeColorOverride("font_pressed_color", ShopTheme.StageInk);
+            btn.AddThemeColorOverride("font_pressed_color", Colors.White);
             btn.AddThemeColorOverride("font_disabled_color", new Color(0.58f, 0.50f, 0.43f, 0.72f));
         }
         else
         {
-            ShopTheme.StyleStageButton(btn, active: false, hasNotice: false, padH: 10, padV: 4, fontSize: 13);
+            ShopTheme.StyleStageButton(btn, active: false, hasNotice: false, padH: 10, padV: 4, fontSize: 14);
         }
     }
 }

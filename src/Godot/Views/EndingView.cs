@@ -16,6 +16,55 @@ public partial class EndingView : Control
     private VBoxContainer _memorialSection = null!;
     private HFlowContainer _memorialStrip = null!;
     private Button _loadSlotsBtn = null!;
+    private TextureRect? _bgArt;
+    private ColorRect? _bgGrade;
+    private ColorRect? _bgShade;
+    private TextureRect? _lampGlow;
+    private static Texture2D? _lampGlowTexture;
+
+    private static Texture2D BuildLampGlow()
+    {
+        if (_lampGlowTexture is not null) return _lampGlowTexture;
+        var gradient = new Gradient
+        {
+            Colors = new[]
+            {
+                new Color(1f, 0.74f, 0.42f, 0.55f),
+                new Color(1f, 0.66f, 0.34f, 0.16f),
+                new Color(1f, 0.62f, 0.30f, 0f)
+            },
+            Offsets = new[] { 0f, 0.42f, 1f }
+        };
+        _lampGlowTexture = new GradientTexture2D
+        {
+            Gradient = gradient,
+            Fill = GradientTexture2D.FillEnum.Radial,
+            FillFrom = new Vector2(0.5f, 0.5f),
+            FillTo = new Vector2(0.5f, 0f),
+            Width = 256,
+            Height = 256
+        };
+        return _lampGlowTexture;
+    }
+
+    private void ApplyEndingGrade(bool bankruptcy)
+    {
+        if (_bgGrade is null || _lampGlow is null || _bgShade is null) return;
+        if (bankruptcy)
+        {
+            if (_bgArt is not null) _bgArt.Texture = AssetCatalog.GetBackground("title_bg") ?? _bgArt.Texture;
+            _bgGrade.Color = new Color("93A0AC");
+            _lampGlow.Modulate = new Color(1f, 1f, 1f, 0f);
+            _bgShade.Color = new Color(0.04f, 0.05f, 0.07f, 0.34f);
+        }
+        else
+        {
+            if (_bgArt is not null) _bgArt.Texture = AssetCatalog.GetBackground("shop_bg") ?? _bgArt.Texture;
+            _bgGrade.Color = new Color("D9A874");
+            _lampGlow.Modulate = new Color(1f, 1f, 1f, 0.95f);
+            _bgShade.Color = new Color(0.06f, 0.04f, 0.02f, 0.18f);
+        }
+    }
 
     public override void _Ready()
     {
@@ -25,26 +74,55 @@ public partial class EndingView : Control
         AddChild(bgFallback);
         ShopTheme.FillParent(bgFallback);
 
-        var bgTex = AssetCatalog.GetBackground("title_bg");
+        var bgTex = AssetCatalog.GetBackground("shop_bg") ?? AssetCatalog.GetBackground("title_bg");
         if (bgTex is not null)
         {
-            var bgArt = new TextureRect
+            _bgArt = new TextureRect
             {
                 Texture = bgTex,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
                 MouseFilter = MouseFilterEnum.Ignore
             };
-            AddChild(bgArt);
-            ShopTheme.FillParent(bgArt);
+            AddChild(_bgArt);
+            ShopTheme.FillParent(_bgArt);
 
-            var veil = new ColorRect
+            // Multiply grade: the one veil that can actually shift time of day.
+            _bgGrade = new ColorRect
             {
-                Color = new Color(0.08f, 0.05f, 0.03f, 0.48f),
+                Color = new Color("D9A874"),
                 MouseFilter = MouseFilterEnum.Ignore
             };
-            AddChild(veil);
-            ShopTheme.FillParent(veil);
+            _bgGrade.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Mul };
+            AddChild(_bgGrade);
+            ShopTheme.FillParent(_bgGrade);
+
+            // Warm pool of light under the counter lamp — the "留一盏灯" image of the good ending.
+            _lampGlow = new TextureRect
+            {
+                Texture = BuildLampGlow(),
+                StretchMode = TextureRect.StretchModeEnum.Scale,
+                AnchorLeft = 0f,
+                AnchorTop = 0f,
+                AnchorRight = 0f,
+                AnchorBottom = 0f,
+                OffsetLeft = 380f,
+                OffsetTop = -180f,
+                OffsetRight = 920f,
+                OffsetBottom = 360f,
+                MouseFilter = MouseFilterEnum.Ignore
+            };
+            _lampGlow.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
+            AddChild(_lampGlow);
+            ShopTheme.FillParent(_lampGlow);
+
+            _bgShade = new ColorRect
+            {
+                Color = new Color(0.06f, 0.04f, 0.02f, 0.18f),
+                MouseFilter = MouseFilterEnum.Ignore
+            };
+            AddChild(_bgShade);
+            ShopTheme.FillParent(_bgShade);
         }
 
         var center = new CenterContainer();
@@ -92,7 +170,7 @@ public partial class EndingView : Control
         bodyVBox.AddChild(_memorialSection);
 
         _memorialSection.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
-        _memorialSection.AddChild(ShopTheme.MakeLabel("店墙留念", 13, ShopTheme.StageInkMuted));
+        _memorialSection.AddChild(ShopTheme.MakeLabel("店墙留念", 14, ShopTheme.StageInkMuted));
 
         _memorialStrip = new HFlowContainer
         {
@@ -115,7 +193,7 @@ public partial class EndingView : Control
             CustomMinimumSize = new Vector2(88, 40),
             FocusMode = FocusModeEnum.None
         };
-        ShopTheme.StyleStageButton(settingsBtn, active: false, hasNotice: true, padH: 14, padV: 8, fontSize: 15);
+        ShopTheme.StyleStageButton(settingsBtn, active: false, hasNotice: true, padH: 14, padV: 8, fontSize: 16);
         settingsBtn.Pressed += () => OpenSettingsRequested?.Invoke();
         footerRow.AddChild(settingsBtn);
 
@@ -126,7 +204,7 @@ public partial class EndingView : Control
             CustomMinimumSize = new Vector2(88, 40),
             FocusMode = FocusModeEnum.None
         };
-        ShopTheme.StyleStageButton(_loadSlotsBtn, active: false, hasNotice: true, padH: 14, padV: 8, fontSize: 15);
+        ShopTheme.StyleStageButton(_loadSlotsBtn, active: false, hasNotice: true, padH: 14, padV: 8, fontSize: 16);
         _loadSlotsBtn.Pressed += () => OpenLoadSlotsRequested?.Invoke();
         footerRow.AddChild(_loadSlotsBtn);
 
@@ -146,7 +224,7 @@ public partial class EndingView : Control
     {
         if (_loadSlotsBtn is null) return;
         _loadSlotsBtn.Disabled = !canLoad;
-        ShopTheme.StyleStageButton(_loadSlotsBtn, active: false, hasNotice: canLoad, padH: 14, padV: 8, fontSize: 15);
+        ShopTheme.StyleStageButton(_loadSlotsBtn, active: false, hasNotice: canLoad, padH: 14, padV: 8, fontSize: 16);
     }
 
     public void ShowEnding(GameSession session)
@@ -168,6 +246,8 @@ public partial class EndingView : Control
 
         var presentation = session.BuildEndingPresentation();
         _titleLabel.Text = presentation.Title;
+
+        ApplyEndingGrade(st.Phase == GamePhase.Bankruptcy);
 
         if (st.Phase == GamePhase.Bankruptcy)
         {

@@ -70,7 +70,7 @@ public partial class TitleView : Control
         card.AddChild(rootCol);
 
         // Place and year sit just above the hand-painted shop name.
-        var sub = ShopTheme.MakeLabel("青山镇 · 一九九五年", 13, ShopTheme.StageInkMuted);
+        var sub = ShopTheme.MakeLabel("青山镇 · 一九九五年", 14, ShopTheme.StageInkMuted);
         rootCol.AddChild(sub);
 
         rootCol.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });

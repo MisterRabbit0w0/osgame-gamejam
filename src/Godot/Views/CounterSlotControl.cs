@@ -207,11 +207,6 @@ public partial class CounterSlotControl : Control
                 border = ShopTheme.DangerInk;
                 borderWidth = 2f;
             }
-            else if (_isBuyingVisit)
-            {
-                border = ShopTheme.StampRed;
-                borderWidth = 2f;
-            }
             else if (_isHovered)
             {
                 border = ShopTheme.InkSecondary;
@@ -268,11 +263,6 @@ public partial class CounterSlotControl : Control
             {
                 statusTag = "物品不符";
                 statusColor = ShopTheme.DangerInk;
-            }
-            else if (_isBuyingVisit)
-            {
-                statusTag = "已满";
-                statusColor = ShopTheme.StampRed;
             }
         }
         else
@@ -332,18 +322,6 @@ public partial class CounterSlotControl : Control
             DrawTextureRect(tex, new Rect2(drawPos, drawSize), false, new Color(1f, 1f, 1f, alpha));
         }
 
-        // Footprint micro-badge on icon corner
-        var fpRect = new Rect2(iconRect.Position + new Vector2(2, 2), new Vector2(28, 14));
-        DrawRect(fpRect, new Color(0.14f, 0.10f, 0.07f, 0.82f * alpha));
-        DrawString(
-            ShopTheme.FontSemibold,
-            fpRect.Position + new Vector2(0, 11),
-            $"{counter.Width}×{counter.Height}",
-            HorizontalAlignment.Center,
-            fpRect.Size.X,
-            10,
-            new Color(ShopTheme.StageInk.R, ShopTheme.StageInk.G, ShopTheme.StageInk.B, alpha));
-
         // Compact tabular info beside icon
         float textX = iconRect.End.X + 12f;
         float textW = Math.Max(40f, bodyRect.End.X - textX);
@@ -369,15 +347,6 @@ public partial class CounterSlotControl : Control
             15,
             _matchStatus == CounterMatchStatus.Matched ? new Color(ShopTheme.PineInk.R, ShopTheme.PineInk.G, ShopTheme.PineInk.B, alpha) : ink);
 
-        int margin = def.SellPrice - def.BuyPrice;
-        DrawString(
-            ShopTheme.FontRegular,
-            new Vector2(textX, bodyRect.Position.Y + 69),
-            $"进 ¥{def.BuyPrice} · 利 {ShopTheme.FormatSignedMoney(margin)}",
-            HorizontalAlignment.Left,
-            textW,
-            12,
-            sec);
 
         // Mini footprint grid visual indicator (1x1..2x2 blocks)
         float cellDot = 6f;

@@ -106,6 +106,8 @@ public partial class ShopView : Control
 
     // Scene & Character Tachi-e stage
     private ColorRect _lightingVeil = null!;
+    private ColorRect _gradeAdd = null!;
+    private TextureRect _lampGlow = null!;
     private Control _stageClipMask = null!;
     private Control _characterStage = null!;
     private TextureRect _portraitTexture = null!;
@@ -129,11 +131,11 @@ public partial class ShopView : Control
     private Label _progressLabel = null!;
     private Label _cashLabel = null!;
     private Label _utilityLabel = null!;
-    private Button _invBtn = null!;
-    private Button _commBtn = null!;
-    private ColorRect _commDot = null!;
-    private Button _paperBtn = null!;
-    private Button _ledgerBtn = null!;
+    private HudIconButton _invBtn = null!;
+    private HudIconButton _commBtn = null!;
+    private HudIconButton _paperBtn = null!;
+    private HudIconButton _ledgerBtn = null!;
+    private OverlayMode _activeOverlay = OverlayMode.None;
 
     // Shrink-wrapped quiet toast
     private HBoxContainer _toastAnchor = null!;
@@ -149,6 +151,7 @@ public partial class ShopView : Control
     private Label _inspectNameLabel = null!;
     private Label _inspectMetaLabel = null!;
     private Label _inspectPriceLabel = null!;
+    private VBoxContainer? _inspectBox;
     private VBoxContainer _rackCommBox = null!;
     private HFlowContainer _rackCommFlow = null!;
     private VBoxContainer _rackMemorialSection = null!;
@@ -184,6 +187,8 @@ public partial class ShopView : Control
     private Label _dialogueLabel = null!;
     private Label _ctcLabel = null!;
     private Tween? _ctcTween;
+    private Control? _stampFx;
+    private Tween? _cashTween;
 
     // AVG Quick Buttons & Playback State
     private Button _autoBtn = null!;
@@ -257,13 +262,43 @@ public partial class ShopView : Control
             ShopTheme.FillParent(bgArt);
         }
 
+        // Grade stack: multiplicative tone shift + additive warm lamp glow.
+        // (Add-only could never darken, which is why the old "dusk veil" did nothing.)
         _lightingVeil = new ColorRect
         {
-            Color = ShopTheme.ClearVeil,
+            Color = Colors.White,
             MouseFilter = MouseFilterEnum.Ignore
         };
+        _lightingVeil.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Mul };
         AddChild(_lightingVeil);
         ShopTheme.FillParent(_lightingVeil);
+
+        _gradeAdd = new ColorRect
+        {
+            Color = new Color(0f, 0f, 0f, 0f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _gradeAdd.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
+        AddChild(_gradeAdd);
+        ShopTheme.FillParent(_gradeAdd);
+
+        _lampGlow = new TextureRect
+        {
+            Texture = BuildLampGlowTexture(),
+            StretchMode = TextureRect.StretchModeEnum.Scale,
+            AnchorLeft = 0f,
+            AnchorTop = 0f,
+            AnchorRight = 0f,
+            AnchorBottom = 0f,
+            OffsetLeft = 380f,
+            OffsetTop = -180f,
+            OffsetRight = 920f,
+            OffsetBottom = 360f,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Modulate = new Color(1f, 1f, 1f, 0f)
+        };
+        _lampGlow.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
+        AddChild(_lampGlow);
 
         // Layer 1: Standing Character Stage (Tachi-e tucked seamlessly behind AVG textbox)
         BuildCharacterStage();
@@ -383,23 +418,23 @@ public partial class ShopView : Control
         hbox.AddThemeConstantOverride("separation", 14);
         hudBar.AddChild(hbox);
 
-        _dayLabel = ShopTheme.MakeHeading("第 1 / 20 日", 15, ShopTheme.StageInk);
+        _dayLabel = ShopTheme.MakeHeading("第 1 / 20 日", 20, ShopTheme.Ink);
         _dayLabel.VerticalAlignment = VerticalAlignment.Center;
         hbox.AddChild(_dayLabel);
 
         hbox.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 16));
 
-        _progressLabel = ShopTheme.MakeLabel("晨间备货", 14, ShopTheme.StageInkMuted);
+        _progressLabel = ShopTheme.MakeLabel("晨间备货", 16, ShopTheme.InkSecondary);
         _progressLabel.VerticalAlignment = VerticalAlignment.Center;
         hbox.AddChild(_progressLabel);
 
         hbox.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 16));
 
-        _cashLabel = ShopTheme.MakeHeading("¥150", 18, ShopTheme.StageInkBrass);
+        _cashLabel = ShopTheme.MakeHeading("¥150", 20, ShopTheme.StageInkBrass);
         _cashLabel.VerticalAlignment = VerticalAlignment.Center;
         hbox.AddChild(_cashLabel);
 
-        _utilityLabel = ShopTheme.MakeLabel("水电 -¥25", 13, ShopTheme.StageInkMuted);
+        _utilityLabel = ShopTheme.MakeLabel("水电 -¥25", 16, ShopTheme.InkSecondary);
         _utilityLabel.VerticalAlignment = VerticalAlignment.Center;
         hbox.AddChild(_utilityLabel);
 
@@ -409,59 +444,85 @@ public partial class ShopView : Control
         tools.AddThemeConstantOverride("separation", 8);
         hbox.AddChild(tools);
 
-        _invBtn = new Button { Text = "货架 0", CustomMinimumSize = new Vector2(84, 28), FocusMode = FocusModeEnum.None };
-        ShopTheme.StyleStageButton(_invBtn, hasNotice: true, padH: 10, padV: 3, fontSize: 13);
+        _invBtn = new HudIconButton { Name = "InventoryButton", Kind = HudIconKind.Warehouse, TooltipText = "仓库" };
         _invBtn.Pressed += () => OpenInventoryRequested?.Invoke();
         tools.AddChild(_invBtn);
 
-        _commBtn = new Button { Name = "Commissions", Text = "委托", CustomMinimumSize = new Vector2(88, 28), FocusMode = FocusModeEnum.None };
-        ShopTheme.StyleStageButton(_commBtn, padH: 10, padV: 3, fontSize: 13);
+        _commBtn = new HudIconButton { Name = "Commissions", Kind = HudIconKind.Commission, TooltipText = "委托" };
         _commBtn.Pressed += () => OpenCommissionsRequested?.Invoke();
         tools.AddChild(_commBtn);
 
-        // Tiny flat signal dot (6x6, no halo, no pulse) shown only when a commission is ready to dispatch
-        _commDot = new ColorRect
-        {
-            Color = ShopTheme.StampRed,
-            CustomMinimumSize = new Vector2(6, 6),
-            Size = new Vector2(6, 6),
-            AnchorLeft = 1f,
-            AnchorRight = 1f,
-            OffsetLeft = -10,
-            OffsetRight = -4,
-            OffsetTop = 4,
-            OffsetBottom = 10,
-            MouseFilter = MouseFilterEnum.Ignore,
-            Visible = false
-        };
-        _commBtn.AddChild(_commDot);
-
-        _paperBtn = new Button { Text = "报箱", CustomMinimumSize = new Vector2(84, 28), FocusMode = FocusModeEnum.None };
-        ShopTheme.StyleStageButton(_paperBtn, padH: 10, padV: 3, fontSize: 13);
+        _paperBtn = new HudIconButton { Name = "PaperMailButton", Kind = HudIconKind.Mailbox, TooltipText = "报箱" };
         _paperBtn.Pressed += () => OpenPaperMailRequested?.Invoke();
         tools.AddChild(_paperBtn);
 
-        _ledgerBtn = new Button { Text = "账本", CustomMinimumSize = new Vector2(68, 28), FocusMode = FocusModeEnum.None };
-        ShopTheme.StyleStageButton(_ledgerBtn, padH: 10, padV: 3, fontSize: 13);
+        _ledgerBtn = new HudIconButton { Name = "LedgerButton", Kind = HudIconKind.Ledger, TooltipText = "账本" };
         _ledgerBtn.Pressed += () => OpenLedgerRequested?.Invoke();
         tools.AddChild(_ledgerBtn);
 
         tools.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 16));
 
-        var settingsBtn = new Button
+        var settingsBtn = new HudIconButton
         {
             Name = "SettingsButton",
-            Text = "设置",
-            CustomMinimumSize = new Vector2(58, 28),
-            FocusMode = FocusModeEnum.None
+            Kind = HudIconKind.Settings,
+            TooltipText = "设置"
         };
-        ShopTheme.StyleStageButton(settingsBtn, padH: 10, padV: 3, fontSize: 13);
         settingsBtn.Pressed += () =>
         {
             DisableAutoSkip();
             OpenSettingsRequested?.Invoke();
         };
         tools.AddChild(settingsBtn);
+    }
+
+    public void SetActiveOverlay(OverlayMode mode)
+    {
+        _activeOverlay = mode;
+        if (_wallRack is not null)
+        {
+            bool shouldShow = _session is not null &&
+                              _session.State.Phase == GamePhase.CustomerServe &&
+                              _session.State.CurrentVisit is not null &&
+                              _session.ActiveDialogue is null &&
+                              mode != OverlayMode.Inventory;
+            _wallRack.Visible = shouldShow;
+        }
+        if (_session is not null) RefreshTopHud(_session.State);
+    }
+
+    private static void StyleHudButton(Button btn, bool active, int count)
+    {
+        ShopTheme.StyleStageButton(btn, active: active, padH: 10, padV: 3, fontSize: 16);
+        foreach (var child in btn.GetChildren())
+        {
+            if (child is Label badge && badge.Name == "NoticeBadge")
+            {
+                btn.RemoveChild(badge);
+                badge.QueueFree();
+            }
+        }
+        if (count <= 0) return;
+
+        var badgePanel = new PanelContainer
+        {
+            Name = "NoticeBadge",
+            AnchorLeft = 1f,
+            AnchorRight = 1f,
+            AnchorTop = 0f,
+            AnchorBottom = 0f,
+            OffsetLeft = -16,
+            OffsetRight = -2,
+            OffsetTop = -6,
+            OffsetBottom = 8,
+            GrowHorizontal = GrowDirection.Begin,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        badgePanel.AddThemeStyleboxOverride("panel", ShopTheme.MakeBox(ShopTheme.StampRed, ShopTheme.PaperBg, 6, 2, 0, 1));
+        var badgeLabel = ShopTheme.MakeHeading(count > 99 ? "99+" : count.ToString(), 12, ShopTheme.StageInk);
+        badgeLabel.MouseFilter = Control.MouseFilterEnum.Ignore;
+        badgePanel.AddChild(badgeLabel);
+        btn.AddChild(badgePanel);
     }
 
     private void BuildFloatingToast()
@@ -490,10 +551,10 @@ public partial class ShopView : Control
         };
         _toastPanel.AddThemeStyleboxOverride(
             "panel",
-            ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRuleStrong, 12, 6, 6, 12, 1, ShopTheme.RadiusSmall));
+            ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRuleStrong, 12, 6, 6, 12, 1, ShopTheme.RadiusSmall, withShadow: true));
         _toastAnchor.AddChild(_toastPanel);
 
-        _toastLabel = ShopTheme.MakeLabel("", 13, ShopTheme.StageInk);
+        _toastLabel = ShopTheme.MakeLabel("", 14, ShopTheme.StageInk);
         _toastLabel.MouseFilter = MouseFilterEnum.Ignore;
         _toastPanel.AddChild(_toastLabel);
     }
@@ -510,7 +571,7 @@ public partial class ShopView : Control
         };
         _wallRack.AddThemeStyleboxOverride(
             "panel",
-            ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRule, 12, 10, 10, 12, 1, ShopTheme.RadiusPanel));
+            ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRule, 12, 10, 10, 12, 1, ShopTheme.RadiusPanel, withShadow: true));
         _uiRoot.AddChild(_wallRack);
 
         var vbox = new VBoxContainer();
@@ -521,7 +582,7 @@ public partial class ShopView : Control
         stockHeader.AddThemeConstantOverride("separation", 8);
         vbox.AddChild(stockHeader);
 
-        var stockTitle = ShopTheme.MakeHeading("仓库", 13, ShopTheme.StageInk);
+        var stockTitle = ShopTheme.MakeHeading("仓库", 14, ShopTheme.StageInk);
         stockTitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         stockHeader.AddChild(stockTitle);
 
@@ -533,7 +594,7 @@ public partial class ShopView : Control
             FocusMode = FocusModeEnum.None,
             Visible = false
         };
-        ShopTheme.StyleStageButton(_pendingDeliveryBtn, active: true, padH: 8, padV: 1, fontSize: 11);
+        ShopTheme.StyleStageButton(_pendingDeliveryBtn, active: true, padH: 8, padV: 1, fontSize: 12);
         _pendingDeliveryBtn.Pressed += () => _session?.TryDrainPendingDeliveries();
         stockHeader.AddChild(_pendingDeliveryBtn);
 
@@ -557,16 +618,19 @@ public partial class ShopView : Control
         // Compact high-density hover/selected item inspector (fixed 2-line height, zero guide prose)
         var inspectBox = new VBoxContainer
         {
-            CustomMinimumSize = new Vector2(0, 38)
+            Name = "WarehouseInspector",
+            CustomMinimumSize = new Vector2(0, 38),
+            Visible = false
         };
         inspectBox.AddThemeConstantOverride("separation", 2);
+        _inspectBox = inspectBox;
         vbox.AddChild(inspectBox);
 
         var inspectTop = new HBoxContainer();
         inspectTop.AddThemeConstantOverride("separation", 8);
         inspectBox.AddChild(inspectTop);
 
-        _inspectNameLabel = ShopTheme.MakeHeading("—", 13, ShopTheme.StageInk);
+        _inspectNameLabel = ShopTheme.MakeHeading("—", 14, ShopTheme.StageInk);
         _inspectNameLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _inspectNameLabel.ClipText = true;
         inspectTop.AddChild(_inspectNameLabel);
@@ -654,7 +718,7 @@ public partial class ShopView : Control
             CustomMinimumSize = new Vector2(72, 42),
             FocusMode = FocusModeEnum.None
         };
-        ShopTheme.StyleStageButton(_morningSaveBtn, hasNotice: true, fontSize: 14);
+        ShopTheme.StyleStageButton(_morningSaveBtn, fontSize: 16);
         _morningSaveBtn.Pressed += () =>
         {
             DisableAutoSkip();
@@ -667,15 +731,13 @@ public partial class ShopView : Control
         openShopBtn.Pressed += () => _session.OpenShopForToday();
         actions.AddChild(openShopBtn);
 
-        _morningArrivals = ShopTheme.MakeHeading("", 14, ShopTheme.StageInk);
+        _morningArrivals = ShopTheme.MakeHeading("", 16, ShopTheme.Ink);
         _morningArrivals.AnchorTop = 1f;
         _morningArrivals.AnchorBottom = 1f;
         _morningArrivals.OffsetLeft = 24;
         _morningArrivals.OffsetTop = -52;
         _morningArrivals.OffsetBottom = -24;
-        _morningArrivals.AddThemeColorOverride("font_shadow_color", ShopTheme.StageBg);
-        _morningArrivals.AddThemeConstantOverride("shadow_offset_y", 1);
-        _morningDesk.AddChild(_morningArrivals);
+                _morningDesk.AddChild(_morningArrivals);
     }
 
     private void BuildCounterTradeTray()
@@ -695,7 +757,7 @@ public partial class ShopView : Control
         };
         _tradeTray.AddThemeStyleboxOverride(
             "panel",
-            ShopTheme.MakePanelPadding(ShopTheme.PaperBg, ShopTheme.PaperRuleStrong, 18, 14, 14, 18, 1, ShopTheme.RadiusPanel, withShadow: true));
+            ShopTheme.MakePanelPadding(ShopTheme.PaperBg, ShopTheme.StageRuleStrong, 18, 14, 14, 18, 1, ShopTheme.RadiusPanel, withShadow: true));
         _uiRoot.AddChild(_tradeTray);
 
         var trayCol = new VBoxContainer
@@ -734,7 +796,7 @@ public partial class ShopView : Control
         _trashBin = new TrashBinControl
         {
             Name = "ShopTrashBin",
-            CustomMinimumSize = new Vector2(96, 124)
+            CustomMinimumSize = new Vector2(52, 62)
         };
         counterRow.AddChild(_trashBin);
 
@@ -829,6 +891,7 @@ public partial class ShopView : Control
         _dialogueLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _dialogueLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _dialogueLabel.SizeFlagsVertical = SizeFlags.ExpandFill;
+        _dialogueLabel.VerticalAlignment = VerticalAlignment.Center;
         _dialogueLabel.MouseFilter = MouseFilterEnum.Ignore;
         _dialogueLabel.AddThemeConstantOverride("line_spacing", _dialogueLineSpacingPx);
         bodyBox.AddChild(_dialogueLabel);
@@ -855,12 +918,12 @@ public partial class ShopView : Control
         npRow.AddThemeConstantOverride("separation", 10);
         _namePlatePanel.AddChild(npRow);
 
-        _speakerNameLabel = ShopTheme.MakeHeading("老陈", 18, ShopTheme.StageInk, ShopTheme.DialogueFontMedium);
+        _speakerNameLabel = ShopTheme.MakeHeading("老陈", 20, new Color("F4EEE3"), ShopTheme.DialogueFontMedium);
         _speakerNameLabel.VerticalAlignment = VerticalAlignment.Center;
         _speakerNameLabel.MouseFilter = MouseFilterEnum.Ignore;
         npRow.AddChild(_speakerNameLabel);
 
-        _speakerRoleLabel = ShopTheme.MakeLabel("", 12, ShopTheme.StageInkMuted, ShopTheme.DialogueFontRegular);
+        _speakerRoleLabel = ShopTheme.MakeLabel("", 12, new Color("C9B6A0"), ShopTheme.DialogueFontRegular);
         _speakerRoleLabel.VerticalAlignment = VerticalAlignment.Center;
         _speakerRoleLabel.MouseFilter = MouseFilterEnum.Ignore;
         npRow.AddChild(_speakerRoleLabel);
@@ -926,8 +989,18 @@ public partial class ShopView : Control
 
     private static void StyleQuickBtn(Button button, bool active = false)
     {
+        // Dark lacquer chips: window chrome, visually distinct from the paper choice banners above.
         var font = active ? ShopTheme.DialogueFontMedium : ShopTheme.DialogueFontRegular;
-        ShopTheme.StyleStageButton(button, active: active, padH: 10, padV: 3, fontSize: 12, font: font);
+        button.AddThemeFontOverride("font", font);
+        button.AddThemeFontSizeOverride("font_size", 14);
+        button.AddThemeStyleboxOverride("normal", ShopTheme.MakeBox(new Color(0.16f, 0.11f, 0.07f, 0.90f), new Color(0.16f, 0.11f, 0.07f, 0.90f), ShopTheme.RadiusSmall, 9, 2, 1));
+        button.AddThemeStyleboxOverride("hover", ShopTheme.MakeBox(new Color(0.24f, 0.17f, 0.11f, 0.94f), new Color(0.24f, 0.17f, 0.11f, 0.94f), ShopTheme.RadiusSmall, 9, 2, 1));
+        button.AddThemeStyleboxOverride("pressed", ShopTheme.MakeBox(new Color(0.10f, 0.07f, 0.05f, 0.96f), new Color(0.10f, 0.07f, 0.05f, 0.96f), ShopTheme.RadiusSmall, 9, 2, 1));
+        button.AddThemeStyleboxOverride("focus", ShopTheme.MakeBox(new Color(0.24f, 0.17f, 0.11f, 0.94f), new Color(0.24f, 0.17f, 0.11f, 0.94f), ShopTheme.RadiusSmall, 9, 2, 1));
+        var ink = active ? new Color("F2C98A") : new Color("E8DDCB");
+        button.AddThemeColorOverride("font_color", ink);
+        button.AddThemeColorOverride("font_hover_color", new Color("FFF6E6"));
+        button.AddThemeColorOverride("font_pressed_color", new Color("FFF6E6"));
     }
 
     private void StartCtcPulse()
@@ -1198,6 +1271,7 @@ public partial class ShopView : Control
     private void OnNotificationRaised(string message)
     {
         if (!IsInsideTree() || _toastPanel is null || string.IsNullOrWhiteSpace(message)) return;
+        if (message.StartsWith("婉拒", StringComparison.Ordinal)) Sfx.Play("paper", -10f);
 
         bool wrap = message.Length > 28;
         _toastLabel.AutowrapMode = wrap ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
@@ -1249,7 +1323,7 @@ public partial class ShopView : Control
         if (st.Phase == GamePhase.MorningBriefing)
         {
             DisableAutoSkip();
-            _lightingVeil.Color = ShopTheme.MorningVeil;
+            ApplyTimeGrade(GamePhase.MorningBriefing);
             _characterStage.Visible = false;
             _wallRack.Visible = false;
             _tradeTray.Visible = false;
@@ -1265,7 +1339,7 @@ public partial class ShopView : Control
         }
         else if (st.Phase == GamePhase.CustomerServe && st.CurrentVisit is not null)
         {
-            _lightingVeil.Color = ShopTheme.ClearVeil;
+            ApplyTimeGrade(GamePhase.CustomerServe);
             _morningDesk.Visible = false;
             _characterStage.Visible = true;
             _avgLayer.Visible = true;
@@ -1304,13 +1378,65 @@ public partial class ShopView : Control
         {
             _toastTween?.Kill();
             if (_toastPanel is not null) _toastPanel.Visible = false;
-            _lightingVeil.Color = ShopTheme.DuskVeil;
+            ApplyTimeGrade(GamePhase.ClosingSettlement);
             _characterStage.Visible = false;
             _wallRack.Visible = false;
             _morningDesk.Visible = false;
             _tradeTray.Visible = false;
             _choiceOverlay.Visible = false;
             _avgLayer.Visible = false;
+        }
+    }
+
+    private static Texture2D? _lampGlowTexture;
+
+    private static Texture2D BuildLampGlowTexture()
+    {
+        if (_lampGlowTexture is not null) return _lampGlowTexture;
+        var gradient = new Gradient
+        {
+            Colors = new[]
+            {
+                new Color(1f, 0.72f, 0.40f, 0.62f),
+                new Color(1f, 0.66f, 0.34f, 0.18f),
+                new Color(1f, 0.62f, 0.30f, 0f)
+            },
+            Offsets = new[] { 0f, 0.42f, 1f }
+        };
+        _lampGlowTexture = new GradientTexture2D
+        {
+            Gradient = gradient,
+            Fill = GradientTexture2D.FillEnum.Radial,
+            FillFrom = new Vector2(0.5f, 0.5f),
+            FillTo = new Vector2(0.5f, 0f),
+            Width = 256,
+            Height = 256
+        };
+        return _lampGlowTexture;
+    }
+
+    /// <summary>
+    /// Time-of-day grade: morning is cool and airy, service is neutral, closing is amber under the lamp.
+    /// </summary>
+    private void ApplyTimeGrade(GamePhase phase)
+    {
+        switch (phase)
+        {
+            case GamePhase.MorningBriefing:
+                _lightingVeil.Color = new Color("DCE9F2");
+                _gradeAdd.Color = new Color(0.80f, 0.90f, 1.00f, 0.14f);
+                _lampGlow.Modulate = new Color(1f, 1f, 1f, 0f);
+                break;
+            case GamePhase.ClosingSettlement:
+                _lightingVeil.Color = new Color("D9A874");
+                _gradeAdd.Color = new Color(0.20f, 0.11f, 0.04f, 0.10f);
+                _lampGlow.Modulate = new Color(1f, 1f, 1f, 0.85f);
+                break;
+            default:
+                _lightingVeil.Color = Colors.White;
+                _gradeAdd.Color = new Color(0f, 0f, 0f, 0f);
+                _lampGlow.Modulate = new Color(1f, 1f, 1f, 0f);
+                break;
         }
     }
 
@@ -1350,16 +1476,18 @@ public partial class ShopView : Control
                                            (!string.IsNullOrWhiteSpace(m.AttachedItemId) && !st.Story.ClaimedMailAttachments.Contains(m.Id)));
         int unreadTotal = unreadPaper + unreadMails;
 
-        _invBtn.Text = st.CounterItem is not null
-            ? $"仓库 {usedCells}/{totalCells} · 柜1"
-            : $"仓库 {usedCells}/{totalCells}";
-        _commBtn.Text = activeComm > 0 ? $"委托 {activeComm}" : "委托";
-        _commDot.Visible = canCraftAny || readyComm > 0;
-        ShopTheme.StyleStageButton(_commBtn, hasNotice: canCraftAny || activeComm > 0, padH: 10, padV: 3, fontSize: 13);
+        _invBtn.Count = usedCells;
+        _invBtn.HasNotice = st.CounterItem is not null;
+        _commBtn.Count = activeComm;
+        _commBtn.HasNotice = canCraftAny || activeComm > 0;
+        _commBtn.Active = _activeOverlay == OverlayMode.Commissions;
 
-        _paperBtn.Text = unreadTotal > 0 ? $"报箱 {unreadTotal}" : "报箱";
+        _paperBtn.Count = unreadTotal;
+        _paperBtn.HasNotice = unreadTotal > 0;
+        _paperBtn.Active = _activeOverlay == OverlayMode.PaperAndMail;
         _paperBtn.Visible = st.Phase != GamePhase.MorningBriefing;
-        ShopTheme.StyleStageButton(_paperBtn, hasNotice: unreadTotal > 0, padH: 10, padV: 3, fontSize: 13);
+        _ledgerBtn.Active = _activeOverlay == OverlayMode.Ledger;
+        _invBtn.Active = _activeOverlay == OverlayMode.Inventory;
         if (st.Phase == GamePhase.MorningBriefing)
         {
             _morningDesk.Refresh(unreadPaper > 0, mails.Count, unreadMails);
@@ -1402,11 +1530,11 @@ public partial class ShopView : Control
                 {
                     Text = ready
                         ? $"{outItem?.Name ?? recipe?.Title ?? comm.RecipeId} · 待领"
-                        : $"{outItem?.Name ?? recipe?.Title ?? comm.RecipeId} · {rem}日",
+                        : $"{outItem?.Name ?? recipe?.Title ?? comm.RecipeId} · 委托{rem}日",
                     CustomMinimumSize = new Vector2(0, 22),
                     FocusMode = FocusModeEnum.None
                 };
-                ShopTheme.StyleStageButton(chipBtn, active: ready, hasNotice: true, padH: 7, padV: 1, fontSize: 11);
+                ShopTheme.StyleStageButton(chipBtn, active: ready, hasNotice: true, padH: 7, padV: 1, fontSize: 12);
                 chipBtn.Pressed += () => OpenCommissionsRequested?.Invoke();
                 _rackCommFlow.AddChild(chipBtn);
             }
@@ -1496,26 +1624,31 @@ public partial class ShopView : Control
         SetInspectorContent(null, 0, 0);
     }
 
+    private void inspectBoxPlaceholderVisible(bool visible)
+    {
+        if (_inspectBox is not null) _inspectBox.Visible = visible;
+    }
+
     private void SetInspectorContent(ItemDef? def, int width, int height)
     {
         if (_inspectNameLabel is null) return;
+        inspectBoxPlaceholderVisible(def is not null);
         if (def is null)
         {
-            _inspectNameLabel.Text = "—";
-            _inspectMetaLabel.Text = "";
-            _inspectPriceLabel.Text = "";
+            inspectBoxPlaceholderVisible(false);
             return;
         }
 
         int margin = def.SellPrice - def.BuyPrice;
         _inspectNameLabel.Text = def.Name;
         _inspectMetaLabel.Text = $"{width}×{height} · {CategoryLabel(def.Category)}";
-        _inspectPriceLabel.Text = $"进 ¥{def.BuyPrice}   售 ¥{def.SellPrice}   利 {ShopTheme.FormatSignedMoney(margin)}";
+        _inspectPriceLabel.Text = $"售 ¥{def.SellPrice}";
     }
 
     private void SetMemorialInspectorContent(ItemDef? def, int acquiredDay)
     {
         if (_inspectNameLabel is null || def is null) return;
+        inspectBoxPlaceholderVisible(true);
         _inspectNameLabel.Text = def.Name;
         _inspectMetaLabel.Text = $"留念库 · 第 {acquiredDay} 日";
         _inspectPriceLabel.Text = def.Description;
@@ -1754,11 +1887,11 @@ public partial class ShopView : Control
             FocusMode = FocusModeEnum.None,
             MouseDefaultCursorShape = choice.IsAvailable ? CursorShape.PointingHand : CursorShape.Arrow
         };
-        btn.AddThemeStyleboxOverride("normal", ShopTheme.MakeBox(ShopTheme.StageBg, ShopTheme.StageRuleStrong, ShopTheme.RadiusSmall, 0, 0, 1));
-        btn.AddThemeStyleboxOverride("hover", ShopTheme.MakeBox(ShopTheme.StageHover, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 0, 0, 1));
-        btn.AddThemeStyleboxOverride("pressed", ShopTheme.MakeBox(ShopTheme.StampRedPressed, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 0, 0, 1));
-        btn.AddThemeStyleboxOverride("focus", ShopTheme.MakeBox(ShopTheme.StageHover, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 0, 0, 1));
-        btn.AddThemeStyleboxOverride("disabled", ShopTheme.MakeBox(ShopTheme.StageDisabled, ShopTheme.StageRule, ShopTheme.RadiusSmall, 0, 0, 1));
+        btn.AddThemeStyleboxOverride("normal", MakeChoiceBox(ShopTheme.StageBg, ShopTheme.StageRuleStrong));
+        btn.AddThemeStyleboxOverride("hover", MakeChoiceBox(ShopTheme.StageHover, ShopTheme.StageInkBrass));
+        btn.AddThemeStyleboxOverride("pressed", MakeChoiceBox(ShopTheme.StampRedPressed, ShopTheme.StageInkBrass));
+        btn.AddThemeStyleboxOverride("focus", MakeChoiceBox(ShopTheme.StageHover, ShopTheme.StageInkBrass));
+        btn.AddThemeStyleboxOverride("disabled", MakeChoiceBox(ShopTheme.StageDisabled, ShopTheme.StageRule));
         btn.Pressed += () => PickDialogueChoice(choice);
         wrapper.AddChild(btn);
 
@@ -1815,6 +1948,15 @@ public partial class ShopView : Control
         }
 
         return wrapper;
+    }
+
+    private static StyleBoxFlat MakeChoiceBox(Color bg, Color border)
+    {
+        var box = ShopTheme.MakeBox(bg, border, ShopTheme.RadiusSmall, 0, 0, 1);
+        box.ShadowColor = new Color(0f, 0f, 0f, 0.26f);
+        box.ShadowSize = 6;
+        box.ShadowOffset = new Vector2(0, 2);
+        return box;
     }
 
     private static string FormatChoiceEffectTag(EvaluatedChoice choice)
@@ -1916,7 +2058,7 @@ public partial class ShopView : Control
                 int margin = item.SellPrice - item.BuyPrice;
                 bool counterOccupied = st.CounterItem is not null;
                 bool canAfford = st.Cash >= item.BuyPrice;
-                bool canBuy = !counterOccupied && canAfford;
+                bool canBuy = canAfford && (!counterOccupied || CanStoreCounterInWarehouse());
 
                 _warehouseGrid.SetRequestedHighlight(null, null);
                 _counterSlot.Refresh(CounterMatchStatus.NotSellingVisit, isBuyingVisit: true);
@@ -1934,7 +2076,7 @@ public partial class ShopView : Control
                 {
                     Name = "TradePrimaryButton",
                     Text = counterOccupied
-                        ? "柜台已满"
+                        ? "收进仓库"
                         : !canAfford
                             ? "现金不足"
                             : $"收下  -¥{item.BuyPrice}",
@@ -1980,13 +2122,13 @@ public partial class ShopView : Control
                     primaryColor: ShopTheme.PineInk,
                     subMetrics: $"进 ¥{item.BuyPrice} · 利 {ShopTheme.FormatSignedMoney(margin)} · 库存 {stock}");
 
+                bool noStock = stock <= 0 && match == CounterMatchStatus.Empty;
                 var sellBtn = new Button
                 {
                     Name = "TradePrimaryButton",
-                    Text = match == CounterMatchStatus.Matched
-                        ? $"出售  +¥{item.SellPrice}"
-                        : (stock <= 0 && match == CounterMatchStatus.Empty ? "无现货" : "出售"),
+                    Text = match == CounterMatchStatus.Matched ? $"出售  +¥{item.SellPrice}" : "出售",
                     Disabled = match == CounterMatchStatus.Empty,
+                    Visible = !noStock,
                     CustomMinimumSize = new Vector2(0, 42),
                     SizeFlagsHorizontal = SizeFlags.ExpandFill,
                     FocusMode = FocusModeEnum.None
@@ -2005,7 +2147,7 @@ public partial class ShopView : Control
                 var declineBtn = new Button
                 {
                     Name = "TradeDeclineButton",
-                    Text = stock > 0 ? "留货不卖" : "告知缺货",
+                    Text = "告知缺货",
                     CustomMinimumSize = new Vector2(114, 42),
                     FocusMode = FocusModeEnum.None
                 };
@@ -2041,7 +2183,7 @@ public partial class ShopView : Control
             catInfo.AddChild(ShopTheme.MakeHeading(CategoryLabel(cat), 20, ShopTheme.Ink));
             catInfo.AddChild(ShopTheme.MakeLabel(
                 sellable.Count > 0 ? $"可售 {sellable.Count} 类" : "暂无现货",
-                13,
+                14,
                 sellable.Count > 0 ? ShopTheme.PineInk : ShopTheme.InkMuted));
 
             if (sellable.Count > 0)
@@ -2067,8 +2209,9 @@ public partial class ShopView : Control
                 Name = "TradePrimaryButton",
                 Text = match == CounterMatchStatus.Matched && counterDef is not null
                     ? $"出售  +¥{counterDef.SellPrice}"
-                    : (sellable.Count == 0 && match == CounterMatchStatus.Empty ? "无现货" : "出售"),
+                    : "出售",
                 Disabled = match == CounterMatchStatus.Empty,
+                Visible = sellable.Count > 0 || match != CounterMatchStatus.Empty,
                 CustomMinimumSize = new Vector2(0, 42),
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
                 FocusMode = FocusModeEnum.None
@@ -2087,7 +2230,7 @@ public partial class ShopView : Control
             var passBtn = new Button
             {
                 Name = "TradeDeclineButton",
-                Text = sellable.Count > 0 ? "暂不出售" : "请改日再来",
+                Text = "告知缺货",
                 CustomMinimumSize = new Vector2(114, 42),
                 FocusMode = FocusModeEnum.None
             };
@@ -2097,17 +2240,39 @@ public partial class ShopView : Control
         }
     }
 
+    private bool CanStoreCounterInWarehouse()
+    {
+        var counter = _session.State.CounterItem;
+        if (counter is null) return true;
+        if (_session.Economy.IsMemorialStorageItem(_session.Data.GetItem(counter.ItemId))) return false;
+        return _session.Economy.TryFindFreeSlot(_session.State, counter.Width, counter.Height, out _, out _);
+    }
+
     private void OnBuyFromCustomerPressed()
     {
+        if (_session.State.CounterItem is not null)
+        {
+            var stored = _session.TryStoreCounterItemInWarehouse();
+            if (!stored.Success)
+            {
+                _counterSlot.PlayRejectShake("仓库已满");
+                return;
+            }
+        }
+
+        int before = _session.State.Cash;
         var res = _session.BuyFromCurrentCustomer();
         if (!res.Success && res.ErrorCode == ActionErrorCode.CounterOccupied)
         {
             _counterSlot.PlayRejectShake("柜台已满");
+            return;
         }
+        if (res.Success) PlayTradeFx("已收", _session.State.Cash - before);
     }
 
     private void OnSellCounterPressed()
     {
+        int before = _session.State.Cash;
         var res = _session.SellCounterItem();
         if (!res.Success)
         {
@@ -2118,7 +2283,84 @@ public partial class ShopView : Control
                 _ => null
             };
             _counterSlot.PlayRejectShake(tag);
+            return;
         }
+        PlayTradeFx("售出", _session.State.Cash - before);
+    }
+
+    /// <summary>
+    /// The transaction beat: a cinnabar seal slams onto the trade slip, the delta flies to the cash readout,
+    /// and the cash figure rolls instead of snapping. This is the only "juice" in the core loop, so it carries
+    /// both the ledger fantasy and the number feedback.
+    /// </summary>
+    private void PlayTradeFx(string stampText, int delta)
+    {
+        Sfx.Play("stamp");
+        Sfx.Play("coin", -4f);
+
+        _stampFx?.QueueFree();
+        var tray = _tradeTray.Visible ? _tradeTray.GetGlobalRect() : new Rect2(776f, 52f, 484f, 200f);
+        var center = tray.GetCenter() + new Vector2(0f, 34f);
+        var holder = new Control
+        {
+            Size = new Vector2(196f, 76f),
+            Position = center - new Vector2(98f, 38f),
+            PivotOffset = new Vector2(98f, 38f),
+            Rotation = -0.12f,
+            Scale = Vector2.One * 1.75f,
+            Modulate = new Color(1f, 1f, 1f, 0f),
+            MouseFilter = MouseFilterEnum.Ignore,
+            ZIndex = 40
+        };
+        _uiRoot.AddChild(holder);
+        _stampFx = holder;
+
+        var seal = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
+        seal.AddThemeStyleboxOverride("panel", ShopTheme.MakeBox(new Color(0f, 0f, 0f, 0f), ShopTheme.StampRed, ShopTheme.RadiusSmall, 14, 4, 3));
+        holder.AddChild(seal);
+        var sealText = ShopTheme.MakeHeading(stampText, 30, ShopTheme.StampRed);
+        sealText.HorizontalAlignment = HorizontalAlignment.Center;
+        sealText.MouseFilter = MouseFilterEnum.Ignore;
+        seal.AddChild(sealText);
+
+        var stampTween = CreateTween();
+        stampTween.TweenProperty(holder, "scale", Vector2.One, 0.13f)
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+        stampTween.Parallel().TweenProperty(holder, "modulate:a", 1f, 0.09f);
+        stampTween.TweenInterval(0.5f);
+        stampTween.TweenProperty(holder, "modulate:a", 0f, 0.3f);
+        stampTween.TweenCallback(Callable.From(() => { if (IsInstanceValid(holder)) holder.QueueFree(); }));
+
+        if (delta != 0)
+        {
+            var fly = ShopTheme.MakeHeading(
+                ShopTheme.FormatSignedMoney(delta),
+                20,
+                delta > 0 ? ShopTheme.PineInk : ShopTheme.DangerInk);
+            // The delta leaves from the bottom-right of the slip, clear of the seal.
+            fly.Position = tray.Position + new Vector2(tray.Size.X - 120f, tray.Size.Y - 56f);
+            fly.ZIndex = 41;
+            fly.MouseFilter = MouseFilterEnum.Ignore;
+            _uiRoot.AddChild(fly);
+
+            var cashCenter = _cashLabel.GetGlobalRect().GetCenter() + new Vector2(0f, 8f);
+            var flyTween = CreateTween();
+            flyTween.TweenProperty(fly, "position", cashCenter, 0.55f)
+                .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.In);
+            flyTween.Parallel().TweenProperty(fly, "modulate:a", 0f, 0.55f).SetDelay(0.18f);
+            flyTween.TweenCallback(Callable.From(() => { if (IsInstanceValid(fly)) fly.QueueFree(); }));
+
+            RollCash(_session.State.Cash - delta, _session.State.Cash);
+        }
+    }
+
+    private void RollCash(int from, int to)
+    {
+        _cashTween?.Kill();
+        _cashTween = CreateTween();
+        _cashTween.TweenMethod(
+            Callable.From<float>(t => _cashLabel.Text = ShopTheme.FormatMoney((int)Mathf.Round(from + (to - from) * t))),
+            0f, 1f, 0.45f).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
     }
 
     private static void AddTradeSlipHeader(VBoxContainer parent, string slipTitle, string categoryText)
@@ -2161,13 +2403,13 @@ public partial class ShopView : Control
 
         var priceRow = new HBoxContainer();
         priceRow.AddThemeConstantOverride("separation", 8);
-        var prefixLbl = ShopTheme.MakeLabel(pricePrefix, 13, ShopTheme.InkSecondary);
+        var prefixLbl = ShopTheme.MakeLabel(pricePrefix, 14, ShopTheme.InkSecondary);
         prefixLbl.VerticalAlignment = VerticalAlignment.Bottom;
         priceRow.AddChild(prefixLbl);
         priceRow.AddChild(ShopTheme.MakeHeading(primaryPrice, 24, primaryColor));
         info.AddChild(priceRow);
 
-        info.AddChild(ShopTheme.MakeLabel(subMetrics, 13, ShopTheme.InkSecondary));
+        info.AddChild(ShopTheme.MakeLabel(subMetrics, 14, ShopTheme.InkSecondary));
     }
 
     private void SetAvgBoxContent(
@@ -2185,7 +2427,9 @@ public partial class ShopView : Control
         _speakerNameLabel.AddThemeColorOverride("font_color", isProtagonist ? ShopTheme.StageInkBrass : ShopTheme.StageInk);
         _speakerRoleLabel.Text = role;
         _speakerRoleLabel.Visible = !string.IsNullOrWhiteSpace(role);
-        _dialogueLabel.AddThemeColorOverride("font_color", isNarration ? new Color("E4DACB") : ShopTheme.StageInk);
+        _dialogueLabel.AddThemeColorOverride("font_color", isNarration ? ShopTheme.InkSecondary : ShopTheme.StageInk);
+        // Narration is "printed" voice; speech is spoken. Serif vs sans carries the distinction without colour.
+        _dialogueLabel.AddThemeFontOverride("font", isNarration ? ShopTheme.FontSerif : ShopTheme.DialogueFontRegular);
 
         _lineAllowsClickAdvance = allowsClickAdvance;
         _ctcLabel.Text = ctcSymbol;

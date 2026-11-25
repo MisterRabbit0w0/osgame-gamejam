@@ -9,26 +9,34 @@ public static class ShopTheme
     public const int RadiusSmall = 2;
 
     // Spatial lighting veils over shop illustration
-    public static readonly Color MorningVeil = new(0.12f, 0.08f, 0.05f, 0.24f);
+    public static readonly Color MorningVeil = new(0.72f, 0.88f, 0.96f, 0.13f);
     public static readonly Color ClearVeil = new(0f, 0f, 0f, 0f);
-    public static readonly Color DuskVeil = new(0.10f, 0.06f, 0.04f, 0.44f);
+    public static readonly Color DuskVeil = new(0.10f, 0.06f, 0.04f, 0.36f);
+
+    // Type scale: 4 text steps + 2 display steps. No ad-hoc sizes.
+    public const int TextXs = 12;   // metadata, prices on grid cells
+    public const int TextSm = 14;   // body secondary, buttons
+    public const int TextMd = 16;   // body primary
+    public const int TextLg = 20;   // headings, HUD figures
+    public const int DisplayXl = 24; // prices, key figures
+    public const int DisplayXxl = 28; // panel titles, mastheads
 
     // Primary Brand Accent: 1990s general-store cinnabar stamp ink (One Accent, One Voice)
     public static readonly Color StampRed = new("A63A28");
     public static readonly Color StampRedHover = new("BC4633");
     public static readonly Color StampRedPressed = new("7E2A1C");
 
-    // Dark Lacquer Stage Chrome (AVG window, HUD bar, Title menu, Backlog, Epilogue)
-    public static readonly Color StageBg = new(0.102f, 0.070f, 0.052f, 0.95f);
-    public static readonly Color StageBarBg = new(0.094f, 0.064f, 0.048f, 0.94f);
-    public static readonly Color StageSurface = new(0.156f, 0.108f, 0.080f, 0.95f);
-    public static readonly Color StageHover = new(0.224f, 0.152f, 0.110f, 0.97f);
-    public static readonly Color StageDisabled = new(0.125f, 0.092f, 0.072f, 0.90f);
-    public static readonly Color StageRule = new("5E4633");
-    public static readonly Color StageRuleStrong = new("916E4B");
-    public static readonly Color StageInk = new("F4EEE3");
-    public static readonly Color StageInkMuted = new("B3A08C");
-    public static readonly Color StageInkBrass = new("D9B06A");
+    // Stage chrome: light paper and timber surfaces; dark lacquer is reserved for AVG dialogue and title wordmarks
+    public static readonly Color StageBg = new("F6EFE2");
+    public static readonly Color StageBarBg = new("F1E8D7");
+    public static readonly Color StageSurface = new("EDE1CC");
+    public static readonly Color StageHover = new("E2D2B7");
+    public static readonly Color StageDisabled = new("E8E0D2");
+    public static readonly Color StageRule = new("C9B89C");
+    public static readonly Color StageRuleStrong = new("9E886B");
+    public static readonly Color StageInk = new("261B14");
+    public static readonly Color StageInkMuted = new("6B5947");
+    public static readonly Color StageInkBrass = new("8A5F2B");
 
     // Countertop Paper & Ledger Surfaces (Morning sheets, Counter trade slip, Workbench, Settlement)
     public static readonly Color PaperBg = new("F6EFE2");
@@ -40,16 +48,16 @@ public static class ShopTheme
     public static readonly Color PaperRuleStrong = new("9E886B");
     public static readonly Color Ink = new("261B14");
     public static readonly Color InkSecondary = new("594739");
-    public static readonly Color InkMuted = new("877360");
+    public static readonly Color InkMuted = new("6E5945");
 
     // Restrained numeric polarity inks (used on figures/states only, never as rainbow pill backgrounds)
     public static readonly Color PineInk = new("355E42");
     public static readonly Color DangerInk = new("B03425");
 
     // Tactile grid & drag-drop feedback colors (warm 90s shop palette)
-    public static readonly Color GridBoardBg = new("1D140F");
-    public static readonly Color GridCellEmpty = new("281C15");
-    public static readonly Color GridCellBorder = new("4B3728");
+    public static readonly Color GridBoardBg = new("EDE2CE");
+    public static readonly Color GridCellEmpty = new("F7F0E1");
+    public static readonly Color GridCellBorder = new("CBBB9F");
     public static readonly Color CounterRecessBg = new("E7DAC4");
     public static readonly Color CounterRecessBorder = new("8E7557");
     public static readonly Color DropValidFill = new(0.22f, 0.58f, 0.34f, 0.36f);
@@ -59,8 +67,9 @@ public static class ShopTheme
     public static readonly Color DropSwapFill = new(0.85f, 0.69f, 0.42f, 0.28f);
     public static readonly Color DropSwapBorder = new("D9B06A");
 
-    private static SystemFont? _fontRegular;
-    private static SystemFont? _fontSemibold;
+    private static FontFile? _fontRegular;
+    private static FontFile? _fontSemibold;
+    private static FontFile? _fontSerif;
     private static FontFile? _dialogueFontRegular;
     private static FontFile? _dialogueFontMedium;
     private static FontFile? _settlementTitleFont;
@@ -68,25 +77,15 @@ public static class ShopTheme
     private static Texture2D? _sliderGrabberHighlight;
     private static Texture2D? _sliderGrabberDisabled;
 
-    public static SystemFont FontRegular => _fontRegular ??= new SystemFont
-    {
-        FontNames = new[]
-        {
-            "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC",
-            "Heiti SC", "STHeiti", "SimHei", "Arial Unicode MS"
-        },
-        FontWeight = 400
-    };
+    public static FontFile FontRegular => _fontRegular ??=
+        GD.Load<FontFile>("res://assets/fonts/SourceHanSansCN-Regular.otf");
 
-    public static SystemFont FontSemibold => _fontSemibold ??= new SystemFont
-    {
-        FontNames = new[]
-        {
-            "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC",
-            "Heiti SC", "STHeiti", "SimHei", "Arial Unicode MS"
-        },
-        FontWeight = 600
-    };
+    public static FontFile FontSemibold => _fontSemibold ??=
+        GD.Load<FontFile>("res://assets/fonts/SourceHanSansCN-Medium.otf");
+
+    // Serif for "printed matter": newspaper, letters, diary, narration. UI chrome stays sans.
+    public static FontFile FontSerif => _fontSerif ??=
+        GD.Load<FontFile>("res://assets/fonts/SourceHanSerifCN-Regular.otf");
 
     public static FontFile DialogueFontRegular => _dialogueFontRegular ??=
         GD.Load<FontFile>("res://assets/fonts/SourceHanSansCN-Regular.otf");
@@ -103,7 +102,7 @@ public static class ShopTheme
         var theme = new Theme
         {
             DefaultFont = FontRegular,
-            DefaultFontSize = 15
+            DefaultFontSize = 17
         };
 
         theme.SetColor("font_color", "Label", Ink);
@@ -211,11 +210,15 @@ public static class ShopTheme
         };
     }
 
+    // AVG dialogue window: theme paper at 80% opacity so the shop scene breathes through the text.
+    public static Color AvgWindowInk => StageBg;
+    public const float AvgWindowAlpha = 0.80f;
+
     public static StyleBoxFlat MakeAvgWindowStyle()
     {
         return new StyleBoxFlat
         {
-            BgColor = StageBg,
+            BgColor = new Color(StageBg.R, StageBg.G, StageBg.B, AvgWindowAlpha),
             BorderColor = StageRuleStrong,
             BorderWidthLeft = 1,
             BorderWidthRight = 1,
@@ -228,7 +231,10 @@ public static class ShopTheme
             ContentMarginLeft = 30,
             ContentMarginRight = 30,
             ContentMarginTop = 24,
-            ContentMarginBottom = 16
+            ContentMarginBottom = 16,
+            ShadowColor = new Color(0.10f, 0.06f, 0.03f, 0.30f),
+            ShadowSize = 10,
+            ShadowOffset = new Vector2(0, 3)
         };
     }
 
@@ -289,9 +295,9 @@ public static class ShopTheme
         btn.AddThemeStyleboxOverride("pressed", MakeBox(StampRedPressed, StageInkBrass, RadiusSmall, padH, padV, 1));
         btn.AddThemeStyleboxOverride("focus", MakeBox(StampRedHover, StageInkBrass, RadiusSmall, padH, padV, 1));
         btn.AddThemeStyleboxOverride("disabled", MakeBox(PaperDisabled, PaperRule, RadiusSmall, padH, padV, 1));
-        btn.AddThemeColorOverride("font_color", StageInk);
+        btn.AddThemeColorOverride("font_color", Colors.White);
         btn.AddThemeColorOverride("font_hover_color", Colors.White);
-        btn.AddThemeColorOverride("font_pressed_color", StageInk);
+        btn.AddThemeColorOverride("font_pressed_color", Colors.White);
         btn.AddThemeColorOverride("font_disabled_color", InkMuted);
     }
 
@@ -330,10 +336,10 @@ public static class ShopTheme
         btn.AddThemeStyleboxOverride("pressed", MakeBox(StampRedPressed, StageRuleStrong, RadiusSmall, padH, padV, 1));
         btn.AddThemeStyleboxOverride("focus", MakeBox(hoverBg, StageRuleStrong, RadiusSmall, padH, padV, 1));
         btn.AddThemeStyleboxOverride("disabled", MakeBox(StageDisabled, new Color(0.32f, 0.24f, 0.18f, 0.55f), RadiusSmall, padH, padV, 1));
-        btn.AddThemeColorOverride("font_color", active || hasNotice ? StageInk : StageInkMuted);
-        btn.AddThemeColorOverride("font_hover_color", StageInk);
+        btn.AddThemeColorOverride("font_color", active ? Colors.White : (hasNotice ? StampRed : Ink));
+        btn.AddThemeColorOverride("font_hover_color", active ? Colors.White : Ink);
         btn.AddThemeColorOverride("font_pressed_color", StageInk);
-        btn.AddThemeColorOverride("font_disabled_color", new Color(0.58f, 0.50f, 0.43f, 0.72f));
+        btn.AddThemeColorOverride("font_disabled_color", InkMuted);
     }
 
     public static void StyleStageSlider(HSlider slider)
@@ -414,7 +420,7 @@ public static class ShopTheme
         return ImageTexture.CreateFromImage(img);
     }
 
-    public static Label MakeHeading(string text, int fontSize = 20, Color? color = null, Font? font = null)
+    public static Label MakeHeading(string text, int fontSize = TextLg, Color? color = null, Font? font = null)
     {
         var label = new Label { Text = text };
         label.AddThemeFontOverride("font", font ?? FontSemibold);
@@ -423,7 +429,7 @@ public static class ShopTheme
         return label;
     }
 
-    public static Label MakeLabel(string text, int fontSize = 15, Color? color = null, Font? font = null)
+    public static Label MakeLabel(string text, int fontSize = TextSm, Color? color = null, Font? font = null)
     {
         var label = new Label { Text = text };
         label.AddThemeFontOverride("font", font ?? FontRegular);
@@ -562,7 +568,7 @@ public static class ShopTheme
             };
             qPanel.AddThemeStyleboxOverride("panel", qStyle);
 
-            var qLbl = MakeLabel($"×{quantityBadge.Value}", 11, StageInk);
+            var qLbl = MakeLabel($"×{quantityBadge.Value}", 12, new Color("F4EEE3"));
             qLbl.MouseFilter = Control.MouseFilterEnum.Ignore;
             qPanel.AddChild(qLbl);
             overlayRoot.AddChild(qPanel);

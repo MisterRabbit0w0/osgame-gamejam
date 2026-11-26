@@ -207,6 +207,80 @@ def step_dotnet_build(env: dict[str, str], dotnet_bin: Path | None) -> int:
     return run_cmd([str(dotnet_bin), "build", "Shopkeeper.csproj", "--nologo", "-v", "minimal"], env)
 
 
+def normalize_godot_run_args(raw_godot_args: list[str]) -> tuple[list[str], list[str], bool]:
+    """Normalize `dev.py run` args into (engine_args, user_args, no_build)."""
+    cleaned: list[str] = []
+    no_build = False
+    seen_sep = False
+    for tok in raw_godot_args:
+        if tok == "--":
+            seen_sep = True
+            cleaned.append(tok)
+        elif not seen_sep and tok == "--no-build":
+            no_build = True
+        else:
+            cleaned.append(tok)
+
+    if cleaned and cleaned[0] == "--":
+        cleaned = cleaned[1:]
+
+    if "--" in cleaned:
+        sep_idx = cleaned.index("--")
+        engine_args = list(cleaned[:sep_idx])
+        raw_user_args = list(cleaned[sep_idx + 1 :])
+        user_args = []
+        i = 0
+        while i < len(raw_user_args):
+            tok = raw_user_args[i]
+            if tok == "--audio-driver":
+                has_engine_audio = any(a == "--audio-driver" or a.startswith("--audio-driver=") for a in engine_args)
+                if not has_engine_audio:
+                    engine_args.append(tok)
+                if i + 1 < len(raw_user_args) and not raw_user_args[i + 1].startswith("-"):
+                    i += 1
+                    if not has_engine_audio:
+                        engine_args.append(raw_user_args[i])
+            elif tok.startswith("--audio-driver="):
+                if not any(a == "--audio-driver" or a.startswith("--audio-driver=") for a in engine_args):
+                    engine_args.append(tok)
+            else:
+                user_args.append(tok)
+            i += 1
+    else:
+        engine_args = []
+        user_args = []
+        i = 0
+        while i < len(cleaned):
+            tok = cleaned[i]
+            if tok == "--smoke-test" or tok.startswith("--capture-screenshots="):
+                user_args.append(tok)
+            elif tok == "--capture-screenshots":
+                user_args.append(tok)
+                if i + 1 < len(cleaned) and not cleaned[i + 1].startswith("-"):
+                    i += 1
+                    user_args.append(cleaned[i])
+            else:
+                engine_args.append(tok)
+            i += 1
+
+    is_automated = (
+        any(a == "--headless" for a in engine_args)
+        or any(
+            a in ("--smoke-test", "--capture-screenshots")
+            or a.startswith("--capture-screenshots=")
+            for a in user_args
+        )
+    )
+    has_audio_driver = any(
+        a == "--audio-driver" or a.startswith("--audio-driver=")
+        for a in engine_args
+    )
+    if is_automated and not has_audio_driver:
+        engine_args = [*engine_args, "--audio-driver", "Dummy"]
+
+    return engine_args, user_args, no_build
+
+
 def main(argv: list[str] | None = None) -> int:
     raw_args = list(sys.argv[1:] if argv is None else argv)
 
@@ -215,33 +289,40 @@ def main(argv: list[str] | None = None) -> int:
     if not raw_args or (raw_args[0].startswith("-") and raw_args[0] not in ("-h", "--help")):
         raw_args = ["run", *raw_args]
 
-    parser = argparse.ArgumentParser(
-        prog="run.sh / run.bat",
-        description="Cross-platform Markdown dialogue converter, C# builder, test runner, and Godot launcher.",
-    )
-    sub = parser.add_subparsers(dest="command", required=True)
+    if raw_args[0] == "run" and not any(a in ("-h", "--help") for a in raw_args[1:]):
+        cmd_name = "run"
+        run_engine_args, run_user_args, run_no_build = normalize_godot_run_args(raw_args[1:])
+        args = argparse.Namespace(command="run", no_build=run_no_build, godot_args=[])
+    else:
+        run_engine_args = []
+        run_user_args = []
+        parser = argparse.ArgumentParser(
+            prog="run.sh / run.bat",
+            description="Cross-platform Markdown dialogue converter, C# builder, test runner, and Godot launcher.",
+        )
+        sub = parser.add_subparsers(dest="command", required=True)
 
-    p_run = sub.add_parser("run", help="Convert Markdown -> Build C# -> Launch game (default)")
-    p_run.add_argument("--no-build", action="store_true", help="Skip dotnet build step")
-    p_run.add_argument("godot_args", nargs=argparse.REMAINDER, help="Extra arguments forwarded to Godot")
+        p_run = sub.add_parser("run", help="Convert Markdown -> Build C# -> Launch game (default)")
+        p_run.add_argument("--no-build", action="store_true", help="Skip dotnet build step")
+        p_run.add_argument("godot_args", nargs=argparse.REMAINDER, help="Extra arguments forwarded to Godot")
 
-    sub.add_parser("build", help="Convert Markdown dialogues + build Shopkeeper.csproj")
-    sub.add_parser("test", help="Convert & check dialogues + run xUnit unit/simulation tests")
+        sub.add_parser("build", help="Convert Markdown dialogues + build Shopkeeper.csproj")
+        sub.add_parser("test", help="Convert & check dialogues + run xUnit unit/simulation tests")
 
-    p_smoke = sub.add_parser("smoke", help="Convert Markdown + build C# + run Godot headless smoke test")
-    p_smoke.add_argument("--no-build", action="store_true", help="Skip dotnet build step")
+        p_smoke = sub.add_parser("smoke", help="Convert Markdown + build C# + run Godot headless smoke test")
+        p_smoke.add_argument("--no-build", action="store_true", help="Skip dotnet build step")
 
-    p_md = sub.add_parser("md", aliases=["import"], help="Import data/dialogues_md/*.md -> data/dialogues/*.json")
-    p_md.add_argument("paths", nargs="*", help="Optional specific .md files or directories")
+        p_md = sub.add_parser("md", aliases=["import"], help="Import data/dialogues_md/*.md -> data/dialogues/*.json")
+        p_md.add_argument("paths", nargs="*", help="Optional specific .md files or directories")
 
-    sub.add_parser("export-md", aliases=["export"], help="Export data/dialogues/*.json -> data/dialogues_md/*.md")
-    sub.add_parser("check", help="Validate Markdown/JSON sync and cross-table references")
+        sub.add_parser("export-md", aliases=["export"], help="Export data/dialogues/*.json -> data/dialogues_md/*.md")
+        sub.add_parser("check", help="Validate Markdown/JSON sync and cross-table references")
 
-    p_ed = sub.add_parser("editor", help="Convert Markdown + build C# + open Godot Editor")
-    p_ed.add_argument("--no-build", action="store_true", help="Skip dotnet build step")
+        p_ed = sub.add_parser("editor", help="Convert Markdown + build C# + open Godot Editor")
+        p_ed.add_argument("--no-build", action="store_true", help="Skip dotnet build step")
 
-    args = parser.parse_args(raw_args)
-    cmd_name = args.command
+        args = parser.parse_args(raw_args)
+        cmd_name = args.command
 
     dotnet_bin = find_dotnet()
     env = build_env(dotnet_bin)
@@ -295,25 +376,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if cmd_name == "smoke":
         log_step(f"Running headless Godot smoke test ({godot_bin.name})...")
-        return run_cmd([str(godot_bin), "--headless", "--path", ".", "--", "--smoke-test"], env)
+        return run_cmd([str(godot_bin), "--headless", "--audio-driver", "Dummy", "--path", ".", "--", "--smoke-test"], env)
 
     if cmd_name == "editor":
         log_step(f"Opening Godot Editor ({godot_bin.name})...")
         return run_cmd([str(godot_bin), "-e", "--path", "."], env)
 
-    extra = list(getattr(args, "godot_args", []) or [])
-    if extra and extra[0] == "--":
-        extra = extra[1:]
     godot_cmd = [str(godot_bin), "--path", "."]
-    if extra:
-        if "--" in extra:
-            godot_cmd.extend(extra)
-        else:
-            engine_args = [a for a in extra if a != "--smoke-test" and not a.startswith("--capture-screenshots=")]
-            user_args = [a for a in extra if a == "--smoke-test" or a.startswith("--capture-screenshots=")]
-            godot_cmd.extend(engine_args)
-            if user_args:
-                godot_cmd.extend(["--", *user_args])
+    if run_engine_args:
+        godot_cmd.extend(run_engine_args)
+    if run_user_args:
+        godot_cmd.extend(["--", *run_user_args])
 
     log_step(f"Launching Shopkeeper ({godot_bin.name})...")
     return run_cmd(godot_cmd, env)

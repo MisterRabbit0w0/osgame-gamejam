@@ -14,6 +14,8 @@ public partial class TrashBinControl : Control
         CustomMinimumSize = new Vector2(52, 62);
         SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
         MouseFilter = MouseFilterEnum.Stop;
+        TooltipText = "丢弃物品";
+        AccessibilityName = "丢弃物品";
     }
 
     public void SetDragActive(bool active)
@@ -65,9 +67,9 @@ public partial class TrashBinControl : Control
         var rect = new Rect2(Vector2.Zero, Size);
 
         Color bg = _dropHover
-            ? new Color(0.86f, 0.72f, 0.67f, 1f)
+            ? new Color(0.91f, 0.83f, 0.78f, 1f)
             : _discardFlashTimer > 0f
-                ? new Color(0.89f, 0.78f, 0.73f, 1f)
+                ? new Color(0.92f, 0.85f, 0.80f, 1f)
                 : ShopTheme.PaperSubtle;
 
         Color border = _dropHover
@@ -150,14 +152,17 @@ public partial class TrashBinControl : Control
         Vector2 hR0 = RotateLid(new Vector2(lidW * 0.5f + 7f, -5f));
         DrawPolyline(new Vector2[] { hL0, hL1, hR1, hR0 }, metalDark, 2f, true);
 
-        // Crisp label underneath
-        DrawString(
-            _dropHover ? ShopTheme.FontSemibold : ShopTheme.FontRegular,
-            new Vector2(0, Size.Y - 11f),
-            _dropHover ? "丢弃" : "废品筐",
-            HorizontalAlignment.Center,
-            Size.X,
-            13,
-            _dropHover ? ShopTheme.DangerInk : ShopTheme.InkSecondary);
+        // Draw hover action label only when dragging over the bin
+        if (_dropHover)
+        {
+            DrawString(
+                ShopTheme.FontSemibold,
+                new Vector2(0, Size.Y - 11f),
+                "丢弃",
+                HorizontalAlignment.Center,
+                Size.X,
+                13,
+                ShopTheme.DangerInk);
+        }
     }
 }

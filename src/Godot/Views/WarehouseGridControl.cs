@@ -387,6 +387,7 @@ public partial class WarehouseGridControl : Control
             if (matchesRequest && !isDragged)
             {
                 var pipRect = new Rect2(rect.Position + new Vector2(rect.Size.X - 9, 3), new Vector2(6, 6));
+                DrawRect(pipRect.Grow(1f), ShopTheme.PaperBg);
                 DrawRect(pipRect, ShopTheme.PineInk);
             }
 

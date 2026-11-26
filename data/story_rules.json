@@ -14,7 +14,7 @@
     {
       "id": "sq1",
       "title": "支线一 · 隔日登门的老人",
-      "description": "周老伯逢双数日来小铺喝茶闲谈，离世后儿子送来怀表与青花小杯留念。",
+      "description": "周老伯逢双数日来铺子喝茶闲谈，离世后儿子送来怀表与青花小杯留念。",
       "inheritedStateKeys": [
         "sq1_oldman_visits",
         "sq1_visit_1",
@@ -28,7 +28,7 @@
     {
       "id": "sq2",
       "title": "支线二 · 酗酒倾诉的邻居",
-      "description": "帮机械厂老李修好红灯收音机，陪伴他戒除晚酒重拾生活节律。",
+      "description": "帮机械厂老李修好红灯收音机，让他每晚听评书戒掉晚酒。",
       "inheritedStateKeys": [
         "sq2_met",
         "crafted_working_radio",
@@ -39,7 +39,7 @@
     {
       "id": "sq3",
       "title": "支线三 · 巷尾小周",
-      "description": "面对生活窘迫的小周，不同处理方式引向不同的跨天反馈与结局。",
+      "description": "面对窘迫的小周，不同做法会带来不同的后续来往与结局。",
       "inheritedStateKeys": [
         "sq3_route",
         "sq3_resolved",
@@ -53,7 +53,7 @@
     },
     {
       "id": "sq4",
-      "title": "支线四 · 执着收集的爱好者",
+      "title": "支线四 · 爱收老物件的阿明",
       "description": "阿明每日到店收集老物件，筹备镇小学旧物故事展。",
       "inheritedStateKeys": [
         "collector_sales_count",
@@ -65,7 +65,7 @@
     {
       "id": "sq5",
       "title": "支线五 · 爱看报的镇民",
-      "description": "老陈围绕《青山镇报》聊起镇外新变化，在时代浪潮中安放乡愁。",
+      "description": "老陈常拿《青山镇报》来柜台边聊镇外的新变化。",
       "inheritedStateKeys": [
         "sq5_chats",
         "sq5_chat_1",

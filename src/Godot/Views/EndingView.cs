@@ -10,12 +10,26 @@ public partial class EndingView : Control
     public event Action? OpenSettingsRequested;
     public event Action? OpenLoadSlotsRequested;
 
+    private PanelContainer _card = null!;
+    private VBoxContainer _vbox = null!;
     private Label _titleLabel = null!;
     private HBoxContainer _statsRow = null!;
+    private Label _leadLabel = null!;
+    private Label _bankruptcyNoteLabel = null!;
+    private HBoxContainer _drawerToggleRow = null!;
+    private ShopIcons.IconActionButton _epilogueToggle = null!;
+    private ShopIcons.IconActionButton _memorialToggle = null!;
+    private ScrollContainer _drawerScroll = null!;
+    private VBoxContainer _drawerBox = null!;
+    private PanelContainer _epilogueDrawer = null!;
     private VBoxContainer _epilogueList = null!;
-    private VBoxContainer _memorialSection = null!;
+    private PanelContainer _memorialSection = null!;
     private HFlowContainer _memorialStrip = null!;
-    private Button _loadSlotsBtn = null!;
+    private ShopIcons.IconActionButton _loadSlotsBtn = null!;
+    private bool _epilogueExpanded;
+    private bool _memorialExpanded;
+    private int _epilogueCount;
+    private int _memorialCount;
     private TextureRect? _bgArt;
     private ColorRect? _bgGrade;
     private ColorRect? _bgShade;
@@ -136,10 +150,12 @@ public partial class EndingView : Control
         card.AddThemeStyleboxOverride(
             "panel",
             ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRuleStrong, 28, 24, 22, 28, 1, ShopTheme.RadiusPanel, withShadow: true));
+        _card = card;
         center.AddChild(card);
 
         var vbox = new VBoxContainer();
         vbox.AddThemeConstantOverride("separation", 14);
+        _vbox = vbox;
         card.AddChild(vbox);
 
         _titleLabel = ShopTheme.MakeHeading("", 28, ShopTheme.StageInk);
@@ -157,20 +173,115 @@ public partial class EndingView : Control
         bodyVBox.AddThemeConstantOverride("separation", 12);
         vbox.AddChild(bodyVBox);
 
-        _epilogueList = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _epilogueList.AddThemeConstantOverride("separation", 7);
-        bodyVBox.AddChild(_epilogueList);
+        _leadLabel = ShopTheme.MakeLabel("", 17, ShopTheme.StageInk);
+        _leadLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _leadLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _leadLabel.AddThemeConstantOverride("line_spacing", 5);
+        bodyVBox.AddChild(_leadLabel);
 
-        _memorialSection = new VBoxContainer
+        _bankruptcyNoteLabel = ShopTheme.MakeLabel("", 16, ShopTheme.InkSecondary);
+        _bankruptcyNoteLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _bankruptcyNoteLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _bankruptcyNoteLabel.AddThemeConstantOverride("line_spacing", 5);
+        _bankruptcyNoteLabel.Visible = false;
+        bodyVBox.AddChild(_bankruptcyNoteLabel);
+
+        _drawerToggleRow = new HBoxContainer
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             Visible = false
         };
-        _memorialSection.AddThemeConstantOverride("separation", 8);
-        bodyVBox.AddChild(_memorialSection);
+        _drawerToggleRow.AddThemeConstantOverride("separation", 10);
+        bodyVBox.AddChild(_drawerToggleRow);
 
-        _memorialSection.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
-        _memorialSection.AddChild(ShopTheme.MakeLabel("店墙留念", 14, ShopTheme.StageInkMuted));
+        _epilogueToggle = ShopIcons.CreateActionButton(
+            ShopIconKind.ChevronRight,
+            "街坊近况",
+            "EndingEpilogueToggle",
+            hasNotice: true,
+            padH: 12,
+            padV: 5,
+            fontSize: ShopTheme.TextSm,
+            minWidth: 124,
+            minHeight: 34,
+            iconSize: 14f,
+            tooltip: "查看街坊近况");
+        _epilogueToggle.Pressed += () => SetDrawersExpanded(!_epilogueExpanded, _memorialExpanded);
+        _drawerToggleRow.AddChild(_epilogueToggle);
+
+        _memorialToggle = ShopIcons.CreateActionButton(
+            ShopIconKind.Memorial,
+            "留念库",
+            "EndingMemorialToggle",
+            hasNotice: true,
+            padH: 12,
+            padV: 5,
+            fontSize: ShopTheme.TextSm,
+            minWidth: 112,
+            minHeight: 34,
+            iconSize: 14f,
+            tooltip: "查看留念库");
+        _memorialToggle.Pressed += () => SetDrawersExpanded(_epilogueExpanded, !_memorialExpanded);
+        _drawerToggleRow.AddChild(_memorialToggle);
+
+        _drawerScroll = new ScrollContainer
+        {
+            Visible = false,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+        };
+        bodyVBox.AddChild(_drawerScroll);
+
+        var drawerPad = new MarginContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        drawerPad.AddThemeConstantOverride("margin_right", 6);
+        _drawerScroll.AddChild(drawerPad);
+
+        _drawerBox = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _drawerBox.AddThemeConstantOverride("separation", 10);
+        drawerPad.AddChild(_drawerBox);
+
+        _epilogueDrawer = new PanelContainer
+        {
+            Name = "EndingEpilogueDrawer",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            Visible = false
+        };
+        _epilogueDrawer.AddThemeStyleboxOverride(
+            "panel",
+            ShopTheme.MakePanelPadding(ShopTheme.StageSurface, ShopTheme.StageRule, 14, 10, 10, 14, 1, ShopTheme.RadiusSmall));
+        _drawerBox.AddChild(_epilogueDrawer);
+
+        _epilogueList = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _epilogueList.AddThemeConstantOverride("separation", 7);
+        _epilogueDrawer.AddChild(_epilogueList);
+
+        _memorialSection = new PanelContainer
+        {
+            Name = "EndingMemorialSection",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            Visible = false
+        };
+        _memorialSection.AddThemeStyleboxOverride(
+            "panel",
+            ShopTheme.MakePanelPadding(ShopTheme.StageSurface, ShopTheme.StageRule, 14, 10, 10, 14, 1, ShopTheme.RadiusSmall));
+        _drawerBox.AddChild(_memorialSection);
+
+        var memInner = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        memInner.AddThemeConstantOverride("separation", 8);
+        _memorialSection.AddChild(memInner);
+
+        var (memHeaderRow, _, _) = ShopIcons.IconMetricChip(
+            ShopIconKind.Memorial,
+            "留念库",
+            fontSize: 14,
+            iconColor: ShopTheme.InkSecondary,
+            textColor: ShopTheme.InkSecondary,
+            iconSize: 14f);
+        memHeaderRow.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        memInner.AddChild(memHeaderRow);
 
         _memorialStrip = new HFlowContainer
         {
@@ -178,7 +289,7 @@ public partial class EndingView : Control
         };
         _memorialStrip.AddThemeConstantOverride("h_separation", 14);
         _memorialStrip.AddThemeConstantOverride("v_separation", 8);
-        _memorialSection.AddChild(_memorialStrip);
+        memInner.AddChild(_memorialStrip);
 
         vbox.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
 
@@ -186,45 +297,129 @@ public partial class EndingView : Control
         footerRow.AddThemeConstantOverride("separation", 10);
         vbox.AddChild(footerRow);
 
-        var settingsBtn = new Button
-        {
-            Name = "SettingsButton",
-            Text = "设置",
-            CustomMinimumSize = new Vector2(88, 40),
-            FocusMode = FocusModeEnum.None
-        };
-        ShopTheme.StyleStageButton(settingsBtn, active: false, hasNotice: true, padH: 14, padV: 8, fontSize: 16);
+        var settingsBtn = ShopIcons.CreateActionButton(
+            ShopIconKind.Settings,
+            "设置",
+            "SettingsButton",
+            stamp: false,
+            hasNotice: true,
+            padH: 14,
+            padV: 8,
+            fontSize: 16,
+            minWidth: 104,
+            minHeight: 40,
+            iconSize: 16f);
         settingsBtn.Pressed += () => OpenSettingsRequested?.Invoke();
         footerRow.AddChild(settingsBtn);
 
-        _loadSlotsBtn = new Button
-        {
-            Name = "LoadSlotsButton",
-            Text = "读档",
-            CustomMinimumSize = new Vector2(88, 40),
-            FocusMode = FocusModeEnum.None
-        };
-        ShopTheme.StyleStageButton(_loadSlotsBtn, active: false, hasNotice: true, padH: 14, padV: 8, fontSize: 16);
+        _loadSlotsBtn = ShopIcons.CreateActionButton(
+            ShopIconKind.Load,
+            "读档",
+            "LoadSlotsButton",
+            stamp: false,
+            hasNotice: true,
+            padH: 14,
+            padV: 8,
+            fontSize: 16,
+            minWidth: 104,
+            minHeight: 40,
+            iconSize: 16f);
         _loadSlotsBtn.Pressed += () => OpenLoadSlotsRequested?.Invoke();
         footerRow.AddChild(_loadSlotsBtn);
 
         footerRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
-        var backBtn = new Button
-        {
-            Text = "返回标题",
-            CustomMinimumSize = new Vector2(148, 40)
-        };
-        ShopTheme.StyleStampButton(backBtn, 16, 8, 15);
+        var backBtn = ShopIcons.CreateActionButton(
+            ShopIconKind.OpenDoor,
+            "返回标题",
+            "EndingReturnTitleButton",
+            stamp: true,
+            padH: 16,
+            padV: 8,
+            fontSize: 15,
+            minWidth: 148,
+            minHeight: 40,
+            iconSize: 16f);
         backBtn.Pressed += () => ReturnToTitleRequested?.Invoke();
         footerRow.AddChild(backBtn);
+
+        Resized += UpdateDrawerLayout;
+        VisibilityChanged += () =>
+        {
+            if (!Visible) TryCollapseDrawers();
+        };
     }
 
     public void SetCanLoadSlots(bool canLoad)
     {
         if (_loadSlotsBtn is null) return;
         _loadSlotsBtn.Disabled = !canLoad;
-        ShopTheme.StyleStageButton(_loadSlotsBtn, active: false, hasNotice: canLoad, padH: 14, padV: 8, fontSize: 16);
+        _loadSlotsBtn.ApplyStageStyle(active: false, hasNotice: canLoad, padH: 14, padV: 8, fontSize: 16);
+    }
+
+    public bool TryCollapseDrawers()
+    {
+        if (!_epilogueExpanded && !_memorialExpanded) return false;
+        SetDrawersExpanded(epilogueExpanded: false, memorialExpanded: false);
+        return true;
+    }
+
+    private void SetDrawersExpanded(bool epilogueExpanded, bool memorialExpanded)
+    {
+        _epilogueExpanded = epilogueExpanded && _epilogueCount > 0;
+        _memorialExpanded = memorialExpanded && _memorialCount > 0;
+
+        if (_epilogueDrawer is not null) _epilogueDrawer.Visible = _epilogueExpanded;
+        if (_memorialSection is not null) _memorialSection.Visible = _memorialExpanded;
+
+        if (_epilogueToggle is not null)
+        {
+            _epilogueToggle.IconKind = _epilogueExpanded ? ShopIconKind.ChevronDown : ShopIconKind.ChevronRight;
+            _epilogueToggle.Text = _epilogueCount > 0 ? $"街坊近况 ({_epilogueCount})" : "街坊近况";
+            _epilogueToggle.TooltipText = _epilogueExpanded ? "收起街坊近况" : "查看街坊近况";
+            _epilogueToggle.ApplyStageStyle(active: _epilogueExpanded, hasNotice: true, padH: 12, padV: 5, fontSize: ShopTheme.TextSm);
+        }
+
+        if (_memorialToggle is not null)
+        {
+            _memorialToggle.IconKind = _memorialExpanded ? ShopIconKind.ChevronDown : ShopIconKind.Memorial;
+            _memorialToggle.Text = _memorialCount > 0 ? $"留念库 ({_memorialCount})" : "留念库";
+            _memorialToggle.TooltipText = _memorialExpanded ? "收起留念库" : "查看留念库";
+            _memorialToggle.ApplyStageStyle(active: _memorialExpanded, hasNotice: true, padH: 12, padV: 5, fontSize: ShopTheme.TextSm);
+        }
+
+        UpdateDrawerLayout();
+        if (IsInsideTree())
+        {
+            Callable.From(UpdateDrawerLayout).CallDeferred();
+        }
+    }
+
+    private void UpdateDrawerLayout()
+    {
+        if (_drawerScroll is null || _drawerBox is null || _vbox is null) return;
+        bool anyOpen = _epilogueExpanded || _memorialExpanded;
+        if (!anyOpen)
+        {
+            _drawerScroll.Visible = false;
+            _drawerScroll.CustomMinimumSize = Vector2.Zero;
+            _drawerScroll.VerticalScrollMode = ScrollContainer.ScrollMode.Disabled;
+            _card?.ResetSize();
+            return;
+        }
+
+        _drawerScroll.Visible = true;
+        float contentH = MathF.Max(40f, _drawerBox.GetCombinedMinimumSize().Y);
+        float viewportH = GetViewportRect().Size.Y;
+        if (viewportH <= 0f) viewportH = 720f;
+        float chromeH = MathF.Max(310f, _vbox.GetCombinedMinimumSize().Y - _drawerScroll.GetCombinedMinimumSize().Y);
+        // Subtract _card vertical padding (24 + 22 = 46px) plus 40px viewport margin => 86px total.
+        float maxH = MathF.Max(140f, viewportH - 86f - chromeH);
+        _drawerScroll.CustomMinimumSize = new Vector2(0, MathF.Min(contentH, maxH));
+        _drawerScroll.VerticalScrollMode = contentH > maxH
+            ? ScrollContainer.ScrollMode.Auto
+            : ScrollContainer.ScrollMode.Disabled;
+        _card?.ResetSize();
     }
 
     public void ShowEnding(GameSession session)
@@ -236,13 +431,13 @@ public partial class EndingView : Control
         ShopTheme.ClearChildrenImmediate(_epilogueList);
         ShopTheme.ClearChildrenImmediate(_memorialStrip);
 
-        AddStatCell(_statsRow, "经营天数", $"第 {st.Day} 日", ShopTheme.StageInk);
+        AddStatCell(_statsRow, ShopIconKind.Calendar, "经营天数", $"第 {st.Day} 日", ShopTheme.StageInk);
         _statsRow.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 30));
-        AddStatCell(_statsRow, "账面结余", ShopTheme.FormatMoney(st.Cash), st.Cash < 0 ? new Color("E06B58") : ShopTheme.StageInkBrass);
+        AddStatCell(_statsRow, ShopIconKind.Coin, "账面结余", ShopTheme.FormatMoney(st.Cash), st.Cash < 0 ? ShopTheme.DangerInk : ShopTheme.StageInkBrass);
         _statsRow.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 30));
-        AddStatCell(_statsRow, "累计成交", $"{totalTrades} 笔", ShopTheme.StageInk);
+        AddStatCell(_statsRow, ShopIconKind.Ledger, "累计成交", $"{totalTrades} 笔", ShopTheme.StageInk);
         _statsRow.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 30));
-        AddStatCell(_statsRow, "店墙留念", $"{st.MemorialItems.Count} 件", ShopTheme.StageInk);
+        AddStatCell(_statsRow, ShopIconKind.Memorial, "留念库", $"{st.MemorialItems.Count} 件", ShopTheme.StageInk);
 
         var presentation = session.BuildEndingPresentation();
         _titleLabel.Text = presentation.Title;
@@ -251,33 +446,39 @@ public partial class EndingView : Control
 
         if (st.Phase == GamePhase.Bankruptcy)
         {
-            _titleLabel.AddThemeColorOverride("font_color", new Color("E06B58"));
+            _titleLabel.AddThemeColorOverride("font_color", ShopTheme.DangerInk);
+            _leadLabel.Visible = !string.IsNullOrWhiteSpace(presentation.LeadParagraph);
+            _leadLabel.Text = presentation.LeadParagraph;
+            _leadLabel.AddThemeFontSizeOverride("font_size", 18);
 
-            if (!string.IsNullOrWhiteSpace(presentation.LeadParagraph))
-            {
-                AddParagraph(presentation.LeadParagraph, ShopTheme.StageInk, 18);
-            }
-            foreach (var line in presentation.Notes)
-            {
-                AddParagraph(line, ShopTheme.StageInkMuted, 16);
-            }
-            _memorialSection.Visible = false;
+            var bankNote = string.Join("\n", presentation.Notes.Where(n => !string.IsNullOrWhiteSpace(n)));
+            _bankruptcyNoteLabel.Text = bankNote;
+            _bankruptcyNoteLabel.Visible = !string.IsNullOrWhiteSpace(bankNote);
+
+            _epilogueCount = 0;
+            _memorialCount = 0;
+            _drawerToggleRow.Visible = false;
+            _epilogueToggle.Visible = false;
+            _memorialToggle.Visible = false;
+            SetDrawersExpanded(false, false);
         }
         else
         {
             _titleLabel.AddThemeColorOverride("font_color", ShopTheme.StageInk);
+            _leadLabel.Visible = !string.IsNullOrWhiteSpace(presentation.LeadParagraph);
+            _leadLabel.Text = presentation.LeadParagraph;
+            _leadLabel.AddThemeFontSizeOverride("font_size", 17);
+            _bankruptcyNoteLabel.Visible = false;
+            _bankruptcyNoteLabel.Text = string.Empty;
 
-            if (!string.IsNullOrWhiteSpace(presentation.LeadParagraph))
-            {
-                AddParagraph(presentation.LeadParagraph, ShopTheme.StageInk, 17);
-            }
             foreach (var line in presentation.Notes)
             {
-                AddParagraph(line, ShopTheme.StageInkMuted, 15);
+                AddParagraph(line, ShopTheme.InkSecondary, ShopTheme.TextSm);
             }
+            _epilogueCount = presentation.Notes.Count;
 
             var memorials = session.GetMemorialItems();
-            _memorialSection.Visible = memorials.Count > 0;
+            _memorialCount = memorials.Count;
             foreach (var entry in memorials)
             {
                 var def = session.Data.GetItem(entry.ItemId);
@@ -293,14 +494,27 @@ public partial class EndingView : Control
 
                 _memorialStrip.AddChild(itemRow);
             }
+
+            _epilogueToggle.Visible = _epilogueCount > 0;
+            _memorialToggle.Visible = _memorialCount > 0;
+            _drawerToggleRow.Visible = _epilogueCount > 0 || _memorialCount > 0;
+            SetDrawersExpanded(false, false);
         }
     }
 
-    private static void AddStatCell(HBoxContainer parent, string key, string val, Color valColor)
+    private static void AddStatCell(HBoxContainer parent, ShopIconKind icon, string key, string val, Color valColor)
     {
         var col = new VBoxContainer();
         col.AddThemeConstantOverride("separation", 2);
-        col.AddChild(ShopTheme.MakeLabel(key, 12, ShopTheme.StageInkMuted));
+        var (chipRow, _, _) = ShopIcons.IconMetricChip(
+            icon,
+            key,
+            fontSize: 12,
+            iconColor: ShopTheme.StageInkMuted,
+            textColor: ShopTheme.StageInkMuted,
+            iconSize: 14f);
+        chipRow.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        col.AddChild(chipRow);
         col.AddChild(ShopTheme.MakeHeading(val, 20, valColor));
         parent.AddChild(col);
     }

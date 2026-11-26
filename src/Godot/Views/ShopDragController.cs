@@ -309,6 +309,18 @@ public partial class ShopDragController : Control
             var drawPos = rect.Position + (rect.Size - drawSize) * 0.5f;
             DrawTextureRect(tex, new Rect2(drawPos, drawSize), false, new Color(1f, 1f, 1f, 0.96f));
         }
+        else
+        {
+            var glyph = string.IsNullOrEmpty(_active.ItemDef.Name) ? "物" : _active.ItemDef.Name[..1];
+            DrawString(
+                ShopTheme.FontSemibold,
+                rect.Position + new Vector2(0, rect.Size.Y * 0.60f),
+                glyph,
+                HorizontalAlignment.Center,
+                rect.Size.X,
+                20,
+                new Color(ShopTheme.InkSecondary.R, ShopTheme.InkSecondary.G, ShopTheme.InkSecondary.B, 0.96f));
+        }
 
         // Compact footprint badge in top-left corner of ghost
         string sizeText = $"{_active.Width}×{_active.Height}";
@@ -321,6 +333,6 @@ public partial class ShopDragController : Control
             HorizontalAlignment.Center,
             badgeRect.Size.X,
             10,
-            ShopTheme.StageInk);
+            ShopTheme.PaperBg);
     }
 }

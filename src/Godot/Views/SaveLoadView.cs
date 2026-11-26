@@ -42,11 +42,11 @@ public partial class SaveLoadView : Control
 
     private PanelContainer _card = null!;
     private HBoxContainer _modeTabs = null!;
-    private Button _saveTabBtn = null!;
-    private Button _loadTabBtn = null!;
+    private ShopIcons.IconActionButton _saveTabBtn = null!;
+    private ShopIcons.IconActionButton _loadTabBtn = null!;
     private Label _titleHeading = null!;
     private Label _currentChip = null!;
-    private Button _closeBtn = null!;
+    private ShopIcons.VectorIconButton _closeBtn = null!;
 
     private PanelContainer _autoSlotHost = null!;
     private GridContainer _manualGrid = null!;
@@ -109,8 +109,8 @@ public partial class SaveLoadView : Control
         _modeTabs.AddThemeConstantOverride("separation", 6);
         header.AddChild(_modeTabs);
 
-        _saveTabBtn = MakeModeTabButton("SaveModeTabButton", "存档", () => SwitchMode(SaveLoadMode.Save));
-        _loadTabBtn = MakeModeTabButton("LoadModeTabButton", "读档", () => SwitchMode(SaveLoadMode.Load));
+        _saveTabBtn = MakeModeTabButton("SaveModeTabButton", ShopIconKind.SaveDisk, "存档", () => SwitchMode(SaveLoadMode.Save));
+        _loadTabBtn = MakeModeTabButton("LoadModeTabButton", ShopIconKind.Load, "读档", () => SwitchMode(SaveLoadMode.Load));
         _modeTabs.AddChild(_saveTabBtn);
         _modeTabs.AddChild(_loadTabBtn);
 
@@ -123,14 +123,8 @@ public partial class SaveLoadView : Control
         _currentChip.VerticalAlignment = VerticalAlignment.Center;
         header.AddChild(_currentChip);
 
-        _closeBtn = new Button
-        {
-            Name = "SaveLoadCloseButton",
-            Text = "关闭",
-            CustomMinimumSize = new Vector2(60, 32),
-            FocusMode = FocusModeEnum.None
-        };
-        ShopTheme.StyleStageButton(_closeBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 14);
+        _closeBtn = ShopIcons.IconButton(ShopIconKind.Close, "SaveLoadCloseButton", "关闭", useStagePalette: true, width: 36f, height: 32f);
+        _closeBtn.HasNotice = true;
         _closeBtn.Pressed += Close;
         header.AddChild(_closeBtn);
 
@@ -343,7 +337,7 @@ public partial class SaveLoadView : Control
             title.VerticalAlignment = VerticalAlignment.Center;
             corruptRow.AddChild(title);
 
-            var errLbl = ShopTheme.MakeHeading("存档损坏", 14, new Color("E06B58"));
+            var errLbl = ShopTheme.MakeHeading("存档损坏", 14, ShopTheme.DangerInk);
             errLbl.VerticalAlignment = VerticalAlignment.Center;
             corruptRow.AddChild(errLbl);
 
@@ -384,25 +378,37 @@ public partial class SaveLoadView : Control
         timeLbl.VerticalAlignment = VerticalAlignment.Center;
         topRow.AddChild(timeLbl);
 
-        // Bottom line: ¥218  货架 8  留念 1       [删除] [读取]
+        // Bottom line: ¥218  [Warehouse] 8  [Memorial] 1       [删除] [读取]
         var botRow = new HBoxContainer();
         botRow.AddThemeConstantOverride("separation", 10);
         col.AddChild(botRow);
 
-        var cashColor = meta.Cash < 0 ? new Color("E06B58") : ShopTheme.StageInkBrass;
+        var cashColor = meta.Cash < 0 ? ShopTheme.DangerInk : ShopTheme.StageInkBrass;
         var cashLbl = ShopTheme.MakeHeading(ShopTheme.FormatMoney(meta.Cash), 16, cashColor);
         cashLbl.VerticalAlignment = VerticalAlignment.Center;
         botRow.AddChild(cashLbl);
 
-        var stockLbl = ShopTheme.MakeLabel($"货架 {meta.StockCount}", 12, ShopTheme.StageInkMuted);
-        stockLbl.VerticalAlignment = VerticalAlignment.Center;
-        botRow.AddChild(stockLbl);
+        var (stockChip, _, _) = ShopIcons.IconMetricChip(
+            ShopIconKind.Warehouse,
+            meta.StockCount.ToString(),
+            fontSize: 12,
+            iconColor: ShopTheme.StageInkMuted,
+            textColor: ShopTheme.StageInkMuted,
+            iconSize: 14f,
+            tooltip: $"仓库 {meta.StockCount}");
+        botRow.AddChild(stockChip);
 
         if (meta.MemorialCount > 0)
         {
-            var memLbl = ShopTheme.MakeLabel($"留念 {meta.MemorialCount}", 12, ShopTheme.StageInkMuted);
-            memLbl.VerticalAlignment = VerticalAlignment.Center;
-            botRow.AddChild(memLbl);
+            var (memChip, _, _) = ShopIcons.IconMetricChip(
+                ShopIconKind.Memorial,
+                meta.MemorialCount.ToString(),
+                fontSize: 12,
+                iconColor: ShopTheme.StageInkMuted,
+                textColor: ShopTheme.StageInkMuted,
+                iconSize: 14f,
+                tooltip: $"留念库 {meta.MemorialCount}");
+            botRow.AddChild(memChip);
         }
 
         botRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
@@ -425,7 +431,7 @@ public partial class SaveLoadView : Control
         {
             Name = $"ManualSlotCard_{slot.SlotIndex}",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, 108)
+            CustomMinimumSize = new Vector2(0, 112)
         };
         card.AddThemeStyleboxOverride(
             "panel",
@@ -486,7 +492,7 @@ public partial class SaveLoadView : Control
         }
         else if (slot.IsCorrupted)
         {
-            col.AddChild(ShopTheme.MakeHeading("存档损坏", 14, new Color("E06B58")));
+            col.AddChild(ShopTheme.MakeHeading("存档损坏", 14, ShopTheme.DangerInk));
         }
         else
         {
@@ -503,20 +509,32 @@ public partial class SaveLoadView : Control
         if (slot.IsUsable && slot.Metadata is not null)
         {
             var meta = slot.Metadata;
-            var cashColor = meta.Cash < 0 ? new Color("E06B58") : ShopTheme.StageInkBrass;
+            var cashColor = meta.Cash < 0 ? ShopTheme.DangerInk : ShopTheme.StageInkBrass;
             var cashLbl = ShopTheme.MakeHeading(ShopTheme.FormatMoney(meta.Cash), 16, cashColor);
             cashLbl.VerticalAlignment = VerticalAlignment.Center;
             botRow.AddChild(cashLbl);
 
-            var stockLbl = ShopTheme.MakeLabel($"货架 {meta.StockCount}", 12, ShopTheme.StageInkMuted);
-            stockLbl.VerticalAlignment = VerticalAlignment.Center;
-            botRow.AddChild(stockLbl);
+            var (stockChip, _, _) = ShopIcons.IconMetricChip(
+                ShopIconKind.Warehouse,
+                meta.StockCount.ToString(),
+                fontSize: 12,
+                iconColor: ShopTheme.StageInkMuted,
+                textColor: ShopTheme.StageInkMuted,
+                iconSize: 14f,
+                tooltip: $"仓库 {meta.StockCount}");
+            botRow.AddChild(stockChip);
 
             if (meta.MemorialCount > 0)
             {
-                var memLbl = ShopTheme.MakeLabel($"留念 {meta.MemorialCount}", 12, ShopTheme.StageInkMuted);
-                memLbl.VerticalAlignment = VerticalAlignment.Center;
-                botRow.AddChild(memLbl);
+                var (memChip, _, _) = ShopIcons.IconMetricChip(
+                    ShopIconKind.Memorial,
+                    meta.MemorialCount.ToString(),
+                    fontSize: 12,
+                    iconColor: ShopTheme.StageInkMuted,
+                    textColor: ShopTheme.StageInkMuted,
+                    iconSize: 14f,
+                    tooltip: $"留念库 {meta.MemorialCount}");
+                botRow.AddChild(memChip);
             }
         }
 
@@ -551,27 +569,20 @@ public partial class SaveLoadView : Control
                 ? "已存档"
                 : (slot.HasSave || slot.IsCorrupted ? "覆盖" : "存入");
 
-        var btn = new Button
-        {
-            Name = name,
-            Text = label,
-            CustomMinimumSize = new Vector2(isArmed ? 78 : 62, 28),
-            FocusMode = FocusModeEnum.None,
-            MouseDefaultCursorShape = CursorShape.PointingHand
-        };
-
-        if (isArmed)
-        {
-            ShopTheme.StyleStampButton(btn, 10, 3, 12);
-        }
-        else if (isFlashed)
-        {
-            ShopTheme.StyleStageButton(btn, active: true, padH: 10, padV: 3, fontSize: 12);
-        }
-        else
-        {
-            ShopTheme.StyleStageButton(btn, active: false, hasNotice: true, padH: 10, padV: 3, fontSize: 12);
-        }
+        var btn = ShopIcons.CreateActionButton(
+            ShopIconKind.SaveDisk,
+            label,
+            name,
+            stamp: isArmed,
+            active: isFlashed,
+            hasNotice: !isArmed && !isFlashed,
+            padH: 9,
+            padV: 3,
+            fontSize: 12,
+            minWidth: isArmed ? 96 : 76,
+            minHeight: 32,
+            iconSize: 13f,
+            iconGap: 4f);
 
         btn.Pressed += () => OnSaveSlotClicked(slot);
         return btn;
@@ -582,23 +593,19 @@ public partial class SaveLoadView : Control
         bool isArmed = _armedAction == PendingSlotAction.LoadInGame &&
                        string.Equals(_armedSlotId, slot.SlotId, StringComparison.Ordinal);
 
-        var btn = new Button
-        {
-            Name = name,
-            Text = isArmed ? "确认读取" : "读取",
-            CustomMinimumSize = new Vector2(isArmed ? 78 : 62, 28),
-            FocusMode = FocusModeEnum.None,
-            MouseDefaultCursorShape = CursorShape.PointingHand
-        };
-
-        if (isArmed)
-        {
-            ShopTheme.StyleStampButton(btn, 10, 3, 12);
-        }
-        else
-        {
-            ShopTheme.StyleStageButton(btn, active: false, hasNotice: true, padH: 10, padV: 3, fontSize: 12);
-        }
+        var btn = ShopIcons.CreateActionButton(
+            ShopIconKind.Load,
+            isArmed ? "确认读取" : "读取",
+            name,
+            stamp: isArmed,
+            hasNotice: !isArmed,
+            padH: 9,
+            padV: 3,
+            fontSize: 12,
+            minWidth: isArmed ? 96 : 76,
+            minHeight: 32,
+            iconSize: 13f,
+            iconGap: 4f);
 
         btn.Pressed += () => OnLoadSlotClicked(slot);
         return btn;
@@ -609,23 +616,19 @@ public partial class SaveLoadView : Control
         bool isArmed = _armedAction == PendingSlotAction.Delete &&
                        string.Equals(_armedSlotId, slot.SlotId, StringComparison.Ordinal);
 
-        var btn = new Button
-        {
-            Name = name,
-            Text = isArmed ? "确认删除" : "删除",
-            CustomMinimumSize = new Vector2(isArmed ? 78 : 52, 28),
-            FocusMode = FocusModeEnum.None,
-            MouseDefaultCursorShape = CursorShape.PointingHand
-        };
-
-        if (isArmed)
-        {
-            ShopTheme.StyleStampButton(btn, 10, 3, 12);
-        }
-        else
-        {
-            ShopTheme.StyleStageButton(btn, active: false, hasNotice: false, padH: 10, padV: 3, fontSize: 12);
-        }
+        var btn = ShopIcons.CreateActionButton(
+            ShopIconKind.Delete,
+            isArmed ? "确认删除" : "删除",
+            name,
+            stamp: isArmed,
+            hasNotice: false,
+            padH: 9,
+            padV: 3,
+            fontSize: 12,
+            minWidth: isArmed ? 96 : 68,
+            minHeight: 32,
+            iconSize: 13f,
+            iconGap: 4f);
 
         btn.Pressed += () => OnDeleteSlotClicked(slot);
         return btn;
@@ -709,39 +712,32 @@ public partial class SaveLoadView : Control
         }
     }
 
-    private static Button MakeModeTabButton(string name, string text, Action onPressed)
+    private static ShopIcons.IconActionButton MakeModeTabButton(string name, ShopIconKind icon, string text, Action onPressed)
     {
-        var btn = new Button
-        {
-            Name = name,
-            Text = text,
-            CustomMinimumSize = new Vector2(88, 32),
-            FocusMode = FocusModeEnum.None,
-            MouseDefaultCursorShape = CursorShape.PointingHand
-        };
+        var btn = ShopIcons.CreateActionButton(
+            icon,
+            text,
+            name,
+            padH: 14,
+            padV: 4,
+            fontSize: 14,
+            minWidth: 96,
+            minHeight: 32,
+            iconSize: 14f);
         btn.Pressed += onPressed;
         return btn;
     }
 
-    private static void StyleModeTab(Button btn, bool active)
+    private static void StyleModeTab(ShopIcons.IconActionButton btn, bool active)
     {
-        if (active)
-        {
-            var activeBg = new Color("35241A");
-            var activeHover = new Color("422D20");
-            btn.AddThemeFontOverride("font", ShopTheme.FontSemibold);
-            btn.AddThemeFontSizeOverride("font_size", 14);
-            btn.AddThemeStyleboxOverride("normal", ShopTheme.MakeBox(activeBg, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 14, 4, 1));
-            btn.AddThemeStyleboxOverride("hover", ShopTheme.MakeBox(activeHover, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 14, 4, 1));
-            btn.AddThemeStyleboxOverride("pressed", ShopTheme.MakeBox(activeBg, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 14, 4, 1));
-            btn.AddThemeStyleboxOverride("focus", ShopTheme.MakeBox(activeHover, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 14, 4, 1));
-            btn.AddThemeColorOverride("font_color", ShopTheme.StageInk);
-            btn.AddThemeColorOverride("font_hover_color", Colors.White);
-            btn.AddThemeColorOverride("font_pressed_color", ShopTheme.StageInk);
-        }
-        else
-        {
-            ShopTheme.StyleStageButton(btn, active: false, hasNotice: false, padH: 14, padV: 4, fontSize: 14);
-        }
+        btn.ApplyModeTabStyle(
+            active,
+            activeBg: new Color("35241A"),
+            activeHoverBg: new Color("422D20"),
+            activeBorder: ShopTheme.StageInkBrass,
+            padH: 14,
+            padV: 4,
+            fontSize: 14,
+            paperInactive: false);
     }
 }

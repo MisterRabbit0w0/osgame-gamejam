@@ -322,7 +322,7 @@ public sealed class EconomySystem
         if (IsMemorialStorageItem(data, itemId))
         {
             var memName = data?.GetItem(itemId)?.Name ?? itemId;
-            return new ActionResult(false, $"「{memName}」为不可出售留念品，应存放在独立留念库。", ActionErrorCode.ItemNotTradable);
+            return new ActionResult(false, $"「{memName}」是留念物，只能存放在留念库。", ActionErrorCode.ItemNotTradable);
         }
 
         var (w, h) = GetItemFootprint(data, itemId);
@@ -477,7 +477,7 @@ public sealed class EconomySystem
 
         if (IsMemorialStorageItem(data, item.ItemId))
         {
-            return new ActionResult(false, "不可出售留念品不能摆上柜台。", ActionErrorCode.ItemNotTradable);
+            return new ActionResult(false, "留念物不能摆上柜台。", ActionErrorCode.ItemNotTradable);
         }
 
         state.WarehouseItems.Remove(item);
@@ -501,7 +501,7 @@ public sealed class EconomySystem
 
         if (IsMemorialStorageItem(data, source.ItemId))
         {
-            return new ActionResult(false, "不可出售留念品不能摆上柜台。", ActionErrorCode.ItemNotTradable);
+            return new ActionResult(false, "留念物不能摆上柜台。", ActionErrorCode.ItemNotTradable);
         }
 
         if (state.CounterItem is null)
@@ -512,7 +512,7 @@ public sealed class EconomySystem
         var counter = state.CounterItem;
         if (IsMemorialStorageItem(data, counter.ItemId))
         {
-            return new ActionResult(false, "不可出售留念品不能放入仓库。", ActionErrorCode.ItemNotTradable);
+            return new ActionResult(false, "留念物不能放入仓库。", ActionErrorCode.ItemNotTradable);
         }
 
         int destX;
@@ -562,7 +562,7 @@ public sealed class EconomySystem
 
         if (IsMemorialStorageItem(data, counter.ItemId))
         {
-            return new ActionResult(false, "不可出售留念品不能放入仓库。", ActionErrorCode.ItemNotTradable);
+            return new ActionResult(false, "留念物不能放入仓库。", ActionErrorCode.ItemNotTradable);
         }
 
         if (!IsInBounds(state, targetX, targetY, counter.Width, counter.Height))
@@ -598,7 +598,7 @@ public sealed class EconomySystem
 
         if (IsMemorialStorageItem(data, counter.ItemId))
         {
-            return new ActionResult(false, "不可出售留念品不能放入仓库。", ActionErrorCode.ItemNotTradable);
+            return new ActionResult(false, "留念物不能放入仓库。", ActionErrorCode.ItemNotTradable);
         }
 
         if (!TryFindFreeSlot(state, counter.Width, counter.Height, out int x, out int y))
@@ -805,7 +805,7 @@ public sealed class EconomySystem
         }
         if (IsMemorialStorageItem(item) || item.BuyPrice <= 0)
         {
-            return new ActionResult(false, $"「{item.Name}」不可通过常规渠道收购。", ActionErrorCode.ItemNotTradable);
+            return new ActionResult(false, $"「{item.Name}」不能收购。", ActionErrorCode.ItemNotTradable);
         }
         if (state.CounterItem is not null)
         {
@@ -849,7 +849,7 @@ public sealed class EconomySystem
         }
         if (IsMemorialStorageItem(item))
         {
-            return new ActionResult(false, $"「{item.Name}」是街坊留念物品，不能出售。", ActionErrorCode.ItemNotTradable);
+            return new ActionResult(false, $"「{item.Name}」是留念物，不能出售。", ActionErrorCode.ItemNotTradable);
         }
 
         if (!string.IsNullOrWhiteSpace(expectedItemId) &&

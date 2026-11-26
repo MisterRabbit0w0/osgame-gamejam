@@ -324,7 +324,7 @@ public sealed class GameSession
         }
         if (!Economy.IsMemorialStorageItem(item))
         {
-            return new ActionResult(false, $"「{item.Name}」不是不可出售留念品。", ActionErrorCode.ItemNotTradable);
+            return new ActionResult(false, $"「{item.Name}」不是留念物。", ActionErrorCode.ItemNotTradable);
         }
 
         Economy.AddMemorial(State, item.Id);
@@ -706,7 +706,7 @@ public sealed class GameSession
         {
             var recipe = Data.GetCommission(pendingComm.RecipeId);
             var outName = recipe is not null ? Data.GetItem(recipe.OutputItemId)?.Name ?? recipe.OutputItemId : pendingComm.RecipeId;
-            RaiseNotification($"委托成品「{outName}」已完工，请清理仓库空间后领取。");
+            RaiseNotification($"委托成品「{outName}」已完工，仓库腾出空位后可领取。");
         }
 
         Story.OnMorningStarted(State, Data, notes);

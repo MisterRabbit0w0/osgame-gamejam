@@ -2,7 +2,7 @@
   "defaultBuyGreetingTemplate": "老板，店里有「{item}」吗？我按老价钱 ¥{price} 要一件。",
   "defaultSellGreetingTemplate": "家里闲着的，拿来给你瞧瞧。",
   "fallbackPaperHeadlineTemplate": "青山镇报 · 第 {day} 日",
-  "fallbackPaperSubHeadline": "集市如常，秋意渐浓",
+  "fallbackPaperSubHeadline": "青山镇报 · 集市如常，秋意渐浓",
   "fallbackPaperBody": "镇上各条巷子照常开市，供销社与个体小铺往来平稳，街坊们忙着置办入秋用的杂货。",
   "sonEveningReflections": [
     {
@@ -11,7 +11,7 @@
     },
     {
       "minPerspective": 1,
-      "text": "收进来的旧物件转手解了另一家人的急用。有间明码实价的铺子在街口周转，街坊邻里互通有无确实顺畅得多。"
+      "text": "收进来的旧物件转手解了另一家人的急用。有间明码实价的铺子在街口周转，街坊调剂余缺顺当不少。"
     },
     {
       "minPerspective": 2,
@@ -19,7 +19,7 @@
     },
     {
       "minPerspective": 3,
-      "text": "二十天撑过来了。守着这间小店、照应左邻右舍，本来就是一家人传下来的本分。"
+      "text": "二十天撑过来了。守着这间铺子、照应左邻右舍，本来就是一家人传下来的本分。"
     }
   ],
   "collectorMilestones": [
@@ -30,7 +30,7 @@
       "questId": "sq4",
       "questStage": 1,
       "neighborHelpBonus": 1,
-      "notification": "阿明欣喜不已：小店成了他最信赖的老物件淘货点！"
+      "notification": "阿明很满意，往后常来守望小铺找老物件。"
     },
     {
       "requiredSales": 5,
@@ -39,7 +39,7 @@
       "questId": "sq4",
       "questStage": 2,
       "neighborHelpBonus": 0,
-      "notification": "阿明攒下了一整柜老物件，逢人便夸青山小铺懂行又公道。"
+      "notification": "阿明攒够了一整柜老物件，多半是从守望小铺收来的。"
     }
   ]
 }

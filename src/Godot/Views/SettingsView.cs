@@ -26,7 +26,7 @@ public partial class SettingsView : Control
     private bool _canLoad;
     private bool _syncingUi;
 
-    private Button _closeBtn = null!;
+    private ShopIcons.VectorIconButton _closeBtn = null!;
     private Button _windowedBtn = null!;
     private Button _fullscreenBtn = null!;
     private readonly List<(WindowSizePreset Preset, Button Button)> _sizeButtons = new();
@@ -44,12 +44,12 @@ public partial class SettingsView : Control
     private Button _autoSaveOnBtn = null!;
     private Button _autoSaveOffBtn = null!;
 
-    private Button _resetBtn = null!;
+    private ShopIcons.IconActionButton _resetBtn = null!;
     private HBoxContainer _inGameActions = null!;
-    private Button _saveBtn = null!;
-    private Button _loadBtn = null!;
-    private Button _returnTitleBtn = null!;
-    private Button _quitBtn = null!;
+    private ShopIcons.IconActionButton _saveBtn = null!;
+    private ShopIcons.IconActionButton _loadBtn = null!;
+    private ShopIcons.IconActionButton _returnTitleBtn = null!;
+    private ShopIcons.IconActionButton _quitBtn = null!;
 
     private bool _confirmReturnTitle;
     private float _confirmReturnTimer;
@@ -113,24 +113,19 @@ public partial class SettingsView : Control
         header.AddThemeConstantOverride("separation", 8);
         root.AddChild(header);
 
+        header.AddChild(ShopIcons.IconGlyph(ShopIconKind.Settings, 18f, ShopTheme.StageInk));
         header.AddChild(ShopTheme.MakeHeading("设置", 20, ShopTheme.StageInk));
         header.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
-        _closeBtn = new Button
-        {
-            Name = "SettingsCloseButton",
-            Text = "关闭",
-            CustomMinimumSize = new Vector2(60, 32),
-            FocusMode = FocusModeEnum.None
-        };
-        ShopTheme.StyleStageButton(_closeBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 14);
+        _closeBtn = ShopIcons.IconButton(ShopIconKind.Close, "SettingsCloseButton", "关闭", useStagePalette: true, width: 36f, height: 32f);
+        _closeBtn.HasNotice = true;
         _closeBtn.Pressed += Close;
         header.AddChild(_closeBtn);
 
         root.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
 
         // Section 1: 画面
-        var displaySection = MakeSection(root, "画面");
+        var displaySection = MakeSection(root, ShopIconKind.Monitor, "画面");
         {
             var modeRow = MakeOptionRow(displaySection, "显示模式");
             _windowedBtn = MakeSegmentButton("窗口", () => UpdateSetting(s => s.DisplayMode = WindowDisplayMode.Windowed));
@@ -155,15 +150,15 @@ public partial class SettingsView : Control
         root.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
 
         // Section 2: 声音
-        var audioSection = MakeSection(root, "声音");
-        (_masterSlider, _masterValueLabel) = MakeVolumeRow(audioSection, "主音量", "MasterVolumeSlider", v => UpdateSetting(s => s.MasterVolume = v));
-        (_bgmSlider, _bgmValueLabel) = MakeVolumeRow(audioSection, "音乐", "BgmVolumeSlider", v => UpdateSetting(s => s.BgmVolume = v));
-        (_sfxSlider, _sfxValueLabel) = MakeVolumeRow(audioSection, "音效", "SfxVolumeSlider", v => UpdateSetting(s => s.SfxVolume = v));
+        var audioSection = MakeSection(root, ShopIconKind.Speaker, "声音");
+        (_masterSlider, _masterValueLabel) = MakeVolumeRow(audioSection, ShopIconKind.Speaker, "主音量", "MasterVolumeSlider", v => UpdateSetting(s => s.MasterVolume = v));
+        (_bgmSlider, _bgmValueLabel) = MakeVolumeRow(audioSection, ShopIconKind.Music, "音乐", "BgmVolumeSlider", v => UpdateSetting(s => s.BgmVolume = v));
+        (_sfxSlider, _sfxValueLabel) = MakeVolumeRow(audioSection, ShopIconKind.Bell, "音效", "SfxVolumeSlider", v => UpdateSetting(s => s.SfxVolume = v));
 
         root.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
 
         // Section 3: 对话与经营
-        var gameplaySection = MakeSection(root, "对话与经营");
+        var gameplaySection = MakeSection(root, ShopIconKind.Sliders, "对话与经营");
         {
             var speedRow = MakeOptionRow(gameplaySection, "文字速度");
             AddEnumSegment(speedRow, _textSpeedButtons, TextSpeedPreset.Slow, "慢", v => UpdateSetting(s => s.TextSpeed = v));
@@ -194,14 +189,18 @@ public partial class SettingsView : Control
         footer.AddThemeConstantOverride("separation", 8);
         root.AddChild(footer);
 
-        _resetBtn = new Button
-        {
-            Name = "ResetDefaultsButton",
-            Text = "恢复默认",
-            CustomMinimumSize = new Vector2(88, 34),
-            FocusMode = FocusModeEnum.None
-        };
-        ShopTheme.StyleStageButton(_resetBtn, active: false, hasNotice: false, padH: 12, padV: 4, fontSize: 14);
+        _resetBtn = ShopIcons.CreateActionButton(
+            ShopIconKind.Reset,
+            "恢复默认",
+            "ResetDefaultsButton",
+            stamp: false,
+            hasNotice: false,
+            padH: 12,
+            padV: 4,
+            fontSize: 14,
+            minWidth: 108,
+            minHeight: 34,
+            iconSize: 14f);
         _resetBtn.Pressed += () =>
         {
             ResetConfirmations();
@@ -215,47 +214,63 @@ public partial class SettingsView : Control
         _inGameActions.AddThemeConstantOverride("separation", 8);
         footer.AddChild(_inGameActions);
 
-        _saveBtn = new Button
-        {
-            Name = "SettingsSaveButton",
-            Text = "存档",
-            CustomMinimumSize = new Vector2(72, 34),
-            FocusMode = FocusModeEnum.None
-        };
-        ShopTheme.StyleStageButton(_saveBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 14);
+        _saveBtn = ShopIcons.CreateActionButton(
+            ShopIconKind.SaveDisk,
+            "存档",
+            "SettingsSaveButton",
+            stamp: false,
+            hasNotice: true,
+            padH: 12,
+            padV: 4,
+            fontSize: 14,
+            minWidth: 88,
+            minHeight: 34,
+            iconSize: 14f);
         _saveBtn.Pressed += OnSavePressed;
         _inGameActions.AddChild(_saveBtn);
 
-        _loadBtn = new Button
-        {
-            Name = "SettingsLoadButton",
-            Text = "读档",
-            CustomMinimumSize = new Vector2(72, 34),
-            FocusMode = FocusModeEnum.None
-        };
-        ShopTheme.StyleStageButton(_loadBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 14);
+        _loadBtn = ShopIcons.CreateActionButton(
+            ShopIconKind.Load,
+            "读档",
+            "SettingsLoadButton",
+            stamp: false,
+            hasNotice: true,
+            padH: 12,
+            padV: 4,
+            fontSize: 14,
+            minWidth: 88,
+            minHeight: 34,
+            iconSize: 14f);
         _loadBtn.Pressed += OnLoadPressed;
         _inGameActions.AddChild(_loadBtn);
 
-        _returnTitleBtn = new Button
-        {
-            Name = "SettingsReturnTitleButton",
-            Text = "返回标题",
-            CustomMinimumSize = new Vector2(88, 34),
-            FocusMode = FocusModeEnum.None
-        };
-        ShopTheme.StyleStageButton(_returnTitleBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 14);
+        _returnTitleBtn = ShopIcons.CreateActionButton(
+            ShopIconKind.OpenDoor,
+            "返回标题",
+            "SettingsReturnTitleButton",
+            stamp: false,
+            hasNotice: true,
+            padH: 12,
+            padV: 4,
+            fontSize: 14,
+            minWidth: 108,
+            minHeight: 34,
+            iconSize: 14f);
         _returnTitleBtn.Pressed += OnReturnTitlePressed;
         _inGameActions.AddChild(_returnTitleBtn);
 
-        _quitBtn = new Button
-        {
-            Name = "SettingsQuitButton",
-            Text = "退出游戏",
-            CustomMinimumSize = new Vector2(88, 34),
-            FocusMode = FocusModeEnum.None
-        };
-        ShopTheme.StyleStageButton(_quitBtn, active: false, hasNotice: false, padH: 12, padV: 4, fontSize: 14);
+        _quitBtn = ShopIcons.CreateActionButton(
+            ShopIconKind.Exit,
+            "退出游戏",
+            "SettingsQuitButton",
+            stamp: false,
+            hasNotice: false,
+            padH: 12,
+            padV: 4,
+            fontSize: 14,
+            minWidth: 108,
+            minHeight: 34,
+            iconSize: 14f);
         _quitBtn.Pressed += OnQuitPressed;
         _inGameActions.AddChild(_quitBtn);
 
@@ -317,7 +332,7 @@ public partial class SettingsView : Control
             _saveBtn.Visible = _canSave;
             _loadBtn.Visible = _context == SettingsContext.InGame;
             _loadBtn.Disabled = !_canLoad;
-            ShopTheme.StyleStageButton(_loadBtn, active: false, hasNotice: _canLoad, padH: 12, padV: 4, fontSize: 14);
+            _loadBtn.ApplyStageStyle(active: false, hasNotice: _canLoad, padH: 12, padV: 4, fontSize: 14);
         }
 
         if (_settingsService is not null)
@@ -425,7 +440,7 @@ public partial class SettingsView : Control
             _confirmReturnTitle = true;
             _confirmReturnTimer = 3.0f;
             _returnTitleBtn.Text = "确认返回";
-            ShopTheme.StyleStampButton(_returnTitleBtn, 12, 4, 13);
+            _returnTitleBtn.ApplyStampStyle(12, 4, 13);
             return;
         }
 
@@ -441,7 +456,7 @@ public partial class SettingsView : Control
             _confirmQuit = true;
             _confirmQuitTimer = 3.0f;
             _quitBtn.Text = "确认退出";
-            ShopTheme.StyleStampButton(_quitBtn, 12, 4, 13);
+            _quitBtn.ApplyStampStyle(12, 4, 13);
             return;
         }
 
@@ -462,7 +477,7 @@ public partial class SettingsView : Control
         if (_returnTitleBtn is not null && IsInstanceValid(_returnTitleBtn))
         {
             _returnTitleBtn.Text = "返回标题";
-            ShopTheme.StyleStageButton(_returnTitleBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 14);
+            _returnTitleBtn.ApplyStageStyle(active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 14);
         }
     }
 
@@ -473,17 +488,27 @@ public partial class SettingsView : Control
         if (_quitBtn is not null && IsInstanceValid(_quitBtn))
         {
             _quitBtn.Text = "退出游戏";
-            ShopTheme.StyleStageButton(_quitBtn, active: false, hasNotice: false, padH: 12, padV: 4, fontSize: 14);
+            _quitBtn.ApplyStageStyle(active: false, hasNotice: false, padH: 12, padV: 4, fontSize: 14);
         }
     }
 
-    private static VBoxContainer MakeSection(VBoxContainer parent, string title)
+    private static VBoxContainer MakeSection(VBoxContainer parent, ShopIconKind icon, string title)
     {
         var section = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         section.AddThemeConstantOverride("separation", 8);
         parent.AddChild(section);
 
-        section.AddChild(ShopTheme.MakeHeading(title, 14, ShopTheme.StageInkBrass));
+        var (chip, _, _) = ShopIcons.IconMetricChip(
+            icon,
+            title,
+            fontSize: 14,
+            iconColor: ShopTheme.StageInkBrass,
+            textColor: ShopTheme.StageInkBrass,
+            font: ShopTheme.FontSemibold,
+            iconSize: 15f,
+            heading: true);
+        chip.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        section.AddChild(chip);
         return section;
     }
 
@@ -506,6 +531,7 @@ public partial class SettingsView : Control
 
     private (HSlider Slider, Label ValueLabel) MakeVolumeRow(
         VBoxContainer section,
+        ShopIconKind icon,
         string labelText,
         string sliderName,
         Action<int> onChanged)
@@ -514,10 +540,15 @@ public partial class SettingsView : Control
         row.AddThemeConstantOverride("separation", 12);
         section.AddChild(row);
 
-        var lbl = ShopTheme.MakeLabel(labelText, 14, ShopTheme.StageInk);
-        lbl.CustomMinimumSize = new Vector2(LabelColumnWidth, 0);
-        lbl.VerticalAlignment = VerticalAlignment.Center;
-        row.AddChild(lbl);
+        var (lblRow, _, _) = ShopIcons.IconMetricChip(
+            icon,
+            labelText,
+            fontSize: 14,
+            iconColor: ShopTheme.InkSecondary,
+            textColor: ShopTheme.StageInk,
+            iconSize: 14f);
+        lblRow.CustomMinimumSize = new Vector2(LabelColumnWidth, 0);
+        row.AddChild(lblRow);
 
         var slider = new HSlider
         {
@@ -556,7 +587,7 @@ public partial class SettingsView : Control
         var btn = new Button
         {
             Text = text,
-            CustomMinimumSize = new Vector2(0, 30),
+            CustomMinimumSize = new Vector2(0, 32),
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             FocusMode = FocusModeEnum.None,
             MouseDefaultCursorShape = CursorShape.PointingHand
@@ -586,19 +617,20 @@ public partial class SettingsView : Control
             var activeHover = new Color("422D20");
             btn.AddThemeFontOverride("font", ShopTheme.FontSemibold);
             btn.AddThemeFontSizeOverride("font_size", 14);
-            btn.AddThemeStyleboxOverride("normal", ShopTheme.MakeBox(activeBg, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 10, 4, 1));
-            btn.AddThemeStyleboxOverride("hover", ShopTheme.MakeBox(activeHover, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 10, 4, 1));
-            btn.AddThemeStyleboxOverride("pressed", ShopTheme.MakeBox(activeBg, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 10, 4, 1));
-            btn.AddThemeStyleboxOverride("focus", ShopTheme.MakeBox(activeHover, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 10, 4, 1));
-            btn.AddThemeStyleboxOverride("disabled", ShopTheme.MakeBox(ShopTheme.StageDisabled, ShopTheme.StageRule, ShopTheme.RadiusSmall, 10, 4, 1));
+            btn.AddThemeStyleboxOverride("normal", ShopTheme.MakeBox(activeBg, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 10, 5, 1));
+            btn.AddThemeStyleboxOverride("hover", ShopTheme.MakeBox(activeHover, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 10, 5, 1));
+            btn.AddThemeStyleboxOverride("pressed", ShopTheme.MakeBox(activeBg, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 10, 5, 1));
+            btn.AddThemeStyleboxOverride("focus", ShopTheme.MakeBox(activeHover, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 10, 5, 1));
+            btn.AddThemeStyleboxOverride("disabled", ShopTheme.MakeBox(ShopTheme.StageDisabled, ShopTheme.StageRule, ShopTheme.RadiusSmall, 10, 5, 1));
             btn.AddThemeColorOverride("font_color", Colors.White);
             btn.AddThemeColorOverride("font_hover_color", Colors.White);
             btn.AddThemeColorOverride("font_pressed_color", Colors.White);
-            btn.AddThemeColorOverride("font_disabled_color", new Color(0.58f, 0.50f, 0.43f, 0.72f));
+            btn.AddThemeColorOverride("font_disabled_color", ShopTheme.InkMuted);
         }
         else
         {
-            ShopTheme.StyleStageButton(btn, active: false, hasNotice: false, padH: 10, padV: 4, fontSize: 14);
+            ShopTheme.StyleStageButton(btn, active: false, hasNotice: false, padH: 10, padV: 5, fontSize: 14);
+            btn.AddThemeColorOverride("font_pressed_color", Colors.White);
         }
     }
 }

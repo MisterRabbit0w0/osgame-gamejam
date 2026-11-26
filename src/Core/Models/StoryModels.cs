@@ -211,12 +211,12 @@ public sealed class StoryRulesDef
 
     public static List<StoryArcDef> CreateDefaultArcs() => new()
     {
-        new() { Id = "main", Title = "主线 · 守望传承", InheritedStateKeys = new() { "main_opening_stance", "main_opening_done", "main_midgame_done", "main_day20_done" } },
-        new() { Id = "sq1", Title = "支线一 · 隔日登门的老人", InheritedStateKeys = new() { "sq1_oldman_visits", "sq1_visit_1", "sq1_visit_2", "sq1_visit_3", "sq1_visit_4", "sq1_visit_5", "sq1_completed" } },
-        new() { Id = "sq2", Title = "支线二 · 酗酒倾诉的邻居", InheritedStateKeys = new() { "sq2_met", "crafted_working_radio", "sq2_got_radio", "sq2_epilogue_seen" } },
-        new() { Id = "sq3", Title = "支线三 · 巷尾小周", InheritedStateKeys = new() { "sq3_route", "sq3_resolved", "sq3_helped", "sq3_helped_cash", "sq3_strict", "sq3_reconciled", "sq3_strict_outcome", "sq3_followup_done" } },
-        new() { Id = "sq4", Title = "支线四 · 执着收集的爱好者", InheritedStateKeys = new() { "collector_sales_count", "sq4_milestone_3", "sq4_milestone_5", "sq4_completed" } },
-        new() { Id = "sq5", Title = "支线五 · 爱看报的镇民", InheritedStateKeys = new() { "sq5_chats", "sq5_chat_1", "sq5_chat_2", "sq5_chat_3", "sq5_chat_4", "sq5_chat_5" } }
+        new() { Id = "main", Title = "主线 · 守望传承", Description = "二十天代父看店，从只看账面利润到理解老街邻里互助。", InheritedStateKeys = new() { "main_opening_stance", "main_opening_done", "main_midgame_done", "main_day20_done" } },
+        new() { Id = "sq1", Title = "支线一 · 隔日登门的老人", Description = "周老伯逢双数日来铺子喝茶闲谈，离世后儿子送来怀表与青花小杯留念。", InheritedStateKeys = new() { "sq1_oldman_visits", "sq1_visit_1", "sq1_visit_2", "sq1_visit_3", "sq1_visit_4", "sq1_visit_5", "sq1_completed" } },
+        new() { Id = "sq2", Title = "支线二 · 酗酒倾诉的邻居", Description = "帮机械厂老李修好红灯收音机，让他每晚听评书戒掉晚酒。", InheritedStateKeys = new() { "sq2_met", "crafted_working_radio", "sq2_got_radio", "sq2_epilogue_seen" } },
+        new() { Id = "sq3", Title = "支线三 · 巷尾小周", Description = "面对窘迫的小周，不同做法会带来不同的后续来往与结局。", InheritedStateKeys = new() { "sq3_route", "sq3_resolved", "sq3_helped", "sq3_helped_cash", "sq3_strict", "sq3_reconciled", "sq3_strict_outcome", "sq3_followup_done" } },
+        new() { Id = "sq4", Title = "支线四 · 爱收老物件的阿明", Description = "阿明每日到店收集老物件，筹备镇小学旧物故事展。", InheritedStateKeys = new() { "collector_sales_count", "sq4_milestone_3", "sq4_milestone_5", "sq4_completed" } },
+        new() { Id = "sq5", Title = "支线五 · 爱看报的镇民", Description = "老陈常拿《青山镇报》来柜台边聊镇外的新变化。", InheritedStateKeys = new() { "sq5_chats", "sq5_chat_1", "sq5_chat_2", "sq5_chat_3", "sq5_chat_4", "sq5_chat_5" } }
     };
 
     public static List<RecurringTradeVisitDef> CreateDefaultRecurringVisits() => new()

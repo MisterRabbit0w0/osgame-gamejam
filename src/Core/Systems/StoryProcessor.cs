@@ -769,7 +769,7 @@ public sealed class StoryProcessor
                     break;
                 case DialogueActionType.GiveMemorial:
                     _economy.AddMemorial(state, act.Target);
-                    notifications.Add($"店墙陈列了留念物「{data.GetItem(act.Target)?.Name ?? act.Target}」");
+                    notifications.Add($"已将留念物「{data.GetItem(act.Target)?.Name ?? act.Target}」收入留念库");
                     break;
                 case DialogueActionType.AdjustCash:
                     _economy.AdjustCash(state, act.Amount);

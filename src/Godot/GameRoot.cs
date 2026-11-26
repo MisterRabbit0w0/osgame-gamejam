@@ -31,14 +31,28 @@ public partial class GameRoot : Control
 
         var allArgs = OS.GetCmdlineUserArgs().Concat(OS.GetCmdlineArgs()).ToArray();
         bool isSmokeTest = allArgs.Contains("--smoke-test");
-        var captureArg = allArgs.FirstOrDefault(a => a.StartsWith("--capture-screenshots=", StringComparison.Ordinal));
-        bool isCaptureMode = !string.IsNullOrWhiteSpace(captureArg);
+        string? captureDir = null;
+        for (int i = 0; i < allArgs.Length; i++)
+        {
+            if (allArgs[i].StartsWith("--capture-screenshots=", StringComparison.Ordinal))
+            {
+                captureDir = allArgs[i]["--capture-screenshots=".Length..];
+                break;
+            }
+            if (allArgs[i] == "--capture-screenshots" && i + 1 < allArgs.Length)
+            {
+                captureDir = allArgs[i + 1];
+                break;
+            }
+        }
+        bool isCaptureMode = !string.IsNullOrWhiteSpace(captureDir);
 
         _settingsService.SuppressPersistence = isSmokeTest || isCaptureMode;
         _settingsService.SuppressWindowChanges = isSmokeTest || isCaptureMode;
 
         if (isSmokeTest || isCaptureMode)
         {
+            MuteMasterBus();
             _tempRunSaveDir = Path.Combine(Path.GetTempPath(), $"shopkeeper_run_saves_{Guid.NewGuid():N}");
             _saveService.OverrideSaveDirectory = _tempRunSaveDir;
             _saveService.DisableLegacyMigration = true;
@@ -111,6 +125,10 @@ public partial class GameRoot : Control
         AddChild(_saveLoadView);
 
         _settingsService.Initialize();
+        if (isSmokeTest || isCaptureMode)
+        {
+            MuteMasterBus();
+        }
         Sfx.Init(this);
         ShowTitle();
 
@@ -125,8 +143,7 @@ public partial class GameRoot : Control
         if (isCaptureMode)
         {
             _suppressAutoSave = true;
-            var outDir = captureArg!["--capture-screenshots=".Length..];
-            _ = CaptureScreenshotsAndQuit(outDir);
+            _ = CaptureScreenshotsAndQuit(captureDir!);
         }
     }
 
@@ -152,11 +169,21 @@ public partial class GameRoot : Control
             }
             else if (_endingView.Visible)
             {
+                if (_endingView.TryCollapseDrawers())
+                {
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
                 _settingsView.Open(SettingsContext.Ending);
                 GetViewport().SetInputAsHandled();
             }
             else if (_titleView.Visible)
             {
+                if (_titleView.TryCollapseDetails())
+                {
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
                 _settingsView.Open(SettingsContext.Title);
                 GetViewport().SetInputAsHandled();
             }
@@ -232,9 +259,15 @@ public partial class GameRoot : Control
         var latest = _saveService.GetMostRecentSlot(totalDays);
         bool canOpenLoad = _saveService.HasAnySlotEntry(totalDays);
         int usableCount = _saveService.GetUsableSaveCount(totalDays);
-        string? summary = latest is not null ? GameSaveService.FormatTitleContinueSummary(latest) : null;
+        string? summary = latest?.Metadata is not null ? $"第 {latest.Metadata.Day} 日" : null;
+        string? detailPrimary = latest?.Metadata is not null
+            ? $"{GameSaveService.FormatSlotTitle(latest)} · 第 {latest.Metadata.Day} / {latest.Metadata.TotalDays} 日 · {GameSaveService.FormatPhaseLabel(latest.Metadata)}"
+            : null;
+        string? detailSecondary = latest?.Metadata is not null
+            ? $"{ShopTheme.FormatMoney(latest.Metadata.Cash)} · 仓库 {latest.Metadata.StockCount} · 留念 {latest.Metadata.MemorialCount} · {GameSaveService.FormatTimestamp(latest.Metadata.SavedAtUtc)}"
+            : null;
 
-        _titleView.SetSaveState(latest is not null, summary, canOpenLoad, usableCount);
+        _titleView.SetSaveState(latest is not null, summary, canOpenLoad, usableCount, detailPrimary, detailSecondary);
         _endingView.SetCanLoadSlots(canOpenLoad);
     }
 
@@ -359,8 +392,25 @@ public partial class GameRoot : Control
 
     private async System.Threading.Tasks.Task RunSmokeTestAndQuit()
     {
+        try
+        {
+            await RunSmokeTestInner();
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[SmokeTest] Unhandled exception: {ex}");
+            CleanupTempRunSaveDir();
+            GetTree().Quit(1);
+        }
+    }
+
+    private async System.Threading.Tasks.Task RunSmokeTestInner()
+    {
         GD.Print("[SmokeTest] Starting new game & UI regression checks inside Godot runtime...");
         await WaitFrames(2);
+
+        int smokeMasterBus = AudioServer.GetBusIndex(GameSettingsService.MasterBusName);
+        if (!AssertCheck(smokeMasterBus >= 0 && AudioServer.IsBusMute(smokeMasterBus), "Master audio bus is muted in smoke mode")) return;
 
         var (assetsLoaded, assetsExpected) = AssetCatalog.VerifyAllGameAssets(_session.Data);
         if (!AssertCheck(assetsLoaded == assetsExpected, $"Asset count {assetsLoaded}/{assetsExpected}")) return;
@@ -381,7 +431,7 @@ public partial class GameRoot : Control
         if (!AssertCheck(ShopTheme.FormatSignedMoney(0) == "¥0", "FormatSignedMoney(0)")) return;
         if (!AssertCheck(ShopTheme.FormatOutflow(0) == "¥0", "FormatOutflow(0)")) return;
         if (!AssertCheck(ShopTheme.CompactCommissionReason("资金不足，派发委托需要 ¥14。") == "资金不足", "CompactCommissionReason cash")) return;
-        if (!AssertCheck(ShopTheme.CompactCommissionReason("缺少原材料「粗布与麻线卷」x1。") == "缺原料", "CompactCommissionReason material")) return;
+        if (!AssertCheck(ShopTheme.CompactCommissionReason("缺少原材料「粗布与麻线卷」×1。") == "缺原料", "CompactCommissionReason material")) return;
         if (!AssertCheck(ShopTheme.QuoteSpeech("家里闲着件「铁皮暖水瓶」") == "「家里闲着件『铁皮暖水瓶』」", "QuoteSpeech nested")) return;
 
         _shopView.InstantTextMode = true;
@@ -395,6 +445,14 @@ public partial class GameRoot : Control
         await WaitFrames(2);
 
         _overlaysView.Open(OverlayMode.Inventory);
+        await WaitFrames(1);
+        var overlayCloseBtn = _overlaysView.FindChild("OverlayCloseButton", owned: false) as Button;
+        if (!AssertCheck(
+                overlayCloseBtn is not null &&
+                overlayCloseBtn.TooltipText == "关闭" &&
+                overlayCloseBtn.Size.X >= 36f &&
+                overlayCloseBtn.Size.Y >= 32f,
+                $"OverlaysView has >=36x32 OverlayCloseButton (got {overlayCloseBtn?.Size})")) return;
         _overlaysView.Open(OverlayMode.Commissions);
         _overlaysView.Open(OverlayMode.PaperAndMail);
         _overlaysView.Open(OverlayMode.Ledger);
@@ -403,6 +461,51 @@ public partial class GameRoot : Control
         // Verify right-click closes non-Settlement overlay via real Viewport.PushInput
         PushMouseClick(new Vector2(640, 360), MouseButton.Right);
         if (!AssertCheck(!_overlaysView.IsOpen, "Right-click closes overlay")) return;
+
+        // Verify Top HUD & AVG quick icon buttons meet >= 36x32 hit-target and tooltip contracts
+        foreach (var hudBtnName in new[] { "InventoryButton", "Commissions", "PaperMailButton", "LedgerButton", "SettingsButton" })
+        {
+            var hudBtn = _shopView.FindChild(hudBtnName, owned: false) as Button;
+            if (!AssertCheck(
+                    hudBtn is not null &&
+                    !string.IsNullOrWhiteSpace(hudBtn.TooltipText) &&
+                    hudBtn.Size.X >= 36f &&
+                    hudBtn.Size.Y >= 32f,
+                    $"Top HUD icon button {hudBtnName} has tooltip and >=36x32 size (got {hudBtn?.Size})")) return;
+        }
+        foreach (var quickBtnName in new[] { "QuickLogButton", "QuickAutoButton", "QuickFastButton", "QuickHideButton", "QuickSaveButton" })
+        {
+            var qBtn = _shopView.FindChild(quickBtnName, owned: false) as Button;
+            if (!AssertCheck(
+                    qBtn is not null &&
+                    !string.IsNullOrWhiteSpace(qBtn.TooltipText) &&
+                    qBtn.Size.X >= 36f &&
+                    qBtn.Size.Y >= 32f,
+                    $"AVG quick icon button {quickBtnName} has tooltip and >=36x32 size (got {qBtn?.Size})")) return;
+        }
+
+        // Verify Top HUD telemetry dropdown toggle, Esc collapse (without opening Settings), and click-outside close
+        var hudTelemetryToggle = _shopView.FindChild("HudTelemetryToggle", owned: false) as Button;
+        var hudTelemetryCard = _shopView.FindChild("HudTelemetryCard", owned: false) as Control;
+        if (!AssertCheck(
+                hudTelemetryToggle is not null &&
+                hudTelemetryToggle.Size.X >= 36f &&
+                hudTelemetryToggle.Size.Y >= 32f &&
+                hudTelemetryCard is not null &&
+                !hudTelemetryCard.Visible,
+                $"HudTelemetryToggle >=36x32 and HudTelemetryCard initially collapsed (size={hudTelemetryToggle?.Size})")) return;
+        hudTelemetryToggle!.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        if (!AssertCheck(hudTelemetryCard!.Visible, "HudTelemetryToggle opens HudTelemetryCard")) return;
+        PushKeyPress(Key.Escape);
+        await WaitFrames(1);
+        if (!AssertCheck(!hudTelemetryCard.Visible && !_settingsView.IsOpen, "Esc closes HudTelemetryCard without opening Settings")) return;
+        hudTelemetryToggle.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        if (!AssertCheck(hudTelemetryCard.Visible, "HudTelemetryToggle re-opens HudTelemetryCard")) return;
+        PushMouseClick(new Vector2(640, 360), MouseButton.Left);
+        await WaitFrames(1);
+        if (!AssertCheck(!hudTelemetryCard.Visible, "Click-outside closes HudTelemetryCard")) return;
 
         // Verify AVG stage right-click HIDE pauses Skip auto-advance while hidden, and left-click restores UI
         if (!AssertCheck(!_shopView.IsUiHidden, "UI initially visible")) return;
@@ -414,12 +517,20 @@ public partial class GameRoot : Control
         _shopView.SetSkipForTest(false);
         PushMouseClick(new Vector2(640, 220), MouseButton.Left);
         if (!AssertCheck(!_shopView.IsUiHidden, "Left-click on stage restores hidden UI")) return;
+        var storyAvgWin = _shopView.FindChild("AvgDialogueWindow", owned: false) as Control;
+        if (!AssertCheck(storyAvgWin is not null && storyAvgWin.Visible, "StoryDialogue has visible AvgDialogueWindow")) return;
+        PushMouseClick(_shopView.AvgWindowGlobalRect.GetCenter(), MouseButton.Right);
+        if (!AssertCheck(_shopView.IsUiHidden, "Right-click on AvgDialogueWindow hides UI during StoryDialogue")) return;
+        PushMouseClick(new Vector2(640, 220), MouseButton.Left);
+        if (!AssertCheck(!_shopView.IsUiHidden, "Left-click restores hidden UI after AvgDialogueWindow right-click")) return;
 
-        // Verify clicking a quick button ('记录' -> right-click close) does not hijack Key.Space via sticky GUI focus
+        // Verify clicking a quick button ('QuickLogButton' -> right-click close) does not hijack Key.Space via sticky GUI focus
+        var quickLogBtn = _shopView.FindChild("QuickLogButton", owned: false) as Button;
+        if (!AssertCheck(quickLogBtn is not null, "ShopView has QuickLogButton")) return;
         if (DisplayServer.GetName() != "headless")
         {
-            PushMouseClick(new Vector2(972, 498), MouseButton.Left); // '记录' quick button
-            if (!AssertCheck(_overlaysView.IsOpen && _overlaysView.CurrentMode == OverlayMode.Backlog, "Click quick '记录' opens Backlog")) return;
+            PushMouseClick(quickLogBtn!.GetGlobalRect().GetCenter(), MouseButton.Left);
+            if (!AssertCheck(_overlaysView.IsOpen && _overlaysView.CurrentMode == OverlayMode.Backlog, "Click QuickLogButton opens Backlog")) return;
             PushMouseClick(new Vector2(640, 360), MouseButton.Right);
             if (!AssertCheck(!_overlaysView.IsOpen, "Right-click closes Backlog")) return;
         }
@@ -595,6 +706,14 @@ public partial class GameRoot : Control
         if (!AssertCheck(!_overlaysView.IsOpen && !_settingsView.IsOpen, "Esc closes Inventory overlay without opening Settings")) return;
         PushKeyPress(Key.Escape);
         if (!AssertCheck(_settingsView.IsOpen && _settingsView.CurrentContext == SettingsContext.InGame, "Esc in ShopView opens InGame Settings")) return;
+        await WaitFrames(1);
+        var settingsCloseBtn = _settingsView.FindChild("SettingsCloseButton", owned: false) as Button;
+        if (!AssertCheck(
+                settingsCloseBtn is not null &&
+                settingsCloseBtn.TooltipText == "关闭" &&
+                settingsCloseBtn.Size.X >= 36f &&
+                settingsCloseBtn.Size.Y >= 32f,
+                $"SettingsView has >=36x32 SettingsCloseButton (got {settingsCloseBtn?.Size})")) return;
 
         // Right-click closes Settings without hiding ShopView UI
         PushMouseClick(new Vector2(640, 360), MouseButton.Right);
@@ -615,6 +734,7 @@ public partial class GameRoot : Control
         if (!AssertCheck(_shopView.CurrentDialogueFontSizePx == 23, $"Large dialogue font size applied (got {_shopView.CurrentDialogueFontSizePx})")) return;
         _settingsService.ResetToDefaults();
         if (!AssertCheck(!AudioServer.IsBusMute(masterIdx) && _shopView.CurrentDialogueFontSizePx == 20 && _settingsService.Current.AutoSaveDaily, "ResetToDefaults restores audio, font size, and auto-save")) return;
+        MuteMasterBus();
 
         // Esc opens Settings over ClosingSettlement, closes back to Settlement, and two-click ReturnToTitle returns cleanly to TitleView
         _overlaysView.Open(OverlayMode.Settlement);
@@ -662,6 +782,14 @@ public partial class GameRoot : Control
         if (!AssertCheck(morningSaveBtn is not null, "ShopView has MorningSaveButton")) return;
         morningSaveBtn!.EmitSignal(BaseButton.SignalName.Pressed);
         if (!AssertCheck(_saveLoadView.IsOpen && _saveLoadView.CurrentMode == SaveLoadMode.Save, "MorningSaveButton opens SaveLoadView in Save mode")) return;
+        await WaitFrames(1);
+        var saveLoadCloseBtn = _saveLoadView.FindChild("SaveLoadCloseButton", owned: false) as Button;
+        if (!AssertCheck(
+                saveLoadCloseBtn is not null &&
+                saveLoadCloseBtn.TooltipText == "关闭" &&
+                saveLoadCloseBtn.Size.X >= 36f &&
+                saveLoadCloseBtn.Size.Y >= 32f,
+                $"SaveLoadView has >=36x32 SaveLoadCloseButton (got {saveLoadCloseBtn?.Size})")) return;
 
         var slot1Action = _saveLoadView.FindChild("ManualSlotActionButton_1", owned: false) as Button;
         if (!AssertCheck(slot1Action is not null && slot1Action.Text == "存入", "Empty manual slot 1 shows '存入'")) return;
@@ -705,9 +833,51 @@ public partial class GameRoot : Control
         loadSlot1Armed!.EmitSignal(BaseButton.SignalName.Pressed);
         if (!AssertCheck(!_saveLoadView.IsOpen && _session.State.Day == 3 && _session.State.Cash == 222, $"Confirming in-game load restores slot 1 (got Day={_session.State.Day}, Cash={_session.State.Cash})")) return;
 
-        // TitleView Continue & LoadSlots enabled, delete slot 2 via two-click confirmation, and single-click load from Title
+        // TitleView Continue & LoadSlots enabled, compact Continue tag + detail toggle, delete slot 2, and single-click load from Title
         ShowTitle();
+        await WaitFrames(1);
         if (!AssertCheck(!titleContinueBtn!.Disabled && !titleLoadBtn!.Disabled, "Title Continue and LoadSlots enabled with saved slots")) return;
+        var titleContinueMetaLbl = FindFirstLabel(titleContinueBtn, l => l.Text.StartsWith("第 ", StringComparison.Ordinal));
+        if (!AssertCheck(titleContinueMetaLbl is not null, "Title ContinueButton has metadata label")) return;
+        if (!await AssertHeldPointerReentryContrast(
+                titleContinueBtn,
+                () => titleContinueMetaLbl!.GetThemeColor("font_color"),
+                Colors.White,
+                ShopTheme.InkSecondary,
+                "TitleView.ContinueButton")) return;
+        var titleLoadMetaLbl = FindFirstLabel(titleLoadBtn!, l => int.TryParse(l.Text, out _));
+        if (!AssertCheck(titleLoadMetaLbl is not null, "Title LoadSlotsButton has count label")) return;
+        if (!await AssertHeldPointerReentryContrast(
+                titleLoadBtn!,
+                () => titleLoadMetaLbl!.GetThemeColor("font_color"),
+                Colors.White,
+                ShopTheme.InkSecondary,
+                "TitleView.LoadSlotsButton")) return;
+        var titleContinueLabels = CollectControlTexts(titleContinueBtn);
+        if (!AssertCheck(!titleContinueLabels.Any(t => t.Contains('¥') || t.Contains("存档")),
+                $"ContinueButton meta remains uncluttered (got [{string.Join(" | ", titleContinueLabels)}])")) return;
+        var titleDetailToggle = _titleView.FindChild("TitleContinueDetailToggle", owned: false) as Button;
+        var titleDetailBox = _titleView.FindChild("TitleContinueDetailBox", owned: false) as Control;
+        if (!AssertCheck(
+                titleDetailToggle is not null &&
+                titleDetailToggle.Visible &&
+                titleDetailToggle.Size.X >= 36f &&
+                titleDetailToggle.Size.Y >= 32f &&
+                titleDetailBox is not null &&
+                !titleDetailBox.Visible,
+                $"TitleContinueDetailToggle >=36x32 and TitleContinueDetailBox initially collapsed (size={titleDetailToggle?.Size})")) return;
+        titleDetailToggle!.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        if (!AssertCheck(titleDetailBox!.Visible, "TitleContinueDetailToggle expands TitleContinueDetailBox")) return;
+        PushKeyPress(Key.Escape);
+        await WaitFrames(1);
+        if (!AssertCheck(!titleDetailBox.Visible && !_settingsView.IsOpen, "Esc collapses TitleContinueDetailBox without opening Settings")) return;
+        titleDetailToggle.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        if (!AssertCheck(titleDetailBox.Visible, "TitleContinueDetailToggle re-expands TitleContinueDetailBox")) return;
+        titleDetailToggle.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        if (!AssertCheck(!titleDetailBox.Visible, "Re-clicking TitleContinueDetailToggle collapses TitleContinueDetailBox")) return;
         titleLoadBtn!.EmitSignal(BaseButton.SignalName.Pressed);
         if (!AssertCheck(_saveLoadView.IsOpen && _saveLoadView.CurrentMode == SaveLoadMode.Load && _saveLoadView.CurrentContext == SaveLoadContext.Title, "Title LoadSlotsButton opens SaveLoadView in Title Load mode")) return;
 
@@ -735,6 +905,104 @@ public partial class GameRoot : Control
         if (!AssertCheck(_saveLoadView.IsOpen && _saveLoadView.CurrentContext == SaveLoadContext.Ending, "EndingView LoadSlotsButton opens SaveLoadView in Ending context")) return;
         PushKeyPress(Key.Escape);
         if (!AssertCheck(!_saveLoadView.IsOpen && _endingView.Visible, "Esc closes Ending SaveLoadView")) return;
+
+        // EndingView folded drawers (Epilogues + Memorials) and Esc collapse
+        _session.StartNewGame(1995);
+        _session.State.Day = 20;
+        _session.State.Cash = 328;
+        _session.State.Phase = GamePhase.GoodEnding;
+        _session.Economy.AddMemorial(_session.State, "memorial_pocket_watch");
+        _session.Economy.AddMemorial(_session.State, "memorial_teacup");
+        _session.State.Story.SetFlag("sq1_completed", 1);
+        _session.State.Story.SetFlag("sq2_got_radio", 1);
+        _session.State.Story.SetFlag("sq3_helped", 1);
+        _session.Story.UnlockStoryId("mail_sq3_zhou_helped_day15", _session.State, _session.Data);
+        _session.State.Story.SetFlag("collector_sales_count", 4);
+        _session.State.Story.SetFlag("sq5_chats", 3);
+        _shopView.Visible = false;
+        _endingView.Visible = true;
+        _endingView.ShowEnding(_session);
+        await WaitFrames(1);
+        var endingEpilogueToggle = _endingView.FindChild("EndingEpilogueToggle", owned: false) as Button;
+        var endingMemorialToggle = _endingView.FindChild("EndingMemorialToggle", owned: false) as Button;
+        var endingEpilogueDrawer = _endingView.FindChild("EndingEpilogueDrawer", owned: false) as Control;
+        var endingMemorialDrawer = _endingView.FindChild("EndingMemorialSection", owned: false) as Control;
+        if (!AssertCheck(
+                endingEpilogueToggle is not null && endingEpilogueToggle.Visible && endingEpilogueToggle.Size.Y >= 32f &&
+                endingMemorialToggle is not null && endingMemorialToggle.Visible && endingMemorialToggle.Size.Y >= 32f &&
+                endingEpilogueDrawer is not null && !endingEpilogueDrawer.Visible &&
+                endingMemorialDrawer is not null && !endingMemorialDrawer.Visible,
+                "Ending toggles >=32px and epilogue/memorial drawers collapsed by default")) return;
+        endingEpilogueToggle!.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        endingMemorialToggle!.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        if (!AssertCheck(endingEpilogueDrawer!.Visible && endingMemorialDrawer!.Visible, "Ending toggles expand epilogue and memorial drawers")) return;
+        PushKeyPress(Key.Escape);
+        await WaitFrames(1);
+        if (!AssertCheck(!endingEpilogueDrawer!.Visible && !endingMemorialDrawer!.Visible && !_settingsView.IsOpen, "Esc collapses Ending drawers without opening Settings")) return;
+
+        // OverlaysView sibling folding: PaperAndMail read-letter accordion & Ledger inline daily breakdown
+        _endingView.Visible = false;
+        _shopView.Visible = true;
+        _session.StartNewGame(1995);
+        _session.State.Day = 5;
+        _session.State.Story.ReadMailIds.Add("mail_father_day1");
+        _session.State.Story.ClaimedMailAttachments.Add("mail_father_day1");
+        _session.State.LedgerHistory.Add(new DailyLedger
+        {
+            Day = 1,
+            StartingCash = 150,
+            SalesIncome = 42,
+            PurchaseExpense = 18,
+            CommissionExpense = 14,
+            UtilityCost = 25,
+            OtherDelta = 0,
+            EndingCash = 135,
+            CustomersServed = 5,
+            TradesCompleted = 3
+        });
+        _overlaysView.Open(OverlayMode.PaperAndMail);
+        await WaitFrames(1);
+        var pendingDay5Btn = _overlaysView.FindChild("MailActionButton_mail_father_day5", owned: false) as Button;
+        var readDay1Header = _overlaysView.FindChild("MailAccordionHeader_mail_father_day1", owned: false) as Button;
+        var readDay1Body = _overlaysView.FindChild("MailAccordionBody_mail_father_day1", owned: false) as Control;
+        if (!AssertCheck(
+                pendingDay5Btn is not null &&
+                readDay1Header is not null && readDay1Header.Size.Y >= 32f &&
+                readDay1Body is not null && !readDay1Body.Visible,
+                "PaperAndMail keeps unread Day-5 letter expanded and collapses read Day-1 letter")) return;
+        readDay1Header!.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        if (!AssertCheck(readDay1Body!.Visible, "Clicking MailAccordionHeader expands read letter body")) return;
+        readDay1Header.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        if (!AssertCheck(!readDay1Body.Visible, "Re-clicking MailAccordionHeader collapses read letter body")) return;
+
+        _overlaysView.Open(OverlayMode.Ledger);
+        await WaitFrames(1);
+        var ledgerDay1Row = _overlaysView.FindChild("LedgerDayRow_1", owned: false) as Button;
+        var ledgerDay1Detail = _overlaysView.FindChild("LedgerDayDetail_1", owned: false) as Control;
+        if (!AssertCheck(
+                ledgerDay1Row is not null && ledgerDay1Row.Size.Y >= 32f &&
+                ledgerDay1Detail is not null && !ledgerDay1Detail.Visible,
+                "LedgerDayRow_1 >=32px and LedgerDayDetail_1 initially collapsed")) return;
+        var ledgerDay1DeltaLbl = FindFirstLabel(ledgerDay1Row!, l => l.Text == "-¥15");
+        if (!AssertCheck(ledgerDay1DeltaLbl is not null, "LedgerDayRow_1 has negative delta label '-¥15'")) return;
+        if (!await AssertHeldPointerReentryContrast(
+                ledgerDay1Row!,
+                () => ledgerDay1DeltaLbl!.GetThemeColor("font_color"),
+                ShopTheme.Ink,
+                ShopTheme.DangerInk,
+                "OverlaysView.LedgerDayRow_1")) return;
+        ledgerDay1Row!.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        if (!AssertCheck(ledgerDay1Detail!.Visible, "Clicking LedgerDayRow_1 expands inline daily breakdown")) return;
+        ledgerDay1Row.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        if (!AssertCheck(!ledgerDay1Detail.Visible, "Re-clicking LedgerDayRow_1 collapses inline daily breakdown")) return;
+        _overlaysView.Close();
+        _shopView.SetActiveOverlay(OverlayMode.None);
 
         // Verify Finite Grid Warehouse, 1-Slot Counter, Two-Step Sell Consistency Check, Drag-and-Drop, and Trash Bin
         if (!await RunWarehouseAndCounterSmokeChecks()) return;
@@ -817,11 +1085,46 @@ public partial class GameRoot : Control
                 Kind = VisitKind.TradeSellToShop,
                 OfferItemId = "tin_frog",
                 Greeting = "铁皮青蛙收吗？"
+            },
+            new()
+            {
+                VisitId = "smoke_tail_2",
+                CustomerId = "npc_male_001",
+                DisplayName = "张叔",
+                PortraitKey = "npc_male_001",
+                Kind = VisitKind.TradeSellToShop,
+                OfferItemId = "enamel_mug",
+                Greeting = "这只搪瓷杯还要不？"
             }
         };
         _session.State.CurrentCustomerIndex = 0;
+        _session.State.ActiveCommissions.Add(new ActiveCommission { InstanceId = "smoke_c1", RecipeId = "comm_cloth_shoes", StartDay = 1, DueDay = 2 });
         _session.LoadState(_session.State);
         await WaitFrames(3);
+
+        // Verify _wallRack commissions fold & _tradeTray detail drawer fold (plus mid-visit persistence and visit-change reset)
+        var rackCommToggle = _shopView.FindChild("RackCommToggle", owned: false) as Button;
+        var rackCommFlow = _shopView.FindChild("RackCommFlow", owned: false) as Control;
+        if (!AssertCheck(
+                rackCommToggle is not null && rackCommToggle.Size.Y >= 32f &&
+                rackCommFlow is not null && !rackCommFlow.Visible,
+                $"RackCommToggle >=32px and RackCommFlow initially collapsed (size={rackCommToggle?.Size})")) return false;
+        rackCommToggle!.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        if (!AssertCheck(rackCommFlow!.Visible, "RackCommToggle expands RackCommFlow")) return false;
+        rackCommToggle.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        if (!AssertCheck(!rackCommFlow.Visible, "Re-clicking RackCommToggle collapses RackCommFlow")) return false;
+
+        var tradeDetailToggle = _shopView.FindChild("TradeDetailToggle", owned: false) as Button;
+        var tradeDetailDrawer = _shopView.FindChild("TradeDetailDrawer", owned: false) as Control;
+        if (!AssertCheck(
+                tradeDetailToggle is not null && tradeDetailToggle.Size.Y >= 32f &&
+                tradeDetailDrawer is not null && !tradeDetailDrawer.Visible,
+                $"TradeDetailToggle >=32px and TradeDetailDrawer initially collapsed (size={tradeDetailToggle?.Size})")) return false;
+        tradeDetailToggle!.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        if (!AssertCheck(tradeDetailDrawer!.Visible, "TradeDetailToggle expands TradeDetailDrawer")) return false;
 
         // 1. Shift 2x2 item (working_radio) 1 cell right from (0,0) to (1,0) via real mouse drag (overlapping prior self cells!)
         var radioStart = _shopView.WarehouseGrid.GetItemCenterGlobal(radioItem.InstanceId);
@@ -831,6 +1134,9 @@ public partial class GameRoot : Control
         var movedRadio = _session.Economy.GetWarehouseItem(_session.State, radioItem.InstanceId);
         if (!AssertCheck(movedRadio is not null && movedRadio.X == 1 && movedRadio.Y == 0,
                 $"Drag 2x2 item 1 cell right onto self-overlapping cells (got {movedRadio?.X},{movedRadio?.Y})")) return false;
+        var tradeDrawerAfterDrag = _shopView.FindChild("TradeDetailDrawer", owned: false) as Control;
+        if (!AssertCheck(tradeDrawerAfterDrag is not null && tradeDrawerAfterDrag.Visible,
+                "TradeDetailDrawer stays expanded across mid-visit warehouse drag")) return false;
 
         // 2. Click Buy on TradeSellToShop -> item lands on CounterItem (NOT directly into warehouse)
         int countBeforeBuy = _session.State.WarehouseItems.Count;
@@ -842,6 +1148,9 @@ public partial class GameRoot : Control
                          _session.State.WarehouseItems.Count == countBeforeBuy &&
                          _session.State.CurrentCustomerIndex == 1,
                 "Buying places item on counter and advances customer")) return false;
+        var tradeDrawerNextVisit = _shopView.FindChild("TradeDetailDrawer", owned: false) as Control;
+        if (!AssertCheck(tradeDrawerNextVisit is not null && !tradeDrawerNextVisit.Visible,
+                "TradeDetailDrawer resets to collapsed on next customer visit")) return false;
 
         // 3. Second TradeSellToShop while counter occupied -> primary button stores counter item into warehouse
         var buyBtn2 = _shopView.FindChild("TradePrimaryButton", owned: false) as Button;
@@ -919,15 +1228,116 @@ public partial class GameRoot : Control
                          _session.State.Cash == cashBeforeSell + 37,
                 $"Matched sell clears counter and adds ¥37 (cash {cashBeforeSell} -> {_session.State.Cash})")) return false;
 
-        // 9. Verify Inventory Overlay renders grid, counter, and trash bin cleanly
+        // 8.5 Verify G-02: HudTelemetryCard during Trade does not overlap ShopWarehousePanel or ShopTradeTray
+        var tradeHudToggle = _shopView.FindChild("HudTelemetryToggle", owned: false) as Button;
+        var tradeHudCard = _shopView.FindChild("HudTelemetryCard", owned: false) as Control;
+        var tradeRackPanel = _shopView.FindChild("ShopWarehousePanel", owned: false) as Control;
+        var tradeTrayPanel = _shopView.FindChild("ShopTradeTray", owned: false) as Control;
+        if (!AssertCheck(
+                tradeHudToggle is not null && tradeHudCard is not null &&
+                tradeRackPanel is not null && tradeRackPanel.Visible &&
+                tradeTrayPanel is not null && tradeTrayPanel.Visible,
+                "Trade state has HudTelemetryToggle, HudTelemetryCard, visible ShopWarehousePanel, and visible ShopTradeTray")) return false;
+        tradeHudToggle!.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        if (!AssertCheck(
+                tradeHudCard!.Visible &&
+                !tradeHudCard.GetGlobalRect().Intersects(tradeRackPanel!.GetGlobalRect()) &&
+                !tradeHudCard.GetGlobalRect().Intersects(tradeTrayPanel!.GetGlobalRect()),
+                $"HudTelemetryCard clears ShopWarehousePanel and ShopTradeTray (card={tradeHudCard.GetGlobalRect()}, rack={tradeRackPanel!.GetGlobalRect()}, tray={tradeTrayPanel!.GetGlobalRect()})")) return false;
+        tradeHudToggle.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        if (!AssertCheck(!tradeHudCard.Visible, "Re-clicking HudTelemetryToggle closes HudTelemetryCard cleanly")) return false;
+
+        // 8.6 Verify Trade right-click / WheelUp on stage and AvgDialogueWindow do NOT hide UI or open Backlog
+        var tradeAvgWin = _shopView.FindChild("AvgDialogueWindow", owned: false) as Control;
+        if (!AssertCheck(tradeAvgWin is not null && tradeAvgWin.Visible, "Trade state has visible AvgDialogueWindow")) return false;
+        PushMouseClick(new Vector2(600, 220), MouseButton.Right);
+        await WaitFrames(1);
+        if (!AssertCheck(!_shopView.IsUiHidden, "Right-click on Trade stage must not hide UI")) return false;
+        PushMouseClick(_shopView.AvgWindowGlobalRect.GetCenter(), MouseButton.Right);
+        await WaitFrames(1);
+        if (!AssertCheck(!_shopView.IsUiHidden, "Right-click inside AvgDialogueWindow during Trade must not hide UI")) return false;
+        PushMouseClick(new Vector2(600, 220), MouseButton.WheelUp);
+        await WaitFrames(1);
+        if (!AssertCheck(!_overlaysView.IsOpen, "WheelUp on Trade stage must not open Backlog")) return false;
+        var avgCenterLocal = tradeAvgWin!.Size * 0.5f;
+        var avgCenterGlobal = _shopView.AvgWindowGlobalRect.GetCenter();
+        tradeAvgWin.EmitSignal(Control.SignalName.GuiInput, new InputEventMouseButton
+        {
+            Position = avgCenterLocal,
+            GlobalPosition = avgCenterGlobal,
+            ButtonIndex = MouseButton.Right,
+            Pressed = true
+        });
+        tradeAvgWin.EmitSignal(Control.SignalName.GuiInput, new InputEventMouseButton
+        {
+            Position = avgCenterLocal,
+            GlobalPosition = avgCenterGlobal,
+            ButtonIndex = MouseButton.WheelUp,
+            Pressed = true
+        });
+        await WaitFrames(1);
+        if (!AssertCheck(!_shopView.IsUiHidden && !_overlaysView.IsOpen,
+                "Direct AvgDialogueWindow GuiInput Right/WheelUp during Trade must not hide UI or open Backlog")) return false;
+
+        // 8.7 Verify compact 960x540 HudTelemetryCard fallback clears _avgLayer and stays centered inside viewport
+        var rootWindow = GetTree().Root;
+        var prevContentScaleSize = rootWindow.ContentScaleSize;
+        rootWindow.ContentScaleSize = new Vector2I(960, 540);
+        await WaitFrames(2);
+        tradeHudToggle.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        var compactCardRect = tradeHudCard.GetGlobalRect();
+        var compactAvgRect = _shopView.AvgLayerGlobalRect;
+        if (!AssertCheck(
+                tradeHudCard.Visible &&
+                compactCardRect.Position.X >= 0f &&
+                compactCardRect.Position.Y >= 44f &&
+                compactCardRect.End.X <= 960f &&
+                compactCardRect.End.Y <= 540f &&
+                !compactCardRect.Intersects(compactAvgRect) &&
+                MathF.Abs(compactCardRect.GetCenter().X - 480f) <= 2f,
+                $"Compact 960x540 HudTelemetryCard clears AvgLayer and centers cleanly inside viewport (card={compactCardRect}, avg={compactAvgRect})"))
+        {
+            rootWindow.ContentScaleSize = prevContentScaleSize;
+            return false;
+        }
+        tradeHudToggle.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        rootWindow.ContentScaleSize = prevContentScaleSize;
+        await WaitFrames(2);
+
+        // 9. Verify Inventory Overlay renders grid, counter, and trash bin cleanly AND clears transient trade FX (G-01)
+        if (!AssertCheck(
+                _shopView.HasActiveTradeFx && _shopView.CountUiChildrenAtOrAboveZIndex(40) == 0,
+                "Matched sell spawns TradeFx at ZIndex < 40")) return false;
         _overlaysView.Open(OverlayMode.Inventory);
         await WaitFrames(2);
+        if (!AssertCheck(
+                !_shopView.HasActiveTradeFx && _shopView.CountUiChildrenAtOrAboveZIndex(40) == 0,
+                "Opening Inventory overlay clears transient TradeFx cleanly")) return false;
         if (!AssertCheck(_overlaysView.OverlayWarehouseGrid is not null &&
                          _overlaysView.OverlayCounterSlot is not null &&
                          _overlaysView.OverlayTrashBin is not null,
                 "Inventory overlay mounts interactive WarehouseGrid, CounterSlot, and TrashBin")) return false;
         _overlaysView.Close();
         _shopView.SetActiveOverlay(OverlayMode.None);
+
+        // Trigger buy TradeFx on smoke_tail and verify ResetSceneState() clears it completely
+        var tailBuyBtn = _shopView.FindChild("TradePrimaryButton", owned: false) as Button;
+        if (tailBuyBtn is not null && !tailBuyBtn.Disabled)
+        {
+            tailBuyBtn.EmitSignal(BaseButton.SignalName.Pressed);
+            await WaitFrames(1);
+            if (!AssertCheck(
+                    _shopView.HasActiveTradeFx && _shopView.CountUiChildrenAtOrAboveZIndex(40) == 0,
+                    "Buy spawns TradeFx at ZIndex < 40")) return false;
+        }
+        _shopView.ResetSceneState();
+        if (!AssertCheck(
+                !_shopView.HasActiveTradeFx && _shopView.CountUiChildrenAtOrAboveZIndex(40) == 0,
+                "ResetSceneState() clears all transient TradeFx nodes")) return false;
 
         // 10. Verify separate Memorial Vault: never occupies warehouse cells or counter (even when 6x5 warehouse is 100% full & counter occupied)
         _session.State.WarehouseItems.Clear();
@@ -979,14 +1389,20 @@ public partial class GameRoot : Control
 
         var shopMemSection = _shopView.FindChild("ShopMemorialSection", owned: false) as Control;
         var shopMemFlow = _shopView.FindChild("ShopMemorialFlow", owned: false) as Control;
+        var rackMemToggle = _shopView.FindChild("RackMemorialToggle", owned: false) as Button;
         if (!AssertCheck(_session.Economy.GetOccupiedCellCount(_session.State) == 0 &&
                          _session.State.WarehouseItems.Count == 0 &&
                          _session.State.CounterItem is null &&
                          _session.State.TotalOwnedItemCount == 0 &&
                          _session.State.MemorialItems.Count == 2 &&
                          shopMemSection is not null && shopMemSection.Visible &&
-                         shopMemFlow is not null && shopMemFlow.GetChildCount() == 2,
-                "Memorials consume 0 warehouse cells and render in ShopView dedicated vault")) return false;
+                         rackMemToggle is not null && rackMemToggle.Size.Y >= 32f &&
+                         shopMemFlow is not null && !shopMemFlow.Visible,
+                "Memorials consume 0 warehouse cells and ShopMemorialFlow starts collapsed behind >=32px RackMemorialToggle")) return false;
+        rackMemToggle!.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(1);
+        if (!AssertCheck(shopMemFlow!.Visible && shopMemFlow.GetChildCount() == 2,
+                "Clicking RackMemorialToggle reveals both memorial tiles")) return false;
 
         _overlaysView.Open(OverlayMode.Inventory);
         await WaitFrames(2);
@@ -997,6 +1413,50 @@ public partial class GameRoot : Control
                 "Memorials render in OverlaysView Inventory dedicated vault")) return false;
         _overlaysView.Close();
         _shopView.SetActiveOverlay(OverlayMode.None);
+
+        // 11. Worst-case _wallRack vertical budget check: 3 commissions + 2 memorials + pending delivery + inspector + both drawers expanded
+        _session.State.WarehouseItems.Clear();
+        _session.State.CounterItem = null;
+        _session.State.PendingDeliveryItemIds.Clear();
+        _session.State.ActiveCommissions.Clear();
+        _session.State.MemorialItems.Clear();
+        _session.Economy.TryAddItemToWarehouse(_session.State, _session.Data, "enamel_mug", out _, 0, 0);
+        _session.State.PendingDeliveryItemIds.Add("milk_candy");
+        _session.State.ActiveCommissions.Add(new ActiveCommission { InstanceId = "smoke_wc_1", RecipeId = "comm_cloth_shoes", StartDay = 1, DueDay = 2 });
+        _session.State.ActiveCommissions.Add(new ActiveCommission { InstanceId = "smoke_wc_2", RecipeId = "comm_fix_radio", StartDay = 1, DueDay = 3 });
+        _session.State.ActiveCommissions.Add(new ActiveCommission { InstanceId = "smoke_wc_3", RecipeId = "comm_refurb_lamp", StartDay = 1, DueDay = 2 });
+        _session.Economy.AddMemorial(_session.State, "memorial_pocket_watch");
+        _session.Economy.AddMemorial(_session.State, "memorial_teacup");
+        _session.State.Phase = GamePhase.CustomerServe;
+        _session.State.CurrentCustomerIndex = 0;
+        _shopView.ResetSceneState();
+        _shopView.Refresh();
+        await WaitFrames(2);
+
+        PushMouseClick(_shopView.WarehouseGrid.GetCellCenterGlobal(0, 0), MouseButton.Left);
+        await WaitFrames(1);
+        var wallRackPanel = _shopView.FindChild("ShopWarehousePanel", owned: false) as Control;
+        var rackInspector = _shopView.FindChild("WarehouseInspector", owned: false) as Control;
+        var rackDrawerScroll = _shopView.FindChild("ShopRackDrawerScroll", owned: false) as ScrollContainer;
+        var worstCommToggle = _shopView.FindChild("RackCommToggle", owned: false) as Button;
+        var worstMemToggle = _shopView.FindChild("RackMemorialToggle", owned: false) as Button;
+        var worstCommFlow = _shopView.FindChild("RackCommFlow", owned: false) as Control;
+        var worstMemFlow = _shopView.FindChild("ShopMemorialFlow", owned: false) as Control;
+        if (!AssertCheck(
+                wallRackPanel is not null && wallRackPanel.Visible &&
+                rackInspector is not null && rackInspector.Visible &&
+                rackDrawerScroll is not null && rackDrawerScroll.VerticalScrollMode == ScrollContainer.ScrollMode.Disabled,
+                $"Worst-case _wallRack starts collapsed without scrollbar (inspectVisible={rackInspector?.Visible})")) return false;
+
+        worstCommToggle!.EmitSignal(BaseButton.SignalName.Pressed);
+        worstMemToggle!.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(2);
+        if (!AssertCheck(
+                worstCommFlow is not null && worstCommFlow.Visible &&
+                worstMemFlow is not null && worstMemFlow.Visible &&
+                rackDrawerScroll!.VerticalScrollMode == ScrollContainer.ScrollMode.Auto &&
+                wallRackPanel!.GetGlobalRect().End.Y < 596f,
+                $"Worst-case expanded _wallRack clears AVG layer at Y=596 (got End.Y={wallRackPanel?.GetGlobalRect().End.Y}, scroll={rackDrawerScroll?.VerticalScrollMode})")) return false;
         return true;
     }
 
@@ -1128,6 +1588,15 @@ public partial class GameRoot : Control
         await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "01_title.png"));
 
+        if (_titleView.FindChild("TitleContinueDetailToggle", owned: false) is Button titleDetailBtn)
+        {
+            titleDetailBtn.EmitSignal(BaseButton.SignalName.Pressed);
+            await WaitFrames(2);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "01d_title_continue_detail.png"));
+            _titleView.TryCollapseDetails();
+            await WaitFrames(1);
+        }
+
         _settingsView.Open(SettingsContext.Title);
         await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "01b_title_settings.png"));
@@ -1143,6 +1612,15 @@ public partial class GameRoot : Control
         _session.StartNewGame(1995);
         await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "02_morning.png"));
+
+        if (_shopView.FindChild("HudTelemetryToggle", owned: false) is Button capHudTelemetryBtn)
+        {
+            capHudTelemetryBtn.EmitSignal(BaseButton.SignalName.Pressed);
+            await WaitFrames(2);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "02d_hud_telemetry_open.png"));
+            PushKeyPress(Key.Escape);
+            await WaitFrames(1);
+        }
 
         if (!OpenCounterOverlayForCapture("Newspaper", OverlayMode.Newspaper)) return;
         if (!AssertCheck(_session.State.Story.ReadPaperDays.Contains(_session.State.Day), "Opening newspaper sets today's topics")) return;
@@ -1221,6 +1699,15 @@ public partial class GameRoot : Control
         await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "04_counter_trade.png"));
 
+        if (_shopView.FindChild("TradeDetailToggle", owned: false) is Button capTradeDetail04)
+        {
+            capTradeDetail04.EmitSignal(BaseButton.SignalName.Pressed);
+            await WaitFrames(2);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "04c_trade_expanded_drawers.png"));
+            capTradeDetail04.EmitSignal(BaseButton.SignalName.Pressed);
+            await WaitFrames(1);
+        }
+
         if (_session.State.Phase == GamePhase.CustomerServe &&
             _session.State.CurrentVisit?.Kind == VisitKind.TradeBuyCategoryFromShop)
         {
@@ -1288,6 +1775,12 @@ public partial class GameRoot : Control
         _overlaysView.Open(OverlayMode.Ledger);
         await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "10_workbench_ledger.png"));
+        if (_overlaysView.FindChild("LedgerDayRow_1", owned: false) is Button capLedgerRow1)
+        {
+            capLedgerRow1.EmitSignal(BaseButton.SignalName.Pressed);
+            await WaitFrames(2);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "10b_workbench_ledger_expanded.png"));
+        }
 
         // Capture Good Ending & Bankruptcy Ending views
         _overlaysView.Close();
@@ -1308,6 +1801,16 @@ public partial class GameRoot : Control
         _endingView.ShowEnding(_session);
         await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "11_ending_good.png"));
+
+        if (_endingView.FindChild("EndingEpilogueToggle", owned: false) is Button capEndEp &&
+            _endingView.FindChild("EndingMemorialToggle", owned: false) is Button capEndMem)
+        {
+            capEndEp.EmitSignal(BaseButton.SignalName.Pressed);
+            capEndMem.EmitSignal(BaseButton.SignalName.Pressed);
+            await WaitFrames(2);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "11b_ending_good_expanded.png"));
+            _endingView.TryCollapseDrawers();
+        }
 
         _session.State.Day = 8;
         _session.State.Cash = -12;
@@ -1381,6 +1884,33 @@ public partial class GameRoot : Control
         await WaitFrames(3);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "13_grid_buy_empty_counter.png"));
 
+        // Capture all folded drawers open simultaneously (HUD telemetry + RackComm + RackMemorial + TradeDetail)
+        var capHud13 = _shopView.FindChild("HudTelemetryToggle", owned: false) as Button;
+        var capComm13 = _shopView.FindChild("RackCommToggle", owned: false) as Button;
+        var capMem13 = _shopView.FindChild("RackMemorialToggle", owned: false) as Button;
+        var capTrade13 = _shopView.FindChild("TradeDetailToggle", owned: false) as Button;
+        capHud13?.EmitSignal(BaseButton.SignalName.Pressed);
+        capComm13?.EmitSignal(BaseButton.SignalName.Pressed);
+        capMem13?.EmitSignal(BaseButton.SignalName.Pressed);
+        capTrade13?.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "13c_trade_expanded_drawers.png"));
+
+        PushKeyPress(Key.Escape);
+        capComm13?.EmitSignal(BaseButton.SignalName.Pressed);
+        capMem13?.EmitSignal(BaseButton.SignalName.Pressed);
+        capTrade13?.EmitSignal(BaseButton.SignalName.Pressed);
+        await WaitFrames(2);
+
+        if (DisplayServer.GetName() != "headless")
+        {
+            DisplayServer.WindowSetSize(new Vector2I(960, 540));
+            await WaitFrames(2);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "21_compact_960x540_trade.png"));
+            DisplayServer.WindowSetSize(new Vector2I(1280, 720));
+            await WaitFrames(2);
+        }
+
         // Buy malted_milk -> lands on Counter Slot! Visit 1 (TradeSellToShop) is now blocked ('柜台已满')!
         // Go through the real button so the transaction beat (seal + flying delta) is exercised.
         await PressTradePrimary();
@@ -1442,7 +1972,7 @@ public partial class GameRoot : Control
         await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "18_avg_3choices_enabled.png"));
 
-        // Stress Day 19 multi-mail split in PaperAndMail overlay
+        // Stress Day 19 multi-mail split in PaperAndMail overlay: earlier letters read & claimed, Day 19 letter unread
         _session.State.Day = 19;
         _session.State.Story.SetFlag("collector_sales_count", 4);
         _session.State.Story.SetFlag("sq1_completed", 1);
@@ -1451,9 +1981,26 @@ public partial class GameRoot : Control
         _session.Story.UnlockStoryId("mail_sq3_zhou_helped_day15", _session.State, _session.Data);
         _session.State.Story.SetFlag("sq4_milestone_3", 1);
         _session.State.Story.SetFlag("sq5_chats", 3);
+        foreach (var m in _session.PressAndMail.GetAvailableMails(_session.State, _session.Data))
+        {
+            if (m.Day < 19)
+            {
+                _session.State.Story.ReadMailIds.Add(m.Id);
+                if (!string.IsNullOrWhiteSpace(m.AttachedItemId))
+                {
+                    _session.State.Story.ClaimedMailAttachments.Add(m.Id);
+                }
+            }
+        }
         _overlaysView.Open(OverlayMode.PaperAndMail);
         await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "19_stress_mail_scroll_day19.png"));
+        if (FindFirstMailAccordionHeader(_overlaysView) is Button capMailHeader)
+        {
+            capMailHeader.EmitSignal(BaseButton.SignalName.Pressed);
+            await WaitFrames(2);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "19b_stress_mail_expanded.png"));
+        }
 
         // Capture pure-narration + 3-choice AVG scene (sq3_zhou_steal :: decide)
         _overlaysView.Close();
@@ -1480,6 +2027,137 @@ public partial class GameRoot : Control
         GD.Print($"[Capture] Saved screenshots to {outDir}");
         CleanupTempRunSaveDir();
         GetTree().Quit(0);
+    }
+
+    private static void MuteMasterBus()
+    {
+        int masterBus = AudioServer.GetBusIndex(GameSettingsService.MasterBusName);
+        if (masterBus >= 0)
+        {
+            AudioServer.SetBusMute(masterBus, true);
+        }
+    }
+
+    private async System.Threading.Tasks.Task<bool> AssertHeldPointerReentryContrast(
+        Button btn,
+        Func<Color> readColor,
+        Color expectedPressedColor,
+        Color expectedUnpressedColor,
+        string label)
+    {
+        var rect = btn.GetGlobalRect();
+        var inside = rect.GetCenter();
+        var outside = new Vector2(MathF.Max(2f, rect.Position.X - 16f), MathF.Max(2f, rect.Position.Y - 16f));
+
+        GetViewport().PushInput(new InputEventMouseMotion { Position = inside, GlobalPosition = inside }, true);
+        GetViewport().PushInput(new InputEventMouseButton
+        {
+            Position = inside,
+            GlobalPosition = inside,
+            ButtonIndex = MouseButton.Left,
+            Pressed = true
+        }, true);
+        await WaitFrames(1);
+        if (!AssertCheck(
+                btn.GetDrawMode() == BaseButton.DrawMode.Pressed &&
+                readColor().IsEqualApprox(expectedPressedColor),
+                $"{label} ButtonDown contrast ({readColor().ToHtml(false)} vs {expectedPressedColor.ToHtml(false)})"))
+        {
+            return false;
+        }
+
+        GetViewport().PushInput(new InputEventMouseMotion
+        {
+            Position = outside,
+            GlobalPosition = outside,
+            ButtonMask = MouseButtonMask.Left
+        }, true);
+        await WaitFrames(1);
+        if (!AssertCheck(
+                btn.GetDrawMode() == BaseButton.DrawMode.Normal &&
+                readColor().IsEqualApprox(expectedUnpressedColor),
+                $"{label} MouseExited while held contrast ({readColor().ToHtml(false)} vs {expectedUnpressedColor.ToHtml(false)})"))
+        {
+            return false;
+        }
+
+        GetViewport().PushInput(new InputEventMouseMotion
+        {
+            Position = inside,
+            GlobalPosition = inside,
+            ButtonMask = MouseButtonMask.Left
+        }, true);
+        await WaitFrames(1);
+        if (!AssertCheck(
+                btn.GetDrawMode() == BaseButton.DrawMode.Pressed &&
+                readColor().IsEqualApprox(expectedPressedColor),
+                $"{label} MouseEntered while held (drag-back-in) contrast ({readColor().ToHtml(false)} vs {expectedPressedColor.ToHtml(false)})"))
+        {
+            return false;
+        }
+
+        GetViewport().PushInput(new InputEventMouseMotion
+        {
+            Position = outside,
+            GlobalPosition = outside,
+            ButtonMask = MouseButtonMask.Left
+        }, true);
+        GetViewport().PushInput(new InputEventMouseButton
+        {
+            Position = outside,
+            GlobalPosition = outside,
+            ButtonIndex = MouseButton.Left,
+            Pressed = false
+        }, true);
+        await WaitFrames(1);
+        return AssertCheck(
+            btn.GetDrawMode() == BaseButton.DrawMode.Normal &&
+            readColor().IsEqualApprox(expectedUnpressedColor),
+            $"{label} ButtonUp outside restores normal contrast ({readColor().ToHtml(false)} vs {expectedUnpressedColor.ToHtml(false)})");
+    }
+
+    private static Label? FindFirstLabel(Node root, Func<Label, bool> predicate)
+    {
+        if (root is Label lbl && predicate(lbl)) return lbl;
+        for (int i = 0; i < root.GetChildCount(); i++)
+        {
+            var found = FindFirstLabel(root.GetChild(i), predicate);
+            if (found is not null) return found;
+        }
+        return null;
+    }
+
+    private static Button? FindFirstMailAccordionHeader(Node root)
+    {
+        if (root is Button btn && btn.Name.ToString().StartsWith("MailAccordionHeader_", StringComparison.Ordinal))
+        {
+            return btn;
+        }
+        for (int i = 0; i < root.GetChildCount(); i++)
+        {
+            var found = FindFirstMailAccordionHeader(root.GetChild(i));
+            if (found is not null) return found;
+        }
+        return null;
+    }
+
+    private static List<string> CollectControlTexts(Node root)
+    {
+        var list = new List<string>();
+        CollectControlTextsInner(root, list);
+        return list;
+    }
+
+    private static void CollectControlTextsInner(Node node, List<string> acc)
+    {
+        if (node is Label lbl && !string.IsNullOrWhiteSpace(lbl.Text))
+        {
+            acc.Add(lbl.Text);
+        }
+        for (int i = 0; i < node.GetChildCount(); i++)
+        {
+            CollectControlTextsInner(node.GetChild(i), acc);
+        }
     }
 
     private async System.Threading.Tasks.Task PressTradePrimary()

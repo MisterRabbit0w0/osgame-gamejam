@@ -465,6 +465,28 @@ public sealed class NarrativeDataAndMarkdownTests
         }
     }
 
+    [Fact]
+    public void CSharpDefaultMirrors_MatchJsonCopyVerbatim()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        var opts = new JsonSerializerOptions { WriteIndented = false };
+
+        var defaultEndings = new EndingsDef();
+        Assert.Equal(
+            JsonSerializer.Serialize(repo.Endings, opts),
+            JsonSerializer.Serialize(defaultEndings, opts));
+
+        var defaultTexts = new NarrativeTextsDef();
+        Assert.Equal(
+            JsonSerializer.Serialize(repo.NarrativeTexts, opts),
+            JsonSerializer.Serialize(defaultTexts, opts));
+
+        var defaultStoryRules = new StoryRulesDef();
+        Assert.Equal(
+            JsonSerializer.Serialize(repo.StoryRules.Arcs, opts),
+            JsonSerializer.Serialize(defaultStoryRules.Arcs, opts));
+    }
+
     private static void AssertGraphsEqual(DialogueGraphDef expected, DialogueGraphDef actual)
     {
         var opts = new JsonSerializerOptions { WriteIndented = false };

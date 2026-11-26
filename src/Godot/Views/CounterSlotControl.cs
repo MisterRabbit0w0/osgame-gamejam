@@ -54,6 +54,14 @@ public partial class CounterSlotControl : Control
         _matchStatus = matchStatus;
         _isBuyingVisit = isBuyingVisit;
         MouseDefaultCursorShape = IsOccupied ? CursorShape.PointingHand : CursorShape.Arrow;
+        if (IsOccupied && _session?.State.CounterItem is { } counter && _session.Data.GetItem(counter.ItemId) is { } def)
+        {
+            TooltipText = $"{def.Name} · 售 ¥{def.SellPrice}";
+        }
+        else
+        {
+            TooltipText = isBuyingVisit ? "收购暂放位" : "出售柜台";
+        }
         QueueRedraw();
     }
 
@@ -173,25 +181,25 @@ public partial class CounterSlotControl : Control
 
         if (_errorFlashTimer > 0f)
         {
-            bg = ShopTheme.CounterRecessBg.Lerp(ShopTheme.DangerInk, 0.14f);
+            bg = ShopTheme.CounterRecessBg.Lerp(ShopTheme.DangerInk, 0.06f);
             border = ShopTheme.DangerInk;
             borderWidth = 2f;
         }
         else if (_dropHover == CounterDropHoverState.Valid)
         {
-            bg = ShopTheme.CounterRecessBg.Lerp(ShopTheme.DropValidBorder, 0.18f);
+            bg = ShopTheme.CounterRecessBg.Lerp(ShopTheme.DropValidBorder, 0.14f);
             border = ShopTheme.PineInk;
             borderWidth = 2f;
         }
         else if (_dropHover == CounterDropHoverState.Swap)
         {
-            bg = ShopTheme.CounterRecessBg.Lerp(ShopTheme.StageInkBrass, 0.22f);
+            bg = ShopTheme.CounterRecessBg.Lerp(ShopTheme.StageInkBrass, 0.14f);
             border = ShopTheme.StageInkBrass;
             borderWidth = 2f;
         }
         else if (_dropHover == CounterDropHoverState.Blocked)
         {
-            bg = ShopTheme.CounterRecessBg.Lerp(ShopTheme.DangerInk, 0.18f);
+            bg = ShopTheme.CounterRecessBg.Lerp(ShopTheme.DangerInk, 0.08f);
             border = ShopTheme.DangerInk;
             borderWidth = 2f;
         }
@@ -224,23 +232,23 @@ public partial class CounterSlotControl : Control
             new Color(0.20f, 0.12f, 0.06f, 0.18f),
             2f);
 
-        // Top strip: terse "柜台" label on left + terse status badge on right
-        DrawString(
-            ShopTheme.FontSemibold,
-            rect.Position + new Vector2(10, 18),
-            "柜台",
-            HorizontalAlignment.Left,
-            80,
-            12,
-            ShopTheme.InkSecondary);
+        // Top strip: directional vector icon on left + status icon/tag on right
+        ShopIcons.DrawIcon(
+            this,
+            _isBuyingVisit ? ShopIconKind.ArrowIn : ShopIconKind.ArrowOut,
+            new Rect2(rect.Position + new Vector2(9, 4), new Vector2(16, 16)),
+            ShopTheme.InkSecondary,
+            1.5f);
 
         string? statusTag = null;
         Color statusColor = ShopTheme.InkMuted;
+        ShopIconKind? statusIcon = null;
 
         if (!string.IsNullOrEmpty(_flashTag))
         {
             statusTag = _flashTag;
             statusColor = ShopTheme.DangerInk;
+            statusIcon = ShopIconKind.Warn;
         }
         else if (_dropHover == CounterDropHoverState.Swap)
         {
@@ -251,6 +259,7 @@ public partial class CounterSlotControl : Control
         {
             statusTag = "仓库已满";
             statusColor = ShopTheme.DangerInk;
+            statusIcon = ShopIconKind.Warn;
         }
         else if (counter is not null)
         {
@@ -258,27 +267,35 @@ public partial class CounterSlotControl : Control
             {
                 statusTag = "可售";
                 statusColor = ShopTheme.PineInk;
+                statusIcon = ShopIconKind.Check;
             }
             else if (_matchStatus == CounterMatchStatus.Mismatched)
             {
                 statusTag = "物品不符";
                 statusColor = ShopTheme.DangerInk;
+                statusIcon = ShopIconKind.Warn;
             }
         }
-        else
+
+        if (statusIcon.HasValue)
         {
-            statusTag = "空";
-            statusColor = ShopTheme.InkMuted;
+            ShopIcons.DrawIcon(
+                this,
+                statusIcon.Value,
+                new Rect2(rect.Position + new Vector2(rect.Size.X - 24, 5), new Vector2(14, 14)),
+                statusColor,
+                1.6f);
         }
 
         if (!string.IsNullOrEmpty(statusTag))
         {
+            float rightPad = statusIcon.HasValue ? 28f : 10f;
             DrawString(
                 ShopTheme.FontSemibold,
-                rect.Position + new Vector2(rect.Size.X - 110, 18),
+                rect.Position + new Vector2(rect.Size.X - 100f - rightPad, 18),
                 statusTag,
                 HorizontalAlignment.Right,
-                100,
+                100f,
                 12,
                 statusColor);
         }
@@ -320,6 +337,18 @@ public partial class CounterSlotControl : Control
             var drawSize = texSize * scale;
             var drawPos = iconRect.Position + (iconRect.Size - drawSize) * 0.5f;
             DrawTextureRect(tex, new Rect2(drawPos, drawSize), false, new Color(1f, 1f, 1f, alpha));
+        }
+        else
+        {
+            var glyph = string.IsNullOrEmpty(def.Name) ? "物" : def.Name[..1];
+            DrawString(
+                ShopTheme.FontSemibold,
+                iconRect.Position + new Vector2(0, iconRect.Size.Y * 0.62f),
+                glyph,
+                HorizontalAlignment.Center,
+                iconRect.Size.X,
+                28,
+                new Color(ShopTheme.InkSecondary.R, ShopTheme.InkSecondary.G, ShopTheme.InkSecondary.B, alpha));
         }
 
         // Compact tabular info beside icon

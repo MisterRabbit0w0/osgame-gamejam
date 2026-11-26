@@ -346,7 +346,7 @@ public sealed class NarrativeRunner
                 _economy.GetSellableItemsInCategory(state, data, c.RequireItemCategory.Value).Count == 0)
             {
                 available = false;
-                reason = "无对应类别现货";
+                reason = "无此类现货";
             }
 
             if (available)

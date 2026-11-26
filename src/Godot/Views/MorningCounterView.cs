@@ -21,6 +21,7 @@ public partial class MorningCounterView : Control
             IsNewspaper = true,
             Name = "Newspaper",
             AccessibilityName = "青山镇报",
+            TooltipText = "《青山镇报》",
             AnchorLeft = 0.5f,
             AnchorRight = 0.5f,
             OffsetLeft = -296,
@@ -35,7 +36,8 @@ public partial class MorningCounterView : Control
         _letters = new CounterPaperButton
         {
             Name = "Letters",
-            AccessibilityName = "来信",
+            AccessibilityName = "信箱",
+            TooltipText = "信箱",
             AnchorLeft = 0.5f,
             AnchorRight = 0.5f,
             OffsetLeft = 40,
@@ -50,8 +52,10 @@ public partial class MorningCounterView : Control
 
     public void Refresh(bool unreadPaper, int mailCount, int pendingMailCount)
     {
+        _newspaper.TooltipText = unreadPaper ? "《青山镇报》 · 未读" : "《青山镇报》";
         _newspaper.Refresh(unreadPaper ? 1 : 0);
         _letters.Visible = mailCount > 0;
+        _letters.TooltipText = pendingMailCount > 0 ? $"信箱 · {pendingMailCount} 待拆" : "信箱";
         _letters.Refresh(pendingMailCount, mailCount);
     }
 
@@ -174,10 +178,18 @@ internal partial class CounterPaperButton : Button
         DrawColoredPolygon(new Vector2[] { left, right, tip }, new Color("E5CA9B"));
         DrawPolyline(new Vector2[] { left, tip, right }, new Color("AE895F"), 1, true);
 
-        var sealColor = _pendingCount > 0 ? ShopTheme.StampRed : new Color("A38665");
-        DrawRect(new Rect2(tip - new Vector2(9, 6), new Vector2(18, 13)), sealColor);
+        var sealColor = _pendingCount > 0 ? ShopTheme.StampRed : ShopTheme.InkMuted;
+        DrawRect(new Rect2(tip - new Vector2(10, 7), new Vector2(20, 14)), sealColor);
+        ShopIcons.DrawIcon(
+            this,
+            ShopIconKind.Mailbox,
+            new Rect2(tip - new Vector2(6, 6), new Vector2(12, 12)),
+            new Color("F6EFE2"),
+            1.3f);
 
-        string name = _pendingCount > 0 ? $"来信 {_pendingCount}" : "来信";
-        DrawString(ShopTheme.FontSemibold, left + new Vector2(0, 98), name, HorizontalAlignment.Center, page.Size.X, 17, new Color("61412A"));
+        if (_pendingCount > 0)
+        {
+            ShopIcons.DrawCountBadge(this, left + new Vector2(page.Size.X - 16f, 16f), _pendingCount);
+        }
     }
 }

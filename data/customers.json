@@ -34,11 +34,11 @@
   {
     "id": "customer_collector",
     "name": "阿明",
-    "roleTitle": "执着的老物件收集者",
+    "roleTitle": "老物件收集者",
     "isStoryCharacter": true,
     "portraitKey": "collector",
     "preferredBuyCategories": ["Collectible"],
-    "defaultGreeting": "今天店里收到连环画、铁皮青蛙或者旧邮票了吗？只要是收藏类的老物件我都要！"
+    "defaultGreeting": "今天店里收到连环画、铁皮青蛙或者旧邮票了吗？只要是收藏类的老物件我都要。"
   },
   {
     "id": "customer_reader_chen",
@@ -118,7 +118,7 @@
     "sellPoolItemIds": ["broken_radio", "radio_parts", "flashlight", "thermos", "stamp_album"],
     "buyPoolItemIds": ["working_radio", "flashlight", "thermos", "kerosene_lamp", "enamel_mug"],
     "buyGreetingTemplates": [
-      "小老板，货架上有「{item}」吗？按规矩 ¥{price} 我带一件走。"
+      "小老板，店里有「{item}」吗？按规矩 ¥{price} 我带一件走。"
     ],
     "sellGreetingTemplates": [
       "从工作台抽屉里清出来的零件旧货，瞧瞧店里收不收？"

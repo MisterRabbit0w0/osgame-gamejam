@@ -35,8 +35,8 @@ public static class ShopTheme
     public static readonly Color StageRule = new("C9B89C");
     public static readonly Color StageRuleStrong = new("9E886B");
     public static readonly Color StageInk = new("261B14");
-    public static readonly Color StageInkMuted = new("6B5947");
-    public static readonly Color StageInkBrass = new("8A5F2B");
+    public static readonly Color StageInkMuted = new("615040");
+    public static readonly Color StageInkBrass = new("754D1E");
 
     // Countertop Paper & Ledger Surfaces (Morning sheets, Counter trade slip, Workbench, Settlement)
     public static readonly Color PaperBg = new("F6EFE2");
@@ -48,11 +48,11 @@ public static class ShopTheme
     public static readonly Color PaperRuleStrong = new("9E886B");
     public static readonly Color Ink = new("261B14");
     public static readonly Color InkSecondary = new("594739");
-    public static readonly Color InkMuted = new("6E5945");
+    public static readonly Color InkMuted = new("615040");
 
     // Restrained numeric polarity inks (used on figures/states only, never as rainbow pill backgrounds)
     public static readonly Color PineInk = new("355E42");
-    public static readonly Color DangerInk = new("B03425");
+    public static readonly Color DangerInk = new("96281C");
 
     // Tactile grid & drag-drop feedback colors (warm 90s shop palette)
     public static readonly Color GridBoardBg = new("EDE2CE");
@@ -298,6 +298,7 @@ public static class ShopTheme
         btn.AddThemeColorOverride("font_color", Colors.White);
         btn.AddThemeColorOverride("font_hover_color", Colors.White);
         btn.AddThemeColorOverride("font_pressed_color", Colors.White);
+        btn.AddThemeColorOverride("font_hover_pressed_color", Colors.White);
         btn.AddThemeColorOverride("font_disabled_color", InkMuted);
     }
 
@@ -313,6 +314,7 @@ public static class ShopTheme
         btn.AddThemeColorOverride("font_color", Ink);
         btn.AddThemeColorOverride("font_hover_color", Ink);
         btn.AddThemeColorOverride("font_pressed_color", Ink);
+        btn.AddThemeColorOverride("font_hover_pressed_color", Ink);
         btn.AddThemeColorOverride("font_disabled_color", InkMuted);
     }
 
@@ -338,7 +340,8 @@ public static class ShopTheme
         btn.AddThemeStyleboxOverride("disabled", MakeBox(StageDisabled, new Color(0.32f, 0.24f, 0.18f, 0.55f), RadiusSmall, padH, padV, 1));
         btn.AddThemeColorOverride("font_color", active ? Colors.White : (hasNotice ? StampRed : Ink));
         btn.AddThemeColorOverride("font_hover_color", active ? Colors.White : Ink);
-        btn.AddThemeColorOverride("font_pressed_color", StageInk);
+        btn.AddThemeColorOverride("font_pressed_color", Colors.White);
+        btn.AddThemeColorOverride("font_hover_pressed_color", Colors.White);
         btn.AddThemeColorOverride("font_disabled_color", InkMuted);
     }
 

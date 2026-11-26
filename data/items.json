@@ -40,7 +40,7 @@
     "sellPrice": 19,
     "gridWidth": 1,
     "gridHeight": 1,
-    "description": "镇上孩子逢年过节最馋的甜嘴零嘴。",
+    "description": "镇上孩子逢年过节最馋的零嘴。",
     "tags": ["food"]
   },
   {
@@ -51,7 +51,7 @@
     "sellPrice": 38,
     "gridWidth": 1,
     "gridHeight": 2,
-    "description": "看望老人和病号时最体面的营养礼盒。",
+    "description": "看望老人和病号常带的铁罐补品。",
     "tags": ["food"]
   },
   {
@@ -73,7 +73,7 @@
     "sellPrice": 26,
     "gridWidth": 1,
     "gridHeight": 1,
-    "description": "边角起毛却页码齐全的小人书，收藏客最爱淘。",
+    "description": "边角起毛、页码齐全的小人书，收藏客常来问。",
     "tags": ["collectible"]
   },
   {
@@ -150,7 +150,7 @@
     "sellPrice": 58,
     "gridWidth": 2,
     "gridHeight": 1,
-    "description": "镇西裁缝婆婆纳出的千层底，轻便跟脚，镇上抢手货。",
+    "description": "镇西林婆婆纳的千层底，轻便跟脚。",
     "tags": ["daily", "crafted"]
   },
   {

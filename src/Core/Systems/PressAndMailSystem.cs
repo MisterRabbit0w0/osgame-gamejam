@@ -78,17 +78,17 @@ public sealed class PressAndMailSystem
             var itemName = data.GetItem(mail.AttachedItemId)?.Name ?? mail.AttachedItemId;
             if (toMemorial > 0)
             {
-                return new ActionResult(true, $"已阅信件，随信附带的「{itemName}」已收入留念库。");
+                return new ActionResult(true, $"已阅信件，附带的「{itemName}」已收入留念库。");
             }
             if (toPending > 0)
             {
-                return new ActionResult(true, $"已阅信件，随信附带的「{itemName}」因仓库已满暂存待收。");
+                return new ActionResult(true, $"已阅信件，附带的「{itemName}」因仓库已满暂存待收。");
             }
             if (toCounter > 0)
             {
-                return new ActionResult(true, $"已阅信件，随信附带的「{itemName}」已放到柜台。");
+                return new ActionResult(true, $"已阅信件，附带的「{itemName}」已放到柜台。");
             }
-            return new ActionResult(true, $"已阅信件，并收下随信附带的「{itemName}」。");
+            return new ActionResult(true, $"已阅信件，已收下附带的「{itemName}」。");
         }
 
         return new ActionResult(true, $"已阅「{mail.Title}」。");

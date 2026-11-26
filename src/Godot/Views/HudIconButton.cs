@@ -1,4 +1,5 @@
 using Godot;
+using Shopkeeper.GodotUI.Views;
 
 namespace Shopkeeper.GodotUI;
 
@@ -31,7 +32,7 @@ public partial class HudIconButton : Button
     {
         Flat = true;
         FocusMode = FocusModeEnum.None;
-        CustomMinimumSize = new Vector2(34, 30);
+        CustomMinimumSize = new Vector2(36, 32);
         MouseDefaultCursorShape = CursorShape.PointingHand;
     }
 
@@ -39,87 +40,33 @@ public partial class HudIconButton : Button
     {
         var s = Size;
         var mode = GetDrawMode();
+        bool isPressed = mode is BaseButton.DrawMode.Pressed or BaseButton.DrawMode.HoverPressed;
 
         if (_active)
             DrawRect(new Rect2(0, 0, s.X, s.Y), new Color("A63A28"));
+        else if (isPressed)
+            DrawRect(new Rect2(0, 0, s.X, s.Y), new Color("7E2A1C"));
         else if (mode == BaseButton.DrawMode.Hover)
             DrawRect(new Rect2(0, 0, s.X, s.Y), ShopTheme.StageHover);
-        else if (mode == BaseButton.DrawMode.Pressed)
-            DrawRect(new Rect2(0, 0, s.X, s.Y), new Color("7E2A1C"));
 
         float ox = (s.X - 20f) * 0.5f;
         float oy = (s.Y - 20f) * 0.5f;
         // Notice is carried by the badge only: a red glyph plus a red dot reads as a broken icon.
-        var ink = _active ? Colors.White : ShopTheme.Ink;
+        var ink = (_active || isPressed) ? Colors.White : ShopTheme.Ink;
         const float w = 1.8f;
 
-        switch (_kind)
-        {
-            case HudIconKind.Warehouse: DrawWarehouse(ox, oy, ink, w); break;
-            case HudIconKind.Commission: DrawCommission(ox, oy, ink, w); break;
-            case HudIconKind.Mailbox: DrawMailbox(ox, oy, ink, w); break;
-            case HudIconKind.Ledger: DrawLedger(ox, oy, ink, w); break;
-            case HudIconKind.Settings: DrawSettings(ox, oy, ink, w); break;
-        }
+        ShopIcons.DrawIcon(this, MapKind(_kind), new Rect2(ox, oy, 20f, 20f), ink, w);
 
-        if (_count > 0) DrawBadge(s, _count);
+        if (_count > 0) ShopIcons.DrawCountBadge(this, new Vector2(s.X - 10f, 9.5f), _count);
     }
 
-    private void DrawWarehouse(float x, float y, Color c, float w)
+    private static ShopIconKind MapKind(HudIconKind kind) => kind switch
     {
-        DrawRect(new Rect2(x + 1, y + 2, 18, 16), c, false, w, true);
-        DrawLine(new Vector2(x + 1, y + 7), new Vector2(x + 19, y + 7), c, w, true);
-        DrawLine(new Vector2(x + 1, y + 13), new Vector2(x + 19, y + 13), c, w, true);
-        DrawLine(new Vector2(x + 10, y + 13), new Vector2(x + 10, y + 18), c, w, true);
-    }
-
-    private void DrawCommission(float x, float y, Color c, float w)
-    {
-        DrawRect(new Rect2(x + 3, y + 2, 14, 16), c, false, w, true);
-        DrawLine(new Vector2(x + 13, y + 2), new Vector2(x + 17, y + 6), c, w, true);
-        DrawLine(new Vector2(x + 13, y + 2), new Vector2(x + 13, y + 6), c, w, true);
-        DrawLine(new Vector2(x + 13, y + 6), new Vector2(x + 17, y + 6), c, w, true);
-        for (int i = 0; i < 3; i++)
-            DrawLine(new Vector2(x + 6, y + 9 + i * 3), new Vector2(x + 14, y + 9 + i * 3), c, w, true);
-    }
-
-    private void DrawMailbox(float x, float y, Color c, float w)
-    {
-        DrawRect(new Rect2(x + 2, y + 5, 16, 11), c, false, w, true);
-        DrawLine(new Vector2(x + 2, y + 5), new Vector2(x + 10, y + 11), c, w, true);
-        DrawLine(new Vector2(x + 18, y + 5), new Vector2(x + 10, y + 11), c, w, true);
-    }
-
-    private void DrawLedger(float x, float y, Color c, float w)
-    {
-        DrawRect(new Rect2(x + 4, y + 2, 14, 16), c, false, w, true);
-        DrawLine(new Vector2(x + 8, y + 2), new Vector2(x + 8, y + 18), c, w, true);
-        for (int i = 0; i < 3; i++)
-            DrawCircle(new Vector2(x + 6, y + 6 + i * 4), 1f, c);
-        for (int i = 0; i < 3; i++)
-            DrawLine(new Vector2(x + 11, y + 7 + i * 4), new Vector2(x + 16, y + 7 + i * 4), c, w, true);
-    }
-
-    private void DrawSettings(float x, float y, Color c, float w)
-    {
-        int[] ys = { 6, 11, 16 };
-        int[] knobs = { 7, 13, 9 };
-        for (int i = 0; i < 3; i++)
-        {
-            float yy = y + ys[i];
-            DrawLine(new Vector2(x + 2, yy), new Vector2(x + 18, yy), c, w, true);
-            DrawCircle(new Vector2(x + knobs[i], yy), 2.4f, c);
-        }
-    }
-
-    private void DrawBadge(Vector2 s, int count)
-    {
-        string txt = count > 99 ? "99+" : count.ToString();
-        // Keep the whole disc inside the button rect: the HUD bar sits flush against the viewport top.
-        var center = new Vector2(s.X - 10f, 9.5f);
-        DrawCircle(center, 7.5f, ShopTheme.StampRed);
-        // DrawString's x is the left edge of the layout box, not its centre.
-        DrawString(ShopTheme.FontSemibold, center + new Vector2(-13f, 3.5f), txt,
-            HorizontalAlignment.Center, 26f, 11, Colors.White);
-    }
+        HudIconKind.Warehouse => ShopIconKind.Warehouse,
+        HudIconKind.Commission => ShopIconKind.Commission,
+        HudIconKind.Mailbox => ShopIconKind.Mailbox,
+        HudIconKind.Ledger => ShopIconKind.Ledger,
+        HudIconKind.Settings => ShopIconKind.Settings,
+        _ => ShopIconKind.Settings
+    };
 }

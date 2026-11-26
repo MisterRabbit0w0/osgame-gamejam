@@ -3,7 +3,7 @@
     "id": "comm_cloth_shoes",
     "title": "请林婆婆做千层底布鞋",
     "craftsmanName": "镇西林婆婆",
-    "description": "把粗布与麻线交给林婆婆纳成手工布鞋，一天即可交货，卖价很稳。",
+    "description": "纳好千层底后轻便跟脚，天凉时街坊穿得暖和。",
     "inputs": [
       { "itemId": "cloth_bundle", "quantity": 1 }
     ],
@@ -17,7 +17,7 @@
     "id": "comm_fix_radio",
     "title": "请赵师傅检修半导体收音机",
     "craftsmanName": "修车铺赵师傅",
-    "description": "用一台坏收音机配一包铜丝电容，两天后能修出音色清亮的红灯收音机。",
+    "description": "用万用表检修焊点与波段，调好后能听夜里评书。",
     "inputs": [
       { "itemId": "broken_radio", "quantity": 1 },
       { "itemId": "radio_parts", "quantity": 1 }
@@ -31,9 +31,9 @@
   },
   {
     "id": "comm_refurb_lamp",
-    "title": "请铁匠铺配制防风灯罩",
+    "title": "请老吴改装手电筒",
     "craftsmanName": "巷口老吴",
-    "description": "把零件改装成更耐用的手电筒，小本周转用得顺手。",
+    "description": "整修电池触点与开关，走夜路照明靠得住。",
     "inputs": [
       { "itemId": "radio_parts", "quantity": 1 }
     ],

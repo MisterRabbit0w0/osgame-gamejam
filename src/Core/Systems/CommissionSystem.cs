@@ -56,7 +56,7 @@ public sealed class CommissionSystem
             if (_economy.GetItemCount(state, input.ItemId) < input.Quantity)
             {
                 var itemName = data.GetItem(input.ItemId)?.Name ?? input.ItemId;
-                return new ActionResult(false, $"缺少原材料「{itemName}」x{input.Quantity}。", ActionErrorCode.InsufficientMaterial);
+                return new ActionResult(false, $"缺少原料「{itemName}」×{input.Quantity}。", ActionErrorCode.InsufficientMaterial);
             }
         }
         return new ActionResult(true, "可派发委托。");
@@ -89,7 +89,7 @@ public sealed class CommissionSystem
         };
         state.ActiveCommissions.Add(active);
 
-        return new ActionResult(true, $"已派发「{recipe.Title}」，预计第 {active.DueDay} 天送达。");
+        return new ActionResult(true, $"已派发「{recipe.Title}」，预计第 {active.DueDay} 日送达。");
     }
 
     public ActionResult ClaimCommission(
@@ -110,7 +110,7 @@ public sealed class CommissionSystem
         }
         if (state.Day < comm.DueDay)
         {
-            return new ActionResult(false, $"该委托预计第 {comm.DueDay} 天完工。", ActionErrorCode.CommissionNotDue);
+            return new ActionResult(false, $"该委托预计第 {comm.DueDay} 日完工。", ActionErrorCode.CommissionNotDue);
         }
 
         var recipe = data.GetCommission(comm.RecipeId);
@@ -136,7 +136,7 @@ public sealed class CommissionSystem
 
             var memName = data.GetItem(recipe.OutputItemId)?.Name ?? recipe.OutputItemId;
             state.TodayLedger.CompletedCommissionOutputs.Add(memName);
-            return new ActionResult(true, $"已将委托留念品「{memName}」收入留念库。");
+            return new ActionResult(true, $"已将委托留念物「{memName}」收入留念库。");
         }
 
         var (w, h) = _economy.GetItemFootprint(data, recipe.OutputItemId);
@@ -197,7 +197,7 @@ public sealed class CommissionSystem
 
         var outputName = data.GetItem(recipe.OutputItemId)?.Name ?? recipe.OutputItemId;
         state.TodayLedger.CompletedCommissionOutputs.Add(outputName);
-        return new ActionResult(true, $"已领取委托成品「{outputName}」x{qty}。");
+        return new ActionResult(true, $"已领取委托成品「{outputName}」×{qty}。");
     }
 
     public List<string> CollectDueCommissions(
@@ -225,7 +225,7 @@ public sealed class CommissionSystem
             if (claimResult.Success)
             {
                 var outputName = data.GetItem(recipe.OutputItemId)?.Name ?? recipe.OutputItemId;
-                deliveredNames.Add($"{outputName} x{Math.Max(1, recipe.OutputQuantity)}");
+                deliveredNames.Add($"{outputName} ×{Math.Max(1, recipe.OutputQuantity)}");
             }
             else if (claimResult.ErrorCode == ActionErrorCode.WarehouseFull)
             {

@@ -421,6 +421,7 @@ public static class GameDataValidator
 
         var referencedEvents = new HashSet<string>(lockDef.RequiredCompletedEvents, StringComparer.Ordinal);
         foreach (var evtId in time.MinDaysAfterEvent.Keys) referencedEvents.Add(evtId);
+        referencedEvents.UnionWith(time.DaysAfterEvent.Keys);
 
         foreach (var reqEvtId in referencedEvents)
         {
@@ -428,8 +429,11 @@ public static class GameDataValidator
             {
                 var pTime = parentEvt.GetEffectiveTimeTrigger();
                 int parentMinDay = pTime.Day ?? pTime.MinDay ?? 1;
-                int minDelay = Math.Max(0, time.MinDaysAfterEvent.GetValueOrDefault(reqEvtId, 0));
-                if (parentMinDay + minDelay > maxDay)
+                int parentMaxDay = pTime.Day ?? pTime.MaxDay ?? repo.Config.TotalDays;
+                bool hasExactDay = time.DaysAfterEvent.TryGetValue(reqEvtId, out var exactDelay);
+                int minDelay = Math.Max(exactDelay, time.MinDaysAfterEvent.GetValueOrDefault(reqEvtId));
+                if ((long)parentMinDay + minDelay > maxDay ||
+                    (hasExactDay && ((long)parentMaxDay + exactDelay < minDay || exactDelay < minDelay)))
                 {
                     errors.Add($"{ctx} (Days {minDay}..{maxDay}) requires event '{reqEvtId}' (minDay {parentMinDay}) + delay {minDelay}, which is temporally impossible.");
                 }
@@ -484,6 +488,7 @@ public static class GameDataValidator
             var lockDef = evt.GetEffectiveLock();
             foreach (var d in lockDef.RequiredCompletedEvents) deps.Add(d);
             foreach (var d in time.MinDaysAfterEvent.Keys) deps.Add(d);
+            deps.UnionWith(time.DaysAfterEvent.Keys);
             graph[id] = deps.Where(visitsById.ContainsKey).ToList();
         }
 
@@ -915,7 +920,7 @@ public static class GameDataValidator
         }
 
         return choice.Actions.Any(a =>
-            a.Type == DialogueActionType.TakePlayerItem ||
+            a.Type is DialogueActionType.TakePlayerItem or DialogueActionType.StartCommission ||
             (a.Type == DialogueActionType.AdjustCash && a.Amount < 0));
     }
 
@@ -1034,15 +1039,22 @@ public static class GameDataValidator
                 errors.Add($"{ctx} sets minDaysAfterUnlock for '{key}', which is never unlocked by any dialogue, event, mail, or commission.");
             }
         }
-        foreach (var (evtId, delay) in time.MinDaysAfterEvent)
+        foreach (var (field, delays) in new[]
+                 {
+                     ("minDaysAfterEvent", time.MinDaysAfterEvent),
+                     ("daysAfterEvent", time.DaysAfterEvent)
+                 })
         {
-            if (!knownEventIds.Contains(evtId) && repo.GetScheduledVisit(evtId) is null)
+            foreach (var (evtId, delay) in delays)
             {
-                errors.Add($"{ctx} minDaysAfterEvent references unknown event '{evtId}'.");
-            }
-            if (delay < 0)
-            {
-                errors.Add($"{ctx} minDaysAfterEvent for '{evtId}' has negative delay {delay}.");
+                if (!knownEventIds.Contains(evtId) && repo.GetScheduledVisit(evtId) is null)
+                {
+                    errors.Add($"{ctx} {field} references unknown event '{evtId}'.");
+                }
+                if (delay < 0)
+                {
+                    errors.Add($"{ctx} {field} for '{evtId}' has negative delay {delay}.");
+                }
             }
         }
         foreach (var (flag, delay) in time.MinDaysAfterFlag)
@@ -1378,9 +1390,10 @@ public static class GameDataValidator
                     }
                     break;
                 case DialogueActionType.UnlockCommission:
+                case DialogueActionType.StartCommission:
                     if (!repo.Commissions.ContainsKey(act.Target))
                     {
-                        errors.Add($"{context} action UnlockCommission references unknown commission '{act.Target}'.");
+                        errors.Add($"{context} action {act.Type} references unknown commission '{act.Target}'.");
                     }
                     break;
                 case DialogueActionType.CompleteEvent:

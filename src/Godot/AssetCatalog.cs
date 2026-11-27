@@ -17,6 +17,12 @@ public static class AssetCatalog
     private const string WordmarksDir = "res://assets/sprites/wordmarks/";
 
     private static readonly Dictionary<string, Texture2D?> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private static IReadOnlyDictionary<string, string> _itemIconPaths = new Dictionary<string, string>();
+
+    public static void ConfigureItemIcons(GameDataRepository data) =>
+        _itemIconPaths = data.Items.Values
+            .Where(item => !string.IsNullOrWhiteSpace(item.IconPath))
+            .ToDictionary(item => item.Id, item => item.IconPath, StringComparer.Ordinal);
 
     public static Texture2D? GetBackground(string key)
     {
@@ -27,7 +33,7 @@ public static class AssetCatalog
     public static Texture2D? GetCharacterPortrait(string portraitKey)
     {
         if (string.IsNullOrWhiteSpace(portraitKey)) return null;
-        return LoadTexture($"{CharactersDir}{portraitKey}.png");
+        return GetCharacterPortraitWithKey(portraitKey, null, null).Texture;
     }
 
     public static Texture2D? GetCharacterPortrait(
@@ -41,9 +47,22 @@ public static class AssetCatalog
         string? expression,
         string? fallbackPortraitKey = null)
     {
+        var pk = portraitKey?.Trim() ?? string.Empty;
+        var fb = fallbackPortraitKey?.Trim() ?? string.Empty;
+
         foreach (var candidate in DialoguePortraitRules.GetCandidatePortraitKeys(portraitKey, expression, fallbackPortraitKey))
         {
-            var texture = LoadTexture($"{CharactersDir}{candidate}.png");
+            var texture = LoadCharacterCandidate(candidate, pk, fb);
+            if (texture is not null)
+            {
+                return (texture, candidate);
+            }
+        }
+
+        foreach (var owner in new[] { pk, fb }.Where(DialoguePortraitRules.IsValidKeyFormat).Distinct())
+        {
+            var candidate = $"{owner}_neutral";
+            var texture = LoadCharacterCandidate(candidate, pk, fb);
             if (texture is not null)
             {
                 return (texture, candidate);
@@ -53,10 +72,40 @@ public static class AssetCatalog
         return (null, string.Empty);
     }
 
+    private static Texture2D? LoadCharacterCandidate(string candidate, string portraitKey, string fallbackPortraitKey)
+    {
+        var texture = LoadTexture($"{CharactersDir}{candidate}.png");
+        if (texture is not null)
+        {
+            return texture;
+        }
+
+        if (!string.IsNullOrWhiteSpace(portraitKey))
+        {
+            texture = LoadTexture($"{CharactersDir}{portraitKey}/{candidate}.png");
+            if (texture is not null)
+            {
+                return texture;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(fallbackPortraitKey) &&
+            !string.Equals(fallbackPortraitKey, portraitKey, StringComparison.OrdinalIgnoreCase))
+        {
+            texture = LoadTexture($"{CharactersDir}{fallbackPortraitKey}/{candidate}.png");
+            if (texture is not null)
+            {
+                return texture;
+            }
+        }
+
+        return null;
+    }
+
     public static Texture2D? GetItemIcon(string itemId)
     {
         if (string.IsNullOrWhiteSpace(itemId)) return null;
-        return LoadTexture($"{ItemsDir}{itemId}.png");
+        return LoadTexture(_itemIconPaths.GetValueOrDefault(itemId, $"{ItemsDir}{itemId}.png"));
     }
 
     public static Texture2D? GetWordmark(string key) => LoadTexture($"{WordmarksDir}{key}.png");

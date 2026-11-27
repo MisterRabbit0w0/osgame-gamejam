@@ -27,11 +27,13 @@ public sealed class StoryProcessor
 {
     private readonly EconomySystem _economy;
     private readonly StoryConditionEvaluator _conditionEvaluator;
+    internal CommissionSystem Commissions { get; }
 
     public StoryProcessor(EconomySystem economy)
     {
         _economy = economy;
         _conditionEvaluator = new StoryConditionEvaluator(economy, GetMailDeliveredDayIfAvailable);
+        Commissions = new CommissionSystem(economy, this);
     }
 
     public void OnMorningStarted(GameState state, GameDataRepository data, List<string> notifications)
@@ -274,6 +276,9 @@ public sealed class StoryProcessor
             maxAdditionalVisits: null,
             existingRecurringCount: null);
 
+    public PlannedStoryVisit? PlanClosingVisit(GameState state, GameDataRepository data) =>
+        PlanStoryVisitsInternal(state, data, 1, 0, null, null, 1, 0, atClosing: true).FirstOrDefault();
+
     public List<PlannedStoryVisit> PlanAdditionalStoryVisits(
         GameState state,
         GameDataRepository data,
@@ -301,7 +306,8 @@ public sealed class StoryProcessor
         IReadOnlySet<string>? excludedEventIds,
         IReadOnlySet<string>? initialUsedCustomerIds,
         int? maxAdditionalVisits,
-        int? existingRecurringCount)
+        int? existingRecurringCount,
+        bool atClosing = false)
     {
         if (quota <= 0 || (maxAdditionalVisits.HasValue && maxAdditionalVisits.Value <= 0))
         {
@@ -318,6 +324,7 @@ public sealed class StoryProcessor
         var eligible = new List<PlannedStoryVisit>();
         foreach (var evt in data.ScheduledVisits)
         {
+            if (evt.AtClosing != atClosing) continue;
             if (excludedEventIds is not null && excludedEventIds.Contains(evt.Id)) continue;
 
             var customer = data.GetCustomer(evt.CustomerId);
@@ -430,6 +437,11 @@ public sealed class StoryProcessor
         int currentDay,
         GameDataRepository data)
     {
+        if (time.DaysAfterEvent.Count > 0)
+        {
+            return true;
+        }
+
         int maxDay = Math.Min(time.Day ?? time.MaxDay ?? data.Config.TotalDays, data.Config.TotalDays);
         if (maxDay <= currentDay)
         {
@@ -786,6 +798,19 @@ public sealed class StoryProcessor
                 case DialogueActionType.UnlockStory:
                     UnlockStoryId(act.Target, state, data, notifications);
                     break;
+                case DialogueActionType.StartCommission:
+                {
+                    var result = Commissions.StartCommission(state, data, act.Target);
+                    if (!string.IsNullOrWhiteSpace(result.Message))
+                    {
+                        notifications.Add(result.Message);
+                    }
+                    if (result.Success)
+                    {
+                        _economy.DrainPendingDeliveries(state, data);
+                    }
+                    break;
+                }
                 case DialogueActionType.SetStoryVar:
                     if (!string.IsNullOrWhiteSpace(act.Target))
                     {
@@ -1050,6 +1075,16 @@ public sealed class StoryProcessor
             }
         }
 
+        foreach (var (evtId, days) in time.DaysAfterEvent)
+        {
+            var canonical = data.GetScheduledVisit(evtId)?.Id ?? evtId;
+            var completedDay = state.Story.GetEventCompletedDay(canonical);
+            if (!completedDay.HasValue || state.Day - completedDay.Value != days)
+            {
+                return false;
+            }
+        }
+
         foreach (var (evtId, minDays) in time.MinDaysAfterEvent)
         {
             if (minDays <= 0) continue;
@@ -1306,7 +1341,7 @@ public sealed class StoryProcessor
             }
         }
 
-        foreach (var (evtId, minDays) in time.MinDaysAfterEvent)
+        foreach (var (evtId, minDays) in time.MinDaysAfterEvent.Concat(time.DaysAfterEvent))
         {
             var canonical = data.GetScheduledVisit(evtId)?.Id ?? evtId;
             var completedDay = state.Story.GetEventCompletedDay(canonical);

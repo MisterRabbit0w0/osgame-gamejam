@@ -24,7 +24,7 @@
     "priority": 90,
     "time": {
       "minDay": 2,
-      "maxDay": 10,
+      "maxDay": 2,
       "evenDaysOnly": true,
       "repeatable": false
     },
@@ -41,7 +41,7 @@
     "inheritFromEvents": ["sq1_oldman_even_visit"],
     "time": {
       "minDay": 4,
-      "maxDay": 10,
+      "maxDay": 4,
       "evenDaysOnly": true,
       "repeatable": false,
       "minDaysAfterEvent": {
@@ -62,7 +62,7 @@
     "inheritFromEvents": ["sq1_oldman_visit_2"],
     "time": {
       "minDay": 6,
-      "maxDay": 10,
+      "maxDay": 6,
       "evenDaysOnly": true,
       "repeatable": false,
       "minDaysAfterEvent": {
@@ -83,7 +83,7 @@
     "inheritFromEvents": ["sq1_oldman_visit_3"],
     "time": {
       "minDay": 8,
-      "maxDay": 10,
+      "maxDay": 8,
       "evenDaysOnly": true,
       "repeatable": false,
       "minDaysAfterEvent": {

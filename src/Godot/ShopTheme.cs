@@ -37,6 +37,8 @@ public static class ShopTheme
     public static readonly Color StageInk = new("261B14");
     public static readonly Color StageInkMuted = new("615040");
     public static readonly Color StageInkBrass = new("754D1E");
+    public static readonly Color NameplateText = new("F4EEE3");
+    public static readonly Color NameplateGold = new("E7C88F");
 
     // Countertop Paper & Ledger Surfaces (Morning sheets, Counter trade slip, Workbench, Settlement)
     public static readonly Color PaperBg = new("F6EFE2");

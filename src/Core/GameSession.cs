@@ -48,7 +48,7 @@ public sealed class GameSession
     {
         Data = data;
         Story = new StoryProcessor(Economy);
-        Commissions = new CommissionSystem(Economy, Story);
+        Commissions = Story.Commissions;
         PressAndMail = new PressAndMailSystem(Economy, Story);
         Scheduler = new CustomerScheduler(Economy, Story);
         Narrative = new NarrativeRunner(Economy, Story);
@@ -806,19 +806,27 @@ public sealed class GameSession
 
     private void CompleteCurrentVisit()
     {
+        bool closingScene = State.CurrentVisit?.ScheduledEventId is { } id && Data.GetScheduledVisit(id)?.AtClosing == true;
         if (State.CurrentVisit is not null)
         {
             State.CurrentVisit.Resolved = true;
-            State.TodayLedger.CustomersServed++;
+            if (!closingScene) State.TodayLedger.CustomersServed++;
         }
 
         if (State.Phase == GamePhase.CustomerServe)
         {
             Story.SyncDeliveredMails(State, Data);
-            Scheduler.RefreshRemainingQueue(State, Data);
+            if (!closingScene) Scheduler.RefreshRemainingQueue(State, Data);
         }
 
         State.CurrentCustomerIndex++;
+        if (!closingScene && State.CurrentCustomerIndex == State.TodayQueue.Count &&
+            Story.PlanClosingVisit(State, Data) is { } plan)
+        {
+            var visit = CustomerScheduler.CreateStoryVisit(plan, State.TodayQueue.Count + 1);
+            visit.VisitId = $"d{State.Day}_closing";
+            State.TodayQueue.Add(visit);
+        }
         if (State.CurrentCustomerIndex >= State.TodayQueue.Count)
         {
             EnterClosingSettlement();

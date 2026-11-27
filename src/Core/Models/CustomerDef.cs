@@ -24,6 +24,7 @@ public sealed class ScheduledStoryVisitDef
     public string DialogueId { get; set; } = "";
     public int Priority { get; set; } = 100;
     public bool Urgent { get; set; }
+    public bool AtClosing { get; set; }
     public bool AllowSameCustomerMultipleVisits { get; set; }
 
     // Legacy & shorthand Trigger 1 (Time Trigger) fields — merged cleanly with Time if both exist.
@@ -72,6 +73,9 @@ public sealed class ScheduledStoryVisitDef
             MinDaysAfterUnlock = t?.MinDaysAfterUnlock,
             MinDaysAfterEvent = t is not null
                 ? new Dictionary<string, int>(t.MinDaysAfterEvent, StringComparer.Ordinal)
+                : new Dictionary<string, int>(StringComparer.Ordinal),
+            DaysAfterEvent = t is not null
+                ? new Dictionary<string, int>(t.DaysAfterEvent, StringComparer.Ordinal)
                 : new Dictionary<string, int>(StringComparer.Ordinal),
             MinDaysAfterFlag = t is not null
                 ? new Dictionary<string, int>(t.MinDaysAfterFlag, StringComparer.Ordinal)

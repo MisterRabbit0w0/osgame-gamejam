@@ -59,6 +59,7 @@ public partial class GameRoot : Control
         }
 
         var data = DataLoader.LoadGameData();
+        AssetCatalog.ConfigureItemIcons(data);
         _session = new GameSession(data);
         _session.StateChanged += OnStateChanged;
         _session.NotificationRaised += OnSessionNotification;

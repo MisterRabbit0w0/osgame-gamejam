@@ -566,6 +566,7 @@ public static partial class DialogueMarkdown
             DialogueActionType.ClearFlag
                 or DialogueActionType.GiveMemorial
                 or DialogueActionType.UnlockCommission
+                or DialogueActionType.StartCommission
                 or DialogueActionType.UnlockStory
                 or DialogueActionType.ClearStoryVar
                 or DialogueActionType.CompleteEvent =>

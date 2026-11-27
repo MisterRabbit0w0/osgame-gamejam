@@ -33,6 +33,7 @@ VALID_ACTION_TYPES = {
     "givememorial": "GiveMemorial",
     "adjustcash": "AdjustCash",
     "unlockcommission": "UnlockCommission",
+    "startcommission": "StartCommission",
     "advancequest": "AdvanceQuest",
     "setsonperspective": "SetSonPerspective",
     "recordneighborhelp": "RecordNeighborHelp",
@@ -47,6 +48,7 @@ UNIT_DEFAULT_ACTIONS = {
     "ClearFlag",
     "GiveMemorial",
     "UnlockCommission",
+    "StartCommission",
     "UnlockStory",
     "ClearStoryVar",
     "CompleteEvent",
@@ -74,6 +76,8 @@ VALID_EXPRESSIONS = (
     "ashamed",
     "excited",
     "curious",
+    "serious",
+    "surprised",
 )
 VALID_EXPRESSION_SET = set(VALID_EXPRESSIONS)
 
@@ -987,7 +991,7 @@ def is_choice_resource_gated(ch: dict[str, Any]) -> bool:
     ):
         return True
     for act in ch.get("actions") or []:
-        if act["type"] == "TakePlayerItem":
+        if act["type"] in ("TakePlayerItem", "StartCommission"):
             return True
         if act["type"] == "AdjustCash" and int(act.get("amount", 0)) < 0:
             return True
@@ -1046,9 +1050,9 @@ def validate_actions(
                 errors.append(f"{ctx}: GiveMemorial references unknown item '{target}'.")
             elif not items_by_id[target].get("isMemorial", False):
                 errors.append(f"{ctx}: GiveMemorial item '{target}' is not marked isMemorial.")
-        elif atype == "UnlockCommission":
+        elif atype in ("UnlockCommission", "StartCommission"):
             if target not in commissions_by_id:
-                errors.append(f"{ctx}: UnlockCommission references unknown commission '{target}'.")
+                errors.append(f"{ctx}: {atype} references unknown commission '{target}'.")
         elif atype == "CompleteEvent":
             if not target or (known_event_ids is not None and target not in known_event_ids):
                 errors.append(f"{ctx}: CompleteEvent references unknown event '{target}'.")
@@ -1130,11 +1134,12 @@ def validate_time_trigger(
                 errors,
             )
 
-    for evt_id, delay in (t.get("minDaysAfterEvent") or {}).items():
-        if not isinstance(evt_id, str) or evt_id not in known_event_ids:
-            errors.append(f"{ctx}: minDaysAfterEvent references unknown event '{evt_id}'.")
-        if int(delay) < 0:
-            errors.append(f"{ctx}: minDaysAfterEvent for '{evt_id}' has negative delay {delay}.")
+    for field in ("minDaysAfterEvent", "daysAfterEvent"):
+        for evt_id, delay in (t.get(field) or {}).items():
+            if not isinstance(evt_id, str) or evt_id not in known_event_ids:
+                errors.append(f"{ctx}: {field} references unknown event '{evt_id}'.")
+            if int(delay) < 0:
+                errors.append(f"{ctx}: {field} for '{evt_id}' has negative delay {delay}.")
 
     for flag, delay in (t.get("minDaysAfterFlag") or {}).items():
         if not isinstance(flag, str) or not flag.strip():
@@ -1165,12 +1170,14 @@ def validate_temporal_consistency(
     mails_by_id: dict[str, dict[str, Any]],
     legacy_id_map: dict[str, str],
     errors: list[str],
+    total_days: int = 20,
 ) -> None:
     t = time_cfg or {}
     l = lock_cfg or {}
 
     after_events = t.get("minDaysAfterEvent") or {}
-    req_events = set(l.get("requiredCompletedEvents") or []) | set(after_events.keys())
+    exact_events = t.get("daysAfterEvent") or {}
+    req_events = set(l.get("requiredCompletedEvents") or []) | after_events.keys() | exact_events.keys()
     for req_evt in sorted(req_events):
         canonical_evt = resolve_canonical_id(req_evt, legacy_id_map)
         if canonical_evt in events_by_id:
@@ -1181,8 +1188,24 @@ def validate_temporal_consistency(
                 if pt.get("day") is not None
                 else (pt["minDay"] if pt.get("minDay") is not None else pe.get("minDay", 1))
             )
-            delay = max(0, int(after_events.get(req_evt, after_events.get(canonical_evt, 0))))
-            if p_min + delay > max_day:
+            if pt.get("day") is not None:
+                p_max = int(pt["day"])
+            elif pt.get("maxDay") is not None:
+                p_max = int(pt["maxDay"])
+            elif pe.get("maxDay") is not None:
+                p_max = int(pe["maxDay"])
+            else:
+                p_max = total_days
+            exact_delay = exact_events.get(req_evt, exact_events.get(canonical_evt))
+            delay = max(
+                0,
+                int(after_events.get(req_evt, after_events.get(canonical_evt, 0))),
+                int(exact_delay) if exact_delay is not None else 0,
+            )
+            misses_window = exact_delay is not None and (
+                p_max + int(exact_delay) < min_day or int(exact_delay) < delay
+            )
+            if p_min + delay > max_day or misses_window:
                 errors.append(
                     f"{ctx} (Days {min_day}..{max_day}): requires event '{req_evt}' (minDay {p_min}) + delay {delay}, which is temporally impossible."
                 )
@@ -1542,7 +1565,8 @@ def cmd_export(args: argparse.Namespace) -> int:
         graph = json.loads(jf.read_text(encoding="utf-8"))
         md_text = format_markdown(graph)
         out_path = md_dir / f"{graph['id']}.md"
-        out_path.write_text(md_text, encoding="utf-8")
+        with out_path.open("w", encoding="utf-8", newline="\n") as stream:
+            stream.write(md_text)
 
     print(f"Exported {len(json_files)} dialogue(s) from {json_dir} -> {md_dir}")
     return 0
@@ -1631,7 +1655,8 @@ def cmd_import(args: argparse.Namespace) -> int:
 
     for _, graph in parsed_graphs:
         out_path = json_dir / f"{graph['id']}.json"
-        out_path.write_text(dumps_dialogue_json(graph), encoding="utf-8")
+        with out_path.open("w", encoding="utf-8", newline="\n") as stream:
+            stream.write(dumps_dialogue_json(graph))
 
     print(f"Imported {len(parsed_graphs)} Markdown dialogue(s) -> {json_dir}")
     return 0
@@ -1892,6 +1917,7 @@ def cmd_check(args: argparse.Namespace) -> int:
             mails_by_id,
             legacy_id_map,
             errors,
+            total_days=total_days,
         )
 
         for ridx, route in enumerate(evt.get("routes") or [], start=1):
@@ -2001,6 +2027,7 @@ def cmd_check(args: argparse.Namespace) -> int:
             mails_by_id,
             legacy_id_map,
             errors,
+            total_days=total_days,
         )
         for uid in mail.get("onReadUnlocks") or []:
             if not isinstance(uid, str) or not uid.strip():
@@ -2035,7 +2062,9 @@ def cmd_check(args: argparse.Namespace) -> int:
     for eid, evt in events_by_id.items():
         e_time = evt.get("time") or {}
         e_lock = evt.get("lock") or {}
-        deps = set(e_lock.get("requiredCompletedEvents") or []) | set((e_time.get("minDaysAfterEvent") or {}).keys())
+        deps = set(e_lock.get("requiredCompletedEvents") or [])
+        deps.update(e_time.get("minDaysAfterEvent") or {})
+        deps.update(e_time.get("daysAfterEvent") or {})
         event_dep_graph[eid] = [
             resolve_canonical_id(d, legacy_id_map)
             for d in sorted(deps)
@@ -2246,6 +2275,34 @@ def cmd_check(args: argparse.Namespace) -> int:
     md_produced_unlocks = collect_produced_unlocks(
         md_overlay_graphs, commissions, mails_by_id, schedule, legacy_id_map
     )
+
+    # Authored expression packs must resolve the exact pose, even if the runtime
+    # could otherwise fall back to a default image and mask a typo.
+    characters_dir = REPO_ROOT / "assets" / "sprites" / "characters"
+    for gid, graph in md_overlay_graphs.items():
+        for nid, node in graph["nodes"].items():
+            key = node.get("portraitKey") or ""
+            if key not in portrait_keys:
+                continue
+            has_pack = (characters_dir / key).is_dir() or any(
+                (characters_dir / f"{key}_{expr_name}.png").is_file()
+                for expr_name in VALID_EXPRESSIONS
+            )
+            if not has_pack:
+                continue
+            expr = node.get("expression") or "neutral"
+            if expr == "neutral":
+                neutral_candidates = (
+                    characters_dir / f"{key}.png",
+                    characters_dir / f"{key}_neutral.png",
+                    characters_dir / key / f"{key}_neutral.png",
+                )
+                if not any(path.is_file() for path in neutral_candidates):
+                    errors.append(f"{gid}::{nid}: missing portrait expression {key}_neutral.png.")
+                continue
+            filename = f"{key}_{expr}.png"
+            if not any(path.is_file() for path in (characters_dir / filename, characters_dir / key / filename)):
+                errors.append(f"{gid}::{nid}: missing portrait expression {filename}.")
 
     for mf, md_graph in parsed_md_entries:
         errors.extend(

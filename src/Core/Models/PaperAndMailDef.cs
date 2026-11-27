@@ -43,6 +43,9 @@ public sealed class MailDef
             MinDaysAfterEvent = t is not null
                 ? new Dictionary<string, int>(t.MinDaysAfterEvent, StringComparer.Ordinal)
                 : new Dictionary<string, int>(StringComparer.Ordinal),
+            DaysAfterEvent = t is not null
+                ? new Dictionary<string, int>(t.DaysAfterEvent, StringComparer.Ordinal)
+                : new Dictionary<string, int>(StringComparer.Ordinal),
             MinDaysAfterFlag = t is not null
                 ? new Dictionary<string, int>(t.MinDaysAfterFlag, StringComparer.Ordinal)
                 : new Dictionary<string, int>(StringComparer.Ordinal),

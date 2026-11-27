@@ -30,7 +30,7 @@
       "questId": "sq4",
       "questStage": 0,
       "neighborHelpBonus": 1,
-      "notification": "杨易收齐了好几件木头玩具：离做出自己心里的那套玩具又近了一步！"
+      "notification": "杨易收齐了好几件木头玩具，离做出自己心里的那套玩具又近了一步。"
     },
     {
       "requiredSales": 5,

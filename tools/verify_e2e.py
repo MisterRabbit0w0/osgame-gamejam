@@ -3109,7 +3109,7 @@ def check_t2_f2_test_substrings(ctx: VerifyContext) -> CheckResult:
     ev: list[str] = []
     if ctx.exists("data/endings.json"):
         end_txt = ctx.read_text("data/endings.json")
-        for s in ("黄铜怀表与青花小杯", "独自发愁", "很少再踏进店门", "先寄道歉信又登门赔了不是", "没淘到合心的", "夹着《青山镇报》"):
+        for s in ("黄铜怀表与青花小杯", "独自发愁", "很少再踏进店门", "先寄道歉信又登门赔了不是", "没凑齐合眼的", "夹着《青山镇报》"):
             if s not in end_txt:
                 ev.append(f"data/endings.json missing test-asserted substring '{s}'")
     if ctx.exists("data/narrative_texts.json"):

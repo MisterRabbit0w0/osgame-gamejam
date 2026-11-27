@@ -71,7 +71,7 @@ public sealed class GoodEndingDef
                 new()
                 {
                     Lock = new StoryPrerequisiteLockDef { RequiredFlags = new List<string> { "sq4_completed", "sq4_toy_sales" } },
-                    Text = "杨易不仅从店里收走了 {sq4_toy_sales} 件木头玩具，还亲手雕了一只略显歪扭却心意十足的小木偶送来铺子，与刚返镇的父亲一道把柜台前的故事记进了画里。"
+                    Text = "杨易从店里收走了 {sq4_toy_sales} 件木头玩具，又亲手雕了一只略显歪扭却心意十足的小木偶送来铺子，与刚返镇的父亲一道把柜台前的故事记进了画里。"
                 },
                 new()
                 {
@@ -163,7 +163,7 @@ public sealed class NarrativeTextsDef
             QuestId = "sq4",
             QuestStage = 0,
             NeighborHelpBonus = 1,
-            Notification = "杨易收齐了好几件木头玩具：离做出自己心里的那套玩具又近了一步！"
+            Notification = "杨易收齐了好几件木头玩具，离做出自己心里的那套玩具又近了一步。"
         },
         new CollectorMilestoneDef
         {

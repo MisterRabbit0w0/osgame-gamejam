@@ -26,7 +26,7 @@ public partial class SettingsView : Control
     private bool _canLoad;
     private bool _syncingUi;
 
-    private ShopIcons.VectorIconButton _closeBtn = null!;
+    private Button _closeBtn = null!;
     private Button _windowedBtn = null!;
     private Button _fullscreenBtn = null!;
     private readonly List<(WindowSizePreset Preset, Button Button)> _sizeButtons = new();
@@ -99,9 +99,10 @@ public partial class SettingsView : Control
             Name = "SettingsCard",
             CustomMinimumSize = new Vector2(640, 0)
         };
-        card.AddThemeStyleboxOverride(
-            "panel",
-            ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRuleStrong, 28, 22, 22, 28, 1, ShopTheme.RadiusPanel, withShadow: true));
+        var paper = TornPaperTooltip.CreateStyle();
+        paper.ContentMarginLeft = paper.ContentMarginRight = 30;
+        paper.ContentMarginTop = paper.ContentMarginBottom = 26;
+        card.AddThemeStyleboxOverride("panel", paper);
         center.AddChild(card);
 
         var root = new VBoxContainer();
@@ -113,16 +114,15 @@ public partial class SettingsView : Control
         header.AddThemeConstantOverride("separation", 8);
         root.AddChild(header);
 
-        header.AddChild(ShopIcons.IconGlyph(ShopIconKind.Settings, 18f, ShopTheme.StageInk));
-        header.AddChild(ShopTheme.MakeHeading("设置", 20, ShopTheme.StageInk));
+        header.AddChild(ShopTheme.MakeHeading("设置", 20, ShopTheme.Ink));
         header.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
-        _closeBtn = ShopIcons.IconButton(ShopIconKind.Close, "SettingsCloseButton", "关闭", useStagePalette: true, width: 36f, height: 32f);
-        _closeBtn.HasNotice = true;
+        _closeBtn = new Button { Name = "SettingsCloseButton", Text = "×", CustomMinimumSize = new Vector2(36, 32), TooltipText = "关闭" };
+        StylePaperControl(_closeBtn);
         _closeBtn.Pressed += Close;
         header.AddChild(_closeBtn);
 
-        root.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
+        root.AddChild(new PaperInkLine());
 
         // Section 1: 画面
         var displaySection = MakeSection(root, ShopIconKind.Monitor, "画面");
@@ -147,7 +147,7 @@ public partial class SettingsView : Control
             }
         }
 
-        root.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
+        root.AddChild(new PaperInkLine());
 
         // Section 2: 声音
         var audioSection = MakeSection(root, ShopIconKind.Speaker, "声音");
@@ -155,7 +155,7 @@ public partial class SettingsView : Control
         (_bgmSlider, _bgmValueLabel) = MakeVolumeRow(audioSection, ShopIconKind.Music, "音乐", "BgmVolumeSlider", v => UpdateSetting(s => s.BgmVolume = v));
         (_sfxSlider, _sfxValueLabel) = MakeVolumeRow(audioSection, ShopIconKind.Bell, "音效", "SfxVolumeSlider", v => UpdateSetting(s => s.SfxVolume = v));
 
-        root.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
+        root.AddChild(new PaperInkLine());
 
         // Section 3: 对话与经营
         var gameplaySection = MakeSection(root, ShopIconKind.Sliders, "对话与经营");
@@ -182,7 +182,7 @@ public partial class SettingsView : Control
             autoSaveRow.AddChild(_autoSaveOffBtn);
         }
 
-        root.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
+        root.AddChild(new PaperInkLine());
 
         // Footer
         var footer = new HBoxContainer();
@@ -207,6 +207,7 @@ public partial class SettingsView : Control
             _settingsService?.ResetToDefaults();
         };
         footer.AddChild(_resetBtn);
+        StylePaperControl(_resetBtn);
 
         footer.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
@@ -228,6 +229,7 @@ public partial class SettingsView : Control
             iconSize: 14f);
         _saveBtn.Pressed += OnSavePressed;
         _inGameActions.AddChild(_saveBtn);
+        StylePaperControl(_saveBtn);
 
         _loadBtn = ShopIcons.CreateActionButton(
             ShopIconKind.Load,
@@ -243,6 +245,7 @@ public partial class SettingsView : Control
             iconSize: 14f);
         _loadBtn.Pressed += OnLoadPressed;
         _inGameActions.AddChild(_loadBtn);
+        StylePaperControl(_loadBtn);
 
         _returnTitleBtn = ShopIcons.CreateActionButton(
             ShopIconKind.OpenDoor,
@@ -332,7 +335,7 @@ public partial class SettingsView : Control
             _saveBtn.Visible = _canSave;
             _loadBtn.Visible = _context == SettingsContext.InGame;
             _loadBtn.Disabled = !_canLoad;
-            _loadBtn.ApplyStageStyle(active: false, hasNotice: _canLoad, padH: 12, padV: 4, fontSize: 14);
+            StylePaperControl(_loadBtn);
         }
 
         if (_settingsService is not null)
@@ -440,7 +443,7 @@ public partial class SettingsView : Control
             _confirmReturnTitle = true;
             _confirmReturnTimer = 3.0f;
             _returnTitleBtn.Text = "确认返回";
-            _returnTitleBtn.ApplyStampStyle(12, 4, 13);
+            StylePaperControl(_returnTitleBtn, active: true);
             return;
         }
 
@@ -456,7 +459,7 @@ public partial class SettingsView : Control
             _confirmQuit = true;
             _confirmQuitTimer = 3.0f;
             _quitBtn.Text = "确认退出";
-            _quitBtn.ApplyStampStyle(12, 4, 13);
+            StylePaperControl(_quitBtn, active: true);
             return;
         }
 
@@ -477,7 +480,7 @@ public partial class SettingsView : Control
         if (_returnTitleBtn is not null && IsInstanceValid(_returnTitleBtn))
         {
             _returnTitleBtn.Text = "返回标题";
-            _returnTitleBtn.ApplyStageStyle(active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 14);
+            StylePaperControl(_returnTitleBtn);
         }
     }
 
@@ -488,7 +491,7 @@ public partial class SettingsView : Control
         if (_quitBtn is not null && IsInstanceValid(_quitBtn))
         {
             _quitBtn.Text = "退出游戏";
-            _quitBtn.ApplyStageStyle(active: false, hasNotice: false, padH: 12, padV: 4, fontSize: 14);
+            StylePaperControl(_quitBtn);
         }
     }
 
@@ -502,8 +505,8 @@ public partial class SettingsView : Control
             icon,
             title,
             fontSize: 14,
-            iconColor: ShopTheme.StageInkBrass,
-            textColor: ShopTheme.StageInkBrass,
+            iconColor: ShopTheme.InkSecondary,
+            textColor: ShopTheme.InkSecondary,
             font: ShopTheme.FontSemibold,
             iconSize: 15f,
             heading: true);
@@ -518,7 +521,7 @@ public partial class SettingsView : Control
         row.AddThemeConstantOverride("separation", 12);
         section.AddChild(row);
 
-        var lbl = ShopTheme.MakeLabel(labelText, 14, ShopTheme.StageInk);
+        var lbl = ShopTheme.MakeLabel(labelText, 14, ShopTheme.InkSecondary);
         lbl.CustomMinimumSize = new Vector2(LabelColumnWidth, 0);
         lbl.VerticalAlignment = VerticalAlignment.Center;
         row.AddChild(lbl);
@@ -545,7 +548,7 @@ public partial class SettingsView : Control
             labelText,
             fontSize: 14,
             iconColor: ShopTheme.InkSecondary,
-            textColor: ShopTheme.StageInk,
+            textColor: ShopTheme.InkSecondary,
             iconSize: 14f);
         lblRow.CustomMinimumSize = new Vector2(LabelColumnWidth, 0);
         row.AddChild(lblRow);
@@ -563,10 +566,17 @@ public partial class SettingsView : Control
             MouseDefaultCursorShape = CursorShape.PointingHand
         };
         ShopTheme.StyleStageSlider(slider);
+        var track = new StyleBoxLine { Color = new Color("9A8569"), Thickness = 1, ContentMarginTop = 3, ContentMarginBottom = 3 };
+        var fill = new StyleBoxLine { Color = new Color("69503A"), Thickness = 2, ContentMarginTop = 3, ContentMarginBottom = 3 };
+        slider.AddThemeStyleboxOverride("slider", track);
+        slider.AddThemeStyleboxOverride("grabber_area", fill);
+        slider.AddThemeStyleboxOverride("grabber_area_highlight", fill);
+        slider.AddThemeIconOverride("grabber", PaperGrabber());
+        slider.AddThemeIconOverride("grabber_highlight", PaperGrabber());
         slider.ValueChanged += value => onChanged((int)Math.Round(value));
         row.AddChild(slider);
 
-        var valLabel = ShopTheme.MakeHeading("100%", 14, ShopTheme.StageInk);
+        var valLabel = ShopTheme.MakeHeading("100%", 14, ShopTheme.InkSecondary);
         valLabel.CustomMinimumSize = new Vector2(46, 0);
         valLabel.HorizontalAlignment = HorizontalAlignment.Right;
         valLabel.VerticalAlignment = VerticalAlignment.Center;
@@ -579,7 +589,7 @@ public partial class SettingsView : Control
     {
         slider.SetValueNoSignal(volumePercent);
         valueLabel.Text = $"{volumePercent}%";
-        valueLabel.AddThemeColorOverride("font_color", volumePercent <= 0 ? ShopTheme.StageInkMuted : ShopTheme.StageInk);
+        valueLabel.AddThemeColorOverride("font_color", volumePercent <= 0 ? ShopTheme.InkMuted : ShopTheme.InkSecondary);
     }
 
     private static Button MakeSegmentButton(string text, Action onPressed)
@@ -611,26 +621,45 @@ public partial class SettingsView : Control
 
     private static void StyleSegment(Button btn, bool active)
     {
-        if (active)
+        StylePaperControl(btn, active);
+    }
+
+    private static void StylePaperControl(Button button, bool active = false)
+    {
+        if (button is ShopIcons.IconActionButton action) action.IconVisible = false;
+        button.AddThemeFontOverride("font", active ? ShopTheme.FontSemibold : ShopTheme.FontRegular);
+        button.AddThemeFontSizeOverride("font_size", 14);
+        foreach (var state in new[] { "normal", "hover", "pressed", "focus", "disabled" })
         {
-            var activeBg = new Color("35241A");
-            var activeHover = new Color("422D20");
-            btn.AddThemeFontOverride("font", ShopTheme.FontSemibold);
-            btn.AddThemeFontSizeOverride("font_size", 14);
-            btn.AddThemeStyleboxOverride("normal", ShopTheme.MakeBox(activeBg, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 10, 5, 1));
-            btn.AddThemeStyleboxOverride("hover", ShopTheme.MakeBox(activeHover, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 10, 5, 1));
-            btn.AddThemeStyleboxOverride("pressed", ShopTheme.MakeBox(activeBg, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 10, 5, 1));
-            btn.AddThemeStyleboxOverride("focus", ShopTheme.MakeBox(activeHover, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 10, 5, 1));
-            btn.AddThemeStyleboxOverride("disabled", ShopTheme.MakeBox(ShopTheme.StageDisabled, ShopTheme.StageRule, ShopTheme.RadiusSmall, 10, 5, 1));
-            btn.AddThemeColorOverride("font_color", Colors.White);
-            btn.AddThemeColorOverride("font_hover_color", Colors.White);
-            btn.AddThemeColorOverride("font_pressed_color", Colors.White);
-            btn.AddThemeColorOverride("font_disabled_color", ShopTheme.InkMuted);
+            var fill = state is "hover" or "pressed" || active ? ShopTheme.PaperSubtle : Colors.Transparent;
+            button.AddThemeStyleboxOverride(state, ShopTheme.MakeBox(fill, Colors.Transparent, 0, 10, 5, 0));
         }
-        else
+        foreach (var state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" })
+            button.AddThemeColorOverride(state, ShopTheme.InkSecondary);
+        button.AddThemeColorOverride("font_disabled_color", ShopTheme.InkMuted);
+        var frame = button.GetNodeOrNull<PaperInkLine>("PaperOutline");
+        if (frame is null)
         {
-            ShopTheme.StyleStageButton(btn, active: false, hasNotice: false, padH: 10, padV: 5, fontSize: 14);
-            btn.AddThemeColorOverride("font_pressed_color", Colors.White);
+            frame = new PaperInkLine { Name = "PaperOutline", IsFrame = true };
+            button.AddChild(frame);
+            ShopTheme.FillParent(frame);
         }
+        frame.Modulate = new Color(1, 1, 1, button.Disabled ? 0.3f : active ? 1 : 0.6f);
+    }
+
+    private static Texture2D? _paperGrabber;
+    private static Texture2D PaperGrabber()
+    {
+        if (_paperGrabber is not null) return _paperGrabber;
+        var image = Image.CreateEmpty(14, 20, false, Image.Format.Rgba8);
+        for (int y = 1; y < 19; y++)
+        for (int x = 2; x < 12; x++)
+        {
+            int left = y % 7 == 0 ? 3 : 2;
+            if (x < left) continue;
+            bool edge = x == left || x == 11 || y == 1 || y == 18;
+            image.SetPixel(x, y, edge ? new Color("796249") : new Color("E8D9BD"));
+        }
+        return _paperGrabber = ImageTexture.CreateFromImage(image);
     }
 }

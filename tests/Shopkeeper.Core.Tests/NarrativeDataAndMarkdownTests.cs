@@ -123,14 +123,22 @@ public sealed class NarrativeDataAndMarkdownTests
     [Fact]
     public void PortraitRulesAndValidator_ValidatePortraitKeysAndExpressions()
     {
-        // Candidate fallback chain: exact variant+expression -> variant base -> customer base+expression -> customer base
+        // Candidate fallback chain: exact variant+expression -> variant base -> variant neutral -> customer base+expression -> customer base -> customer neutral
         var candidates = DialoguePortraitRules.GetCandidatePortraitKeys("neighbor_li_recovered", "Smile", "neighbor_li");
         Assert.Equal(
-            new[] { "neighbor_li_recovered_smile", "neighbor_li_recovered", "neighbor_li_smile", "neighbor_li" },
+            new[]
+            {
+                "neighbor_li_recovered_smile",
+                "neighbor_li_recovered",
+                "neighbor_li_recovered_neutral",
+                "neighbor_li_smile",
+                "neighbor_li",
+                "neighbor_li_neutral"
+            },
             candidates);
 
         var sameBase = DialoguePortraitRules.GetCandidatePortraitKeys("oldman", "tired", "oldman");
-        Assert.Equal(new[] { "oldman_tired", "oldman" }, sameBase);
+        Assert.Equal(new[] { "oldman_tired", "oldman", "oldman_neutral" }, sameBase);
 
         // Unknown node metadata key & invalid portrait/expression syntax fail loudly during Markdown parsing
         const string badMetaKeyMd = """

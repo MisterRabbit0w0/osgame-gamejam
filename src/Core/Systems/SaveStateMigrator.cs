@@ -270,6 +270,74 @@ public static class SaveStateMigrator
         story.SyncDeliveredMails(state, data, preferCurrentDayForDynamicLocks: false);
     }
 
+    /// <summary>
+    /// Removes retired SQ4 collector (Amin) visits from TodayQueue, clears legacy Amin-origin SQ4 completion
+    /// and milestone state so Yang Yi's 7-stage arc (especially Day 20 Stage 7) is never blocked, and refreshes
+    /// stale CustomerVisit portrait keys (e.g. branch-era "t4_yy") from customer definitions.
+    /// Returns true if the active CurrentVisit was retired and removed.
+    /// </summary>
+    public static bool MigrateRetiredSq4CollectorState(GameState state, GameDataRepository data)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(data);
+
+        static bool IsRetiredCollectorVisit(CustomerVisit visit) =>
+            string.Equals(visit.CustomerId, "customer_collector", StringComparison.Ordinal) ||
+            string.Equals(visit.RecurringRuleId, "sq4_daily_collector", StringComparison.Ordinal) ||
+            string.Equals(visit.SalesCounterFlag, "collector_sales_count", StringComparison.Ordinal);
+
+        bool retiredCurrentVisit = state.CurrentVisit is { } current && IsRetiredCollectorVisit(current);
+        for (int i = state.TodayQueue.Count - 1; i >= 0; i--)
+        {
+            if (!IsRetiredCollectorVisit(state.TodayQueue[i])) continue;
+            state.TodayQueue.RemoveAt(i);
+            if (i < state.CurrentCustomerIndex)
+            {
+                state.CurrentCustomerIndex--;
+            }
+        }
+        if (state.CurrentCustomerIndex < 0)
+        {
+            state.CurrentCustomerIndex = 0;
+        }
+
+        // Clear legacy Amin-origin SQ4 completion/milestone/quest stage flags when Yang Yi has not started/completed.
+        if (!state.Story.HasFlag("sq4_stage_7") && !state.Story.HasFlag("sq4_stage_1"))
+        {
+            if (state.Story.GetFlag("sq4_toy_sales") == 0)
+            {
+                state.Story.Flags.Remove("sq4_completed");
+                state.Story.FlagSetDay.Remove("sq4_completed");
+                state.Story.Flags.Remove("sq4_milestone_3");
+                state.Story.FlagSetDay.Remove("sq4_milestone_3");
+                state.Story.Flags.Remove("sq4_milestone_5");
+                state.Story.FlagSetDay.Remove("sq4_milestone_5");
+                state.Story.QuestStages.Remove("sq4");
+            }
+        }
+        else if (!state.Story.HasFlag("sq4_stage_7") && state.Story.HasFlag("collector_sales_count"))
+        {
+            // Guard against partially-migrated saves that still carry Amin's sq4_completed flag before Stage 7.
+            state.Story.Flags.Remove("sq4_completed");
+            state.Story.FlagSetDay.Remove("sq4_completed");
+        }
+
+        // Refresh stale visit PortraitKey (e.g. legacy "t4_yy") from canonical customer definitions.
+        foreach (var visit in state.TodayQueue)
+        {
+            if (string.IsNullOrWhiteSpace(visit.CustomerId)) continue;
+            var customer = data.GetCustomer(visit.CustomerId);
+            if (customer is not null &&
+                !string.IsNullOrWhiteSpace(customer.PortraitKey) &&
+                !string.Equals(visit.PortraitKey, customer.PortraitKey, StringComparison.Ordinal))
+            {
+                visit.PortraitKey = customer.PortraitKey;
+            }
+        }
+
+        return retiredCurrentVisit;
+    }
+
     public static void MigrateMailId(StoryState story, string oldId, string newId)
     {
         if (string.IsNullOrWhiteSpace(oldId) || string.IsNullOrWhiteSpace(newId) ||

@@ -66,9 +66,25 @@ public sealed class GoodEndingDef
         new EndingEpilogueDef
         {
             Id = "sq4",
-            ConditionFlag = "collector_sales_count",
-            Text = "阿明二十天里从店里淘走了 {collector_sales_count} 件老物件，编好号摆进了镇小学的旧物展。",
-            FallbackText = "阿明常来铺子里翻找老物件，这阵子没淘到合心的，仍惦记着镇小学的旧物展。"
+            Branches = new List<EndingEpilogueBranchDef>
+            {
+                new()
+                {
+                    Lock = new StoryPrerequisiteLockDef { RequiredFlags = new List<string> { "sq4_completed", "sq4_toy_sales" } },
+                    Text = "杨易不仅从店里收走了 {sq4_toy_sales} 件木头玩具，还亲手雕了一只略显歪扭却心意十足的小木偶送来铺子，与刚返镇的父亲一道把柜台前的故事记进了画里。"
+                },
+                new()
+                {
+                    Lock = new StoryPrerequisiteLockDef { RequiredFlags = new List<string> { "sq4_completed" } },
+                    Text = "杨易带着亲手雕刻的小木头玩具来到铺子，与刚返镇的父亲照了面；她和阿林那幅墨迹歪斜的小画也摆在了柜台一角。"
+                },
+                new()
+                {
+                    Lock = new StoryPrerequisiteLockDef { RequiredFlags = new List<string> { "sq4_toy_sales" } },
+                    Text = "杨易这二十天里从店里带走了 {sq4_toy_sales} 件木头玩具，每次经过铺子总要和阿林唠几句画画与镇上的趣事。"
+                }
+            },
+            FallbackText = "小镇画师杨易常经过老街铺子打听木头玩具，虽这阵子没凑齐合眼的，仍常在巷口写生。"
         },
         new EndingEpilogueDef
         {
@@ -143,20 +159,21 @@ public sealed class NarrativeTextsDef
         {
             RequiredSales = 3,
             Flag = "sq4_milestone_3",
-            ExtraFlags = new List<string> { "sq4_completed" },
+            ExtraFlags = new List<string>(),
             QuestId = "sq4",
-            QuestStage = 1,
+            QuestStage = 0,
             NeighborHelpBonus = 1,
-            Notification = "阿明很满意，往后常来守望小铺找老物件。"
+            Notification = "杨易收齐了好几件木头玩具：离做出自己心里的那套玩具又近了一步！"
         },
         new CollectorMilestoneDef
         {
             RequiredSales = 5,
             Flag = "sq4_milestone_5",
+            ExtraFlags = new List<string>(),
             QuestId = "sq4",
-            QuestStage = 2,
+            QuestStage = 0,
             NeighborHelpBonus = 0,
-            Notification = "阿明攒够了一整柜老物件，多半是从守望小铺收来的。"
+            Notification = "杨易收齐了五件心仪的木头玩具，兴奋地说这下她的手工玩具套装总算能添齐最后几处细节。"
         }
     };
 }

@@ -176,5 +176,16 @@
     "isMemorial": true,
     "description": "老伯儿子送来留在柜台后的念想，像老人还在隔日坐着喝茶。",
     "tags": ["memorial", "sidequest_1"]
+  },
+  {
+    "id": "wooden_toy",
+    "name": "木头玩具",
+    "category": "Collectible",
+    "buyPrice": 14,
+    "sellPrice": 28,
+    "gridWidth": 1,
+    "gridHeight": 1,
+    "description": "手工雕琢的小木头玩具，朴拙温润，拿在手里总想摆弄几下。",
+    "tags": ["collectible", "sidequest_4"]
   }
 ]

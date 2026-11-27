@@ -1,0 +1,346 @@
+{
+  "id": "sq4_yy_day6",
+  "entryNodeId": "n148",
+  "nodes": {
+    "n148": {
+      "id": "n148",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "下午好！虽然感觉已经到你的关门时间了，我还是想进来看看",
+      "onEnterActions": [
+        { "type": "SetFlag", "target": "sq4_stage_6", "amount": 1 },
+        { "type": "AdvanceQuest", "target": "sq4", "amount": 6 },
+        { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
+      ],
+      "nextNodeId": "n149"
+    },
+    "n149": {
+      "id": "n149",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "啊，你来了",
+      "nextNodeId": "n150"
+    },
+    "n150": {
+      "id": "n150",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "surprised",
+      "text": "你今天看起来灰蒙蒙的",
+      "nextNodeId": "n151"
+    },
+    "n151": {
+      "id": "n151",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "我还从来没被这么说过",
+      "nextNodeId": "n152"
+    },
+    "n152": {
+      "id": "n152",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "平时你的脸上虽然没什么表情，但我能感受到你的心情是很多彩的",
+      "nextNodeId": "n153"
+    },
+    "n153": {
+      "id": "n153",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "而今天你的心情好像只有悲伤",
+      "nextNodeId": "n154"
+    },
+    "n154": {
+      "id": "n154",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "这件事情挺困扰我的，我不想让它也困扰你",
+      "nextNodeId": "n155"
+    },
+    "n155": {
+      "id": "n155",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "所以我的做法就是假装什么都没发生，只是自己心情有点没来由的低落",
+      "nextNodeId": "n156"
+    },
+    "n156": {
+      "id": "n156",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "你知道你的伪装技术很差吗",
+      "nextNodeId": "n157"
+    },
+    "n157": {
+      "id": "n157",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "……",
+      "nextNodeId": "n158"
+    },
+    "n158": {
+      "id": "n158",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "拜托告诉我嘛！我和你年龄也没差几岁",
+      "nextNodeId": "n159"
+    },
+    "n159": {
+      "id": "n159",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "简单来说……",
+      "nextNodeId": "n160"
+    },
+    "n160": {
+      "id": "n160",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "一个我不太熟但是对我很友善的老爷爷去世了，我甚至不知道他举行过葬礼",
+      "nextNodeId": "n161"
+    },
+    "n161": {
+      "id": "n161",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "我知道这件事，还是因为他的儿子送过来了一些他挑选的纪念品",
+      "nextNodeId": "n162"
+    },
+    "n162": {
+      "id": "n162",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "我现在已经弄不清自己的心情是什么样的了。似乎是悲伤，又似乎是空虚",
+      "nextNodeId": "n163"
+    },
+    "n163": {
+      "id": "n163",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "就像你和一帮好朋友去公园玩，尽管今天玩的很生疏，但你们约好了明天还会继续",
+      "nextNodeId": "n164"
+    },
+    "n164": {
+      "id": "n164",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "等你明天到公园时，那里什么都没有了，只有你们昨天堆的不算好看的沙堡",
+      "nextNodeId": "n165"
+    },
+    "n165": {
+      "id": "n165",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "我懂了，抱歉",
+      "nextNodeId": "n166"
+    },
+    "n166": {
+      "id": "n166",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "……",
+      "nextNodeId": "n167"
+    },
+    "n167": {
+      "id": "n167",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "我知道前几天镇上有一位老人去世了，但我和他只是互相认识的关系。说说看，他是一位怎样的人？",
+      "nextNodeId": "n168"
+    },
+    "n168": {
+      "id": "n168",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "关键就在这里。我还没来得及知道他是一个怎样的人。只知道他有很多的故事，而且对这个世界很友善",
+      "nextNodeId": "n169"
+    },
+    "n169": {
+      "id": "n169",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "我还没尝过他做的菜，还没和他聊过他的过去，还没……",
+      "nextNodeId": "n170"
+    },
+    "n170": {
+      "id": "n170",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "你的呼吸很急促，先平静一下吧。来和我做。深吸一大口气",
+      "nextNodeId": "n171"
+    },
+    "n171": {
+      "id": "n171",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "呼——（深吸了一口气）",
+      "nextNodeId": "n172"
+    },
+    "n172": {
+      "id": "n172",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "不要呼出来，再用劲吸一口气",
+      "nextNodeId": "n173"
+    },
+    "n173": {
+      "id": "n173",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "唔……（用劲再吸进一口气）",
+      "nextNodeId": "n174"
+    },
+    "n174": {
+      "id": "n174",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "憋气五秒，然后全呼出来",
+      "nextNodeId": "n175"
+    },
+    "n175": {
+      "id": "n175",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "呼……（憋住几秒后长长地呼出气来）",
+      "nextNodeId": "n176"
+    },
+    "n176": {
+      "id": "n176",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "现在好一点了吗",
+      "nextNodeId": "n177"
+    },
+    "n177": {
+      "id": "n177",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "好一些了",
+      "nextNodeId": "n178"
+    },
+    "n178": {
+      "id": "n178",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "也不能这么说，感觉还是很伤心，但没有崩溃的感觉了。谢谢你",
+      "nextNodeId": "n179"
+    },
+    "n179": {
+      "id": "n179",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "我发现自己很希望有一个朋友来听我说这些，即使我之前从没意识到",
+      "nextNodeId": "n180"
+    },
+    "n180": {
+      "id": "n180",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "只要你有需要，我一直都在",
+      "nextNodeId": "n181"
+    },
+    "n181": {
+      "id": "n181",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "谢谢你",
+      "nextNodeId": "n182"
+    },
+    "n182": {
+      "id": "n182",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "你已经说过一遍了哦",
+      "nextNodeId": "n183"
+    },
+    "n183": {
+      "id": "n183",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "我的意思是，谢谢你这一段时间和我聊天",
+      "nextNodeId": "n184"
+    },
+    "n184": {
+      "id": "n184",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "我逐渐明白你上次说情感值得守望的含义了",
+      "nextNodeId": "n185"
+    },
+    "n185": {
+      "id": "n185",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "嘿嘿嘿",
+      "nextNodeId": "n186"
+    },
+    "n186": {
+      "id": "n186",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "surprised",
+      "text": "怎么了？",
+      "nextNodeId": "n187"
+    },
+    "n187": {
+      "id": "n187",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "果然找你聊天是对的",
+      "nextNodeId": "n188"
+    },
+    "n188": {
+      "id": "n188",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "我带了一点烤饼，要不要分着吃？",
+      "nextNodeId": "n189"
+    },
+    "n189": {
+      "id": "n189",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "好啊，我还没尝过你的手艺呢"
+    }
+  }
+}

@@ -184,6 +184,16 @@ public sealed class CustomerScheduler
                 // Ordinary NPC buy vs sell probability is unbiased and configurable (default 50% / 50%).
                 bool wantToBuyFromShop = DeterministicRng.NextDouble(state) < buyProbability;
 
+                // On an active quest pity day, guarantee at least one ordinary seller slot so all-buyer rolls
+                // never silently skip the configured pity item.
+                if (wantToBuyFromShop &&
+                    slot == remainingSlots - 1 &&
+                    pityItemIds.Any(id => !offeredDirectiveItems.Contains(id) && data.Items.ContainsKey(id)) &&
+                    ordinaryVisits.All(v => v.Kind != VisitKind.TradeSellToShop))
+                {
+                    wantToBuyFromShop = false;
+                }
+
                 if (wantToBuyFromShop)
                 {
                     var stockedItems = GetStockedItems(projectedStock, data);

@@ -1,0 +1,241 @@
+{
+  "id": "sq4_yy_day2",
+  "entryNodeId": "n30",
+  "nodes": {
+    "n30": {
+      "id": "n30",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "我又来啦",
+      "onEnterActions": [
+        { "type": "SetFlag", "target": "sq4_stage_2", "amount": 1 },
+        { "type": "AdvanceQuest", "target": "sq4", "amount": 2 }
+      ],
+      "nextNodeId": "n31"
+    },
+    "n31": {
+      "id": "n31",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "欢迎光临",
+      "nextNodeId": "n32"
+    },
+    "n32": {
+      "id": "n32",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "你要不改一改这个习惯？我们都认识了你还像个陌生人一样‘欢迎光临’",
+      "nextNodeId": "n33"
+    },
+    "n33": {
+      "id": "n33",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "之前工作时习惯了，这么看来那份工作没留下什么美好的东西",
+      "nextNodeId": "n34"
+    },
+    "n34": {
+      "id": "n34",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "我记得你是从城里来的。你之前是做什么工作的？",
+      "nextNodeId": "n35"
+    },
+    "n35": {
+      "id": "n35",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "酒店前台。",
+      "nextNodeId": "n36"
+    },
+    "n36": {
+      "id": "n36",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "surprised",
+      "text": "这份工作感觉能认识到很多人！",
+      "nextNodeId": "n37"
+    },
+    "n37": {
+      "id": "n37",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "没有你想象的那么好。无论什么情况下，你都要面带微笑，对着一堆自己不认识的人展现最大的关心",
+      "nextNodeId": "n38"
+    },
+    "n38": {
+      "id": "n38",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "啊，这个我懂，所以我是永远不会做这样的工作的",
+      "nextNodeId": "n39"
+    },
+    "n39": {
+      "id": "n39",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "我们换个话题吧：现在这里有木头玩具吗？",
+      "choices": [
+        {
+          "text": "拿出木头玩具卖给杨易",
+          "requireItemId": "wooden_toy",
+          "nextNodeId": "n40_sold",
+          "actions": [
+            { "type": "TakePlayerItem", "target": "wooden_toy", "amount": 1 },
+            { "type": "AdjustCash", "target": "", "amount": 28 },
+            { "type": "AddFlagCounter", "target": "sq4_toy_sales", "amount": 1 },
+            { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
+          ]
+        },
+        {
+          "text": "今天暂不出售木头玩具",
+          "nextNodeId": "n40_pass"
+        }
+      ]
+    },
+    "n40_sold": {
+      "id": "n40_sold",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "太棒了！这个木纹真好看，谢谢你帮我留着！",
+      "nextNodeId": "n41"
+    },
+    "n40_pass": {
+      "id": "n40_pass",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "好吧，那等你哪天方便出手再告诉我！",
+      "nextNodeId": "n41"
+    },
+    "n41": {
+      "id": "n41",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "那你平常做什么？",
+      "nextNodeId": "n42"
+    },
+    "n42": {
+      "id": "n42",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "我给人画画",
+      "nextNodeId": "n43"
+    },
+    "n43": {
+      "id": "n43",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "surprised",
+      "text": "画画？",
+      "nextNodeId": "n44"
+    },
+    "n44": {
+      "id": "n44",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "怎么了？",
+      "nextNodeId": "n45"
+    },
+    "n45": {
+      "id": "n45",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "surprised",
+      "text": "这个小镇里有一个画家还真是让人意外",
+      "nextNodeId": "n46"
+    },
+    "n46": {
+      "id": "n46",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "我喜欢这个小镇。每天画画，研究菜谱和木头玩具，然后在阳光下睡午觉。这简直是我小时候梦想的生活",
+      "nextNodeId": "n47"
+    },
+    "n47": {
+      "id": "n47",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "你有考虑过努力一点，赚大钱然后提早退休吗，就像城里的某些画家一样",
+      "nextNodeId": "n48"
+    },
+    "n48": {
+      "id": "n48",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "提早退休之后呢？我的退休生活是什么样的？",
+      "nextNodeId": "n49"
+    },
+    "n49": {
+      "id": "n49",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "你可以研究菜谱和木头玩具，然后在阳光下睡午觉……",
+      "nextNodeId": "n50"
+    },
+    "n50": {
+      "id": "n50",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "surprised",
+      "text": "哦",
+      "nextNodeId": "n51"
+    },
+    "n51": {
+      "id": "n51",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "你似乎领悟了一些东西",
+      "nextNodeId": "n52"
+    },
+    "n52": {
+      "id": "n52",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "你说服我了",
+      "nextNodeId": "n53"
+    },
+    "n53": {
+      "id": "n53",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "不用谢。",
+      "nextNodeId": "n54"
+    },
+    "n54": {
+      "id": "n54",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "我得走了。我要看看怎么把鱼肉塞到辣椒里面",
+      "nextNodeId": "n55"
+    },
+    "n55": {
+      "id": "n55",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "再见"
+    }
+  }
+}

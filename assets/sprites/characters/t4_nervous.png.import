@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b5i67n1wnibam"
-path="res://.godot/imported/collector.png-1e2f2cadfb0a71186916b7bb00bbe31b.ctex"
+uid="uid://dldybs365vwyk"
+path="res://.godot/imported/t4_nervous.png-aaa68c1cccba82242ea95e61db4e8c44.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/characters/collector.png"
-dest_files=["res://.godot/imported/collector.png-1e2f2cadfb0a71186916b7bb00bbe31b.ctex"]
+source_file="res://assets/sprites/characters/t4_nervous.png"
+dest_files=["res://.godot/imported/t4_nervous.png-aaa68c1cccba82242ea95e61db4e8c44.ctex"]
 
 [params]
 

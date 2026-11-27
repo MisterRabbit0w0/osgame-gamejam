@@ -455,8 +455,8 @@ public sealed class WarehouseCounterAndCustomerTests
         SetupVisitWithNextPending(session, new CustomerVisit
         {
             VisitId = "col_1",
-            CustomerId = "customer_collector",
-            DisplayName = "阿明",
+            CustomerId = "customer_yangyi",
+            DisplayName = "杨易",
             Kind = VisitKind.TradeBuyCategoryFromShop,
             RequestCategory = ItemCategory.Collectible
         });
@@ -467,7 +467,7 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.True(session.MoveWarehouseToCounter(mug!.InstanceId).Success);
         Assert.Equal(CounterMatchStatus.Mismatched, session.CheckCounterForCurrentVisit());
         Assert.Equal(ActionErrorCode.CounterItemMismatch, session.SellCounterItem().ErrorCode);
-        Assert.Equal(0, session.State.Story.GetFlag("collector_sales_count"));
+        Assert.Equal(0, session.State.Story.GetFlag("sq4_toy_sales"));
 
         // Move mug back to warehouse, move 2x2 collectible stamp_album to counter -> frees all 4 cells -> sells!
         Assert.True(session.MoveCounterToWarehouse(0, 0).Success);
@@ -480,7 +480,7 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.True(sellRes.Success);
         Assert.Null(session.State.CounterItem);
         Assert.Equal(cashBefore + albumDef.SellPrice, session.State.Cash);
-        Assert.Equal(1, session.State.Story.GetFlag("collector_sales_count"));
+        Assert.Equal(1, session.State.Story.GetFlag("sq4_toy_sales"));
 
         // Verify item bought from Customer 1 onto counter can be sold directly to Customer 2 without round-tripping
         var mugDef = session.Data.Items["enamel_mug"];

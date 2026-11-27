@@ -6,7 +6,7 @@
   "warehouseWidth": 6,
   "warehouseHeight": 5,
   "normalNpcBuyProbability": 0.5,
-  "normalNpcInStockBuyWeight": 20.0,
+  "normalNpcInStockBuyWeight": 24.0,
   "normalNpcOutOfStockBuyWeight": 1.0,
   "normalNpcPreferredItemMultiplier": 1.5,
   "startingInventory": {
@@ -14,7 +14,8 @@
     "thermos": 1,
     "milk_candy": 1,
     "comic_book": 1,
-    "cloth_bundle": 1
+    "cloth_bundle": 1,
+    "wooden_toy": 1
   },
   "dailyQuotaBands": [
     { "fromDay": 1, "toDay": 5, "quota": 5 },

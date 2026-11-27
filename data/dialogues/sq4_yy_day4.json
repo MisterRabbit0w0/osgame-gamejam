@@ -1,0 +1,209 @@
+{
+  "id": "sq4_yy_day4",
+  "entryNodeId": "n108",
+  "nodes": {
+    "n108": {
+      "id": "n108",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "今天你看起来比上次累一些？",
+      "onEnterActions": [
+        { "type": "SetFlag", "target": "sq4_stage_4", "amount": 1 },
+        { "type": "AdvanceQuest", "target": "sq4", "amount": 4 }
+      ],
+      "nextNodeId": "n109"
+    },
+    "n109": {
+      "id": "n109",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "上一位和我说话的顾客有点……悲伤",
+      "nextNodeId": "n110"
+    },
+    "n110": {
+      "id": "n110",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "还好你一直心情不错",
+      "nextNodeId": "n111"
+    },
+    "n111": {
+      "id": "n111",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "没有这回事。只不过我心情差的时候根本不会到街上来",
+      "nextNodeId": "n112"
+    },
+    "n112": {
+      "id": "n112",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "至少从我的视角看，你已经比绝大多数人要开心了",
+      "nextNodeId": "n113"
+    },
+    "n113": {
+      "id": "n113",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "surprised",
+      "text": "你是怎么看出来的？",
+      "nextNodeId": "n114"
+    },
+    "n114": {
+      "id": "n114",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "很多人不知道自己喜欢什么，不知道什么能让自己开心，但是你知道。而且这件事情成为了你的工作",
+      "nextNodeId": "n115"
+    },
+    "n115": {
+      "id": "n115",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "我只是幸运而已。想一想一个认为刻活字印刷版很好玩的人",
+      "nextNodeId": "n116"
+    },
+    "n116": {
+      "id": "n116",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "时代不会管这个东西是不是你喜欢的",
+      "nextNodeId": "n117"
+    },
+    "n117": {
+      "id": "n117",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "或许将来也有一个东西把我的工作变成毫无价值的，只是现在我还能过我喜欢的生活而已",
+      "nextNodeId": "n118"
+    },
+    "n118": {
+      "id": "n118",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "surprised",
+      "text": "这是我们认识之后你说过最严肃的话了，其他时候你简直像一个抛去讨人厌的那部分的小孩子",
+      "nextNodeId": "n119"
+    },
+    "n119": {
+      "id": "n119",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "我就当作夸奖收下这句话了。还有，我需要更多的木头玩具！",
+      "choices": [
+        {
+          "text": "拿出木头玩具卖给杨易",
+          "requireItemId": "wooden_toy",
+          "nextNodeId": "n119_sold",
+          "actions": [
+            { "type": "TakePlayerItem", "target": "wooden_toy", "amount": 1 },
+            { "type": "AdjustCash", "target": "", "amount": 28 },
+            { "type": "AddFlagCounter", "target": "sq4_toy_sales", "amount": 1 },
+            { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
+          ]
+        },
+        {
+          "text": "今天暂不出售木头玩具",
+          "nextNodeId": "n119_pass"
+        }
+      ]
+    },
+    "n119_sold": {
+      "id": "n119_sold",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "太好了，又多了一件好参考！收好钱哦！",
+      "nextNodeId": "n120"
+    },
+    "n119_pass": {
+      "id": "n119_pass",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "没关系，反正我过两天还会再过来转转的！",
+      "nextNodeId": "n120"
+    },
+    "n120": {
+      "id": "n120",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "你为什么喜欢收集木头玩具呢？",
+      "nextNodeId": "n121"
+    },
+    "n121": {
+      "id": "n121",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "因为我想做一套玩具",
+      "nextNodeId": "n122"
+    },
+    "n122": {
+      "id": "n122",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "我喜欢画画，但我发现很多人买到我的画之后，只是把它挂在家里的某个地方，让它逐渐成为环境的一部分",
+      "nextNodeId": "n123"
+    },
+    "n123": {
+      "id": "n123",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "但我想要的不是这样子的。我想要人们去体会画中事物的情感。无论这种情感是开心、喜悦还是难过、痛苦",
+      "nextNodeId": "n124"
+    },
+    "n124": {
+      "id": "n124",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "serious",
+      "text": "因为所有情感都值得记录与守望",
+      "nextNodeId": "n125"
+    },
+    "n125": {
+      "id": "n125",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "但有一样东西，是人们买回家之后依然会拿起来把玩的。是只要看到了就会有想要上手探索一番的动力的",
+      "nextNodeId": "n126"
+    },
+    "n126": {
+      "id": "n126",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "这种东西就是玩具。我明白了",
+      "nextNodeId": "n127"
+    },
+    "n127": {
+      "id": "n127",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "我要走了。我还要去见一个客户。我已经做好了两个木头玩具了，等收尾打磨好就带过来给你看一下！",
+      "nextNodeId": "n128"
+    },
+    "n128": {
+      "id": "n128",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "再见。我会期待这件事的！"
+    }
+  }
+}

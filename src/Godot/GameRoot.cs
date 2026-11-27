@@ -421,6 +421,15 @@ public partial class GameRoot : Control
         if (!AssertCheck(liRecTex is not null && !string.IsNullOrEmpty(liRecKey), $"Fallback resolution for neighbor_li_recovered (got '{liRecKey}')")) return;
         var (oldmanSmileTex, oldmanSmileKey) = AssetCatalog.GetCharacterPortraitWithKey("oldman", "smile", "oldman");
         if (!AssertCheck(oldmanSmileTex is not null && !string.IsNullOrEmpty(oldmanSmileKey), $"Fallback resolution for oldman_smile (got '{oldmanSmileKey}')")) return;
+        foreach (var yyExpr in new[] { "smile", "nervous", "neutral", "serious", "surprised" })
+        {
+            var (yyTex, yyKey) = AssetCatalog.GetCharacterPortraitWithKey("t4", yyExpr, "t4");
+            if (!AssertCheck(yyTex is not null && yyKey == $"t4_{yyExpr}", $"Portrait resolution for t4_{yyExpr} (got '{yyKey}')")) return;
+        }
+        var (yyDefaultTex, yyDefaultKey) = AssetCatalog.GetCharacterPortraitWithKey("t4", null, "t4");
+        if (!AssertCheck(yyDefaultTex is not null && yyDefaultKey == "t4_neutral", $"Default portrait resolution for t4 (got '{yyDefaultKey}')")) return;
+        var (yyMissingTex, yyMissingKey) = AssetCatalog.GetCharacterPortraitWithKey("t4", "somber", "t4");
+        if (!AssertCheck(yyMissingTex is not null && yyMissingKey == "t4_neutral", $"Missing expression fallback for t4_somber (got '{yyMissingKey}')")) return;
 
         // Verify Simplified Chinese glyph coverage (specifically '稳' U+7A33 which Hiragino fallback misses)
         if (!AssertCheck(ShopTheme.FontRegular.HasChar('稳'), "FontRegular has glyph '稳'")) return;
@@ -918,7 +927,8 @@ public partial class GameRoot : Control
         _session.State.Story.SetFlag("sq2_got_radio", 1);
         _session.State.Story.SetFlag("sq3_helped", 1);
         _session.Story.UnlockStoryId("mail_sq3_zhou_helped_day15", _session.State, _session.Data);
-        _session.State.Story.SetFlag("collector_sales_count", 4);
+        _session.State.Story.SetFlag("sq4_toy_sales", 4);
+        _session.State.Story.SetFlag("sq4_completed", 1);
         _session.State.Story.SetFlag("sq5_chats", 3);
         _shopView.Visible = false;
         _endingView.Visible = true;
@@ -1572,7 +1582,7 @@ public partial class GameRoot : Control
             DialogueId = "sq1_oldman_regular"
         });
         sampleSlot1.TodayQueue.Add(new CustomerVisit { VisitId = "cap_v2", DisplayName = "张叔" });
-        sampleSlot1.TodayQueue.Add(new CustomerVisit { VisitId = "cap_v3", DisplayName = "阿明" });
+        sampleSlot1.TodayQueue.Add(new CustomerVisit { VisitId = "cap_v3", DisplayName = "杨易" });
         sampleSlot1.CurrentCustomerIndex = 0;
         _saveService.SaveManual(1, sampleSlot1, _session.Data.Config.TotalDays);
 
@@ -1797,7 +1807,8 @@ public partial class GameRoot : Control
         _session.State.Story.SetFlag("sq2_got_radio", 1);
         _session.State.Story.SetFlag("sq3_helped", 1);
         _session.Story.UnlockStoryId("mail_sq3_zhou_helped_day15", _session.State, _session.Data);
-        _session.State.Story.SetFlag("collector_sales_count", 4);
+        _session.State.Story.SetFlag("sq4_toy_sales", 4);
+        _session.State.Story.SetFlag("sq4_completed", 1);
         _session.State.Story.SetFlag("sq5_chats", 3);
         _endingView.ShowEnding(_session);
         await WaitFrames(2);
@@ -1975,11 +1986,13 @@ public partial class GameRoot : Control
 
         // Stress Day 19 multi-mail split in PaperAndMail overlay: earlier letters read & claimed, Day 19 letter unread
         _session.State.Day = 19;
-        _session.State.Story.SetFlag("collector_sales_count", 4);
+        _session.State.Story.SetFlag("sq4_toy_sales", 4);
         _session.State.Story.SetFlag("sq1_completed", 1);
         _session.State.Story.SetFlag("sq2_got_radio", 1);
         _session.State.Story.SetFlag("sq3_helped", 1);
         _session.Story.UnlockStoryId("mail_sq3_zhou_helped_day15", _session.State, _session.Data);
+        _session.State.Story.SetFlag("sq4_stage_5", 1, 13);
+        _session.State.Story.SetFlag("sq4_stage_6", 1, 14);
         _session.State.Story.SetFlag("sq4_milestone_3", 1);
         _session.State.Story.SetFlag("sq5_chats", 3);
         foreach (var m in _session.PressAndMail.GetAvailableMails(_session.State, _session.Data))

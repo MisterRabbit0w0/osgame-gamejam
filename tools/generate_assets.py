@@ -133,9 +133,9 @@ def build_asset_specs() -> List[AssetSpec]:
             "slightly messy short dark hair, wearing a worn faded olive-grey patched cotton jacket over a simple shirt, shy hesitant expression.",
         ),
         (
-            "collector",
-            "Enthusiastic young 1990s Chinese man in his early 20s wearing round glasses, bright sparkling excited eyes and cheerful grin, "
-            "neat dark hair, wearing a warm tan corduroy vest over a muted plaid shirt, happily hugging a small stack of vintage picture books.",
+            "t4",
+            "Cheerful observant young 1990s Chinese town painter woman in her early 20s, warm expressive eyes, "
+            "relaxed creative small-town artist attire in warm cream and sage-olive tones, carrying a small wooden sketchbook or carved wooden charm.",
         ),
         (
             "reader_chen",
@@ -165,7 +165,7 @@ def build_asset_specs() -> List[AssetSpec]:
             )
         )
 
-    # Items (16) matching data/items.json id
+    # Items (17) matching data/items.json id
     items = [
         (
             "enamel_mug",
@@ -230,6 +230,10 @@ def build_asset_specs() -> List[AssetSpec]:
         (
             "memorial_teacup",
             "A delicate traditional Chinese blue-and-white porcelain small teacup with gentle cobalt blue floral brushstroke ornament and warm porcelain glaze.",
+        ),
+        (
+            "wooden_toy",
+            "A charming nostalgic 1990s Chinese hand-carved wooden toy (a small painted warm-oak wooden bird/horse figurine with smooth rounded edges and simple red-and-blue folk accents).",
         ),
     ]
     for name, desc in items:
@@ -391,7 +395,7 @@ def generate_one(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate 守望小铺 PNG assets via Gemini API.")
     parser.add_argument("--probe", action="store_true", help="Probe working image model and exit.")
-    parser.add_argument("--all", action="store_true", help="Generate all 28 assets.")
+    parser.add_argument("--all", action="store_true", help="Generate all 27 assets.")
     parser.add_argument("--category", choices=["backgrounds", "characters", "items"], help="Generate one category.")
     parser.add_argument("--only", nargs="+", help="Generate specific asset names.")
     parser.add_argument("--skip-existing", action="store_true", help="Skip valid existing PNG files.")

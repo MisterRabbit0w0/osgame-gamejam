@@ -1264,8 +1264,8 @@ public static class GameDataValidator
             }
         }
 
-        // Baseline built-in counter flag for SQ4 collector even if recurringVisits was customized.
-        flags.Add("collector_sales_count");
+        // Baseline built-in counter flag for SQ4 toy sales even if recurringVisits was customized.
+        flags.Add("sq4_toy_sales");
 
         return flags;
     }

@@ -26,20 +26,20 @@
     {
       "requiredSales": 3,
       "flag": "sq4_milestone_3",
-      "extraFlags": ["sq4_completed"],
+      "extraFlags": [],
       "questId": "sq4",
-      "questStage": 1,
+      "questStage": 0,
       "neighborHelpBonus": 1,
-      "notification": "阿明很满意，往后常来守望小铺找老物件。"
+      "notification": "杨易收齐了好几件木头玩具：离做出自己心里的那套玩具又近了一步！"
     },
     {
       "requiredSales": 5,
       "flag": "sq4_milestone_5",
       "extraFlags": [],
       "questId": "sq4",
-      "questStage": 2,
+      "questStage": 0,
       "neighborHelpBonus": 0,
-      "notification": "阿明攒够了一整柜老物件，多半是从守望小铺收来的。"
+      "notification": "杨易收齐了五件心仪的木头玩具，兴奋地说这下她的手工玩具套装总算能添齐最后几处细节。"
     }
   ]
 }

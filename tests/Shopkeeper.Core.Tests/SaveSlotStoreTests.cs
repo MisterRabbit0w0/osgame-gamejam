@@ -85,8 +85,8 @@ public sealed class SaveSlotStoreTests
             state.TodayQueue.Add(new CustomerVisit
             {
                 VisitId = "v2",
-                CustomerId = "customer_collector",
-                DisplayName = "阿明",
+                CustomerId = "customer_yangyi",
+                DisplayName = "杨易",
                 Kind = VisitKind.TradeBuyCategoryFromShop,
                 RequestCategory = ItemCategory.Collectible
             });

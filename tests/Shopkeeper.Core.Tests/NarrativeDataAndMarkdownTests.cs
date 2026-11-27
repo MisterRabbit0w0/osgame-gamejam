@@ -140,6 +140,19 @@ public sealed class NarrativeDataAndMarkdownTests
         var sameBase = DialoguePortraitRules.GetCandidatePortraitKeys("oldman", "tired", "oldman");
         Assert.Equal(new[] { "oldman_tired", "oldman", "oldman_neutral" }, sameBase);
 
+        // t4 supports neutral/empty -> t4_neutral fallback, all 5 expressions, and missing expression fallback
+        Assert.Equal(new[] { "t4", "t4_neutral" }, DialoguePortraitRules.GetCandidatePortraitKeys("t4", null, null));
+        Assert.Equal(new[] { "t4_neutral", "t4" }, DialoguePortraitRules.GetCandidatePortraitKeys("t4", "neutral", "t4"));
+        Assert.Equal(new[] { "t4_somber", "t4", "t4_neutral" }, DialoguePortraitRules.GetCandidatePortraitKeys("t4", "somber", "t4"));
+        foreach (var expr in new[] { "smile", "nervous", "neutral", "serious", "surprised" })
+        {
+            Assert.True(DialoguePortraitRules.IsAllowedExpression(expr), $"Expression '{expr}' should be allowed.");
+            var expected = expr == "neutral"
+                ? new[] { "t4_neutral", "t4" }
+                : new[] { $"t4_{expr}", "t4", "t4_neutral" };
+            Assert.Equal(expected, DialoguePortraitRules.GetCandidatePortraitKeys("t4", expr, "t4"));
+        }
+
         // Unknown node metadata key & invalid portrait/expression syntax fail loudly during Markdown parsing
         const string badMetaKeyMd = """
             ---
@@ -332,7 +345,7 @@ public sealed class NarrativeDataAndMarkdownTests
         session.State.Cash = 260;
         session.State.Phase = GamePhase.GoodEnding;
         session.State.Story.SetFlag("sq1_completed", 1);
-        session.State.Story.SetFlag("collector_sales_count", 4);
+        session.State.Story.SetFlag("sq4_toy_sales", 4);
         session.State.Story.SetFlag("sq5_chats", 3);
 
         var goodEnding = session.BuildEndingPresentation();
@@ -341,10 +354,10 @@ public sealed class NarrativeDataAndMarkdownTests
         Assert.Contains("黄铜怀表与青花小杯", goodEnding.Notes[0]); // sq1 met
         Assert.Contains("独自发愁", goodEnding.Notes[1]);         // sq2 fallback
         Assert.Contains("很少再踏进店门", goodEnding.Notes[2]);   // sq3 fallback
-        Assert.Contains("4 件老物件", goodEnding.Notes[3]);       // sq4 placeholder
+        Assert.Contains("4 件木头玩具", goodEnding.Notes[3]);     // sq4 placeholder
         Assert.Contains("聊了 3 回", goodEnding.Notes[4]);        // sq5 placeholder
 
-        // Good ending with zero collector sales & zero newspaper chats uses natural fallbackText (no "0 件" / "0 回")
+        // Good ending with zero toy sales & zero newspaper chats uses natural fallbackText (no "0 件" / "0 回")
         var zeroSession = new GameSession(repo);
         zeroSession.StartNewGame(1995);
         zeroSession.State.Day = 20;
@@ -355,20 +368,26 @@ public sealed class NarrativeDataAndMarkdownTests
         Assert.Equal(5, zeroEnding.Notes.Count);
         Assert.DoesNotContain(zeroEnding.Notes, n => n.Contains("0 件"));
         Assert.DoesNotContain(zeroEnding.Notes, n => n.Contains("0 回"));
-        Assert.Contains("没淘到合心的", zeroEnding.Notes[3]);
+        Assert.Contains("没凑齐合眼的", zeroEnding.Notes[3]);
         Assert.Contains("夹着《青山镇报》", zeroEnding.Notes[4]);
 
         // Explicitly setting flags to 0 still resolves to fallbackText; setting to 1 switches to counter text
-        zeroSession.State.Story.SetFlag("collector_sales_count", 0);
+        zeroSession.State.Story.SetFlag("sq4_toy_sales", 0);
         zeroSession.State.Story.SetFlag("sq5_chats", 0);
         var explicitZeroEnding = zeroSession.BuildEndingPresentation();
         Assert.DoesNotContain(explicitZeroEnding.Notes, n => n.Contains("0 件") || n.Contains("0 回"));
 
-        zeroSession.State.Story.SetFlag("collector_sales_count", 1);
+        zeroSession.State.Story.SetFlag("sq4_toy_sales", 1);
         zeroSession.State.Story.SetFlag("sq5_chats", 1);
         var singleEnding = zeroSession.BuildEndingPresentation();
-        Assert.Contains("1 件老物件", singleEnding.Notes[3]);
+        Assert.Contains("1 件木头玩具", singleEnding.Notes[3]);
         Assert.Contains("聊了 1 回", singleEnding.Notes[4]);
+
+        // Completed SQ4 + toy sales resolves to completed Yang Yi epilogue
+        zeroSession.State.Story.SetFlag("sq4_completed", 1);
+        var completedEnding = zeroSession.BuildEndingPresentation();
+        Assert.Contains("1 件木头玩具", completedEnding.Notes[3]);
+        Assert.Contains("小木偶", completedEnding.Notes[3]);
     }
 
     [Fact]

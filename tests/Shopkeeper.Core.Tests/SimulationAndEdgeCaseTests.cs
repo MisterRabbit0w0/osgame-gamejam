@@ -706,6 +706,15 @@ public sealed class SimulationAndEdgeCaseTests
                                       session.Economy.GetItemCount(session.State, "working_radio") == 0 &&
                                       !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_fix_radio");
 
+            // Avoid buying non-quest ordinary stock on Days 19-20 that won't turn over before closing.
+            if (strategy == PlayStrategy.NeighborHelpful &&
+                session.State.Day >= 19 &&
+                !(sq2NeedsBrokenRadio || sq2NeedsRadioParts))
+            {
+                session.DeclineCurrentTrade();
+                return;
+            }
+
             var (w, h) = session.Economy.GetItemFootprint(session.Data, visit.OfferItemId);
             bool hasSpace = session.Economy.TryFindFreeSlot(session.State, w, h, out _, out _);
 

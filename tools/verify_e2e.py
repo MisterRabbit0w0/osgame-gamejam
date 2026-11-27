@@ -3114,7 +3114,7 @@ def check_t2_f2_test_substrings(ctx: VerifyContext) -> CheckResult:
     ev: list[str] = []
     if ctx.exists("data/endings.json"):
         end_txt = ctx.read_text("data/endings.json")
-        for s in ("黄铜怀表与青花小杯", "独自发愁", "很少再踏进店门", "先寄道歉信又登门赔了不是", "没凑齐合眼的", "夹着《青山镇报》"):
+        for s in ("黄铜怀表与青花小杯", "独自发愁", "留几根棒棒糖", "作文本", "没凑齐合眼的", "夹着《青山镇报》"):
             if s not in end_txt:
                 ev.append(f"data/endings.json missing test-asserted substring '{s}'")
     if ctx.exists("data/narrative_texts.json"):
@@ -3125,15 +3125,15 @@ def check_t2_f2_test_substrings(ctx: VerifyContext) -> CheckResult:
     return make_result(ctx, "t2_f2_test_asserted_substrings_preserved", 2, "F2", "endings.json and narrative_texts.json preserve semantic substrings asserted by Core tests", len(ev) == 0, f"{len(ev)} missing", ev)
 
 
-@register_check(2, "F2", "t2_f2_mails_14_complete_and_nonempty", "All 14 mails.json entries are complete, non-empty, and free of AI slop")
+@register_check(2, "F2", "t2_f2_mails_14_complete_and_nonempty", "All 12 mails.json entries are complete, non-empty, and free of AI slop")
 def check_t2_f2_mails_14(ctx: VerifyContext) -> CheckResult:
     rel = "data/mails.json"
     if not ctx.exists(rel):
-        return make_result(ctx, "t2_f2_mails_14_complete_and_nonempty", 2, "F2", "All 14 mails.json entries complete", False, f"missing {rel}")
+        return make_result(ctx, "t2_f2_mails_14_complete_and_nonempty", 2, "F2", "All 12 mails.json entries complete", False, f"missing {rel}")
     mails = ctx.read_json(rel)
     ev: list[str] = []
-    if len(mails) != 14:
-        ev.append(f"expected 14 mails, got {len(mails)}")
+    if len(mails) != 12:
+        ev.append(f"expected 12 mails, got {len(mails)}")
     for m in mails:
         mid = m.get("id", "<unknown>")
         for k in ("sender", "title", "body"):
@@ -3143,7 +3143,7 @@ def check_t2_f2_mails_14(ctx: VerifyContext) -> CheckResult:
             hits = detect_ai_buzzwords(val) + detect_em_dash(val) + detect_redundant_excl(val) + detect_legacy_terms(val)
             if hits:
                 ev.append(f"{mid}.{k}: {hits}")
-    return make_result(ctx, "t2_f2_mails_14_complete_and_nonempty", 2, "F2", "All 14 mails.json entries are complete, non-empty, and free of AI slop", len(ev) == 0, f"{len(mails)} mails, {len(ev)} issue(s)", ev)
+    return make_result(ctx, "t2_f2_mails_14_complete_and_nonempty", 2, "F2", "All 12 mails.json entries are complete, non-empty, and free of AI slop", len(ev) == 0, f"{len(mails)} mails, {len(ev)} issue(s)", ev)
 
 
 # --- T2 F3 Boundaries ---

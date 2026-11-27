@@ -1327,6 +1327,7 @@ public partial class ShopView : Control
         // Clean architectural Nameplate straddling top-left edge (《千恋万花》 style)
         _namePlatePanel = new PanelContainer
         {
+            Name = "SpeakerNameplate",
             Position = new Vector2(24, 0),
             CustomMinimumSize = new Vector2(156, 34),
             MouseFilter = MouseFilterEnum.Ignore
@@ -1338,7 +1339,8 @@ public partial class ShopView : Control
         npRow.AddThemeConstantOverride("separation", 10);
         _namePlatePanel.AddChild(npRow);
 
-        _speakerNameLabel = ShopTheme.MakeHeading("老陈", 20, new Color("F4EEE3"), ShopTheme.DialogueFontMedium);
+        _speakerNameLabel = ShopTheme.MakeHeading("", 20, ShopTheme.NameplateText, ShopTheme.DialogueFontMedium);
+        _speakerNameLabel.Name = "SpeakerName";
         _speakerNameLabel.VerticalAlignment = VerticalAlignment.Center;
         _speakerNameLabel.MouseFilter = MouseFilterEnum.Ignore;
         npRow.AddChild(_speakerNameLabel);
@@ -1769,7 +1771,8 @@ public partial class ShopView : Control
         }
         else if (st.Phase == GamePhase.CustomerServe && st.CurrentVisit is not null)
         {
-            ApplyTimeGrade(GamePhase.CustomerServe);
+            bool closingScene = st.CurrentVisit.ScheduledEventId is { } eventId && _session.Data.GetScheduledVisit(eventId)?.AtClosing == true;
+            ApplyTimeGrade(closingScene ? GamePhase.ClosingSettlement : GamePhase.CustomerServe);
             _morningDesk.Visible = false;
             _characterStage.Visible = true;
             _avgLayer.Visible = true;
@@ -1916,9 +1919,18 @@ public partial class ShopView : Control
         }
         else if (st.Phase == GamePhase.CustomerServe && st.TodayQueue.Count > 0)
         {
-            int cur = Math.Min(st.CurrentCustomerIndex + 1, st.TodayQueue.Count);
-            _progressIcon.Kind = ShopIconKind.Customer;
-            _progressLabel.Text = $"{cur}/{st.TodayQueue.Count}";
+            bool atClosing = st.CurrentVisit?.ScheduledEventId is { } id && _session.Data.GetScheduledVisit(id)?.AtClosing == true;
+            if (atClosing)
+            {
+                _progressIcon.Kind = ShopIconKind.Clock;
+                _progressLabel.Text = "打烊后";
+            }
+            else
+            {
+                int cur = Math.Min(st.CurrentCustomerIndex + 1, st.TodayQueue.Count);
+                _progressIcon.Kind = ShopIconKind.Customer;
+                _progressLabel.Text = $"{cur}/{st.TodayQueue.Count}";
+            }
         }
         else
         {
@@ -2541,11 +2553,14 @@ public partial class ShopView : Control
         return box;
     }
 
-    private static string FormatChoiceEffectTag(EvaluatedChoice choice)
+    private string FormatChoiceEffectTag(EvaluatedChoice choice)
     {
         int cashDelta = choice.Definition.Actions
             .Where(a => a.Type == DialogueActionType.AdjustCash)
             .Sum(a => a.Amount);
+        cashDelta -= choice.Definition.Actions
+            .Where(a => a.Type == DialogueActionType.StartCommission)
+            .Sum(a => _session.Data.GetCommission(a.Target)?.Fee ?? 0);
         return cashDelta != 0 ? ShopTheme.FormatSignedMoney(cashDelta) : string.Empty;
     }
 
@@ -3198,9 +3213,10 @@ public partial class ShopView : Control
     {
         _namePlatePanel.Visible = !string.IsNullOrWhiteSpace(speaker);
         _speakerNameLabel.Text = speaker;
-        _speakerNameLabel.AddThemeColorOverride("font_color", isProtagonist ? new Color("F2C98A") : ShopTheme.StageBg);
+        _speakerNameLabel.AddThemeColorOverride("font_color", isProtagonist ? ShopTheme.NameplateGold : ShopTheme.NameplateText);
         _speakerRoleLabel.Text = role;
         _speakerRoleLabel.Visible = !string.IsNullOrWhiteSpace(role);
+        _namePlatePanel.ResetSize();
         _dialogueLabel.AddThemeColorOverride("font_color", isNarration ? ShopTheme.InkSecondary : ShopTheme.StageInk);
         // Narration is "printed" voice; speech is spoken. Serif vs sans carries the distinction without colour.
         _dialogueLabel.AddThemeFontOverride("font", isNarration ? ShopTheme.FontSerif : ShopTheme.DialogueFontRegular);

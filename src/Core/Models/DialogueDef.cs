@@ -19,7 +19,8 @@ public enum DialogueActionType
     UnlockStory,
     SetStoryVar,
     ClearStoryVar,
-    CompleteEvent
+    CompleteEvent,
+    StartCommission
 }
 
 public sealed class DialogueActionDef

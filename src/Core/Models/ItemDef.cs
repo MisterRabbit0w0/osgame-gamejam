@@ -27,6 +27,7 @@ public sealed class ItemDef
     public bool IsMemorial { get; set; }
     public List<string> Tags { get; set; } = new();
     public string IconPath { get; set; } = "";
+    public bool StoryTradeOnly { get; set; }
 
     [JsonIgnore]
     public int CellArea => GridWidth * GridHeight;

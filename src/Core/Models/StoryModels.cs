@@ -41,6 +41,11 @@ public sealed class StoryTimeTriggerDef
     public Dictionary<string, int> MinDaysAfterEvent { get; set; } = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Exact number of days since a story event completed (0 = the same day).
+    /// </summary>
+    public Dictionary<string, int> DaysAfterEvent { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Relative day delays after specified flags were set (flag -> minDays).
     /// </summary>
     public Dictionary<string, int> MinDaysAfterFlag { get; set; } = new(StringComparer.Ordinal);

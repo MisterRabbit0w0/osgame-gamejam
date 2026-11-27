@@ -139,7 +139,7 @@ public sealed class CustomerScheduler
             .OrderBy(c => c.Id, StringComparer.Ordinal)
             .ToList();
         var allTradeItems = data.Items.Values
-            .Where(i => !i.IsNonSellableKeepsake && i.BuyPrice > 0 && i.SellPrice > 0)
+            .Where(i => !i.StoryTradeOnly && !i.IsNonSellableKeepsake && i.BuyPrice > 0 && i.SellPrice > 0)
             .OrderBy(i => i.Id, StringComparer.Ordinal)
             .ToList();
 
@@ -605,7 +605,7 @@ public sealed class CustomerScheduler
         string.IsNullOrWhiteSpace(visit.ScheduledEventId) &&
         string.IsNullOrWhiteSpace(visit.RecurringRuleId);
 
-    private static CustomerVisit CreateStoryVisit(PlannedStoryVisit plan, int queueSlot)
+    internal static CustomerVisit CreateStoryVisit(PlannedStoryVisit plan, int queueSlot)
     {
         return new CustomerVisit
         {
@@ -817,7 +817,7 @@ public sealed class CustomerScheduler
         {
             if (qty <= 0) continue;
             var def = data.GetItem(itemId);
-            if (def is not null && !def.IsNonSellableKeepsake && def.SellPrice > 0)
+            if (def is not null && !def.StoryTradeOnly && !def.IsNonSellableKeepsake && def.SellPrice > 0)
             {
                 stock[itemId] = qty;
             }

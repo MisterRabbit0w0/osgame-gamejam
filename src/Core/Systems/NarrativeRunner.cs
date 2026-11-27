@@ -310,6 +310,7 @@ public sealed class NarrativeRunner
 
             bool available = true;
             string? reason = null;
+            int commissionFees = 0;
 
             if (!string.IsNullOrWhiteSpace(c.RequireItemId) &&
                 _economy.GetItemCount(state, c.RequireItemId) <= 0)
@@ -328,6 +329,23 @@ public sealed class NarrativeRunner
                     {
                         var qty = Math.Max(1, act.Amount);
                         requiredItems[act.Target] = requiredItems.GetValueOrDefault(act.Target) + qty;
+                    }
+                    else if (act.Type == DialogueActionType.StartCommission)
+                    {
+                        var recipe = data.GetCommission(act.Target);
+                        var check = _story.Commissions.CanStartCommission(state, data, act.Target);
+                        if (!check.Success && check.ErrorCode != ActionErrorCode.InsufficientCash)
+                        {
+                            available = false;
+                            reason = check.Message;
+                            break;
+                        }
+                        if (recipe is null) continue;
+                        commissionFees += recipe.Fee;
+                        foreach (var input in recipe.Inputs)
+                        {
+                            requiredItems[input.ItemId] = requiredItems.GetValueOrDefault(input.ItemId) + input.Quantity;
+                        }
                     }
                 }
                 foreach (var (reqId, reqQty) in requiredItems)
@@ -354,7 +372,7 @@ public sealed class NarrativeRunner
                 var cashOutflow = c.Actions
                     .Where(a => a.Type == DialogueActionType.AdjustCash && a.Amount < 0)
                     .Sum(a => -a.Amount);
-                var minCash = Math.Max(c.RequireMinCash ?? 0, cashOutflow);
+                var minCash = Math.Max(c.RequireMinCash ?? 0, cashOutflow + commissionFees);
                 if (minCash > 0 && state.Cash < minCash)
                 {
                     available = false;

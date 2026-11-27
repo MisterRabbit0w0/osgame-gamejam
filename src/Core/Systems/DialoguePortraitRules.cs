@@ -18,7 +18,9 @@ public static class DialoguePortraitRules
         "nervous",
         "ashamed",
         "excited",
-        "curious"
+        "curious",
+        "serious",
+        "surprised"
     };
 
     private static readonly HashSet<string> AllowedExpressionSet =
@@ -84,6 +86,7 @@ public static class DialoguePortraitRules
                 AddCandidate($"{pk}_{expr}");
             }
             AddCandidate(pk);
+            AddCandidate($"{pk}_neutral");
         }
 
         if (fb.Length > 0 && !string.Equals(fb, pk, StringComparison.OrdinalIgnoreCase))
@@ -93,6 +96,7 @@ public static class DialoguePortraitRules
                 AddCandidate($"{fb}_{expr}");
             }
             AddCandidate(fb);
+            AddCandidate($"{fb}_neutral");
         }
 
         return candidates;

@@ -12,14 +12,14 @@
 | :--- | :--- | :--- |
 | **对话剧本（可编辑源）** | `data/dialogues_md/*.md` | 推荐编辑此目录下的 Markdown 文件，通过脚本自动编译为 JSON |
 | **对话节点图（运行时）** | `data/dialogues/*.json` | 游戏运行时读取的 JSON 节点图（由 `import` 自动生成） |
-| **剧情排程与双触发器** | `data/schedule.json` | 统一配置时间触发器（`time`：天数/槽位/冷却/跨天延迟）与前置锁（`lock`：解锁/Flag/继承变量/已完成事件/来信/话题/库存） |
+| **剧情排程与双触发器** | `data/schedule.json` | 统一配置时间触发器（`time`：天数/槽位/冷却/跨天延迟）与前置锁（`lock`：解锁/Flag/继承变量/已完成事件/来信/话题/库存）；支持 `atClosing: true` 打烊后事件与 `daysAfterEvent` 精确跨天触发（`0` 为当天） |
 | **剧情弧与常驻/保底规则** | `data/story_rules.json` | 声明各主支线弧（`arcs`）、常驻特殊访客（`recurringVisits`）、任务物品出现/保护指令（`itemDirectives`）与主角心境里程碑 |
 | **顾客信息与日常寒暄** | `data/customers.json` | 角色姓名、身份、立绘 Key、常客问候语，以及普通顾客买卖台词模板 |
 | **结局与支线后日谈** | `data/endings.json` | 破产结局、20 天期满主段落、`sq1`～`sq5` 各支线结局判词 |
 | **打烊手记与里程碑提示** | `data/narrative_texts.json` | 主角 0～3 阶段每晚打烊手记、阿明收藏里程碑提示、默认寒暄与兜底镇报 |
 | **每日《青山镇报》** | `data/papers.json` | 第 1～20 日头条、副标题、正文与解锁的闲聊话题 `topicTags` |
 | **来信与附件** | `data/mails.json` | 每日信件标题、寄件人、正文（支持 `\n` 换行）与随信附赠物品 |
-| **物品名称与描述** | `data/items.json` | 店内商品与留念物的名称、平涂图标路径、进售价与物品说明 |
+| **物品名称与描述** | `data/items.json` | 店内商品与留念物的名称、平涂图标路径（`iconPath`）、进售价、物品说明，以及 `storyTradeOnly: true`（仅剧情交付、排除出普通买卖池） |
 | **对外委托说明** | `data/commissions.json` | 委托标题、手艺人称呼、原料工费与委托描述 |
 
 ---
@@ -104,18 +104,18 @@ entry: start
 | 属性键 | 含义 | 说明 |
 | :--- | :--- | :--- |
 | `- speaker:` | 说话人名称 | 填 `阿林` 时姓名牌自动按主角金色高亮；留空或整段正文以全角括号包裹时作为旁白处理 |
-| `- portrait:` | 立绘资源键 | 需为小写英文下划线格式，须匹配 `customers.json` 中的基础键（如 `oldman`、`neighbor_li`、`poor_zhou`、`reader_chen`、`collector`、`oldman_son`、`town_aunt`、`town_uncle`、`npc_child_001`、`npc_female_001`、`npc_female_002`、`npc_male_001`、`npc_male_002`），或以 `<基础键>_` 开头的形态变体键（如 `neighbor_li_recovered`） |
-| `- expression:` | 表情标记 | 默认 `neutral`，仅允许标准值：`neutral`、`warm`、`smile`、`tired`、`somber`、`grateful`、`hopeful`、`nervous`、`ashamed`、`excited`、`curious`（写错会在 `check` / `md` 校验时报错） |
+| `- portrait:` | 立绘资源键 | 须以小写字母开头，后接小写字母、数字或下划线，须匹配 `customers.json` 中的基础键（如 `oldman`、`neighbor_li`、`poor_zhou`、`reader_chen`、`collector`、`oldman_son`、`town_aunt`、`town_uncle`、`npc_child_001`、`npc_female_001`、`npc_female_002`、`npc_male_001`、`npc_male_002`），或以 `<基础键>_` 开头的形态变体键（如 `neighbor_li_recovered`） |
+| `- expression:` | 表情标记 | 默认 `neutral`，仅允许规范标准值：`neutral`、`warm`、`smile`、`tired`、`somber`、`grateful`、`hopeful`、`nervous`、`ashamed`、`excited`、`curious`、`serious`、`surprised`（写错会在 `check` / `md` 校验时报错） |
 | `- enter:` | 进节点动作 | 首次进入该节点时立即执行的动作列表，多个动作以英文逗号 `,` 分隔 |
 | `- branch:` | 条件自动跳转 | 可写多行，格式 `<条件表达式> -> <节点ID>`；无选项节点推进时按顺序匹配第一条，否则走 `- next:` |
 | `- next:` | 线性跳转节点 | 无分支选项且未命中 `- branch:` 时跳转的目标节点 ID；不填且无 `### Choices` 表示结束本次接待 |
 
 **立绘差分自动匹配与回退规则**：
-- 游戏会按以下顺序在 `assets/sprites/characters/` 查找贴图（找不到自动回退，不会报缺失图）：
+- 游戏会按以下顺序在 `assets/sprites/characters/` 及 `<portrait>/` 子目录中查找贴图（找不到自动回退，不会报缺失图）：
   1. `<portrait>_<expression>.png`（例如 `oldman_son_somber.png`、`neighbor_li_recovered_smile.png`）
-  2. `<portrait>.png`（例如 `oldman_son.png`、`neighbor_li_recovered.png`）
+  2. `<portrait>.png` 与 `<portrait>_neutral.png`（同一角色缺失某个表情时优先回退到自身中性立绘，不会误切到其他角色）
   3. `<顾客基础portraitKey>_<expression>.png`（仅当 `portrait` 为形态变体且未找到变体贴图时，例如 `neighbor_li_smile.png`）
-  4. `<顾客基础portraitKey>.png`（例如 `neighbor_li.png`）
+  4. `<顾客基础portraitKey>.png` 与 `<顾客基础portraitKey>_neutral.png`（例如 `neighbor_li.png`）
 - 同一角色在连续节点中仅切换 `expression` 时，立绘会原地换图，不会重复触发角色入场位移动画。
 - 节点属性区如出现未知字段（如把 `expression` 误写为 `expr`），解析器会直接报错，避免元数据误显示为台词正文。
 
@@ -128,7 +128,7 @@ entry: start
 节点正文下方添加 `### Choices` 即可声明玩家分支：
 - **带跳转选项**：`- [选项显示文本] -> 目标节点ID`
 - **直接结束接待的选项**：`- [选项显示文本]`（省略 `-> 目标节点ID`）
-- **选项文本提示**：无需在选项文字末尾手写 `（花 ¥14）`——UI 会自动根据 `AdjustCash` 动作在选项右侧生成 `+¥19` / `-¥14` 金额标签，并在缺钱或缺货时自动置灰且标注原因（如 `需现金 ¥14`、`无现货`）。
+- **选项文本提示**：无需在选项文字末尾手写 `（花 ¥14）`——UI 会自动根据 `AdjustCash` 金额与 `StartCommission` 工费在选项右侧生成 `+¥19` / `-¥14` 金额标签，并在缺钱、缺原料或委托不可发起时自动置灰且标注原因（如 `需现金 ¥14`、`无现货`）。
 
 每个选项下方缩进两个空格可配置前置条件与执行动作：
 
@@ -157,6 +157,7 @@ entry: start
 | `GiveMemorial` | `GiveMemorial <留念物ID>` | `GiveMemorial memorial_teacup` | 将 `isMemorial: true` 的留念物陈列到店墙与结局栏 |
 | `AdjustCash` | `AdjustCash <正负整数>` | `AdjustCash -14` / `AdjustCash +95` | 增减玩家现金并记入当日账本其他往来 |
 | `UnlockCommission` | `UnlockCommission <配方ID>` | `UnlockCommission comm_fix_radio` | 解锁 `unlockedByDefault: false` 的委托配方 |
+| `StartCommission` | `StartCommission <配方ID>` | `StartCommission comm_cloth_shoes` | 在对话中直接发起委托（自动校验并扣除工费与原料，到期后交付成品） |
 | `UnlockStory` | `UnlockStory <事件或信件ID>` | `UnlockStory mail_sq3_zhou_strict_day12` | 解锁带 `requiresUnlock: true` 的剧情事件、信件、委托或自定义解锁键 |
 | `SetStoryVar` | `SetStoryVar <键> <值>` | `SetStoryVar sq3_route cash` | 写入可跨天继承的字符串分支状态（支持 `var:键==值` 判断与 `{var:键}` 模板插值） |
 | `ClearStoryVar` | `ClearStoryVar <键>` | `ClearStoryVar temp_route` | 清除指定剧情变量 |

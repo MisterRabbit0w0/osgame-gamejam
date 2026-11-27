@@ -1,362 +1,341 @@
 using Godot;
+using Shopkeeper.Core.Models;
 
 namespace Shopkeeper.GodotUI.Views;
 
 public partial class TitleView : Control
 {
-    public event Action? StartNewRequested;
-    public event Action? ContinueRequested;
-    public event Action? OpenLoadSlotsRequested;
+    private const string Art = "res://assets/sprites/main_menu_book/";
+    private static readonly Vector2 StageSize = new(640, 360);
+    private static readonly Vector2 BookPosition = new(212, 44);
+    private static readonly Vector2 CoverFocus = StageSize / 2;
+    private static readonly Vector2 BookmarkFocus = new(417, 113);
+    private const float BookmarkZoom = 2.3f;
+    private const int TextScale = 4;
+
+    public event Action<int, SaveSlotSummary?>? StartRequested;
+    public event Action<string>? DeleteSaveRequested;
     public event Action? OpenSettingsRequested;
     public event Action? QuitRequested;
 
-    private ShopIcons.IconActionButton _continueBtn = null!;
-    private Label _continueMetaLabel = null!;
-    private bool _continuePressed;
-    private ShopIcons.VectorIconButton _continueDetailToggle = null!;
-    private PanelContainer _continueDetailBox = null!;
-    private Label _continueDetailPrimary = null!;
-    private Label _continueDetailSecondary = null!;
-    private bool _continueDetailExpanded;
-    private ShopIcons.IconActionButton _loadSlotsBtn = null!;
-    private bool _loadPressed;
-    private HBoxContainer _loadSlotsMetaRow = null!;
-    private ShopIcons.VectorIconControl _loadMetaIcon = null!;
-    private Label _loadSlotsMetaLabel = null!;
+    private readonly SaveSlotSummary?[] _slots = new SaveSlotSummary?[3];
+    private readonly TextureRect[] _ribbons = new TextureRect[3];
+    private readonly Label[] _details = new Label[3];
+    private readonly Tween?[] _ribbonMoves = new Tween?[3];
+    private Control _stage = null!, _world = null!, _cover = null!, _closeup = null!;
+    private TextureRect _desk = null!;
+    private TextureRect _closedBook = null!, _flip = null!;
+    private ColorRect _fade = null!;
+    private Button _coverStart = null!, _delete = null!;
+    private Tween? _motion;
+    private Vector2 _focus = CoverFocus;
+    private float _zoom = 1;
+    private int _selected;
+    private int _previousSelection;
+    private bool _deleteArmed;
+    private bool _lookingAtBookmarks;
+    public bool IsStarting { get; private set; }
 
     public override void _Ready()
     {
         ShopTheme.FillParent(this);
+        ClipContents = true;
+        _stage = AddGroup(this);
+        _world = AddGroup(_stage);
+        _world.TextureFilter = TextureFilterEnum.Nearest;
+        _desk = AddArt(_world, GD.Load<Texture2D>(Art + "desk.png"), Vector2.Zero);
+        _desk.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
+        _desk.StretchMode = TextureRect.StretchModeEnum.Tile;
+        _desk.TextureRepeat = TextureRepeatEnum.Mirror;
 
-        var bgFallback = new ColorRect { Color = ShopTheme.PaperBg };
-        AddChild(bgFallback);
-        ShopTheme.FillParent(bgFallback);
-
-        var titleBgTex = AssetCatalog.GetBackground("title_bg");
-        if (titleBgTex is not null)
+        for (int i = 0; i < _slots.Length; i++)
         {
-            var bgArt = new TextureRect
-            {
-                Texture = titleBgTex,
-                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
-                MouseFilter = MouseFilterEnum.Ignore
-            };
-            AddChild(bgArt);
-            ShopTheme.FillParent(bgArt);
-
-            var veil = new ColorRect
-            {
-                Color = new Color(0.08f, 0.05f, 0.03f, 0.22f),
-                MouseFilter = MouseFilterEnum.Ignore
-            };
-            AddChild(veil);
-            ShopTheme.FillParent(veil);
+            Vector2 position = RibbonPosition(i);
+            _ribbons[i] = AddArt(_world, GD.Load<Texture2D>($"{Art}bookmark_{i + 1}.png"), position);
         }
+        _closedBook = AddArt(_world, GD.Load<Texture2D>(Art + "book_body.png"), BookPosition);
+        _flip = AddArt(_world, null, BookPosition - new Vector2(183, 52));
+        _flip.Hide();
 
-        // Left-anchored title block, keeping the warm lit shopfront doorway unobstructed
-        var card = new PanelContainer
+        _cover = AddGroup(_world);
+        _coverStart = AddButton(_cover, "StartButton", "开始游戏", new Rect2(255, 133, 114, 20), StartBook, 13);
+        AddButton(_cover, "LoadSlotsButton", "存档", new Rect2(255, 153, 114, 20), () => ShowBookmarks(true), 13);
+        AddButton(_cover, "SettingsButton", "设置", new Rect2(255, 173, 114, 20), () => OpenSettingsRequested?.Invoke(), 13);
+        AddButton(_cover, "QuitButton", "退出", new Rect2(255, 193, 114, 20), () => QuitRequested?.Invoke(), 13);
+
+        _closeup = AddGroup(_world);
+        for (int i = 0; i < _slots.Length; i++)
         {
-            AnchorLeft = 0f,
-            AnchorTop = 0.5f,
-            AnchorRight = 0f,
-            AnchorBottom = 0.5f,
-            OffsetLeft = 72,
-            OffsetRight = 396,
-            GrowVertical = GrowDirection.Both,
-            CustomMinimumSize = new Vector2(324, 0)
-        };
-        card.AddThemeStyleboxOverride(
-            "panel",
-            ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRuleStrong, 28, 26, 26, 28, 1, ShopTheme.RadiusPanel));
-        AddChild(card);
+            int index = i;
+            float y = RibbonPosition(i).Y;
+            var button = AddButton(_closeup, $"BookmarkButton_{i + 1}", "", new Rect2(399, y - 3, 151, 22), () => SelectBookmark(index), 9);
+            var detail = ShopTheme.MakeLabel("", 9 * TextScale, new Color("392318"));
+            detail.Name = $"BookmarkDetails_{i + 1}";
+            detail.Position = new Vector2(34, 0) * TextScale;
+            detail.Size = new Vector2(117, 22) * TextScale;
+            detail.VerticalAlignment = VerticalAlignment.Center;
+            detail.MouseFilter = MouseFilterEnum.Ignore;
+            button.AddChild(detail);
+            _details[i] = detail;
+            button.MouseEntered += () => MoveRibbon(index, true);
+            button.MouseExited += () => MoveRibbon(index, false);
+            button.ButtonDown += () => _ribbons[index].Modulate = new Color(1.42f, 1.42f, 1.42f);
+            button.ButtonUp += UpdateRibbonColors;
+        }
+        AddButton(_closeup, "BookmarkConfirmButton", "确认", new Rect2(410, 146, 45, 16), () => ShowBookmarks(false), 10);
+        _delete = AddButton(_closeup, "BookmarkDeleteButton", "删除", new Rect2(455, 146, 49, 16), DeleteSelectedSave, 10);
+        AddButton(_closeup, "BackButton", "返回", new Rect2(504, 146, 37, 16), CancelBookmarks, 10);
 
-        var rootCol = new VBoxContainer
-        {
-            Alignment = BoxContainer.AlignmentMode.Center
-        };
-        rootCol.AddThemeConstantOverride("separation", 0);
-        card.AddChild(rootCol);
-
-        // Place and year sit just above the hand-painted shop name.
-        var sub = ShopTheme.MakeLabel("青山镇 · 一九九五年", 14, ShopTheme.StageInkMuted);
-        rootCol.AddChild(sub);
-
-        rootCol.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
-
-        rootCol.AddChild(ShopTheme.MakeWordmark("shop_sign", "守望小铺", 254, 44, ShopTheme.StageInk));
-
-        rootCol.AddChild(new Control { CustomMinimumSize = new Vector2(0, 18) });
-        rootCol.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
-        rootCol.AddChild(new Control { CustomMinimumSize = new Vector2(0, 18) });
-
-        // Menu actions: one primary accent (StampRed), neutral lacquer for secondary items
-        var menuCol = new VBoxContainer();
-        menuCol.AddThemeConstantOverride("separation", 10);
-        rootCol.AddChild(menuCol);
-
-        var newBtn = ShopIcons.CreateActionButton(
-            ShopIconKind.PlayNew,
-            "新游戏",
-            "NewGameButton",
-            stamp: true,
-            padH: 16,
-            padV: 8,
-            fontSize: 16,
-            minHeight: 42,
-            alignment: HorizontalAlignment.Left);
-        newBtn.Pressed += () => StartNewRequested?.Invoke();
-        menuCol.AddChild(newBtn);
-
-        var continueRow = new HBoxContainer();
-        continueRow.AddThemeConstantOverride("separation", 6);
-        menuCol.AddChild(continueRow);
-
-        _continueBtn = ShopIcons.CreateActionButton(
-            ShopIconKind.Continue,
-            "继续",
-            "ContinueButton",
-            stamp: false,
-            hasNotice: true,
-            padH: 16,
-            padV: 8,
-            fontSize: 16,
-            minHeight: 42,
-            alignment: HorizontalAlignment.Left);
-        _continueBtn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _continueBtn.Pressed += () => ContinueRequested?.Invoke();
-        continueRow.AddChild(_continueBtn);
-
-        _continueMetaLabel = ShopTheme.MakeLabel("", 12, ShopTheme.InkSecondary);
-        _continueMetaLabel.AnchorLeft = 1f;
-        _continueMetaLabel.AnchorRight = 1f;
-        _continueMetaLabel.AnchorTop = 0f;
-        _continueMetaLabel.AnchorBottom = 1f;
-        _continueMetaLabel.OffsetLeft = -92;
-        _continueMetaLabel.OffsetRight = -12;
-        _continueMetaLabel.HorizontalAlignment = HorizontalAlignment.Right;
-        _continueMetaLabel.VerticalAlignment = VerticalAlignment.Center;
-        _continueMetaLabel.MouseFilter = MouseFilterEnum.Ignore;
-        _continueBtn.AddChild(_continueMetaLabel);
-        _continueBtn.MouseEntered += () => ApplyMetaColors(
-            _continueMetaLabel,
-            null,
-            _continueBtn.Disabled,
-            hovered: true,
-            pressed: _continuePressed || _continueBtn.GetDrawMode() is BaseButton.DrawMode.Pressed or BaseButton.DrawMode.HoverPressed);
-        _continueBtn.MouseExited += () => ApplyMetaColors(_continueMetaLabel, null, _continueBtn.Disabled, hovered: false, pressed: false);
-        _continueBtn.ButtonDown += () =>
-        {
-            _continuePressed = true;
-            ApplyMetaColors(_continueMetaLabel, null, _continueBtn.Disabled, hovered: _continueBtn.IsHovered(), pressed: true);
-        };
-        _continueBtn.ButtonUp += () =>
-        {
-            _continuePressed = false;
-            ApplyMetaColors(_continueMetaLabel, null, _continueBtn.Disabled, hovered: _continueBtn.IsHovered(), pressed: false);
-        };
-
-        _continueDetailToggle = ShopIcons.IconButton(
-            ShopIconKind.ChevronRight,
-            "TitleContinueDetailToggle",
-            "存档详情",
-            useStagePalette: true,
-            width: 36f,
-            height: 42f);
-        _continueDetailToggle.HasNotice = true;
-        _continueDetailToggle.Visible = false;
-        _continueDetailToggle.Pressed += ToggleContinueDetail;
-        continueRow.AddChild(_continueDetailToggle);
-
-        _continueDetailBox = new PanelContainer
-        {
-            Name = "TitleContinueDetailBox",
-            Visible = false
-        };
-        _continueDetailBox.AddThemeStyleboxOverride(
-            "panel",
-            ShopTheme.MakePanelPadding(ShopTheme.StageSurface, ShopTheme.StageRule, 12, 8, 8, 12, 1, ShopTheme.RadiusSmall));
-        menuCol.AddChild(_continueDetailBox);
-
-        var detailCol = new VBoxContainer();
-        detailCol.AddThemeConstantOverride("separation", 2);
-        _continueDetailBox.AddChild(detailCol);
-
-        _continueDetailPrimary = ShopTheme.MakeHeading("", ShopTheme.TextXs, ShopTheme.StageInk);
-        _continueDetailPrimary.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        detailCol.AddChild(_continueDetailPrimary);
-
-        _continueDetailSecondary = ShopTheme.MakeLabel("", ShopTheme.TextXs, ShopTheme.InkSecondary);
-        _continueDetailSecondary.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        detailCol.AddChild(_continueDetailSecondary);
-
-        _loadSlotsBtn = ShopIcons.CreateActionButton(
-            ShopIconKind.Load,
-            "读档",
-            "LoadSlotsButton",
-            stamp: false,
-            hasNotice: true,
-            padH: 16,
-            padV: 8,
-            fontSize: 16,
-            minHeight: 42,
-            alignment: HorizontalAlignment.Left);
-        _loadSlotsBtn.Pressed += () => OpenLoadSlotsRequested?.Invoke();
-        menuCol.AddChild(_loadSlotsBtn);
-
-        var (loadMetaRow, loadMetaIcon, loadMetaLbl) = ShopIcons.IconMetricChip(
-            ShopIconKind.SaveSlots,
-            "",
-            fontSize: 12,
-            iconColor: ShopTheme.InkSecondary,
-            textColor: ShopTheme.InkSecondary,
-            iconSize: 14f,
-            mouseFilter: MouseFilterEnum.Ignore);
-        loadMetaRow.AnchorLeft = 1f;
-        loadMetaRow.AnchorRight = 1f;
-        loadMetaRow.AnchorTop = 0f;
-        loadMetaRow.AnchorBottom = 1f;
-        loadMetaRow.OffsetLeft = -72;
-        loadMetaRow.OffsetRight = -14;
-        loadMetaRow.Alignment = BoxContainer.AlignmentMode.End;
-        loadMetaRow.SizeFlagsVertical = SizeFlags.Fill;
-        loadMetaRow.Visible = false;
-        _loadSlotsMetaRow = loadMetaRow;
-        _loadMetaIcon = loadMetaIcon;
-        _loadSlotsMetaLabel = loadMetaLbl;
-        _loadSlotsBtn.AddChild(_loadSlotsMetaRow);
-        _loadSlotsBtn.MouseEntered += () => ApplyMetaColors(
-            _loadSlotsMetaLabel,
-            _loadMetaIcon,
-            _loadSlotsBtn.Disabled,
-            hovered: true,
-            pressed: _loadPressed || _loadSlotsBtn.GetDrawMode() is BaseButton.DrawMode.Pressed or BaseButton.DrawMode.HoverPressed);
-        _loadSlotsBtn.MouseExited += () => ApplyMetaColors(_loadSlotsMetaLabel, _loadMetaIcon, _loadSlotsBtn.Disabled, hovered: false, pressed: false);
-        _loadSlotsBtn.ButtonDown += () =>
-        {
-            _loadPressed = true;
-            ApplyMetaColors(_loadSlotsMetaLabel, _loadMetaIcon, _loadSlotsBtn.Disabled, hovered: _loadSlotsBtn.IsHovered(), pressed: true);
-        };
-        _loadSlotsBtn.ButtonUp += () =>
-        {
-            _loadPressed = false;
-            ApplyMetaColors(_loadSlotsMetaLabel, _loadMetaIcon, _loadSlotsBtn.Disabled, hovered: _loadSlotsBtn.IsHovered(), pressed: false);
-        };
-
-        var settingsBtn = ShopIcons.CreateActionButton(
-            ShopIconKind.Settings,
-            "设置",
-            "SettingsButton",
-            stamp: false,
-            hasNotice: true,
-            padH: 16,
-            padV: 8,
-            fontSize: 16,
-            minHeight: 42,
-            alignment: HorizontalAlignment.Left);
-        settingsBtn.Pressed += () => OpenSettingsRequested?.Invoke();
-        menuCol.AddChild(settingsBtn);
-
-        var quitBtn = ShopIcons.CreateActionButton(
-            ShopIconKind.Exit,
-            "退出",
-            "QuitButton",
-            stamp: false,
-            hasNotice: false,
-            padH: 16,
-            padV: 8,
-            fontSize: 16,
-            minHeight: 42,
-            alignment: HorizontalAlignment.Left);
-        quitBtn.Pressed += () => QuitRequested?.Invoke();
-        menuCol.AddChild(quitBtn);
-
-        VisibilityChanged += () =>
-        {
-            if (!Visible) TryCollapseDetails();
-        };
+        _fade = new ColorRect { Color = new Color(0, 0, 0, 0), MouseFilter = MouseFilterEnum.Ignore };
+        AddChild(_fade);
+        ShopTheme.FillParent(_fade);
+        Resized += LayoutStage;
+        ResetBook();
+        LayoutStage();
     }
 
-    public bool TryCollapseDetails()
+    public void ResetBook()
     {
-        if (!_continueDetailExpanded) return false;
-        SetContinueDetailExpanded(false);
+        _motion?.Kill();
+        IsStarting = false;
+        _lookingAtBookmarks = false;
+        _fade.Color = new Color(0, 0, 0, 0);
+        _fade.MouseFilter = MouseFilterEnum.Ignore;
+        _flip.Hide();
+        _closedBook.Show();
+        _cover.Show();
+        _closeup.Hide();
+        for (int i = 0; i < _ribbons.Length; i++)
+        {
+            _ribbonMoves[i]?.Kill();
+            _ribbons[i].Position = RibbonPosition(i);
+            _ribbons[i].Show();
+        }
+        SetCamera(CoverFocus, 1);
+    }
+
+    public void SetSlots(IReadOnlyList<SaveSlotSummary> slots, bool chooseDefault)
+    {
+        for (int i = 0; i < _slots.Length; i++)
+        {
+            var slot = slots.FirstOrDefault(s => !s.IsAutoSave && s.SlotIndex == i + 1);
+            _slots[i] = slot;
+            _details[i].Text = slot switch
+            {
+                { IsUsable: true, Metadata: { } meta } =>
+                    $"{GameSaveService.FormatTimestamp(meta.SavedAtUtc)}\n第 {meta.Day} 日 · {ShopTheme.FormatMoney(meta.Cash)}",
+                { IsCorrupted: true } => "存档损坏",
+                _ => "空存档"
+            };
+        }
+        if (chooseDefault)
+        {
+            var latest = _slots.Where(s => s is { IsUsable: true })
+                .MaxBy(s => s!.Metadata!.SavedAtUtc);
+            _selected = latest is not null ? latest.SlotIndex - 1 : 0;
+            if (latest is null && _slots[0] is { IsCorrupted: true })
+                _selected = Math.Max(0, Array.FindIndex(_slots, s => s is not { IsCorrupted: true }));
+        }
+        SelectBookmark(_selected);
+    }
+
+    public bool TryCloseBookmarks()
+    {
+        if (IsStarting) return true;
+        if (!_lookingAtBookmarks) return false;
+        CancelBookmarks();
         return true;
     }
 
-    private void ToggleContinueDetail() => SetContinueDetailExpanded(!_continueDetailExpanded);
-
-    private void SetContinueDetailExpanded(bool expanded)
+    private void CancelBookmarks()
     {
-        _continueDetailExpanded = expanded && _continueDetailToggle is { Visible: true };
-        if (_continueDetailBox is not null)
+        SelectBookmark(_previousSelection);
+        ShowBookmarks(false);
+    }
+
+    private void ShowBookmarks(bool show)
+    {
+        if (IsStarting) return;
+        if (show) _previousSelection = _selected;
+        ResetDeleteButton();
+        _lookingAtBookmarks = show;
+        _cover.Hide();
+        _closeup.Hide();
+        for (int i = 0; i < _ribbons.Length; i++) MoveRibbon(i, false);
+        _motion?.Kill();
+        _motion = CreateTween();
+        TweenCamera(_motion, show ? BookmarkFocus : CoverFocus, show ? BookmarkZoom : 1, 0.38);
+        _motion.TweenCallback(Callable.From(() => (show ? _closeup : _cover).Show()));
+    }
+
+    private void SelectBookmark(int index)
+    {
+        _selected = index;
+        UpdateRibbonColors();
+        _coverStart.Disabled = _slots[index] is { IsCorrupted: true };
+        ResetDeleteButton();
+    }
+
+    private void ResetDeleteButton()
+    {
+        _deleteArmed = false;
+        _delete.Text = "删除";
+        _delete.Disabled = _slots[_selected] is not ({ HasSave: true } or { IsCorrupted: true });
+    }
+
+    private void DeleteSelectedSave()
+    {
+        if (_delete.Disabled || _slots[_selected] is not { } slot) return;
+        if (!_deleteArmed)
         {
-            _continueDetailBox.Visible = _continueDetailExpanded;
+            _deleteArmed = true;
+            _delete.Text = "确认删除";
+            return;
         }
-        if (_continueDetailToggle is not null)
+        ResetDeleteButton();
+        DeleteSaveRequested?.Invoke(slot.SlotId);
+    }
+
+    private void UpdateRibbonColors()
+    {
+        for (int i = 0; i < _ribbons.Length; i++)
         {
-            _continueDetailToggle.Kind = _continueDetailExpanded ? ShopIconKind.ChevronDown : ShopIconKind.ChevronRight;
-            _continueDetailToggle.Active = _continueDetailExpanded;
-            _continueDetailToggle.TooltipText = _continueDetailExpanded ? "收起存档详情" : "存档详情";
+            float light = i == _selected ? 1.24f : 0.85f;
+            _ribbons[i].Modulate = new Color(light, light, light);
+            _details[i].Visible = i == _selected;
         }
     }
 
-    private static void ApplyMetaColors(
-        Label lbl,
-        ShopIcons.VectorIconControl? icon,
-        bool disabled,
-        bool hovered,
-        bool pressed)
+    private void MoveRibbon(int index, bool hover, double duration = 0.13)
     {
-        Color color = disabled
-            ? ShopTheme.InkMuted
-            : pressed
-                ? Colors.White
-                : hovered
-                    ? ShopTheme.Ink
-                    : ShopTheme.InkSecondary;
-        lbl.AddThemeColorOverride("font_color", color);
-        if (icon is not null)
+        _ribbonMoves[index]?.Kill();
+        _ribbonMoves[index] = CreateTween().SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+        _ribbonMoves[index]!.TweenProperty(_ribbons[index], "position",
+            RibbonPosition(index) + new Vector2(hover ? 7 : 0, 0), duration);
+    }
+
+    private void StartBook()
+    {
+        if (IsStarting || _slots[_selected] is { IsCorrupted: true }) return;
+        int index = _selected;
+        IsStarting = true;
+        _fade.MouseFilter = MouseFilterEnum.Stop;
+        _cover.Hide();
+        _closeup.Hide();
+        _motion?.Kill();
+
+        var atlas = new AtlasTexture
         {
-            icon.IconColor = color;
-        }
+            Atlas = GD.Load<Texture2D>($"{Art}book_flip_{index + 1}.png"),
+            Region = new Rect2(0, 0, 399, 328),
+            FilterClip = true
+        };
+        _flip.Texture = atlas;
+        // Use the live cover and ribbons for frame zero, including any remaining hover motion.
+        for (int i = 0; i < _ribbons.Length; i++) MoveRibbon(i, false, 0.76 / 11);
+
+        _motion = CreateTween();
+        Vector2 initialFocus = _focus;
+        float initialZoom = _zoom;
+        Vector2 spreadCenter = _flip.Position + new Vector2(197, 185);
+        _motion.TweenMethod(Callable.From((float elapsed) =>
+        {
+            float pan = Mathf.SmoothStep(0f, 0.76f, elapsed);
+            float pushIn = Mathf.SmoothStep(0.32f, 0.91f, elapsed);
+            float zoom = Mathf.Lerp(initialZoom, 1f, Mathf.SmoothStep(0f, 0.32f, elapsed));
+            SetCamera(initialFocus.Lerp(spreadCenter, pan), Mathf.Lerp(zoom, 1.7f, pushIn));
+        }), 0f, 0.91f, 0.91);
+        _motion.Parallel().TweenMethod(Callable.From((float progress) =>
+        {
+            int frame = Mathf.FloorToInt(progress);
+            if (frame == 0) return;
+            atlas.Region = new Rect2(frame * 399, 0, 399, 328);
+            if (_flip.Visible) return;
+            _flip.Show();
+            _closedBook.Hide();
+            foreach (var ribbon in _ribbons) ribbon.Hide();
+        }), 0f, 11f, 0.76);
+        _motion.TweenProperty(_fade, "color", Colors.Black, 0.42);
+        _motion.TweenCallback(Callable.From(() =>
+        {
+            StartRequested?.Invoke(index + 1, _slots[index]);
+            if (Visible) ResetBook();
+        }));
     }
 
-    private static string FormatDayBadge(string? saveSummary)
+    private void TweenCamera(Tween tween, Vector2 focus, float zoom, double duration)
     {
-        if (string.IsNullOrWhiteSpace(saveSummary)) return string.Empty;
-        int sep = saveSummary.IndexOf('·');
-        return (sep >= 0 ? saveSummary[..sep] : saveSummary).Trim();
+        Vector2 initialFocus = _focus;
+        float initialZoom = _zoom;
+        tween.TweenMethod(Callable.From((float t) =>
+            SetCamera(initialFocus.Lerp(focus, t), Mathf.Lerp(initialZoom, zoom, t))), 0f, 1f, duration)
+            .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
     }
 
-    public void SetSaveState(
-        bool canContinue,
-        string? saveSummary,
-        bool canOpenLoadSlots,
-        int usableSaveCount,
-        string? detailPrimary = null,
-        string? detailSecondary = null)
+    private void SetCamera(Vector2 focus, float zoom)
     {
-        if (_continueBtn is null) return;
-        _continuePressed = false;
-        _continueBtn.Disabled = !canContinue;
-        _continueBtn.ApplyStageStyle(active: false, hasNotice: canContinue, padH: 16, padV: 8, fontSize: 16);
-        _continueMetaLabel.Text = canContinue ? FormatDayBadge(saveSummary) : string.Empty;
-        ApplyMetaColors(_continueMetaLabel, null, _continueBtn.Disabled, hovered: _continueBtn.IsHovered(), pressed: false);
+        _focus = focus;
+        _zoom = zoom;
+        _world.Scale = Vector2.One * zoom;
+        _world.Position = StageSize / 2 - focus * zoom;
+        ExtendDesk();
+    }
 
-        bool hasDetails = canContinue && !string.IsNullOrWhiteSpace(detailPrimary);
-        _continueDetailToggle.Visible = hasDetails;
-        _continueDetailPrimary.Text = hasDetails ? detailPrimary! : string.Empty;
-        _continueDetailSecondary.Text = hasDetails && !string.IsNullOrWhiteSpace(detailSecondary) ? detailSecondary! : string.Empty;
-        _continueDetailSecondary.Visible = hasDetails && !string.IsNullOrWhiteSpace(detailSecondary);
-        SetContinueDetailExpanded(false);
+    private void LayoutStage()
+    {
+        float scale = Mathf.Min(Size.X / StageSize.X, Size.Y / StageSize.Y);
+        if (scale <= 0) return;
+        _stage.Scale = Vector2.One * scale;
+        _stage.Position = (Size - StageSize * scale) / 2;
+        ExtendDesk();
+    }
 
-        if (_loadSlotsBtn is null) return;
-        _loadPressed = false;
-        _loadSlotsBtn.Disabled = !canOpenLoadSlots;
-        _loadSlotsBtn.ApplyStageStyle(active: false, hasNotice: canOpenLoadSlots, padH: 16, padV: 8, fontSize: 16);
-        _loadSlotsMetaRow.Visible = usableSaveCount > 0;
-        _loadSlotsMetaLabel.Text = usableSaveCount > 0 ? usableSaveCount.ToString() : string.Empty;
-        ApplyMetaColors(_loadSlotsMetaLabel, _loadMetaIcon, _loadSlotsBtn.Disabled, hovered: _loadSlotsBtn.IsHovered(), pressed: false);
+    private void ExtendDesk()
+    {
+        // Start on a whole mirrored repeat so the grain stays anchored as the camera moves.
+        Vector2 period = _desk.Texture.GetSize() * 2;
+        Vector2 topLeft = (-_stage.Position / _stage.Scale - _world.Position) / _zoom;
+        Vector2 bottomRight = topLeft + Size / _stage.Scale / _zoom;
+        _desk.Position = (topLeft / period).Floor() * period;
+        _desk.Size = (bottomRight / period).Ceil() * period - _desk.Position;
+    }
+
+    private static Vector2 RibbonPosition(int index) => BookPosition + new Vector2(174, 26 + index * 24);
+
+    private static Control AddGroup(Control parent)
+    {
+        var group = new Control { MouseFilter = MouseFilterEnum.Ignore };
+        parent.AddChild(group);
+        return group;
+    }
+
+    private static TextureRect AddArt(Control parent, Texture2D? texture, Vector2 position)
+    {
+        var art = new TextureRect { Texture = texture, Position = position, MouseFilter = MouseFilterEnum.Ignore };
+        parent.AddChild(art);
+        return art;
+    }
+
+    private static Button AddButton(Control parent, string name, string text, Rect2 bounds, Action action, int fontSize)
+    {
+        var button = new Button
+        {
+            Name = name, Text = text, Position = bounds.Position, Size = bounds.Size * TextScale,
+            Scale = Vector2.One / TextScale,
+            TextureFilter = TextureFilterEnum.Linear,
+            MouseDefaultCursorShape = CursorShape.PointingHand
+        };
+        foreach (string style in new[] { "normal", "hover", "pressed", "disabled" })
+            button.AddThemeStyleboxOverride(style, new StyleBoxEmpty());
+        button.AddThemeFontSizeOverride("font_size", fontSize * TextScale);
+        button.AddThemeColorOverride("font_color", new Color("45281e"));
+        button.AddThemeColorOverride("font_focus_color", new Color("45281e"));
+        button.AddThemeColorOverride("font_hover_color", new Color("926149"));
+        button.AddThemeColorOverride("font_hover_pressed_color", new Color("c08c6b"));
+        button.AddThemeColorOverride("font_pressed_color", new Color("c08c6b"));
+        button.AddThemeColorOverride("font_disabled_color", new Color("977d6a"));
+        button.Pressed += action;
+        parent.AddChild(button);
+        return button;
     }
 }

@@ -13,6 +13,12 @@
 
 ## 常用验证与文案导表命令
 
+远程仓储更新合入后，经济库存以 `WarehouseItems`、交易用 `CounterItem` 和 `PendingDeliveryItemIds` 为准；`LegacyStockView` 为保留的木质 UI 提供按物品 ID 统计的兼容视图，不另存一份库存。`StoragePlacements` 只保存 UI 上多物品柜台和柜子的摆放位置；成交通过 `GameSession` 的实例交易接口执行。旧库存字典的读取使用 `SaveManager.Deserialize` 迁移。
+
+经营界面的连续收纳由 `StorageLayout`（Core 占地与碰撞判定）和 `StorageBoard`（Godot 木板绘制、拖放、R 键旋转）配合实现。`items.json` 的 `storageWidth` / `storageHeight` 定义物品占地，默认均为 1；同类物品按件摆放。`GameState.StoragePlacements` 保存区域、坐标和朝向，柜子固定为 6×8 格，柜台为 12×3 格，不滚动、不扩容。满仓阻止继续收购；旧存档或剧情奖励超量时保留经济库存，通过“待整理”入口查看，腾出空间后自动摆入。柜台右侧上下排列“交易”“拒绝”，替代对话框下方的交易条。顾客待收购物品锁定位置且不计入库存，点击“交易”成交后保留位置并解锁拖放；顾客求购时沿用原有库存交易逻辑。
+
+每日准备结算完成后，表现层自动调用 `OpenShopForToday`，直接接待首位顾客；新游戏、次日和旧晨间存档都无需点击开门，晨间“存档”“开门迎客”按钮已移除。自动存档仍在开始接待前执行。晨间不再提供报纸和来信入口，阅读类覆盖层也停止开放。对话框固定为三行文字高度（不分页），不随文字长度或交易类型改变尺寸，并移除记录、自动、快进、隐藏和存档五个对话快捷按钮。
+
 推荐使用根目录跨平台脚本 `run.sh`（macOS / Linux）或 `run.bat`（Windows）：
 
 ```bash

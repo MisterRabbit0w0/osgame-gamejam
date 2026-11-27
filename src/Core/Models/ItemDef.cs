@@ -23,6 +23,8 @@ public sealed class ItemDef
     public int SellPrice { get; set; }
     public int GridWidth { get; set; } = 1;
     public int GridHeight { get; set; } = 1;
+    public int StorageWidth { get => GridWidth; set => GridWidth = value; }
+    public int StorageHeight { get => GridHeight; set => GridHeight = value; }
     public string Description { get; set; } = "";
     public bool IsMemorial { get; set; }
     public List<string> Tags { get; set; } = new();

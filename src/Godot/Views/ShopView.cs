@@ -8,15 +8,10 @@ namespace Shopkeeper.GodotUI.Views;
 
 public partial class ShopView : Control
 {
-    public event Action? OpenInventoryRequested;
     public event Action? OpenCommissionsRequested;
-    public event Action? OpenPaperMailRequested;
-    public event Action? OpenNewspaperRequested;
-    public event Action? OpenLettersRequested;
-    public event Action? OpenLedgerRequested;
+    public event Action? OpenStorageOverflowRequested;
     public event Action? OpenBacklogRequested;
     public event Action? OpenSettingsRequested;
-    public event Action? SaveRequested;
     public event Action<string>? ChoiceSelectedForLog;
 
     public Func<bool>? IsOverlayBlockingInput { get; set; }
@@ -27,49 +22,19 @@ public partial class ShopView : Control
     public string CurrentPortraitExpression => _lastPortraitExpression;
     public string CurrentPortraitTextureKey => _lastPortraitTextureKey;
     public int CurrentDialogueFontSizePx => _dialogueFontSizePx;
+    public string DisplayedTime => _clock?.TimeText ?? "08:00";
+    public Rect2 DialogueWindowGlobalRect => _avgWindow?.GetGlobalRect() ?? new Rect2();
     public Rect2 CharacterStageGlobalRect => _characterStage?.GetGlobalRect() ?? new Rect2();
     public Rect2 ChoiceOverlayGlobalRect => _choiceList?.GetGlobalRect() ?? new Rect2();
     public Rect2 ChoiceViewportGlobalRect => _choiceScroll?.GetGlobalRect() ?? new Rect2();
-    public Rect2 AvgLayerGlobalRect => _avgLayer?.GetGlobalRect() ?? new Rect2();
-    public Rect2 AvgWindowGlobalRect => _avgWindow?.GetGlobalRect() ?? new Rect2();
     public int RenderedChoiceCount => _choiceList?.GetChildCount() ?? 0;
-    public WarehouseGridControl WarehouseGrid => _warehouseGrid;
-    public CounterSlotControl CounterSlot => _counterSlot;
-    public TrashBinControl TrashBin => _trashBin;
-    public bool IsDraggingItem => _dragController?.IsDragging ?? false;
-    public bool HasActiveTradeFx =>
-        (_stampFx is not null && IsInstanceValid(_stampFx)) ||
-        (_flyLabel is not null && IsInstanceValid(_flyLabel));
-    public int CountUiChildrenAtOrAboveZIndex(int minZIndex = 40)
-    {
-        if (_uiRoot is null) return 0;
-        int count = 0;
-        for (int i = 0; i < _uiRoot.GetChildCount(); i++)
-        {
-            if (_uiRoot.GetChild(i) is CanvasItem ci && ci.ZIndex >= minZIndex)
-            {
-                count++;
-            }
-        }
-        return count;
-    }
     public void SetSkipForTest(bool enabled) => SetSkipMode(enabled);
     public void ResetPlaybackModes() => DisableAutoSkip();
 
     public void ResetSceneState()
     {
         DisableAutoSkip();
-        _dragController?.CancelDrag();
-        ClearTradeFx();
-        _toastTween?.Kill();
-        if (_toastPanel is not null) _toastPanel.Visible = false;
-        _hudTelemetryOpen = false;
-        SetHudTelemetryOpen(false);
-        _commExpanded = false;
-        _memorialExpanded = false;
-        UpdateRackFoldVisuals();
-        _lastTradeVisitId = string.Empty;
-        _tradeDetailExpanded = false;
+        _storage.Cancel();
         _lastPortraitKey = string.Empty;
         _lastPortraitExpression = string.Empty;
         _lastPortraitTextureKey = string.Empty;
@@ -96,6 +61,7 @@ public partial class ShopView : Control
         {
             FinishTypingCurrentLine();
         }
+        UpdateDialogueGeometry();
     }
 
     public Vector2 GetChoiceBannerCenter(int index) =>
@@ -132,8 +98,6 @@ public partial class ShopView : Control
 
     // Scene & Character Tachi-e stage
     private ColorRect _lightingVeil = null!;
-    private ColorRect _gradeAdd = null!;
-    private TextureRect _lampGlow = null!;
     private Control _stageClipMask = null!;
     private Control _characterStage = null!;
     private TextureRect _portraitTexture = null!;
@@ -144,7 +108,10 @@ public partial class ShopView : Control
     private string _lastPortraitTextureKey = string.Empty;
     private string _lastAnimToken = string.Empty;
     private float _targetStageX = 415f;
-    private const float StageBaseY = 124f;
+    private const float StageBaseY = 18f;
+    private StorageBoard _counterBoard = null!;
+    private StorageBoard _cabinetBoard = null!;
+    private readonly StorageInteraction _storage = new();
     private Tween? _stageTween;
     private Tween? _emoteTween;
 
@@ -154,74 +121,28 @@ public partial class ShopView : Control
 
     // Top HUD
     private Label _dayLabel = null!;
-    private HBoxContainer _progressChip = null!;
-    private ShopIcons.VectorIconControl _progressIcon = null!;
-    private Label _progressLabel = null!;
-    private Button _hudTelemetryToggle = null!;
-    private HBoxContainer _hudTelemetryRow = null!;
-    private ShopIcons.VectorIconControl _hudTelemetryCashIcon = null!;
-    private ShopIcons.VectorIconControl _hudTelemetryChevron = null!;
+    private ShopClock _clock = null!;
     private Label _cashLabel = null!;
-    private ColorRect _hudTelemetryBackdrop = null!;
-    private PanelContainer _hudTelemetryCard = null!;
-    private Label _telemetryUtilityLabel = null!;
-    private Label _telemetryQuotaLabel = null!;
-    private Label _telemetryRevenueLabel = null!;
-    private Label _telemetryProjectedLabel = null!;
-    private bool _hudTelemetryOpen;
-    private bool _hudTelemetryPressed;
-    private bool _hudTelemetryLowCash;
-    private HudIconButton _invBtn = null!;
-    private HudIconButton _commBtn = null!;
-    private HudIconButton _paperBtn = null!;
-    private HudIconButton _ledgerBtn = null!;
-    private OverlayMode _activeOverlay = OverlayMode.None;
+    private Button _commBtn = null!;
+    private ColorRect _commDot = null!;
 
     // Shrink-wrapped quiet toast
-    private HBoxContainer _toastAnchor = null!;
     private PanelContainer _toastPanel = null!;
     private Label _toastLabel = null!;
     private Tween? _toastTween;
 
-    // Left Finite Grid Warehouse Panel (visible during Counter Trade visits)
+    // Continuous cabinet storage.
     private PanelContainer _wallRack = null!;
-    private Label _rackStockCountLabel = null!;
-    private ShopIcons.IconActionButton _pendingDeliveryBtn = null!;
-    private WarehouseGridControl _warehouseGrid = null!;
-    private Label _inspectNameLabel = null!;
-    private Label _inspectMetaLabel = null!;
-    private Label _inspectPriceLabel = null!;
-    private HBoxContainer? _inspectBox;
-    private ScrollContainer _rackDrawerScroll = null!;
-    private MarginContainer _rackDrawerPad = null!;
-    private VBoxContainer _rackDrawerBox = null!;
-    private VBoxContainer _rackCommBox = null!;
-    private ShopIcons.IconActionButton _rackCommToggle = null!;
-    private Control _rackCommNoticeDot = null!;
-    private HFlowContainer _rackCommFlow = null!;
-    private bool _commExpanded;
-    private VBoxContainer _rackMemorialSection = null!;
-    private ShopIcons.IconActionButton _rackMemorialToggle = null!;
-    private HFlowContainer _rackMemorialFlow = null!;
-    private bool _memorialExpanded;
+    private ScrollContainer _rackScroll = null!;
+    private VBoxContainer _rackBody = null!;
 
     // Morning counter
-    private MorningCounterView _morningDesk = null!;
-    private ShopIcons.IconActionButton? _morningSaveBtn;
-    private HBoxContainer _morningArrivalsRow = null!;
+    private Control _morningDesk = null!;
     private Label _morningArrivals = null!;
 
-    // Single-Surface Counter Appraisal, 1-Slot Counter & Trash Bin
+    // Single-Surface Counter Appraisal & Trade Slip (《深空当铺》)
     private PanelContainer _tradeTray = null!;
     private VBoxContainer _tradeContent = null!;
-    private CounterSlotControl _counterSlot = null!;
-    private TrashBinControl _trashBin = null!;
-    private HBoxContainer _tradeActions = null!;
-    private string _lastTradeVisitId = string.Empty;
-    private bool _tradeDetailExpanded;
-
-    // Topmost Drag-and-Drop Controller
-    private ShopDragController _dragController = null!;
 
     // Right-Stage AVG Branching Choices (《千恋万花》)
     private VBoxContainer _choiceOverlay = null!;
@@ -233,20 +154,15 @@ public partial class ShopView : Control
     private PanelContainer _namePlatePanel = null!;
     private Label _speakerNameLabel = null!;
     private Label _speakerRoleLabel = null!;
-    private PanelContainer _avgWindow = null!;
+    private Panel _avgWindow = null!;
     private Label _dialogueLabel = null!;
+    private Button _overflowButton = null!;
+    private Button _tradeButton = null!;
+    private Button _declineButton = null!;
     private Label _ctcLabel = null!;
     private Tween? _ctcTween;
-    private Control? _stampFx;
-    private Tween? _stampTween;
-    private Label? _flyLabel;
-    private Tween? _flyTween;
-    private Tween? _cashTween;
 
     // AVG Quick Buttons & Playback State
-    private ShopIcons.VectorIconButton _autoBtn = null!;
-    private ShopIcons.VectorIconButton _skipBtn = null!;
-    private ShopIcons.VectorIconButton _saveQuickBtn = null!;
     private bool _autoMode;
     private bool _skipMode;
     private bool _lineAllowsClickAdvance;
@@ -272,15 +188,6 @@ public partial class ShopView : Control
         }
         _session = session;
         _session.NotificationRaised += OnNotificationRaised;
-
-        if (_warehouseGrid is not null && _dragController is not null)
-        {
-            _warehouseGrid.Bind(_session, _dragController, cellSize: 54f);
-        }
-        if (_counterSlot is not null && _dragController is not null)
-        {
-            _counterSlot.Bind(_session, _dragController);
-        }
     }
 
     public override void _ExitTree()
@@ -315,43 +222,13 @@ public partial class ShopView : Control
             ShopTheme.FillParent(bgArt);
         }
 
-        // Grade stack: multiplicative tone shift + additive warm lamp glow.
-        // (Add-only could never darken, which is why the old "dusk veil" did nothing.)
         _lightingVeil = new ColorRect
         {
-            Color = Colors.White,
+            Color = ShopTheme.ClearVeil,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _lightingVeil.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Mul };
         AddChild(_lightingVeil);
         ShopTheme.FillParent(_lightingVeil);
-
-        _gradeAdd = new ColorRect
-        {
-            Color = new Color(0f, 0f, 0f, 0f),
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        _gradeAdd.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
-        AddChild(_gradeAdd);
-        ShopTheme.FillParent(_gradeAdd);
-
-        _lampGlow = new TextureRect
-        {
-            Texture = BuildLampGlowTexture(),
-            StretchMode = TextureRect.StretchModeEnum.Scale,
-            AnchorLeft = 0f,
-            AnchorTop = 0f,
-            AnchorRight = 0f,
-            AnchorBottom = 0f,
-            OffsetLeft = 380f,
-            OffsetTop = -180f,
-            OffsetRight = 920f,
-            OffsetBottom = 360f,
-            MouseFilter = MouseFilterEnum.Ignore,
-            Modulate = new Color(1f, 1f, 1f, 0f)
-        };
-        _lampGlow.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
-        AddChild(_lampGlow);
 
         // Layer 1: Standing Character Stage (Tachi-e tucked seamlessly behind AVG textbox)
         BuildCharacterStage();
@@ -363,44 +240,142 @@ public partial class ShopView : Control
 
         BuildTopHud();
         BuildFloatingToast();
-        BuildDragController();
-        BuildLeftWallRack();
+        BuildCabinetRack();
         BuildMorningDesk();
         BuildCounterTradeTray();
         BuildFloatingChoices();
         BuildAvgDialogueLayer();
-        BuildHudTelemetryPopover();
-
-        // Keep toast above shop panels and drag ghost topmost inside ShopView (never above modal overlays)
-        _uiRoot.MoveChild(_toastAnchor, _uiRoot.GetChildCount() - 1);
-        _uiRoot.MoveChild(_dragController, _uiRoot.GetChildCount() - 1);
-        _dragController.BindTargets(_warehouseGrid, _counterSlot, _trashBin);
-        if (_session is not null)
-        {
-            _warehouseGrid.Bind(_session, _dragController, cellSize: 54f);
-            _counterSlot.Bind(_session, _dragController);
-        }
-        Resized += () =>
-        {
-            UpdateRackFoldVisuals();
-            if (_hudTelemetryOpen)
-            {
-                SetHudTelemetryOpen(true);
-            }
-        };
+        BuildWoodenShopLayout();
     }
 
-    private void BuildDragController()
+    private void BuildWoodenShopLayout()
     {
-        _dragController = new ShopDragController
+        _storage.Layout = new StorageLayout(_session.State, _session.Data.GetItem);
+        _storage.Layout.Sync();
+        _storage.IsBlocked = () => !Visible || _isUiHidden || IsOverlayBlockingInput?.Invoke() == true;
+        _storage.LayoutChanged = () => { RefreshWallRack(_session.State); RefreshCounterButtons(); };
+        var cabinetHeader = new PanelContainer
         {
-            Name = "ShopDragController",
-            IsBlocked = () => !Visible || _isUiHidden || IsOverlayBlockingInput?.Invoke() == true
+            AnchorLeft = 0.67f, AnchorRight = 1, AnchorTop = 0,
+            AnchorBottom = 0.15f
         };
-        _dragController.DroppedOnWarehouse += OnItemDroppedOnWarehouse;
-        _dragController.DroppedOnCounter += OnItemDroppedOnCounter;
-        _dragController.DroppedOnTrash += OnItemDroppedOnTrash;
-        _uiRoot.AddChild(_dragController);
+        cabinetHeader.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("AE9272"), 16, 5));
+        _uiRoot.AddChild(cabinetHeader);
+        var headerRow = new HBoxContainer();
+        cabinetHeader.AddChild(headerRow);
+        _clock = new ShopClock { Name = "CarvedShopClock", CustomMinimumSize = new Vector2(174, 64),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore };
+        headerRow.AddChild(_clock);
+        headerRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        _dayLabel.Reparent(headerRow);
+        _dayLabel.AddThemeFontSizeOverride("font_size", 22);
+        _dayLabel.AddThemeColorOverride("font_color", ShopTheme.StageInkBrass);
+        _dayLabel.AddThemeColorOverride("font_shadow_color", new Color("3B2517"));
+        _dayLabel.AddThemeConstantOverride("shadow_offset_y", 1);
+        var hudRow = _cashLabel.GetParent();
+        foreach (var child in hudRow.GetChildren().OfType<ColorRect>().ToArray())
+        {
+            hudRow.RemoveChild(child);
+            child.QueueFree();
+        }
+        // The sketch's left stage is two thirds of the screen; the cabinet is the right third.
+        _stageClipMask.AnchorRight = 0.67f;
+        _stageClipMask.AnchorBottom = 0.73f;
+        _stageClipMask.OffsetBottom = 0;
+        _characterStage.Size = new Vector2(450, 570);
+
+        var counter = new PanelContainer
+        {
+            Name = "WoodenCounter", AnchorTop = 0.73f, AnchorBottom = 1,
+            AnchorRight = 0.67f, MouseFilter = MouseFilterEnum.Stop
+        };
+        counter.AddThemeStyleboxOverride("panel", WoodSurface.Make(Colors.White, 14, 12));
+        _uiRoot.AddChild(counter);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 12);
+        counter.AddChild(row);
+        _counterBoard = new StorageBoard { Name = "CounterStorage", Area = "counter", Interaction = _storage, CellSize = 54,
+            ItemName = id => _session.Data.GetItem(id)?.Name ?? id };
+        row.AddChild(_counterBoard);
+        var tools = new VBoxContainer { CustomMinimumSize = new Vector2(126, 0), SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        row.AddChild(tools);
+        foreach (var (text, action) in new (string, Action)[]
+        {
+            ("交易", () =>
+            {
+                if (_session.State.Phase == GamePhase.MorningBriefing) _session.OpenShopForToday();
+                else if (_session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue) HandleDialogueClickOrAdvance();
+                else if (_session.State.Phase == GamePhase.CustomerServe) AcceptCounterTrade();
+            }),
+            ("拒绝", () => _session.DeclineCurrentTrade())
+        })
+        {
+            var button = new Button { Text = text };
+            button.Name = text == "交易" ? "CounterTradeButton" : "CounterDeclineButton";
+            if (text == "交易") _tradeButton = button;
+            else _declineButton = button;
+            button.SizeFlagsVertical = SizeFlags.ExpandFill;
+            WoodSurface.StyleButton(button);
+            if (button.GetParent() is not null) button.Reparent(tools);
+            else { button.Pressed += action; tools.AddChild(button); }
+        }
+
+        var footer = new HBoxContainer
+        {
+            AnchorLeft = 0.67f, AnchorRight = 1, AnchorTop = 0.90f, AnchorBottom = 1,
+            OffsetLeft = 10, OffsetRight = -10, OffsetBottom = -10
+        };
+        _uiRoot.AddChild(footer);
+        foreach (var (text, action) in new (string, Action)[]
+        {
+            ("委托", () => OpenCommissionsRequested?.Invoke()),
+            ("设置", () => { DisableAutoSkip(); OpenSettingsRequested?.Invoke(); })
+        })
+        {
+            var button = text == "委托" ? _commBtn : (Button)FindChild("SettingsButton", owned: false);
+            button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            WoodSurface.StyleButton(button, 22);
+            button.Reparent(footer);
+        }
+
+        _wallRack.AnchorLeft = 0.67f;
+        _wallRack.AnchorRight = 1;
+        _wallRack.AnchorTop = 0.15f;
+        _wallRack.AnchorBottom = 0.89f;
+        _wallRack.OffsetLeft = 0;
+        _wallRack.OffsetRight = 0;
+        _wallRack.OffsetTop = 0;
+        _wallRack.OffsetBottom = 0;
+        _wallRack.CustomMinimumSize = Vector2.Zero;
+        _wallRack.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("BBA080"), 14, 12));
+        _cabinetBoard = new StorageBoard { Name = "CabinetStorage", Area = "cabinet", Interaction = _storage, CellSize = 60,
+            ItemName = id => _session.Data.GetItem(id)?.Name ?? id };
+        _rackBody.AddChild(_cabinetBoard);
+        _rackScroll.SizeFlagsVertical = SizeFlags.ExpandFill;
+        _rackScroll.VerticalScrollMode = ScrollContainer.ScrollMode.Disabled;
+        _rackScroll.ClipContents = true;
+        _cabinetBoard.CellSize = 56;
+        _cabinetBoard.RefreshSize();
+        _avgLayer.AnchorRight = 0.67f;
+        _avgLayer.AnchorTop = 0.68f;
+        _avgLayer.AnchorBottom = 0.68f;
+        _avgLayer.OffsetTop = -160;
+        _avgLayer.OffsetBottom = 0;
+        _avgLayer.OffsetLeft = 20;
+        _avgLayer.OffsetRight = -20;
+        _avgWindow.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("655340"), 20, 10));
+        UpdateDialogueGeometry();
+        _namePlatePanel.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("9F8464"), 12, 3));
+        _choiceOverlay.AnchorRight = 0.67f;
+        _choiceOverlay.OffsetLeft = 520;
+        _choiceOverlay.OffsetRight = -24;
+        _choiceOverlay.OffsetTop = 140;
+        _choiceOverlay.OffsetBottom = -410;
+        _choiceScroll.SizeFlagsVertical = SizeFlags.ExpandFill;
+        _choiceScroll.VerticalScrollMode = ScrollContainer.ScrollMode.Auto;
+        _morningDesk.AnchorRight = 0.67f;
+        _morningDesk.OffsetBottom = -196;
+        _morningDesk.OffsetTop = -469;
     }
 
     private void BuildCharacterStage()
@@ -462,373 +437,80 @@ public partial class ShopView : Control
     {
         var hudBar = new PanelContainer
         {
+            Name = "FloatingCash",
             AnchorLeft = 0f,
-            AnchorRight = 1f,
+            AnchorRight = 0f,
             AnchorTop = 0f,
             AnchorBottom = 0f,
-            OffsetLeft = 0,
-            OffsetRight = 0,
-            OffsetTop = 0,
-            OffsetBottom = 44
+            OffsetLeft = 20,
+            OffsetRight = 154,
+            OffsetTop = 20,
+            OffsetBottom = 68
         };
-        hudBar.AddThemeStyleboxOverride(
-            "panel",
-            ShopTheme.MakeBottomBorderBox(ShopTheme.StageBarBg, ShopTheme.StageRule, 20, 5, 1));
+        hudBar.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("786149"), 20, 6));
         _uiRoot.AddChild(hudBar);
 
         var hbox = new HBoxContainer();
         hbox.AddThemeConstantOverride("separation", 14);
         hudBar.AddChild(hbox);
 
-        var (dayChip, _, dayLbl) = ShopIcons.IconMetricChip(
-            ShopIconKind.Calendar,
-            "第 1 / 20 日",
-            fontSize: 20,
-            iconColor: ShopTheme.InkSecondary,
-            textColor: ShopTheme.Ink,
-            font: ShopTheme.FontSemibold,
-            iconSize: 16f,
-            tooltip: "营业日",
-            heading: true);
-        _dayLabel = dayLbl;
-        hbox.AddChild(dayChip);
+        _dayLabel = ShopTheme.MakeHeading("第 1 / 20 日", 15, ShopTheme.StageInk);
+        _dayLabel.VerticalAlignment = VerticalAlignment.Center;
+        hbox.AddChild(_dayLabel);
 
         hbox.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 16));
 
-        (_progressChip, _progressIcon, _progressLabel) = ShopIcons.IconMetricChip(
-            ShopIconKind.Morning,
-            "定额 3 客",
-            fontSize: 16,
-            iconColor: ShopTheme.InkSecondary,
-            textColor: ShopTheme.InkSecondary,
-            iconSize: 16f);
-        hbox.AddChild(_progressChip);
-
         hbox.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 16));
 
-        var (cashChip, cashIcon, cashLbl) = ShopIcons.IconMetricChip(
-            ShopIconKind.Coin,
-            "¥150",
-            fontSize: 20,
-            iconColor: ShopTheme.StageInkBrass,
-            textColor: ShopTheme.StageInkBrass,
-            font: ShopTheme.FontSemibold,
-            iconSize: 16f,
-            heading: true,
-            mouseFilter: MouseFilterEnum.Ignore);
-        _hudTelemetryCashIcon = cashIcon;
-        _cashLabel = cashLbl;
-
-        _hudTelemetryToggle = new Button
-        {
-            Name = "HudTelemetryToggle",
-            CustomMinimumSize = new Vector2(36, 32),
-            FocusMode = FocusModeEnum.None,
-            MouseDefaultCursorShape = CursorShape.PointingHand,
-            TooltipText = "当日明细",
-            SizeFlagsVertical = SizeFlags.ShrinkCenter
-        };
-        _hudTelemetryToggle.AddThemeStyleboxOverride(
-            "normal",
-            ShopTheme.MakeBox(ShopTheme.StageBarBg, ShopTheme.StageRule, ShopTheme.RadiusSmall, 8, 2, 1));
-        _hudTelemetryToggle.AddThemeStyleboxOverride(
-            "hover",
-            ShopTheme.MakeBox(ShopTheme.StageHover, ShopTheme.StageRuleStrong, ShopTheme.RadiusSmall, 8, 2, 1));
-        _hudTelemetryToggle.AddThemeStyleboxOverride(
-            "pressed",
-            ShopTheme.MakeBox(ShopTheme.StageSurface, ShopTheme.StageRuleStrong, ShopTheme.RadiusSmall, 8, 2, 1));
-        _hudTelemetryToggle.AddThemeStyleboxOverride(
-            "focus",
-            ShopTheme.MakeBox(ShopTheme.StageSurface, ShopTheme.StageRuleStrong, ShopTheme.RadiusSmall, 8, 2, 1));
-        _hudTelemetryToggle.MouseEntered += UpdateHudTelemetryToggleColors;
-        _hudTelemetryToggle.MouseExited += () => { _hudTelemetryPressed = false; UpdateHudTelemetryToggleColors(); };
-        _hudTelemetryToggle.ButtonDown += () => { _hudTelemetryPressed = true; UpdateHudTelemetryToggleColors(); };
-        _hudTelemetryToggle.ButtonUp += () => { _hudTelemetryPressed = false; UpdateHudTelemetryToggleColors(); };
-        _hudTelemetryToggle.Pressed += () => SetHudTelemetryOpen(!_hudTelemetryOpen);
-        hbox.AddChild(_hudTelemetryToggle);
-
-        _hudTelemetryRow = new HBoxContainer
-        {
-            AnchorLeft = 0f,
-            AnchorTop = 0f,
-            AnchorRight = 1f,
-            AnchorBottom = 1f,
-            OffsetLeft = 8,
-            OffsetRight = -8,
-            MouseFilter = MouseFilterEnum.Ignore,
-            Alignment = BoxContainer.AlignmentMode.Center
-        };
-        _hudTelemetryRow.AddThemeConstantOverride("separation", 6);
-        _hudTelemetryToggle.AddChild(_hudTelemetryRow);
-        _hudTelemetryRow.AddChild(cashChip);
-
-        _hudTelemetryChevron = ShopIcons.IconGlyph(ShopIconKind.ChevronDown, 13f, ShopTheme.InkSecondary);
-        _hudTelemetryRow.AddChild(_hudTelemetryChevron);
-        _hudTelemetryRow.MinimumSizeChanged += UpdateHudTelemetryToggleWidth;
-        UpdateHudTelemetryToggleWidth();
-        UpdateHudTelemetryToggleColors();
-
-        hbox.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        _cashLabel = ShopTheme.MakeHeading("¥150", 18, ShopTheme.StageInkBrass);
+        _cashLabel.VerticalAlignment = VerticalAlignment.Center;
+        hbox.AddChild(_cashLabel);
 
         var tools = new HBoxContainer();
         tools.AddThemeConstantOverride("separation", 8);
         hbox.AddChild(tools);
 
-        _invBtn = new HudIconButton { Name = "InventoryButton", Kind = HudIconKind.Warehouse, TooltipText = "仓库" };
-        _invBtn.Pressed += () => { SetHudTelemetryOpen(false); OpenInventoryRequested?.Invoke(); };
-        tools.AddChild(_invBtn);
-
-        _commBtn = new HudIconButton { Name = "Commissions", Kind = HudIconKind.Commission, TooltipText = "委托" };
-        _commBtn.Pressed += () => { SetHudTelemetryOpen(false); OpenCommissionsRequested?.Invoke(); };
+        _commBtn = new Button { Name = "Commissions", Text = "委托", CustomMinimumSize = new Vector2(88, 28), FocusMode = FocusModeEnum.None };
+        ShopTheme.StyleStageButton(_commBtn, padH: 10, padV: 3, fontSize: 13);
+        _commBtn.Pressed += () => OpenCommissionsRequested?.Invoke();
         tools.AddChild(_commBtn);
 
-        _paperBtn = new HudIconButton { Name = "PaperMailButton", Kind = HudIconKind.Mailbox, TooltipText = "报箱" };
-        _paperBtn.Pressed += () => { SetHudTelemetryOpen(false); OpenPaperMailRequested?.Invoke(); };
-        tools.AddChild(_paperBtn);
+        // Tiny flat signal dot (6x6, no halo, no pulse) shown only when a commission is ready to dispatch
+        _commDot = new ColorRect
+        {
+            Color = ShopTheme.StampRed,
+            CustomMinimumSize = new Vector2(6, 6),
+            Size = new Vector2(6, 6),
+            AnchorLeft = 1f,
+            AnchorRight = 1f,
+            OffsetLeft = -10,
+            OffsetRight = -4,
+            OffsetTop = 4,
+            OffsetBottom = 10,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Visible = false
+        };
+        _commBtn.AddChild(_commDot);
 
-        _ledgerBtn = new HudIconButton { Name = "LedgerButton", Kind = HudIconKind.Ledger, TooltipText = "账本" };
-        _ledgerBtn.Pressed += () => { SetHudTelemetryOpen(false); OpenLedgerRequested?.Invoke(); };
-        tools.AddChild(_ledgerBtn);
-
-        tools.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 16));
-
-        var settingsBtn = new HudIconButton
+        var settingsBtn = new Button
         {
             Name = "SettingsButton",
-            Kind = HudIconKind.Settings,
-            TooltipText = "设置"
+            Text = "设置",
+            CustomMinimumSize = new Vector2(58, 28),
+            FocusMode = FocusModeEnum.None
         };
+        ShopTheme.StyleStageButton(settingsBtn, padH: 10, padV: 3, fontSize: 13);
         settingsBtn.Pressed += () =>
         {
-            SetHudTelemetryOpen(false);
             DisableAutoSkip();
             OpenSettingsRequested?.Invoke();
         };
         tools.AddChild(settingsBtn);
     }
 
-    private void UpdateHudTelemetryToggleWidth()
-    {
-        if (_hudTelemetryToggle is null || _hudTelemetryRow is null) return;
-        float w = MathF.Max(36f, _hudTelemetryRow.GetCombinedMinimumSize().X + 16f);
-        _hudTelemetryToggle.CustomMinimumSize = new Vector2(w, 32f);
-    }
-
-    private void BuildHudTelemetryPopover()
-    {
-        _hudTelemetryBackdrop = new ColorRect
-        {
-            AnchorLeft = 0f,
-            AnchorRight = 1f,
-            AnchorTop = 0f,
-            AnchorBottom = 1f,
-            OffsetTop = 44,
-            Color = Colors.Transparent,
-            MouseFilter = MouseFilterEnum.Stop,
-            Visible = false
-        };
-        _hudTelemetryBackdrop.GuiInput += ev =>
-        {
-            if (ev is InputEventMouseButton { Pressed: true } mb &&
-                (mb.ButtonIndex == MouseButton.Left || mb.ButtonIndex == MouseButton.Right))
-            {
-                SetHudTelemetryOpen(false);
-                AcceptEvent();
-            }
-        };
-        _uiRoot.AddChild(_hudTelemetryBackdrop);
-
-        _hudTelemetryCard = new PanelContainer
-        {
-            Name = "HudTelemetryCard",
-            Position = new Vector2(240, 46),
-            CustomMinimumSize = new Vector2(256, 0),
-            MouseFilter = MouseFilterEnum.Stop,
-            Visible = false
-        };
-        _hudTelemetryCard.AddThemeStyleboxOverride(
-            "panel",
-            ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRuleStrong, 14, 8, 8, 14, 1, ShopTheme.RadiusSmall, withShadow: true));
-        _uiRoot.AddChild(_hudTelemetryCard);
-
-        var col = new VBoxContainer();
-        col.AddThemeConstantOverride("separation", 4);
-        _hudTelemetryCard.AddChild(col);
-
-        _telemetryUtilityLabel = AddTelemetryRow(col, ShopIconKind.Utility, "每日水电", "-¥25", ShopTheme.InkSecondary);
-        _telemetryQuotaLabel = AddTelemetryRow(col, ShopIconKind.Customer, "今日定额", "定额 5 客 · 成交 0 笔", ShopTheme.StageInk);
-        _telemetryRevenueLabel = AddTelemetryRow(col, ShopIconKind.Ledger, "今日收支", "售 +¥0 · 支 ¥0", ShopTheme.InkSecondary);
-        col.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
-        _telemetryProjectedLabel = AddTelemetryRow(col, ShopIconKind.Coin, "打烊预计", "¥125", ShopTheme.PineInk, bold: true);
-    }
-
-    private static Label AddTelemetryRow(
-        VBoxContainer parent,
-        ShopIconKind icon,
-        string key,
-        string initialVal,
-        Color valColor,
-        bool bold = false)
-    {
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 10);
-        row.AddChild(ShopIcons.IconMetricChip(
-            icon,
-            key,
-            fontSize: ShopTheme.TextXs,
-            iconColor: ShopTheme.InkSecondary,
-            textColor: ShopTheme.InkSecondary,
-            iconSize: 14f).Row);
-
-        var valLbl = bold
-            ? ShopTheme.MakeHeading(initialVal, ShopTheme.TextSm, valColor)
-            : ShopTheme.MakeLabel(initialVal, ShopTheme.TextXs, valColor);
-        valLbl.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        valLbl.HorizontalAlignment = HorizontalAlignment.Right;
-        valLbl.VerticalAlignment = VerticalAlignment.Center;
-        row.AddChild(valLbl);
-        parent.AddChild(row);
-        return valLbl;
-    }
-
-    private void SetHudTelemetryOpen(bool open)
-    {
-        _hudTelemetryOpen = open;
-        if (_hudTelemetryBackdrop is not null) _hudTelemetryBackdrop.Visible = open;
-        if (_hudTelemetryCard is not null)
-        {
-            _hudTelemetryCard.Visible = open;
-            if (open && _hudTelemetryToggle is not null)
-            {
-                _hudTelemetryCard.ResetSize();
-                var vpSize = GetViewportRect().Size;
-                float viewW = vpSize.X > 0f ? vpSize.X : (Size.X > 0f ? Size.X : 1280f);
-                float viewH = vpSize.Y > 0f ? vpSize.Y : (Size.Y > 0f ? Size.Y : 720f);
-                var minSize = _hudTelemetryCard.GetCombinedMinimumSize();
-                float cardW = MathF.Max(256f, MathF.Max(_hudTelemetryCard.Size.X, minSize.X));
-                float cardH = MathF.Max(_hudTelemetryCard.Size.Y, minSize.Y);
-
-                float bottomLimit = (_avgLayer is not null && _avgLayer.Visible)
-                    ? MathF.Min(viewH - 8f, _avgLayer.GetGlobalRect().Position.Y - 8f)
-                    : viewH - 8f;
-                float x = Math.Clamp(_hudTelemetryToggle.GlobalPosition.X - 8f, 20f, MathF.Max(20f, viewW - cardW - 20f));
-                float y = Math.Clamp(46f, 46f, MathF.Max(46f, bottomLimit - cardH));
-                bool backdropDim = false;
-
-                bool rackVis = _wallRack is not null && _wallRack.Visible;
-                bool trayVis = _tradeTray is not null && _tradeTray.Visible;
-                if (rackVis || trayVis)
-                {
-                    var rackRect = rackVis ? _wallRack!.GetGlobalRect() : new Rect2();
-                    var trayRect = trayVis ? _tradeTray!.GetGlobalRect() : new Rect2();
-                    float aisleLeft = rackVis ? rackRect.End.X + 12f : 20f;
-                    float aisleRight = trayVis ? trayRect.Position.X - 12f : viewW - 20f;
-
-                    if (aisleRight - aisleLeft >= cardW)
-                    {
-                        x = Math.Clamp(_hudTelemetryToggle.GlobalPosition.X - 8f, aisleLeft, aisleRight - cardW);
-                        y = Math.Clamp(46f, 46f, MathF.Max(46f, bottomLimit - cardH));
-                    }
-                    else
-                    {
-                        float belowTrayY = trayVis ? trayRect.End.Y + 8f : 46f;
-                        float belowRackY = rackVis ? rackRect.End.Y + 8f : 46f;
-                        float belowTrayMinX = rackVis ? rackRect.End.X + 8f : 20f;
-                        float belowMaxX = MathF.Max(20f, viewW - cardW - 20f);
-                        if (trayVis && belowTrayY + cardH <= bottomLimit && belowTrayMinX <= belowMaxX)
-                        {
-                            x = Math.Clamp(trayRect.End.X - cardW, belowTrayMinX, belowMaxX);
-                            y = belowTrayY;
-                        }
-                        else if (rackVis && belowRackY + cardH <= bottomLimit)
-                        {
-                            x = Math.Clamp(20f, 20f, belowMaxX);
-                            y = belowRackY;
-                        }
-                        else
-                        {
-                            x = MathF.Max(20f, (viewW - cardW) * 0.5f);
-                            y = Math.Clamp(46f, 46f, MathF.Max(46f, bottomLimit - cardH));
-                            backdropDim = true;
-                        }
-                    }
-                }
-
-                if (_hudTelemetryBackdrop is not null)
-                {
-                    _hudTelemetryBackdrop.Color = backdropDim
-                        ? new Color(0.08f, 0.06f, 0.05f, 0.28f)
-                        : Colors.Transparent;
-                }
-
-                _hudTelemetryCard.Position = new Vector2(x, y);
-                _hudTelemetryCard.ResetSize();
-            }
-        }
-        if (_hudTelemetryChevron is not null)
-        {
-            _hudTelemetryChevron.Kind = open ? ShopIconKind.ChevronUp : ShopIconKind.ChevronDown;
-        }
-        if (_hudTelemetryToggle is not null)
-        {
-            _hudTelemetryToggle.TooltipText = open ? "收起明细" : "当日明细";
-            _hudTelemetryToggle.AddThemeStyleboxOverride(
-                "normal",
-                ShopTheme.MakeBox(
-                    open ? ShopTheme.StageSurface : ShopTheme.StageBarBg,
-                    open ? ShopTheme.StageRuleStrong : ShopTheme.StageRule,
-                    ShopTheme.RadiusSmall,
-                    8,
-                    2,
-                    1));
-        }
-        UpdateHudTelemetryToggleColors();
-    }
-
-    private void UpdateHudTelemetryToggleColors()
-    {
-        if (_hudTelemetryToggle is null || _cashLabel is null || _hudTelemetryCashIcon is null || _hudTelemetryChevron is null)
-        {
-            return;
-        }
-        bool active = _hudTelemetryToggle.IsHovered() || _hudTelemetryPressed || _hudTelemetryOpen;
-        Color cashColor = active
-            ? ShopTheme.StageInk
-            : (_hudTelemetryLowCash ? ShopTheme.DangerInk : ShopTheme.StageInkBrass);
-        Color chevronColor = active ? ShopTheme.StageInk : ShopTheme.InkSecondary;
-        _hudTelemetryCashIcon.IconColor = cashColor;
-        _cashLabel.AddThemeColorOverride("font_color", cashColor);
-        _hudTelemetryChevron.IconColor = chevronColor;
-    }
-
-    public void SetActiveOverlay(OverlayMode mode)
-    {
-        _activeOverlay = mode;
-        if (mode != OverlayMode.None)
-        {
-            SetHudTelemetryOpen(false);
-            ClearTradeFx();
-        }
-        if (_wallRack is not null)
-        {
-            bool shouldShow = _session is not null &&
-                              _session.State.Phase == GamePhase.CustomerServe &&
-                              _session.State.CurrentVisit is not null &&
-                              _session.ActiveDialogue is null &&
-                              mode != OverlayMode.Inventory;
-            _wallRack.Visible = shouldShow;
-            if (shouldShow)
-            {
-                UpdateRackFoldVisuals();
-                ScheduleRackLayoutUpdate();
-            }
-        }
-        if (_session is not null) RefreshTopHud(_session.State);
-    }
-
     private void BuildFloatingToast()
     {
-        _toastAnchor = new HBoxContainer
+        var toastAnchor = new HBoxContainer
         {
             AnchorLeft = 0f,
             AnchorRight = 1f,
@@ -836,249 +518,80 @@ public partial class ShopView : Control
             AnchorBottom = 0f,
             OffsetLeft = 20,
             OffsetRight = -20,
-            OffsetTop = 48,
-            OffsetBottom = 92,
-            Alignment = BoxContainer.AlignmentMode.Center,
+            OffsetTop = 50,
+            OffsetBottom = 94,
+            Alignment = BoxContainer.AlignmentMode.End,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _uiRoot.AddChild(_toastAnchor);
+        _uiRoot.AddChild(toastAnchor);
 
         _toastPanel = new PanelContainer
         {
-            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+            SizeFlagsHorizontal = SizeFlags.ShrinkEnd,
             SizeFlagsVertical = SizeFlags.ShrinkBegin,
             MouseFilter = MouseFilterEnum.Ignore,
             Visible = false
         };
         _toastPanel.AddThemeStyleboxOverride(
             "panel",
-            ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRuleStrong, 12, 6, 6, 12, 1, ShopTheme.RadiusSmall, withShadow: true));
-        _toastAnchor.AddChild(_toastPanel);
+            ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRule, 12, 6, 6, 12, 1, ShopTheme.RadiusSmall));
+        toastAnchor.AddChild(_toastPanel);
 
-        _toastLabel = ShopTheme.MakeLabel("", 14, ShopTheme.StageInk);
+        _toastLabel = ShopTheme.MakeLabel("", 13, ShopTheme.StageInk);
         _toastLabel.MouseFilter = MouseFilterEnum.Ignore;
         _toastPanel.AddChild(_toastLabel);
     }
 
-    private void BuildLeftWallRack()
+    private void BuildCabinetRack()
     {
         _wallRack = new PanelContainer
         {
-            Name = "ShopWarehousePanel",
-            Position = new Vector2(20, 52),
-            CustomMinimumSize = new Vector2(380, 0),
-            Size = new Vector2(380, 0),
+            Position = new Vector2(20, 54),
+            CustomMinimumSize = new Vector2(222, 0),
+            Size = new Vector2(222, 0),
             Visible = false
         };
         _wallRack.AddThemeStyleboxOverride(
             "panel",
-            ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRule, 12, 8, 8, 12, 1, ShopTheme.RadiusPanel, withShadow: true));
+            ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRule, 12, 10, 10, 10, 1, ShopTheme.RadiusPanel));
         _uiRoot.AddChild(_wallRack);
 
         var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 5);
+        vbox.AddThemeConstantOverride("separation", 8);
         _wallRack.AddChild(vbox);
 
         var stockHeader = new HBoxContainer();
-        stockHeader.AddThemeConstantOverride("separation", 8);
         vbox.AddChild(stockHeader);
 
-        var (stockTitleRow, _, _) = ShopIcons.IconMetricChip(
-            ShopIconKind.Warehouse,
-            "仓库",
-            fontSize: 14,
-            iconColor: ShopTheme.StageInk,
-            textColor: ShopTheme.StageInk,
-            font: ShopTheme.FontSemibold,
-            iconSize: 15f,
-            heading: true);
-        stockTitleRow.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        stockHeader.AddChild(stockTitleRow);
-
-        _pendingDeliveryBtn = ShopIcons.CreateActionButton(
-            ShopIconKind.Pending,
-            "+1",
-            "PendingDeliveryButton",
-            stamp: true,
-            padH: 8,
-            padV: 4,
-            fontSize: 12,
-            minWidth: 56,
-            minHeight: 32,
-            iconSize: 13f,
-            iconGap: 4f,
-            tooltip: "收进暂存货品");
-        _pendingDeliveryBtn.Visible = false;
-        _pendingDeliveryBtn.Pressed += () => _session?.TryDrainPendingDeliveries();
-        stockHeader.AddChild(_pendingDeliveryBtn);
-
-        _rackStockCountLabel = ShopTheme.MakeLabel("0/30 · 0件", 12, ShopTheme.StageInkMuted);
-        _rackStockCountLabel.VerticalAlignment = VerticalAlignment.Center;
-        stockHeader.AddChild(_rackStockCountLabel);
+        _overflowButton = new Button { Visible = false, FocusMode = FocusModeEnum.None };
+        WoodSurface.StyleButton(_overflowButton, 12);
+        _overflowButton.Pressed += () => OpenStorageOverflowRequested?.Invoke();
+        stockHeader.AddChild(_overflowButton);
 
         vbox.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
 
-        _warehouseGrid = new WarehouseGridControl
+        _rackScroll = new ScrollContainer
         {
-            Name = "ShopWarehouseGrid",
-            SizeFlagsHorizontal = SizeFlags.ShrinkCenter
-        };
-        _warehouseGrid.ItemHovered += OnWarehouseItemHovered;
-        _warehouseGrid.ItemSelected += OnWarehouseItemSelected;
-        vbox.AddChild(_warehouseGrid);
-
-        vbox.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
-
-        // Compact single-line hover/selected item inspector (zero guide prose)
-        var inspectBox = new HBoxContainer
-        {
-            Name = "WarehouseInspector",
-            CustomMinimumSize = new Vector2(0, 22),
-            Visible = false
-        };
-        inspectBox.AddThemeConstantOverride("separation", 6);
-        _inspectBox = inspectBox;
-        vbox.AddChild(inspectBox);
-
-        _inspectNameLabel = ShopTheme.MakeHeading("", 13, ShopTheme.StageInk);
-        _inspectNameLabel.VerticalAlignment = VerticalAlignment.Center;
-        inspectBox.AddChild(_inspectNameLabel);
-
-        _inspectMetaLabel = ShopTheme.MakeLabel("", 12, ShopTheme.StageInkBrass);
-        _inspectMetaLabel.VerticalAlignment = VerticalAlignment.Center;
-        inspectBox.AddChild(_inspectMetaLabel);
-
-        _inspectPriceLabel = ShopTheme.MakeLabel("", 12, ShopTheme.StageInkMuted);
-        _inspectPriceLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _inspectPriceLabel.HorizontalAlignment = HorizontalAlignment.Right;
-        _inspectPriceLabel.VerticalAlignment = VerticalAlignment.Center;
-        _inspectPriceLabel.ClipText = true;
-        _inspectPriceLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        inspectBox.AddChild(_inspectPriceLabel);
-
-        _rackDrawerScroll = new ScrollContainer
-        {
-            Name = "ShopRackDrawerScroll",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-            VerticalScrollMode = ScrollContainer.ScrollMode.Disabled,
-            Visible = false
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
         };
-        vbox.AddChild(_rackDrawerScroll);
+        vbox.AddChild(_rackScroll);
 
-        _rackDrawerPad = new MarginContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        _rackDrawerPad.AddThemeConstantOverride("margin_right", 0);
-        _rackDrawerScroll.AddChild(_rackDrawerPad);
+        var scrollPad = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        scrollPad.AddThemeConstantOverride("margin_right", 8);
+        scrollPad.AddThemeConstantOverride("margin_bottom", 2);
+        _rackScroll.AddChild(scrollPad);
 
-        _rackDrawerBox = new VBoxContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        _rackDrawerBox.AddThemeConstantOverride("separation", 5);
-        _rackDrawerPad.AddChild(_rackDrawerBox);
+        var scrollBody = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        scrollBody.AddThemeConstantOverride("separation", 8);
+        scrollPad.AddChild(scrollBody);
 
-        _rackCommBox = new VBoxContainer { Visible = false };
-        _rackCommBox.AddThemeConstantOverride("separation", 4);
-        _rackDrawerBox.AddChild(_rackCommBox);
-
-        _rackCommBox.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
-        _rackCommToggle = ShopIcons.CreateActionButton(
-            ShopIconKind.ChevronRight,
-            "委托 (0)",
-            "RackCommToggle",
-            active: false,
-            padH: 8,
-            padV: 4,
-            fontSize: 13,
-            minHeight: 32,
-            iconSize: 13f,
-            tooltip: "展开进行中委托",
-            alignment: HorizontalAlignment.Left);
-        _rackCommToggle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _rackCommToggle.Pressed += () =>
-        {
-            _commExpanded = !_commExpanded;
-            UpdateRackFoldVisuals();
-            ScheduleRackLayoutUpdate();
-        };
-        _rackCommBox.AddChild(_rackCommToggle);
-
-        _rackCommNoticeDot = new Control
-        {
-            AnchorLeft = 1f,
-            AnchorRight = 1f,
-            AnchorTop = 0.5f,
-            AnchorBottom = 0.5f,
-            OffsetLeft = -20f,
-            OffsetRight = -8f,
-            OffsetTop = -6f,
-            OffsetBottom = 6f,
-            MouseFilter = MouseFilterEnum.Ignore,
-            Visible = false
-        };
-        _rackCommNoticeDot.Draw += () =>
-        {
-            _rackCommNoticeDot.DrawCircle(_rackCommNoticeDot.Size * 0.5f, 3.8f, ShopTheme.StampRed);
-        };
-        _rackCommToggle.AddChild(_rackCommNoticeDot);
-
-        _rackCommFlow = new HFlowContainer
-        {
-            Name = "RackCommFlow",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            Visible = false
-        };
-        _rackCommFlow.AddThemeConstantOverride("h_separation", 6);
-        _rackCommFlow.AddThemeConstantOverride("v_separation", 4);
-        _rackCommBox.AddChild(_rackCommFlow);
-
-        _rackMemorialSection = new VBoxContainer
-        {
-            Name = "ShopMemorialSection",
-            Visible = false
-        };
-        _rackMemorialSection.AddThemeConstantOverride("separation", 4);
-        _rackDrawerBox.AddChild(_rackMemorialSection);
-
-        _rackMemorialSection.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
-        _rackMemorialToggle = ShopIcons.CreateActionButton(
-            ShopIconKind.ChevronRight,
-            "留念 (0)",
-            "RackMemorialToggle",
-            active: false,
-            padH: 8,
-            padV: 4,
-            fontSize: 13,
-            minHeight: 32,
-            iconSize: 13f,
-            tooltip: "展开留念库",
-            alignment: HorizontalAlignment.Left);
-        _rackMemorialToggle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _rackMemorialToggle.Pressed += () =>
-        {
-            _memorialExpanded = !_memorialExpanded;
-            UpdateRackFoldVisuals();
-            ScheduleRackLayoutUpdate();
-        };
-        _rackMemorialSection.AddChild(_rackMemorialToggle);
-
-        _rackMemorialFlow = new HFlowContainer
-        {
-            Name = "ShopMemorialFlow",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            Visible = false
-        };
-        _rackMemorialFlow.AddThemeConstantOverride("h_separation", 5);
-        _rackMemorialFlow.AddThemeConstantOverride("v_separation", 4);
-        _rackMemorialSection.AddChild(_rackMemorialFlow);
+        _rackBody = scrollBody;
     }
 
     private void BuildMorningDesk()
     {
-        _morningDesk = new MorningCounterView
+        _morningDesk = new Control
         {
             AnchorLeft = 0f,
             AnchorRight = 1f,
@@ -1088,145 +601,44 @@ public partial class ShopView : Control
             MouseFilter = MouseFilterEnum.Ignore,
             Visible = false
         };
-        _morningDesk.NewspaperRequested += () => OpenNewspaperRequested?.Invoke();
-        _morningDesk.LettersRequested += () => OpenLettersRequested?.Invoke();
         _uiRoot.AddChild(_morningDesk);
 
-        var actions = new HBoxContainer
-        {
-            AnchorLeft = 1f,
-            AnchorRight = 1f,
-            AnchorTop = 1f,
-            AnchorBottom = 1f,
-            OffsetLeft = -292,
-            OffsetRight = -24,
-            OffsetTop = -66,
-            OffsetBottom = -24,
-            Alignment = BoxContainer.AlignmentMode.End
-        };
-        actions.AddThemeConstantOverride("separation", 10);
-        _morningDesk.AddChild(actions);
-
-        _morningSaveBtn = ShopIcons.CreateActionButton(
-            ShopIconKind.SaveDisk,
-            "存档",
-            "MorningSaveButton",
-            stamp: false,
-            hasNotice: false,
-            padH: 14,
-            padV: 6,
-            fontSize: 16,
-            minWidth: 88,
-            minHeight: 42,
-            iconSize: 16f);
-        _morningSaveBtn.Pressed += () =>
-        {
-            DisableAutoSkip();
-            SaveRequested?.Invoke();
-        };
-        actions.AddChild(_morningSaveBtn);
-
-        var openShopBtn = ShopIcons.CreateActionButton(
-            ShopIconKind.OpenDoor,
-            "开门迎客",
-            "OpenShopButton",
-            stamp: true,
-            padH: 18,
-            padV: 6,
-            fontSize: 16,
-            minWidth: 154,
-            minHeight: 42,
-            iconSize: 16f);
-        openShopBtn.Pressed += () => _session.OpenShopForToday();
-        actions.AddChild(openShopBtn);
-
-        (_morningArrivalsRow, _, _morningArrivals) = ShopIcons.IconMetricChip(
-            ShopIconKind.Pending,
-            "",
-            fontSize: 16,
-            iconColor: ShopTheme.StageInkBrass,
-            textColor: ShopTheme.Ink,
-            font: ShopTheme.FontSemibold,
-            iconSize: 18f,
-            tooltip: "今晨到货",
-            heading: true);
-        _morningArrivalsRow.AnchorTop = 1f;
-        _morningArrivalsRow.AnchorBottom = 1f;
-        _morningArrivalsRow.OffsetLeft = 24;
-        _morningArrivalsRow.OffsetTop = -52;
-        _morningArrivalsRow.OffsetBottom = -24;
-        _morningArrivalsRow.Visible = false;
-        _morningDesk.AddChild(_morningArrivalsRow);
+        _morningArrivals = ShopTheme.MakeHeading("", 14, ShopTheme.StageInk);
+        _morningArrivals.AnchorTop = 1f;
+        _morningArrivals.AnchorBottom = 1f;
+        _morningArrivals.OffsetLeft = 24;
+        _morningArrivals.OffsetTop = -52;
+        _morningArrivals.OffsetBottom = -24;
+        _morningArrivals.AddThemeColorOverride("font_shadow_color", ShopTheme.StageBg);
+        _morningArrivals.AddThemeConstantOverride("shadow_offset_y", 1);
+        _morningDesk.AddChild(_morningArrivals);
     }
 
     private void BuildCounterTradeTray()
     {
         _tradeTray = new PanelContainer
         {
-            Name = "ShopTradeTray",
             AnchorLeft = 1f,
             AnchorRight = 1f,
             AnchorTop = 0f,
             AnchorBottom = 0f,
-            OffsetLeft = -508,
+            OffsetLeft = -616,
             OffsetRight = -24,
-            OffsetTop = 52,
-            CustomMinimumSize = new Vector2(484, 0),
+            OffsetTop = 96,
+            CustomMinimumSize = new Vector2(592, 0),
             Visible = false
         };
         _tradeTray.AddThemeStyleboxOverride(
             "panel",
-            ShopTheme.MakePanelPadding(ShopTheme.PaperBg, ShopTheme.StageRuleStrong, 18, 14, 14, 18, 1, ShopTheme.RadiusPanel, withShadow: true));
+            ShopTheme.MakePanelPadding(ShopTheme.PaperBg, ShopTheme.PaperRuleStrong, 22, 18, 18, 22, 1, ShopTheme.RadiusPanel, withShadow: true));
         _uiRoot.AddChild(_tradeTray);
-
-        var trayCol = new VBoxContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        trayCol.AddThemeConstantOverride("separation", 10);
-        _tradeTray.AddChild(trayCol);
 
         _tradeContent = new VBoxContainer
         {
             SizeFlagsHorizontal = SizeFlags.ExpandFill
         };
-        _tradeContent.AddThemeConstantOverride("separation", 10);
-        trayCol.AddChild(_tradeContent);
-
-        trayCol.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRule, 1));
-
-        // Persistent 1-item Counter Slot + Trash Bin row
-        var counterRow = new HBoxContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        counterRow.AddThemeConstantOverride("separation", 10);
-        trayCol.AddChild(counterRow);
-
-        _counterSlot = new CounterSlotControl
-        {
-            Name = "ShopCounterSlot",
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, 124)
-        };
-        _counterSlot.CounterHovered += OnCounterItemHovered;
-        counterRow.AddChild(_counterSlot);
-
-        _trashBin = new TrashBinControl
-        {
-            Name = "ShopTrashBin",
-            CustomMinimumSize = new Vector2(52, 62)
-        };
-        counterRow.AddChild(_trashBin);
-
-        trayCol.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRule, 1));
-
-        _tradeActions = new HBoxContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        _tradeActions.AddThemeConstantOverride("separation", 10);
-        trayCol.AddChild(_tradeActions);
+        _tradeContent.AddThemeConstantOverride("separation", 12);
+        _tradeTray.AddChild(_tradeContent);
     }
 
     private void BuildFloatingChoices()
@@ -1286,9 +698,8 @@ public partial class ShopView : Control
         _uiRoot.AddChild(_avgLayer);
 
         // Main AVG dialogue window (top = 516, bottom = 704 on 720p viewport)
-        _avgWindow = new PanelContainer
+        _avgWindow = new Panel
         {
-            Name = "AvgDialogueWindow",
             AnchorLeft = 0f,
             AnchorRight = 1f,
             AnchorTop = 0f,
@@ -1303,31 +714,33 @@ public partial class ShopView : Control
         _avgWindow.GuiInput += OnAvgWindowGuiInput;
         _avgLayer.AddChild(_avgWindow);
 
-        var bodyBox = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        bodyBox.AddThemeConstantOverride("separation", 6);
-        _avgWindow.AddChild(bodyBox);
-
-        _dialogueLabel = ShopTheme.MakeLabel("", _dialogueFontSizePx, ShopTheme.StageInk, ShopTheme.DialogueFontRegular);
+        _dialogueLabel = ShopTheme.MakeLabel("", _dialogueFontSizePx, ShopTheme.StageInk);
         _dialogueLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _dialogueLabel.MaxLinesVisible = 3;
+        _dialogueLabel.ClipText = true;
         _dialogueLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _dialogueLabel.SizeFlagsVertical = SizeFlags.ExpandFill;
-        _dialogueLabel.VerticalAlignment = VerticalAlignment.Center;
         _dialogueLabel.MouseFilter = MouseFilterEnum.Ignore;
         _dialogueLabel.AddThemeConstantOverride("line_spacing", _dialogueLineSpacingPx);
-        bodyBox.AddChild(_dialogueLabel);
+        _avgWindow.AddChild(_dialogueLabel);
+        ShopTheme.FillParent(_dialogueLabel);
+        _dialogueLabel.OffsetLeft = 20;
+        _dialogueLabel.OffsetRight = -20;
+        _dialogueLabel.OffsetTop = 10;
+        _dialogueLabel.OffsetBottom = -10;
 
-        var bottomIndicatorRow = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        bottomIndicatorRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
-
-        _ctcLabel = ShopTheme.MakeLabel("▼", 14, ShopTheme.StageInkBrass, ShopTheme.DialogueFontRegular);
+        _ctcLabel = ShopTheme.MakeLabel("▼", 14, ShopTheme.StageInkBrass);
         _ctcLabel.MouseFilter = MouseFilterEnum.Ignore;
-        bottomIndicatorRow.AddChild(_ctcLabel);
-        bodyBox.AddChild(bottomIndicatorRow);
+        _avgWindow.AddChild(_ctcLabel);
+        _ctcLabel.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight);
+        _ctcLabel.OffsetLeft = -20;
+        _ctcLabel.OffsetRight = -8;
+        _ctcLabel.OffsetTop = -20;
+        _ctcLabel.OffsetBottom = -2;
 
         // Clean architectural Nameplate straddling top-left edge (《千恋万花》 style)
         _namePlatePanel = new PanelContainer
         {
-            Name = "SpeakerNameplate",
             Position = new Vector2(24, 0),
             CustomMinimumSize = new Vector2(156, 34),
             MouseFilter = MouseFilterEnum.Ignore
@@ -1339,61 +752,29 @@ public partial class ShopView : Control
         npRow.AddThemeConstantOverride("separation", 10);
         _namePlatePanel.AddChild(npRow);
 
-        _speakerNameLabel = ShopTheme.MakeHeading("", 20, ShopTheme.NameplateText, ShopTheme.DialogueFontMedium);
-        _speakerNameLabel.Name = "SpeakerName";
+        _speakerNameLabel = ShopTheme.MakeHeading("老陈", 18, ShopTheme.StageInk);
         _speakerNameLabel.VerticalAlignment = VerticalAlignment.Center;
         _speakerNameLabel.MouseFilter = MouseFilterEnum.Ignore;
         npRow.AddChild(_speakerNameLabel);
 
-        _speakerRoleLabel = ShopTheme.MakeLabel("", 12, new Color("C9B6A0"), ShopTheme.DialogueFontRegular);
+        _speakerRoleLabel = ShopTheme.MakeLabel("", 12, ShopTheme.StageInkMuted);
         _speakerRoleLabel.VerticalAlignment = VerticalAlignment.Center;
         _speakerRoleLabel.MouseFilter = MouseFilterEnum.Ignore;
         npRow.AddChild(_speakerRoleLabel);
 
-        // AVG Quick Utility Strip docked along top-right rim of AVG window
-        var quickRow = new HBoxContainer
-        {
-            AnchorLeft = 1f,
-            AnchorRight = 1f,
-            OffsetLeft = -240,
-            OffsetRight = -8,
-            OffsetTop = 0,
-            OffsetBottom = 32,
-            GrowHorizontal = GrowDirection.Begin,
-            Alignment = BoxContainer.AlignmentMode.End
-        };
-        quickRow.AddThemeConstantOverride("separation", 6);
-        _avgLayer.AddChild(quickRow);
-
-        var logBtn = ShopIcons.IconButton(ShopIconKind.LogScroll, "QuickLogButton", "记录", darkSurface: true, width: 36f, height: 32f);
-        logBtn.Pressed += () =>
-        {
-            DisableAutoSkip();
-            OpenBacklogRequested?.Invoke();
-        };
-        quickRow.AddChild(logBtn);
-
-        _autoBtn = ShopIcons.IconButton(ShopIconKind.AutoPlay, "QuickAutoButton", "自动", darkSurface: true, width: 36f, height: 32f);
-        _autoBtn.Pressed += ToggleAutoMode;
-        quickRow.AddChild(_autoBtn);
-
-        _skipBtn = ShopIcons.IconButton(ShopIconKind.FastForward, "QuickFastButton", "快进", darkSurface: true, width: 36f, height: 32f);
-        _skipBtn.Pressed += ToggleSkipMode;
-        quickRow.AddChild(_skipBtn);
-
-        var hideBtn = ShopIcons.IconButton(ShopIconKind.HideEye, "QuickHideButton", "隐藏", darkSurface: true, width: 36f, height: 32f);
-        hideBtn.Pressed += () => SetUiHidden(true);
-        quickRow.AddChild(hideBtn);
-
-        _saveQuickBtn = ShopIcons.IconButton(ShopIconKind.SaveDisk, "QuickSaveButton", "存档", darkSurface: true, width: 36f, height: 32f);
-        _saveQuickBtn.Pressed += () =>
-        {
-            DisableAutoSkip();
-            SaveRequested?.Invoke();
-        };
-        quickRow.AddChild(_saveQuickBtn);
-
         StartCtcPulse();
+    }
+
+    private static Button MakeQuickBtn(string text)
+    {
+        var btn = new Button
+        {
+            Text = text,
+            CustomMinimumSize = new Vector2(54, 25),
+            FocusMode = FocusModeEnum.None
+        };
+        ShopTheme.StyleStageButton(btn, active: false, padH: 10, padV: 3, fontSize: 12);
+        return btn;
     }
 
     private void StartCtcPulse()
@@ -1410,7 +791,9 @@ public partial class ShopView : Control
         float dt = (float)delta;
 
         if (!Visible || _session is null || _isUiHidden) return;
+        AlignPortraitToFloor();
         if (IsOverlayBlockingInput?.Invoke() == true) return;
+        if (GetViewport().GuiIsDragging()) return;
 
         // Typewriter progression
         if (_isTyping)
@@ -1432,7 +815,7 @@ public partial class ShopView : Control
         // Skip / Auto-advance in linear StoryDialogue nodes
         if (_session.State.Phase == GamePhase.CustomerServe &&
             _session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue &&
-            _session.ActiveDialogue is { Choices.Count: 0 })
+            _session.ActiveDialogue is not null)
         {
             if (_skipMode)
             {
@@ -1440,7 +823,7 @@ public partial class ShopView : Control
                 if (_skipStepTimer >= 0.11f)
                 {
                     _skipStepTimer = 0f;
-                    _session.AdvanceDialogue();
+                    AdvanceLinearStory();
                 }
             }
             else if (_autoMode)
@@ -1450,7 +833,7 @@ public partial class ShopView : Control
                 if (_autoWaitTimer >= hold)
                 {
                     _autoWaitTimer = 0f;
-                    _session.AdvanceDialogue();
+                    AdvanceLinearStory();
                 }
             }
         }
@@ -1464,7 +847,6 @@ public partial class ShopView : Control
     {
         if (!Visible || _session is null) return;
         if (IsOverlayBlockingInput?.Invoke() == true) return;
-        if (_dragController?.IsDragging == true) return;
 
         if (_isUiHidden)
         {
@@ -1477,33 +859,16 @@ public partial class ShopView : Control
             return;
         }
 
-        if (_hudTelemetryOpen && @event is InputEventMouseButton { Pressed: true } telemetryMb)
-        {
-            if (telemetryMb.ButtonIndex == MouseButton.Right)
-            {
-                SetHudTelemetryOpen(false);
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-
-            if (telemetryMb.ButtonIndex == MouseButton.Left &&
-                telemetryMb.GlobalPosition.Y <= 44f &&
-                !_hudTelemetryToggle.GetGlobalRect().HasPoint(telemetryMb.GlobalPosition) &&
-                !_hudTelemetryCard.GetGlobalRect().HasPoint(telemetryMb.GlobalPosition))
-            {
-                SetHudTelemetryOpen(false);
-            }
-        }
-
         if (_session.State.Phase == GamePhase.CustomerServe &&
             @event is InputEventMouseButton { Pressed: true } mb)
         {
-            if (mb.ButtonIndex == MouseButton.Right && IsStoryDialogueActive())
+            if (mb.ButtonIndex == MouseButton.Right)
             {
                 SetUiHidden(true);
                 GetViewport().SetInputAsHandled();
             }
-            else if (mb.ButtonIndex == MouseButton.WheelUp && IsStoryDialogueActive())
+            else if (mb.ButtonIndex == MouseButton.WheelUp &&
+                     _session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue)
             {
                 DisableAutoSkip();
                 OpenBacklogRequested?.Invoke();
@@ -1516,7 +881,6 @@ public partial class ShopView : Control
     {
         if (!Visible || _session is null || _isUiHidden) return;
         if (IsOverlayBlockingInput?.Invoke() == true) return;
-        if (_dragController?.IsDragging == true) return;
 
         if (_session.State.Phase == GamePhase.CustomerServe &&
             @event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
@@ -1530,7 +894,6 @@ public partial class ShopView : Control
     {
         if (!Visible || _session is null) return;
         if (IsOverlayBlockingInput?.Invoke() == true) return;
-        if (_dragController?.IsDragging == true) return;
 
         if (_isUiHidden)
         {
@@ -1553,34 +916,8 @@ public partial class ShopView : Control
 
         if (@event is InputEventKey { Pressed: true, Echo: false } keyEvent)
         {
-            if (_hudTelemetryOpen && keyEvent.Keycode == Key.Escape)
-            {
-                SetHudTelemetryOpen(false);
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-
             if (_session.State.Phase == GamePhase.CustomerServe)
             {
-                if (_session.ActiveDialogue is { Choices.Count: > 0 } dlg)
-                {
-                    int choiceIdx = keyEvent.Keycode switch
-                    {
-                        Key.Key1 or Key.Kp1 => 0,
-                        Key.Key2 or Key.Kp2 => 1,
-                        Key.Key3 or Key.Kp3 => 2,
-                        Key.Key4 or Key.Kp4 => 3,
-                        _ => -1
-                    };
-                    if (choiceIdx >= 0 && choiceIdx < dlg.Choices.Count && dlg.Choices[choiceIdx].IsAvailable)
-                    {
-                        if (_isTyping) FinishTypingCurrentLine();
-                        PickDialogueChoice(dlg.Choices[choiceIdx]);
-                        GetViewport().SetInputAsHandled();
-                        return;
-                    }
-                }
-
                 if (keyEvent.Keycode is Key.Space or Key.Enter or Key.KpEnter)
                 {
                     HandleDialogueClickOrAdvance();
@@ -1590,18 +927,8 @@ public partial class ShopView : Control
         }
     }
 
-    private bool IsStoryDialogueActive() =>
-        _session is not null &&
-        _session.State.Phase == GamePhase.CustomerServe &&
-        _session.State.CurrentVisit is { Kind: VisitKind.StoryDialogue } &&
-        _session.ActiveDialogue is not null;
-
     private void OnAvgWindowGuiInput(InputEvent @event)
     {
-        if (!Visible || _session is null || _isUiHidden) return;
-        if (IsOverlayBlockingInput?.Invoke() == true) return;
-        if (_dragController?.IsDragging == true) return;
-
         if (@event is InputEventMouseButton { Pressed: true } mb)
         {
             if (mb.ButtonIndex == MouseButton.Left)
@@ -1609,13 +936,13 @@ public partial class ShopView : Control
                 HandleDialogueClickOrAdvance();
                 AcceptEvent();
             }
-            else if (mb.ButtonIndex == MouseButton.WheelUp && IsStoryDialogueActive())
+            else if (mb.ButtonIndex == MouseButton.WheelUp)
             {
                 DisableAutoSkip();
                 OpenBacklogRequested?.Invoke();
                 AcceptEvent();
             }
-            else if (mb.ButtonIndex == MouseButton.Right && IsStoryDialogueActive())
+            else if (mb.ButtonIndex == MouseButton.Right)
             {
                 SetUiHidden(true);
                 AcceptEvent();
@@ -1631,11 +958,12 @@ public partial class ShopView : Control
             return;
         }
 
-        if (IsStoryDialogueActive() &&
-            _session.ActiveDialogue is { Choices.Count: 0 })
+        if (_session.State.Phase == GamePhase.CustomerServe &&
+            _session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue &&
+            _session.ActiveDialogue is not null)
         {
             _autoWaitTimer = 0f;
-            _session.AdvanceDialogue();
+            AdvanceLinearStory();
         }
     }
 
@@ -1661,44 +989,30 @@ public partial class ShopView : Control
     {
         _autoMode = enabled;
         _autoWaitTimer = 0f;
-        if (_autoBtn is not null)
-        {
-            _autoBtn.Active = enabled;
-        }
     }
 
     private void SetSkipMode(bool enabled)
     {
         _skipMode = enabled;
         _skipStepTimer = 0f;
-        if (_skipBtn is not null)
-        {
-            _skipBtn.Active = enabled;
-        }
     }
 
     private void SetUiHidden(bool hidden)
     {
         _isUiHidden = hidden;
-        if (hidden)
-        {
-            SetHudTelemetryOpen(false);
-            _dragController?.CancelDrag();
-        }
         if (_uiRoot is not null)
         {
             _uiRoot.Visible = !hidden;
         }
         if (_stageClipMask is not null)
         {
-            _stageClipMask.OffsetBottom = hidden ? 0 : -16;
+            _stageClipMask.OffsetBottom = 0;
         }
     }
 
     private void OnNotificationRaised(string message)
     {
         if (!IsInsideTree() || _toastPanel is null || string.IsNullOrWhiteSpace(message)) return;
-        if (message.StartsWith("婉拒", StringComparison.Ordinal)) Sfx.Play("paper", -10f);
 
         bool wrap = message.Length > 28;
         _toastLabel.AutowrapMode = wrap ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
@@ -1724,40 +1038,36 @@ public partial class ShopView : Control
         if (_session is null) return;
         var st = _session.State;
 
-        _dragController?.CancelDrag();
         SetUiHidden(false);
         RefreshTopHud(st);
         RefreshWallRack(st);
+        RefreshCounterButtons();
 
         ClearContainer(_tradeContent);
-        ClearContainer(_tradeActions);
         ClearContainer(_choiceList);
 
-        bool isStoryActive = st.Phase == GamePhase.CustomerServe &&
-            st.CurrentVisit is { Kind: VisitKind.StoryDialogue } &&
-            _session.ActiveDialogue is not null;
-        bool isTradeVisit = st.Phase == GamePhase.CustomerServe &&
-            st.CurrentVisit is not null &&
-            !isStoryActive;
-
-        if (!isTradeVisit || !string.Equals(_lastTradeVisitId, st.CurrentVisit!.VisitId, StringComparison.Ordinal))
-        {
-            ClearTradeFx();
-        }
-
-        _tradeTray.CustomMinimumSize = new Vector2(484, 0);
-        _tradeTray.OffsetLeft = -508;
-        _tradeTray.OffsetRight = -24;
-        _avgLayer.OffsetTop = isTradeVisit ? -124 : -236;
-        _toastAnchor.OffsetLeft = isTradeVisit ? 404 : 20;
-        _toastAnchor.OffsetRight = isTradeVisit ? -512 : -20;
+        bool isShopPurchase = st.Phase == GamePhase.CustomerServe &&
+            st.CurrentVisit is { Kind: VisitKind.TradeSellToShop, OfferItemId: not null };
+        float tradeWidth = 810;
+        _tradeTray.CustomMinimumSize = new Vector2(tradeWidth, 0);
+        _tradeTray.AnchorLeft = 0;
+        _tradeTray.AnchorRight = 0.67f;
+        _tradeTray.AnchorTop = 0.64f;
+        _tradeTray.OffsetLeft = 20;
+        _tradeTray.OffsetRight = -20;
+        _tradeTray.OffsetTop = 0;
+        _tradeTray.CustomMinimumSize = Vector2.Zero;
+        _tradeTray.Size = new Vector2(tradeWidth, 0);
+        _avgLayer.OffsetTop = 0;
+        UpdateDialogueGeometry();
+        _wallRack.Visible = true;
 
         if (st.Phase == GamePhase.MorningBriefing)
         {
             DisableAutoSkip();
-            ApplyTimeGrade(GamePhase.MorningBriefing);
+            _lightingVeil.Color = ShopTheme.MorningVeil;
             _characterStage.Visible = false;
-            _wallRack.Visible = false;
+            _wallRack.Visible = true;
             _tradeTray.Visible = false;
             _choiceOverlay.Visible = false;
             _avgLayer.Visible = false;
@@ -1766,36 +1076,27 @@ public partial class ShopView : Control
             _lastPortraitExpression = string.Empty;
             _lastPortraitTextureKey = string.Empty;
             var arrivals = st.TodayLedger.CompletedCommissionOutputs;
-            _morningArrivalsRow.Visible = arrivals.Count > 0;
-            _morningArrivals.Text = "到货 · " + string.Join("、", arrivals);
+            _morningArrivals.Visible = arrivals.Count > 0;
+            _morningArrivals.Text = "今晨到货  " + string.Join("、", arrivals);
         }
         else if (st.Phase == GamePhase.CustomerServe && st.CurrentVisit is not null)
         {
-            bool closingScene = st.CurrentVisit.ScheduledEventId is { } eventId && _session.Data.GetScheduledVisit(eventId)?.AtClosing == true;
-            ApplyTimeGrade(closingScene ? GamePhase.ClosingSettlement : GamePhase.CustomerServe);
+            _lightingVeil.Color = ShopTheme.ClearVeil;
             _morningDesk.Visible = false;
             _characterStage.Visible = true;
             _avgLayer.Visible = true;
 
             var v = st.CurrentVisit;
-            bool isStory = isStoryActive;
+            bool isStory = v.Kind == VisitKind.StoryDialogue && _session.ActiveDialogue is not null;
             bool hasChoices = isStory && _session.ActiveDialogue is { Choices.Count: > 0 };
             string nextPortraitKey = isStory && !string.IsNullOrWhiteSpace(_session.ActiveDialogue!.CurrentNode.PortraitKey)
                 ? _session.ActiveDialogue.CurrentNode.PortraitKey
                 : v.PortraitKey;
             bool switchingCharacter = !string.Equals(_lastPortraitKey, nextPortraitKey, StringComparison.Ordinal);
 
-            // Linear AVG lines center the character; branching choices step character to left stage;
-            // Trade visits center customer cleanly in the open window between Warehouse (400px) and Counter (776px)
-            _wallRack.Visible = !isStory;
-            if (!isStory)
-            {
-                UpdateRackFoldVisuals();
-                ScheduleRackLayoutUpdate();
-            }
-            _autoBtn.Visible = isStory;
-            _skipBtn.Visible = isStory;
-            float targetX = !isStory ? 363f : (hasChoices ? 136f : 415f);
+            // Linear AVG lines center the character; branching choices step character to left stage so choices never obscure faces
+            _wallRack.Visible = true;
+            float targetX = 190f;
             MoveCharacterStage(targetX, immediate: switchingCharacter);
 
             if (isStory && _session.ActiveDialogue is not null)
@@ -1807,19 +1108,17 @@ public partial class ShopView : Control
             {
                 DisableAutoSkip();
                 _choiceOverlay.Visible = false;
-                _tradeTray.Visible = true;
+                _tradeTray.Visible = false;
                 RenderTradeStage(v);
-                _tradeTray.ResetSize();
             }
         }
         else
         {
-            SetHudTelemetryOpen(false);
             _toastTween?.Kill();
             if (_toastPanel is not null) _toastPanel.Visible = false;
-            ApplyTimeGrade(GamePhase.ClosingSettlement);
+            _lightingVeil.Color = ShopTheme.DuskVeil;
             _characterStage.Visible = false;
-            _wallRack.Visible = false;
+            _wallRack.Visible = true;
             _morningDesk.Visible = false;
             _tradeTray.Visible = false;
             _choiceOverlay.Visible = false;
@@ -1827,448 +1126,60 @@ public partial class ShopView : Control
         }
     }
 
-    private static Texture2D? _lampGlowTexture;
-
-    private static Texture2D BuildLampGlowTexture()
-    {
-        if (_lampGlowTexture is not null) return _lampGlowTexture;
-        var gradient = new Gradient
-        {
-            Colors = new[]
-            {
-                new Color(1f, 0.72f, 0.40f, 0.62f),
-                new Color(1f, 0.66f, 0.34f, 0.18f),
-                new Color(1f, 0.62f, 0.30f, 0f)
-            },
-            Offsets = new[] { 0f, 0.42f, 1f }
-        };
-        _lampGlowTexture = new GradientTexture2D
-        {
-            Gradient = gradient,
-            Fill = GradientTexture2D.FillEnum.Radial,
-            FillFrom = new Vector2(0.5f, 0.5f),
-            FillTo = new Vector2(0.5f, 0f),
-            Width = 256,
-            Height = 256
-        };
-        return _lampGlowTexture;
-    }
-
-    /// <summary>
-    /// Time-of-day grade: morning is cool and airy, service is neutral, closing is amber under the lamp.
-    /// </summary>
-    private void ApplyTimeGrade(GamePhase phase)
-    {
-        switch (phase)
-        {
-            case GamePhase.MorningBriefing:
-                _lightingVeil.Color = new Color("DCE9F2");
-                _gradeAdd.Color = new Color(0.80f, 0.90f, 1.00f, 0.14f);
-                _lampGlow.Modulate = new Color(1f, 1f, 1f, 0f);
-                break;
-            case GamePhase.ClosingSettlement:
-                _lightingVeil.Color = new Color("D9A874");
-                _gradeAdd.Color = new Color(0.20f, 0.11f, 0.04f, 0.10f);
-                _lampGlow.Modulate = new Color(1f, 1f, 1f, 0.85f);
-                break;
-            default:
-                _lightingVeil.Color = Colors.White;
-                _gradeAdd.Color = new Color(0f, 0f, 0f, 0f);
-                _lampGlow.Modulate = new Color(1f, 1f, 1f, 0f);
-                break;
-        }
-    }
-
     private void RefreshTopHud(GameState st)
     {
         int util = _session.Data.Config.DailyUtilityCost;
-        int quota = _session.Data.Config.GetQuotaForDay(st.Day);
-        var today = st.TodayLedger;
-        int todayOut = today.PurchaseExpense + today.CommissionExpense;
-        int projected = st.Phase == GamePhase.ClosingSettlement ? st.Cash : st.Cash - util;
-
-        _dayLabel.Text = $"第 {st.Day} / {_session.Data.Config.TotalDays} 日";
+        _dayLabel.Text = $"第 {st.Day:00} 天";
+        _clock.SetCompletedCustomers(st.CurrentCustomerIndex);
         _cashLabel.Text = ShopTheme.FormatMoney(st.Cash);
-        _hudTelemetryLowCash = st.Cash < util;
-        UpdateHudTelemetryToggleColors();
-        UpdateHudTelemetryToggleWidth();
+        _cashLabel.AddThemeColorOverride("font_color", st.Cash < util ? new Color("E06B58") : ShopTheme.StageInkBrass);
 
-        if (_telemetryUtilityLabel is not null)
-        {
-            _telemetryUtilityLabel.Text = $"-¥{util}";
-            _telemetryUtilityLabel.AddThemeColorOverride("font_color", st.Cash < util ? ShopTheme.DangerInk : ShopTheme.InkSecondary);
-        }
-        if (_telemetryQuotaLabel is not null)
-        {
-            _telemetryQuotaLabel.Text = $"定额 {quota} 客 · 成交 {today.TradesCompleted} 笔";
-        }
-        if (_telemetryRevenueLabel is not null)
-        {
-            _telemetryRevenueLabel.Text = $"售 {ShopTheme.FormatInflow(today.SalesIncome)} · 支 {ShopTheme.FormatOutflow(todayOut)}";
-        }
-        if (_telemetryProjectedLabel is not null)
-        {
-            _telemetryProjectedLabel.Text = ShopTheme.FormatMoney(projected);
-            _telemetryProjectedLabel.AddThemeColorOverride("font_color", projected < 0 ? ShopTheme.DangerInk : ShopTheme.PineInk);
-        }
-
-        if (st.Phase == GamePhase.MorningBriefing)
-        {
-            _progressIcon.Kind = ShopIconKind.Morning;
-            _progressLabel.Text = $"定额 {_session.Data.Config.GetQuotaForDay(st.Day)} 客";
-        }
-        else if (st.Phase == GamePhase.CustomerServe && st.TodayQueue.Count > 0)
-        {
-            bool atClosing = st.CurrentVisit?.ScheduledEventId is { } id && _session.Data.GetScheduledVisit(id)?.AtClosing == true;
-            if (atClosing)
-            {
-                _progressIcon.Kind = ShopIconKind.Clock;
-                _progressLabel.Text = "打烊后";
-            }
-            else
-            {
-                int cur = Math.Min(st.CurrentCustomerIndex + 1, st.TodayQueue.Count);
-                _progressIcon.Kind = ShopIconKind.Customer;
-                _progressLabel.Text = $"{cur}/{st.TodayQueue.Count}";
-            }
-        }
-        else
-        {
-            _progressIcon.Kind = ShopIconKind.Clock;
-            _progressLabel.Text = "打烊";
-        }
-
-        int usedCells = _session.Economy.GetOccupiedCellCount(st);
-        int totalCells = _session.Economy.GetTotalCellCount(st);
         int activeComm = st.ActiveCommissions.Count(c => !c.Claimed);
-        int readyComm = _session.GetReadyToClaimCommissions().Count;
         bool canCraftAny = _session.Commissions
             .GetAvailableRecipes(st, _session.Data)
             .Any(r => _session.Commissions.CanStartCommission(st, _session.Data, r.Id).Success);
 
-        var mails = _session.PressAndMail.GetAvailableMails(st, _session.Data);
-        int unreadPaper = st.Story.ReadPaperDays.Contains(st.Day) ? 0 : 1;
-        int unreadMails = mails.Count(m => !st.Story.ReadMailIds.Contains(m.Id) ||
-                                           (!string.IsNullOrWhiteSpace(m.AttachedItemId) && !st.Story.ClaimedMailAttachments.Contains(m.Id)));
-        int unreadTotal = unreadPaper + unreadMails;
+        _commBtn.Text = activeComm > 0 ? $"委托 {activeComm}" : "委托";
+        _commDot.Visible = canCraftAny;
+        ShopTheme.StyleStageButton(_commBtn, hasNotice: canCraftAny || activeComm > 0, padH: 10, padV: 3, fontSize: 13);
+        WoodSurface.StyleButton(_commBtn, 22);
 
-        _invBtn.Count = usedCells;
-        _invBtn.HasNotice = st.CounterItem is not null;
-        _commBtn.Count = activeComm;
-        _commBtn.HasNotice = canCraftAny || activeComm > 0;
-        _commBtn.Active = _activeOverlay == OverlayMode.Commissions;
-
-        _paperBtn.Count = unreadTotal;
-        _paperBtn.HasNotice = unreadTotal > 0;
-        _paperBtn.Active = _activeOverlay == OverlayMode.PaperAndMail;
-        _paperBtn.Visible = st.Phase != GamePhase.MorningBriefing;
-        _ledgerBtn.Active = _activeOverlay == OverlayMode.Ledger;
-        _invBtn.Active = _activeOverlay == OverlayMode.Inventory;
-        if (st.Phase == GamePhase.MorningBriefing)
-        {
-            _morningDesk.Refresh(unreadPaper > 0, mails.Count, unreadMails);
-        }
     }
 
     private void RefreshWallRack(GameState st)
     {
-        ClearContainer(_rackCommFlow);
-        ClearContainer(_rackMemorialFlow);
-
-        int usedCells = _session.Economy.GetOccupiedCellCount(st);
-        int totalCells = _session.Economy.GetTotalCellCount(st);
-        _rackStockCountLabel.Text = $"{usedCells}/{totalCells} · {st.WarehouseItems.Count}件";
-        _rackStockCountLabel.AddThemeColorOverride(
-            "font_color",
-            usedCells >= totalCells ? ShopTheme.DangerInk : ShopTheme.StageInkMuted);
-
-        _pendingDeliveryBtn.Visible = st.PendingDeliveryItemIds.Count > 0;
-        if (_pendingDeliveryBtn.Visible)
+        // The local UI supports multiple counter items; the economy's single counter is transactional.
+        if (st.CounterItem is { } owned)
         {
-            _pendingDeliveryBtn.Text = $"+{st.PendingDeliveryItemIds.Count}";
-        }
-
-        _warehouseGrid.Refresh();
-        RefreshInspectorFromCurrentSelection();
-
-        var active = st.ActiveCommissions.Where(c => !c.Claimed).ToList();
-        _rackCommBox.Visible = active.Count > 0;
-        bool hasReadyComm = false;
-        if (active.Count > 0)
-        {
-            foreach (var comm in active)
+            var stored = _session.Economy.TryStoreCounterItemInWarehouse(st, _session.Data);
+            if (!stored.Success)
             {
-                var recipe = _session.Data.GetCommission(comm.RecipeId);
-                var outItem = recipe is not null ? _session.Data.GetItem(recipe.OutputItemId) : null;
-                int rem = Math.Max(0, comm.DueDay - st.Day);
-                bool ready = comm.DueDay <= st.Day;
-                if (ready) hasReadyComm = true;
-
-                var chipBtn = new Button
-                {
-                    Text = ready
-                        ? $"{outItem?.Name ?? recipe?.Title ?? comm.RecipeId} · 待领"
-                        : $"{outItem?.Name ?? recipe?.Title ?? comm.RecipeId} · 委托{rem}日",
-                    CustomMinimumSize = new Vector2(0, 32),
-                    FocusMode = FocusModeEnum.None
-                };
-                ShopTheme.StyleStageButton(chipBtn, active: ready, hasNotice: true, padH: 7, padV: 4, fontSize: 12);
-                chipBtn.AddThemeColorOverride("font_pressed_color", Colors.White);
-                chipBtn.Pressed += () => OpenCommissionsRequested?.Invoke();
-                _rackCommFlow.AddChild(chipBtn);
+                st.PendingDeliveryItemIds.Add(owned.ItemId);
+                st.CounterItem = null;
             }
         }
-        _rackCommToggle.Text = $"委托 ({active.Count})";
-        _rackCommNoticeDot.Visible = hasReadyComm;
-
-        var memorials = _session.GetMemorialItems();
-        _rackMemorialSection.Visible = memorials.Count > 0;
-        _rackMemorialToggle.Text = $"留念 ({memorials.Count})";
-        foreach (var entry in memorials)
+        if (!ReferenceEquals(_storage.Layout.State, st))
         {
-            var def = _session.Data.GetItem(entry.ItemId);
-            var name = def?.Name ?? entry.ItemId;
-            var icon = ShopTheme.MakeItemIconWidget(entry.ItemId, name, 28, isMemorial: true, onDarkSurface: true);
-            icon.Name = $"ShopMemorialTile_{entry.ItemId}";
-            icon.TooltipText = def is not null ? $"{def.Name} · 第 {entry.AcquiredDay} 日\n{def.Description}" : name;
-            icon.MouseDefaultCursorShape = CursorShape.PointingHand;
-            var capturedDef = def;
-            var capturedDay = entry.AcquiredDay;
-            icon.MouseEntered += () => SetMemorialInspectorContent(capturedDef, capturedDay);
-            icon.MouseExited += RefreshInspectorFromCurrentSelection;
-            icon.GuiInput += ev =>
-            {
-                if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
-                {
-                    SetMemorialInspectorContent(capturedDef, capturedDay);
-                    AcceptEvent();
-                }
-            };
-            _rackMemorialFlow.AddChild(icon);
+            _storage.Cancel();
+            _storage.Layout = new StorageLayout(st, _session.Data.GetItem);
         }
-
-        UpdateRackFoldVisuals();
-        ScheduleRackLayoutUpdate();
+        _storage.Layout.Sync();
+        _counterBoard.RefreshSize();
+        _cabinetBoard.RefreshSize();
+        int overflowCount = _storage.Layout.UnplacedEntries.Count(e => !e.IsOffer);
+        _overflowButton.Visible = overflowCount > 0;
+        _overflowButton.Text = $"待整理 {overflowCount}";
     }
 
-    private void ScheduleRackLayoutUpdate()
+    private void UpdateDialogueGeometry()
     {
-        if (IsInsideTree())
-        {
-            Callable.From(UpdateRackFoldVisuals).CallDeferred();
-        }
-    }
-
-    private void UpdateRackFoldVisuals()
-    {
-        if (_rackCommToggle is not null && _rackCommFlow is not null)
-        {
-            _rackCommFlow.Visible = _commExpanded;
-            _rackCommToggle.IconKind = _commExpanded ? ShopIconKind.ChevronDown : ShopIconKind.ChevronRight;
-            _rackCommToggle.TooltipText = _commExpanded ? "收起委托" : "展开进行中委托";
-        }
-        if (_rackMemorialToggle is not null && _rackMemorialFlow is not null)
-        {
-            _rackMemorialFlow.Visible = _memorialExpanded;
-            _rackMemorialToggle.IconKind = _memorialExpanded ? ShopIconKind.ChevronDown : ShopIconKind.ChevronRight;
-            _rackMemorialToggle.TooltipText = _memorialExpanded ? "收起留念库" : "展开留念库";
-        }
-        if (_rackDrawerScroll is not null && _rackDrawerBox is not null && _wallRack is not null)
-        {
-            bool hasSections = (_rackCommBox?.Visible ?? false) || (_rackMemorialSection?.Visible ?? false);
-            if (!hasSections)
-            {
-                _rackDrawerScroll.Visible = false;
-                _rackDrawerScroll.CustomMinimumSize = Vector2.Zero;
-                _rackDrawerScroll.VerticalScrollMode = ScrollContainer.ScrollMode.Disabled;
-                if (_rackDrawerPad is not null) _rackDrawerPad.AddThemeConstantOverride("margin_right", 0);
-            }
-            else
-            {
-                _rackDrawerScroll.Visible = true;
-                if (!_commExpanded && !_memorialExpanded)
-                {
-                    if (_rackDrawerPad is not null) _rackDrawerPad.AddThemeConstantOverride("margin_right", 0);
-                    _rackDrawerScroll.VerticalScrollMode = ScrollContainer.ScrollMode.Disabled;
-                    _rackDrawerScroll.CustomMinimumSize = Vector2.Zero;
-                }
-                else if (_wallRack.IsVisibleInTree())
-                {
-                    float viewportH = GetViewportRect().Size.Y;
-                    if (viewportH <= 0f) viewportH = 720f;
-                    // _wallRack top is 52f; _avgLayer top during trade visits is (viewportH - 124f); reserve >= 8px clearance (<= 588f at 720p).
-                    float maxRackH = MathF.Max(240f, viewportH - 184f);
-                    float scrollMinY = _rackDrawerScroll.GetCombinedMinimumSize().Y;
-                    float rackMinY = _wallRack.GetCombinedMinimumSize().Y;
-                    float chromeH = MathF.Max(0f, rackMinY - scrollMinY);
-                    float maxDrawerH = MathF.Max(32f, maxRackH - chromeH);
-                    float contentH = MathF.Max(0f, _rackDrawerBox.GetCombinedMinimumSize().Y);
-                    bool needsScroll = contentH > maxDrawerH;
-
-                    if (_rackDrawerPad is not null)
-                    {
-                        _rackDrawerPad.AddThemeConstantOverride("margin_right", needsScroll ? 6 : 0);
-                    }
-                    if (needsScroll)
-                    {
-                        contentH = MathF.Max(0f, _rackDrawerBox.GetCombinedMinimumSize().Y);
-                    }
-                    _rackDrawerScroll.VerticalScrollMode = needsScroll
-                        ? ScrollContainer.ScrollMode.Auto
-                        : ScrollContainer.ScrollMode.Disabled;
-                    _rackDrawerScroll.CustomMinimumSize = needsScroll
-                        ? new Vector2(0f, maxDrawerH)
-                        : Vector2.Zero;
-                }
-            }
-        }
-        if (_wallRack is not null && _warehouseGrid is not null)
-        {
-            float panelW = Math.Max(380f, _warehouseGrid.CustomMinimumSize.X + 24f);
-            _wallRack.CustomMinimumSize = new Vector2(panelW, 0);
-            _wallRack.ResetSize();
-        }
-    }
-
-    private void OnWarehouseItemHovered(WarehouseItem? item, ItemDef? def)
-    {
-        if (item is not null && def is not null)
-        {
-            SetInspectorContent(def, item.Width, item.Height);
-        }
-        else
-        {
-            RefreshInspectorFromCurrentSelection();
-        }
-    }
-
-    private void OnWarehouseItemSelected(WarehouseItem? item, ItemDef? def)
-    {
-        if (item is not null && def is not null)
-        {
-            SetInspectorContent(def, item.Width, item.Height);
-        }
-        else
-        {
-            SetInspectorContent(null, 0, 0);
-        }
-    }
-
-    private void OnCounterItemHovered(CounterItem? item, ItemDef? def)
-    {
-        if (item is not null && def is not null)
-        {
-            SetInspectorContent(def, item.Width, item.Height);
-        }
-        else
-        {
-            RefreshInspectorFromCurrentSelection();
-        }
-    }
-
-    private void RefreshInspectorFromCurrentSelection()
-    {
-        if (_session is null) return;
-        var selId = _warehouseGrid.SelectedInstanceId;
-        if (!string.IsNullOrEmpty(selId))
-        {
-            var item = _session.Economy.GetWarehouseItem(_session.State, selId);
-            var def = item is not null ? _session.Data.GetItem(item.ItemId) : null;
-            if (item is not null && def is not null)
-            {
-                SetInspectorContent(def, item.Width, item.Height);
-                return;
-            }
-        }
-        SetInspectorContent(null, 0, 0);
-    }
-
-    private void inspectBoxPlaceholderVisible(bool visible)
-    {
-        if (_inspectBox is null) return;
-        bool changed = _inspectBox.Visible != visible;
-        _inspectBox.Visible = visible;
-        if (changed)
-        {
-            UpdateRackFoldVisuals();
-            ScheduleRackLayoutUpdate();
-        }
-    }
-
-    private void SetInspectorContent(ItemDef? def, int width, int height)
-    {
-        if (_inspectNameLabel is null) return;
-        inspectBoxPlaceholderVisible(def is not null);
-        if (def is null)
-        {
-            inspectBoxPlaceholderVisible(false);
-            return;
-        }
-
-        _inspectNameLabel.Text = def.Name;
-        _inspectMetaLabel.Text = $"{width}×{height} · {CategoryLabel(def.Category)}";
-        _inspectPriceLabel.HorizontalAlignment = HorizontalAlignment.Right;
-        _inspectPriceLabel.Text = $"售 ¥{def.SellPrice}";
-    }
-
-    private void SetMemorialInspectorContent(ItemDef? def, int acquiredDay)
-    {
-        if (_inspectNameLabel is null || def is null) return;
-        inspectBoxPlaceholderVisible(true);
-        _inspectNameLabel.Text = def.Name;
-        _inspectMetaLabel.Text = $"第 {acquiredDay} 日";
-        _inspectPriceLabel.HorizontalAlignment = HorizontalAlignment.Left;
-        _inspectPriceLabel.Text = def.Description;
-    }
-
-    private void OnItemDroppedOnWarehouse(DragPayload payload, int cellX, int cellY)
-    {
-        if (_session is null) return;
-
-        if (payload.Source == DragSourceKind.Warehouse)
-        {
-            var existing = _session.Economy.GetWarehouseItem(_session.State, payload.InstanceId);
-            if (existing is not null && existing.X == cellX && existing.Y == cellY)
-            {
-                return;
-            }
-            _session.MoveWarehouseItem(payload.InstanceId, cellX, cellY);
-        }
-        else
-        {
-            _session.MoveCounterToWarehouse(cellX, cellY);
-        }
-    }
-
-    private void OnItemDroppedOnCounter(DragPayload payload)
-    {
-        if (_session is null || payload.Source == DragSourceKind.Counter) return;
-
-        if (_session.State.CounterItem is null)
-        {
-            _session.MoveWarehouseToCounter(payload.InstanceId);
-        }
-        else
-        {
-            var res = _session.SwapWarehouseAndCounter(payload.InstanceId);
-            if (!res.Success)
-            {
-                _counterSlot.PlayRejectShake(res.ErrorCode == ActionErrorCode.WarehouseFull ? "仓库已满" : null);
-            }
-        }
-    }
-
-    private void OnItemDroppedOnTrash(DragPayload payload)
-    {
-        if (_session is null) return;
-
-        var res = payload.Source == DragSourceKind.Warehouse
-            ? _session.DiscardWarehouseItem(payload.InstanceId)
-            : _session.DiscardCounterItem();
-        if (res.Success)
-        {
-            _trashBin.PlayDiscardFeedback();
-        }
+        if (_avgLayer is null || _dialogueLabel is null) return;
+        float height = Mathf.Ceil(ShopTheme.FontRegular.GetHeight(_dialogueFontSizePx) * 3
+            + _dialogueLineSpacingPx * 2 + 20);
+        _avgLayer.AnchorTop = 0.72f;
+        _avgLayer.AnchorBottom = 0.72f;
+        _avgLayer.OffsetTop = -height - 32;
+        _avgLayer.OffsetBottom = 0;
     }
 
     private void MoveCharacterStage(float targetX, bool immediate = false)
@@ -2322,7 +1233,9 @@ public partial class ShopView : Control
 
         if (tex is not null)
         {
-            _portraitTexture.Texture = tex;
+            var used = tex.GetImage().GetUsedRect();
+            _portraitTexture.Texture = used.HasArea() ? new AtlasTexture { Atlas = tex, Region = used } : tex;
+            AlignPortraitToFloor();
             _portraitTexture.Visible = true;
             _portraitFallback.Visible = false;
 
@@ -2394,7 +1307,7 @@ public partial class ShopView : Control
                 ? "代理店主"
                 : (string.Equals(node.Speaker, visit.DisplayName, StringComparison.Ordinal) ? visit.RoleTitle : ""));
 
-        bool linearCanAdvance = dlg.Choices.Count == 0;
+        bool linearCanAdvance = true;
         string ctcSymbol = string.IsNullOrWhiteSpace(node.NextNodeId) ? "▸" : "▼";
 
         SetAvgBoxContent(
@@ -2407,28 +1320,29 @@ public partial class ShopView : Control
             ctcSymbol: ctcSymbol,
             isNarration: isPureNarration);
 
-        if (dlg.Choices.Count > 0)
-        {
-            _choiceOverlay.Visible = true;
-            int estStackHeight = 0;
-            for (int i = 0; i < dlg.Choices.Count; i++)
-            {
-                var choice = dlg.Choices[i];
-                var clean = StripTrailingCostParenthetical(ShopTheme.NormalizeQuotes(choice.Definition.Text));
-                int estLines = Math.Max(1, (clean.Length + 25) / 26);
-                estStackHeight += 22 + estLines * 22 + (i > 0 ? 8 : 0);
-                _choiceList.AddChild(BuildAvgChoiceBanner(choice, i + 1));
-            }
+        _choiceOverlay.Visible = false;
+    }
 
-            bool needsScroll = dlg.Choices.Count > 4 || estStackHeight > 352;
-            _choiceScroll.VerticalScrollMode = needsScroll
-                ? ScrollContainer.ScrollMode.Auto
-                : ScrollContainer.ScrollMode.Disabled;
-            _choiceScroll.CustomMinimumSize = needsScroll ? new Vector2(0, 360) : Vector2.Zero;
-        }
+    private void AlignPortraitToFloor()
+    {
+        if (_portraitTexture.Texture is null) return;
+        var textureSize = _portraitTexture.Texture.GetSize();
+        float bottom = _stageClipMask.Size.Y - _characterStage.Position.Y;
+        float scale = Mathf.Min(450 / textureSize.X, bottom / textureSize.Y);
+        var size = textureSize * scale;
+        _portraitTexture.SetAnchorsAndOffsetsPreset(LayoutPreset.TopLeft);
+        _portraitTexture.Position = new Vector2((450 - size.X) / 2, bottom - size.Y);
+        _portraitTexture.Size = size;
+    }
+
+    private void AdvanceLinearStory()
+    {
+        if (_session.ActiveDialogue is not { } dialogue) return;
+        if (dialogue.Choices.Count == 0) _session.AdvanceDialogue();
         else
         {
-            _choiceOverlay.Visible = false;
+            var next = dialogue.Choices.FirstOrDefault(choice => choice.IsAvailable);
+            if (next is not null) PickDialogueChoice(next);
         }
     }
 
@@ -2454,11 +1368,12 @@ public partial class ShopView : Control
             FocusMode = FocusModeEnum.None,
             MouseDefaultCursorShape = choice.IsAvailable ? CursorShape.PointingHand : CursorShape.Arrow
         };
-        btn.AddThemeStyleboxOverride("normal", MakeChoiceBox(ShopTheme.StageBg, ShopTheme.StageRuleStrong));
-        btn.AddThemeStyleboxOverride("hover", MakeChoiceBox(ShopTheme.StageHover, ShopTheme.StageInkBrass));
-        btn.AddThemeStyleboxOverride("pressed", MakeChoiceBox(ShopTheme.StampRedPressed, ShopTheme.StageInkBrass));
-        btn.AddThemeStyleboxOverride("focus", MakeChoiceBox(ShopTheme.StageHover, ShopTheme.StageInkBrass));
-        btn.AddThemeStyleboxOverride("disabled", MakeChoiceBox(ShopTheme.StageDisabled, ShopTheme.StageRule));
+        btn.AddThemeStyleboxOverride("normal", ShopTheme.MakeBox(ShopTheme.StageBg, ShopTheme.StageRuleStrong, ShopTheme.RadiusSmall, 0, 0, 1));
+        btn.AddThemeStyleboxOverride("hover", ShopTheme.MakeBox(ShopTheme.StageHover, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 0, 0, 1));
+        btn.AddThemeStyleboxOverride("pressed", ShopTheme.MakeBox(ShopTheme.StampRedPressed, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 0, 0, 1));
+        btn.AddThemeStyleboxOverride("focus", ShopTheme.MakeBox(ShopTheme.StageHover, ShopTheme.StageInkBrass, ShopTheme.RadiusSmall, 0, 0, 1));
+        btn.AddThemeStyleboxOverride("disabled", ShopTheme.MakeBox(ShopTheme.StageDisabled, ShopTheme.StageRule, ShopTheme.RadiusSmall, 0, 0, 1));
+        WoodSurface.StyleButton(btn, 16);
         btn.Pressed += () => PickDialogueChoice(choice);
         wrapper.AddChild(btn);
 
@@ -2480,16 +1395,16 @@ public partial class ShopView : Control
         row.AddThemeConstantOverride("separation", 10);
         margin.AddChild(row);
 
-        var numColor = choice.IsAvailable ? ShopTheme.StageInkBrass : ShopTheme.InkMuted;
-        var textColor = choice.IsAvailable ? ShopTheme.StageInk : ShopTheme.InkMuted;
+        var numColor = choice.IsAvailable ? ShopTheme.StageInkBrass : new Color("8F7E6D");
+        var textColor = choice.IsAvailable ? ShopTheme.StageInk : new Color("AD9C8B");
 
-        var numLbl = ShopTheme.MakeHeading($"{displayNumber}.", 16, numColor, ShopTheme.DialogueFontMedium);
+        var numLbl = ShopTheme.MakeHeading($"{displayNumber}.", 16, numColor);
         numLbl.CustomMinimumSize = new Vector2(22, 0);
         numLbl.SizeFlagsVertical = SizeFlags.ShrinkBegin;
         numLbl.MouseFilter = MouseFilterEnum.Ignore;
         row.AddChild(numLbl);
 
-        var txtLbl = ShopTheme.MakeLabel(cleanText, 16, textColor, ShopTheme.DialogueFontRegular);
+        var txtLbl = ShopTheme.MakeLabel(cleanText, 16, textColor);
         txtLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         txtLbl.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         txtLbl.SizeFlagsVertical = SizeFlags.ShrinkBegin;
@@ -2497,11 +1412,10 @@ public partial class ShopView : Control
         txtLbl.MouseFilter = MouseFilterEnum.Ignore;
         row.AddChild(txtLbl);
 
-        Label? tagLbl = null;
         if (!string.IsNullOrWhiteSpace(rightTag))
         {
-            var tagColor = choice.IsAvailable ? ShopTheme.StageInkBrass : ShopTheme.DangerInk;
-            tagLbl = ShopTheme.MakeHeading(rightTag, 14, tagColor, ShopTheme.DialogueFontMedium);
+            var tagColor = choice.IsAvailable ? ShopTheme.StageInkBrass : new Color("C99B84");
+            var tagLbl = ShopTheme.MakeHeading(rightTag, 14, tagColor);
             tagLbl.HorizontalAlignment = HorizontalAlignment.Right;
             tagLbl.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
             tagLbl.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -2511,56 +1425,18 @@ public partial class ShopView : Control
 
         if (choice.IsAvailable)
         {
-            bool isHovered = false;
-            bool isPressed = false;
-            void UpdateChoiceColors()
-            {
-                if (isPressed && isHovered)
-                {
-                    numLbl.AddThemeColorOverride("font_color", Colors.White);
-                    txtLbl.AddThemeColorOverride("font_color", Colors.White);
-                    tagLbl?.AddThemeColorOverride("font_color", Colors.White);
-                }
-                else if (isHovered)
-                {
-                    numLbl.AddThemeColorOverride("font_color", ShopTheme.InkSecondary);
-                    txtLbl.AddThemeColorOverride("font_color", ShopTheme.StageInk);
-                    tagLbl?.AddThemeColorOverride("font_color", ShopTheme.InkSecondary);
-                }
-                else
-                {
-                    numLbl.AddThemeColorOverride("font_color", ShopTheme.StageInkBrass);
-                    txtLbl.AddThemeColorOverride("font_color", ShopTheme.StageInk);
-                    tagLbl?.AddThemeColorOverride("font_color", ShopTheme.StageInkBrass);
-                }
-            }
-
-            btn.MouseEntered += () => { isHovered = true; UpdateChoiceColors(); };
-            btn.MouseExited += () => { isHovered = false; UpdateChoiceColors(); };
-            btn.ButtonDown += () => { isPressed = true; UpdateChoiceColors(); };
-            btn.ButtonUp += () => { isPressed = false; UpdateChoiceColors(); };
+            btn.MouseEntered += () => txtLbl.AddThemeColorOverride("font_color", Colors.White);
+            btn.MouseExited += () => txtLbl.AddThemeColorOverride("font_color", ShopTheme.StageInk);
         }
 
         return wrapper;
     }
 
-    private static StyleBoxFlat MakeChoiceBox(Color bg, Color border)
-    {
-        var box = ShopTheme.MakeBox(bg, border, ShopTheme.RadiusSmall, 0, 0, 1);
-        box.ShadowColor = new Color(0f, 0f, 0f, 0.26f);
-        box.ShadowSize = 6;
-        box.ShadowOffset = new Vector2(0, 2);
-        return box;
-    }
-
-    private string FormatChoiceEffectTag(EvaluatedChoice choice)
+    private static string FormatChoiceEffectTag(EvaluatedChoice choice)
     {
         int cashDelta = choice.Definition.Actions
             .Where(a => a.Type == DialogueActionType.AdjustCash)
             .Sum(a => a.Amount);
-        cashDelta -= choice.Definition.Actions
-            .Where(a => a.Type == DialogueActionType.StartCommission)
-            .Sum(a => _session.Data.GetCommission(a.Target)?.Fee ?? 0);
         return cashDelta != 0 ? ShopTheme.FormatSignedMoney(cashDelta) : string.Empty;
     }
 
@@ -2626,12 +1502,91 @@ public partial class ShopView : Control
 
     private void RenderTradeStage(CustomerVisit visit)
     {
-        if (!string.Equals(_lastTradeVisitId, visit.VisitId, StringComparison.Ordinal))
-        {
-            _lastTradeVisitId = visit.VisitId;
-            _tradeDetailExpanded = false;
-        }
+        UpdateCharacterSprite(visit.PortraitKey, "neutral", visit.PortraitKey,
+            string.IsNullOrEmpty(visit.DisplayName) ? "客" : visit.DisplayName[..1], false, $"trade|{visit.VisitId}");
+        SetAvgBoxContent(visit.DisplayName, visit.RoleTitle, false,
+            ShopTheme.QuoteSpeech(visit.GetGreeting()), $"trade_greet|{visit.VisitId}", false, "");
+    }
 
+    private void RefreshCounterButtons()
+    {
+        var state = _session.State;
+        var visit = state.Phase == GamePhase.CustomerServe ? state.CurrentVisit : null;
+        _tradeButton.Disabled = state.Phase is not (GamePhase.MorningBriefing or GamePhase.CustomerServe);
+        _declineButton.Disabled = visit is null || visit.Kind == VisitKind.StoryDialogue;
+        _tradeButton.TooltipText = "";
+        _tradeButton.Text = "交易";
+        _tradeButton.AddThemeFontSizeOverride("font_size", 14);
+        if (visit is null) return;
+        if (visit.Kind == VisitKind.TradeSellToShop && visit.OfferItemId is { } offeredId)
+        {
+            var item = _session.Data.GetItem(offeredId);
+            _tradeButton.Disabled = item is null || state.Cash < item.BuyPrice || !_storage.Layout.CanReceive(offeredId);
+            _tradeButton.TooltipText = item is null ? "" : $"收购 {item.Name} · ¥{item.BuyPrice}";
+            if (item is not null) _tradeButton.Text = $"交易（-{item.BuyPrice} 元）";
+        }
+        else if (visit.Kind == VisitKind.TradeBuyFromShop && visit.RequestItemId is { } requestedId)
+        {
+            var item = _session.Data.GetItem(requestedId);
+            _tradeButton.Disabled = _storage.Layout.GetMatchingCounterSale(visit) is null;
+            _tradeButton.TooltipText = item is null ? "" : $"售出 {item.Name} · ¥{item.SellPrice}";
+            if (item is not null) _tradeButton.Text = $"交易（+{item.SellPrice} 元）";
+        }
+        else if (visit.Kind == VisitKind.TradeBuyCategoryFromShop && visit.RequestCategory.HasValue)
+        {
+            var sale = _storage.Layout.GetMatchingCounterSale(visit);
+            _tradeButton.Disabled = sale is null;
+            if (sale is not null && _session.Data.GetItem(sale.ItemId) is { } item)
+                _tradeButton.Text = $"交易（+{item.SellPrice} 元）";
+        }
+        else if (visit.Kind == VisitKind.StoryDialogue && _session.ActiveDialogue is { } dialogue)
+        {
+            // Continue uses the first available story route; quote that exact route's cash change.
+            var next = dialogue.Choices.FirstOrDefault(choice => choice.IsAvailable);
+            if (next is not null)
+            {
+                int delta = next.Definition.Actions
+                    .Where(action => action.Type == DialogueActionType.AdjustCash)
+                    .Sum(action => action.Amount);
+                if (delta != 0)
+                    _tradeButton.Text = $"交易（{(delta > 0 ? "+" : "-")}{Math.Abs(delta)} 元）";
+            }
+        }
+    }
+
+    private void AcceptCounterTrade()
+    {
+        if (_session.State.CurrentVisit is { Kind: VisitKind.TradeBuyFromShop or VisitKind.TradeBuyCategoryFromShop } buyingVisit)
+        {
+            var sale = _storage.Layout.GetMatchingCounterSale(buyingVisit);
+            if (sale is null) { RefreshCounterButtons(); return; }
+            // Inventory units are indexed: move the final unit's placement into the sold unit's key
+            // so the item physically taken off the counter is the one that disappears.
+            string lastKey = $"{sale.ItemId}#{_session.State.Inventory[sale.ItemId] - 1}";
+            var saved = _session.State.StoragePlacements.ToDictionary(p => p.Key, p => p.Value.Copy());
+            if (lastKey != sale.Key && _session.State.StoragePlacements.TryGetValue(lastKey, out var last))
+                _session.State.StoragePlacements[sale.Key] = last.Copy();
+            _session.State.StoragePlacements.Remove(lastKey);
+            var sold = _session.AcceptCurrentTrade(sale.ItemId);
+            if (!sold.Success) _session.State.StoragePlacements = saved;
+            RefreshWallRack(_session.State);
+            RefreshCounterButtons();
+            return;
+        }
+        string? offeredId = _session.State.CurrentVisit is { Kind: VisitKind.TradeSellToShop } visit
+            ? visit.OfferItemId : null;
+        var offer = _storage.Layout.Entries.FirstOrDefault(e => e.IsOffer);
+        var place = offer is not null ? _session.State.StoragePlacements[offer.Key].Copy() : null;
+        int ordinal = offeredId is null ? 0 : _session.State.Inventory.GetValueOrDefault(offeredId);
+        string? acquiredKey = offeredId is null ? null : $"{offeredId}#{ordinal}";
+        if (acquiredKey is not null && place is not null) _session.State.StoragePlacements[acquiredKey] = place;
+        var result = _session.AcceptCurrentTrade();
+        if (!result.Success && acquiredKey is not null) _session.State.StoragePlacements.Remove(acquiredKey);
+        RefreshWallRack(_session.State);
+    }
+
+    private void RenderTradeStageLegacy(CustomerVisit visit)
+    {
         var glyph = string.IsNullOrEmpty(visit.DisplayName) ? "客" : visit.DisplayName[..1];
         UpdateCharacterSprite(
             visit.PortraitKey,
@@ -2650,64 +1605,69 @@ public partial class ShopView : Control
             allowsClickAdvance: false,
             ctcSymbol: "");
 
-        var st = _session.State;
-
+        // Single-surface Counter Appraisal & Trade Slip (no nested card-inside-card)
         if (visit.Kind == VisitKind.TradeSellToShop && visit.OfferItemId is not null)
         {
             var item = _session.Data.GetItem(visit.OfferItemId);
             if (item is not null)
             {
-                int stock = _session.Economy.GetItemCount(st, item.Id);
-                bool counterOccupied = st.CounterItem is not null;
-                bool canAfford = st.Cash >= item.BuyPrice;
-                bool canBuy = canAfford && (!counterOccupied || CanStoreCounterInWarehouse());
+                int stock = _session.Economy.GetItemCount(_session.State, item.Id);
+                int margin = item.SellPrice - item.BuyPrice;
+                bool canAfford = _session.State.Cash >= item.BuyPrice;
 
-                _warehouseGrid.SetRequestedHighlight(null, null);
-                _counterSlot.Refresh(CounterMatchStatus.NotSellingVisit, isBuyingVisit: true);
+                var showcase = new HBoxContainer();
+                showcase.AddThemeConstantOverride("separation", 20);
+                _tradeContent.AddChild(showcase);
 
-                var detailToggle = AddTradeSlipHeader(_tradeContent, ShopIconKind.ArrowIn, "顾客出售", hasDetailToggle: true);
-                AddCompactTradeItemRow(
-                    _tradeContent,
-                    item,
-                    pricePrefix: "收购",
-                    primaryPrice: $"¥{item.BuyPrice}",
-                    primaryColor: canAfford ? ShopTheme.Ink : ShopTheme.DangerInk);
-                var drawer = BuildTradeDetailDrawer(item, stock);
-                _tradeContent.AddChild(drawer);
-                WireTradeDetailToggle(detailToggle, drawer);
+                var itemArt = ShopTheme.MakeItemIconWidget(item.Id, item.Name, 168, item.IsMemorial);
+                itemArt.TooltipText = item.Description;
+                showcase.AddChild(itemArt);
 
-                var buyBtn = ShopIcons.CreateActionButton(
-                    ShopIconKind.ArrowIn,
-                    counterOccupied
-                        ? "收进仓库"
-                        : !canAfford
-                            ? "现金不足"
-                            : $"收下 -¥{item.BuyPrice}",
-                    "TradePrimaryButton",
-                    stamp: true,
-                    padH: 16,
-                    padV: 8,
-                    fontSize: 15,
-                    minHeight: 42,
-                    iconSize: 16f);
-                buyBtn.Disabled = !canBuy;
-                buyBtn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-                buyBtn.Pressed += OnBuyFromCustomerPressed;
-                _tradeActions.AddChild(buyBtn);
+                var info = new VBoxContainer
+                {
+                    SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                    SizeFlagsVertical = SizeFlags.ShrinkCenter
+                };
+                info.AddThemeConstantOverride("separation", 8);
+                showcase.AddChild(info);
 
-                var declineBtn = ShopIcons.CreateActionButton(
-                    ShopIconKind.Close,
-                    "婉拒",
-                    "TradeDeclineButton",
-                    paper: true,
-                    padH: 14,
-                    padV: 8,
-                    fontSize: 15,
-                    minWidth: 108,
-                    minHeight: 42,
-                    iconSize: 14f);
+                info.AddChild(ShopTheme.MakeHeading(item.Name, 24, ShopTheme.Ink));
+
+                var priceRow = new HBoxContainer();
+                priceRow.AddThemeConstantOverride("separation", 8);
+                var priceLabel = ShopTheme.MakeLabel("收购价", 14, ShopTheme.InkSecondary);
+                priceLabel.VerticalAlignment = VerticalAlignment.Center;
+                priceRow.AddChild(priceLabel);
+                priceRow.AddChild(ShopTheme.MakeHeading($"¥{item.BuyPrice}", 30, canAfford ? ShopTheme.Ink : ShopTheme.DangerInk));
+                info.AddChild(priceRow);
+                info.AddChild(ShopTheme.MakeLabel($"转售 ¥{item.SellPrice}  ·  毛利 {ShopTheme.FormatSignedMoney(margin)}", 15, ShopTheme.InkSecondary));
+                info.AddChild(ShopTheme.MakeLabel($"库存 {stock} 件", 14, ShopTheme.InkMuted));
+
+                _tradeContent.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRule, 1));
+
+                var actions = new HBoxContainer();
+                actions.AddThemeConstantOverride("separation", 10);
+                _tradeContent.AddChild(actions);
+
+                var buyBtn = new Button
+                {
+                    Text = canAfford ? "收下" : "现金不足",
+                    Disabled = !canAfford,
+                    CustomMinimumSize = new Vector2(0, 42),
+                    SizeFlagsHorizontal = SizeFlags.ExpandFill
+                };
+                ShopTheme.StyleStampButton(buyBtn, 16, 8, 15);
+                buyBtn.Pressed += () => _session.AcceptCurrentTrade();
+                actions.AddChild(buyBtn);
+
+                var declineBtn = new Button
+                {
+                    Text = "婉拒",
+                    CustomMinimumSize = new Vector2(116, 42)
+                };
+                ShopTheme.StylePaperButton(declineBtn, 14, 8, 15);
                 declineBtn.Pressed += () => _session.DeclineCurrentTrade();
-                _tradeActions.AddChild(declineBtn);
+                actions.AddChild(declineBtn);
             }
         }
         else if (visit.Kind == VisitKind.TradeBuyFromShop && visit.RequestItemId is not null)
@@ -2715,377 +1675,147 @@ public partial class ShopView : Control
             var item = _session.Data.GetItem(visit.RequestItemId);
             if (item is not null)
             {
-                int stock = _session.Economy.GetItemCount(st, item.Id);
-                var match = _session.CheckCounterForCurrentVisit();
+                int stock = _session.Economy.GetItemCount(_session.State, item.Id);
+                int margin = item.SellPrice - item.BuyPrice;
 
-                _warehouseGrid.SetRequestedHighlight(item.Id, null);
-                _counterSlot.Refresh(match, isBuyingVisit: false);
-
-                var detailToggle = AddTradeSlipHeader(_tradeContent, ShopIconKind.ArrowOut, "顾客求购", hasDetailToggle: true);
-                AddCompactTradeItemRow(
+                AddTradeSlipHeader(_tradeContent, "顾客求购", CategoryLabel(item.Category));
+                AddTradeObjectShowcase(_tradeContent, item);
+                _tradeContent.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRule, 1));
+                AddTabularMetricRow(
                     _tradeContent,
-                    item,
-                    pricePrefix: "售价",
-                    primaryPrice: $"¥{item.SellPrice}",
-                    primaryColor: ShopTheme.PineInk);
-                var drawer = BuildTradeDetailDrawer(item, stock);
-                _tradeContent.AddChild(drawer);
-                WireTradeDetailToggle(detailToggle, drawer);
+                    ("售价", $"¥{item.SellPrice}", ShopTheme.Ink, 26),
+                    ("收购原价", $"¥{item.BuyPrice} · 毛利 +¥{margin}", ShopTheme.InkSecondary, 15),
+                    ("货架现存", $"{stock} 件", stock > 0 ? ShopTheme.Ink : ShopTheme.DangerInk, 15));
+                _tradeContent.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRule, 1));
 
-                bool noStock = stock <= 0 && match == CounterMatchStatus.Empty;
-                var sellBtn = ShopIcons.CreateActionButton(
-                    ShopIconKind.ArrowOut,
-                    match == CounterMatchStatus.Matched ? $"出售 +¥{item.SellPrice}" : "出售",
-                    "TradePrimaryButton",
-                    stamp: match != CounterMatchStatus.Mismatched,
-                    paper: match == CounterMatchStatus.Mismatched,
-                    padH: 16,
-                    padV: 8,
-                    fontSize: 15,
-                    minHeight: 42,
-                    iconSize: 16f);
-                sellBtn.Disabled = match == CounterMatchStatus.Empty;
-                sellBtn.Visible = !noStock;
-                sellBtn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-                sellBtn.Pressed += OnSellCounterPressed;
-                _tradeActions.AddChild(sellBtn);
+                var actions = new HBoxContainer();
+                actions.AddThemeConstantOverride("separation", 10);
+                _tradeContent.AddChild(actions);
 
-                var declineBtn = ShopIcons.CreateActionButton(
-                    ShopIconKind.Close,
-                    "告知缺货",
-                    "TradeDeclineButton",
-                    paper: true,
-                    padH: 14,
-                    padV: 8,
-                    fontSize: 15,
-                    minWidth: 118,
-                    minHeight: 42,
-                    iconSize: 14f);
+                var sellBtn = new Button
+                {
+                    Text = stock > 0 ? $"售出  +¥{item.SellPrice}" : "货架缺货",
+                    Disabled = stock <= 0,
+                    CustomMinimumSize = new Vector2(0, 42),
+                    SizeFlagsHorizontal = SizeFlags.ExpandFill
+                };
+                ShopTheme.StyleStampButton(sellBtn, 16, 8, 15);
+                sellBtn.Pressed += () => _session.AcceptCurrentTrade();
+                actions.AddChild(sellBtn);
+
+                var declineBtn = new Button
+                {
+                    Text = stock > 0 ? "留货不卖" : "告知缺货",
+                    CustomMinimumSize = new Vector2(124, 42)
+                };
+                ShopTheme.StylePaperButton(declineBtn, 14, 8, 15);
                 declineBtn.Pressed += () => _session.DeclineCurrentTrade();
-                _tradeActions.AddChild(declineBtn);
+                actions.AddChild(declineBtn);
             }
         }
         else if (visit.Kind == VisitKind.TradeBuyCategoryFromShop && visit.RequestCategory.HasValue)
         {
             var cat = visit.RequestCategory.Value;
-            var sellable = _session.Economy.GetSellableItemsInCategory(st, _session.Data, cat);
-            var match = _session.CheckCounterForCurrentVisit();
-            var counterDef = st.CounterItem is not null ? _session.Data.GetItem(st.CounterItem.ItemId) : null;
-            bool hasDetails = sellable.Count > 0 || counterDef is not null;
+            var sellable = _session.Economy.GetSellableItemsInCategory(_session.State, _session.Data, cat);
 
-            _warehouseGrid.SetRequestedHighlight(null, cat);
-            _counterSlot.Refresh(match, isBuyingVisit: false);
+            AddTradeSlipHeader(_tradeContent, "定向淘货", CategoryLabel(cat));
 
-            var detailToggle = AddTradeSlipHeader(_tradeContent, ShopIconKind.ArrowOut, "定向求购", hasDetailToggle: hasDetails);
-
-            var catRow = new HBoxContainer();
-            catRow.AddThemeConstantOverride("separation", 10);
-            _tradeContent.AddChild(catRow);
-
-            var catInfo = new VBoxContainer
+            if (sellable.Count == 0)
             {
-                SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                SizeFlagsVertical = SizeFlags.ShrinkCenter
-            };
-            catInfo.AddThemeConstantOverride("separation", 4);
-            catRow.AddChild(catInfo);
-
-            catInfo.AddChild(ShopTheme.MakeHeading(CategoryLabel(cat), 20, ShopTheme.Ink));
-            catInfo.AddChild(ShopTheme.MakeLabel(
-                sellable.Count > 0 ? $"可售 {sellable.Count} 类" : "暂无现货",
-                14,
-                sellable.Count > 0 ? ShopTheme.PineInk : ShopTheme.InkMuted));
-
-            if (sellable.Count > 0)
+                var emptyLbl = ShopTheme.MakeLabel($"货架暂无「{CategoryLabel(cat)}」可售。", 15, ShopTheme.InkMuted);
+                emptyLbl.HorizontalAlignment = HorizontalAlignment.Center;
+                _tradeContent.AddChild(new Control { CustomMinimumSize = new Vector2(0, 12) });
+                _tradeContent.AddChild(emptyLbl);
+                _tradeContent.AddChild(new Control { CustomMinimumSize = new Vector2(0, 12) });
+                _tradeContent.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRule, 1));
+            }
+            else
             {
-                var icons = new HBoxContainer
+                VBoxContainer listTarget = _tradeContent;
+                if (sellable.Count > 3)
                 {
-                    SizeFlagsVertical = SizeFlags.ShrinkCenter
-                };
-                icons.AddThemeConstantOverride("separation", 6);
-                catRow.AddChild(icons);
+                    var catScroll = new ScrollContainer
+                    {
+                        CustomMinimumSize = new Vector2(0, 210),
+                        HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+                    };
+                    _tradeContent.AddChild(catScroll);
+                    listTarget = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+                    listTarget.AddThemeConstantOverride("separation", 0);
+                    catScroll.AddChild(listTarget);
+                }
 
-                foreach (var sItem in sellable.Take(4))
+                foreach (var item in sellable)
                 {
-                    int qty = _session.Economy.GetItemCount(st, sItem.Id);
-                    var icon = ShopTheme.MakeItemIconWidget(sItem.Id, sItem.Name, 44, sItem.IsMemorial, qty);
-                    icon.TooltipText = $"{sItem.Name} · {sItem.GridWidth}×{sItem.GridHeight}\n售 ¥{sItem.SellPrice}";
-                    icons.AddChild(icon);
+                    int qty = _session.Economy.GetItemCount(_session.State, item.Id);
+                    int margin = item.SellPrice - item.BuyPrice;
+
+                    var rowWrap = new PanelContainer();
+                    rowWrap.AddThemeStyleboxOverride(
+                        "panel",
+                        ShopTheme.MakeBottomBorderBox(Colors.Transparent, ShopTheme.PaperRule, 2, 10, 1));
+                    listTarget.AddChild(rowWrap);
+
+                    var row = new HBoxContainer();
+                    row.AddThemeConstantOverride("separation", 12);
+                    rowWrap.AddChild(row);
+
+                    row.AddChild(ShopTheme.MakeItemIconWidget(item.Id, item.Name, 42, item.IsMemorial, qty));
+
+                    var col = new VBoxContainer
+                    {
+                        SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                        SizeFlagsVertical = SizeFlags.ShrinkCenter
+                    };
+                    col.AddThemeConstantOverride("separation", 2);
+                    row.AddChild(col);
+
+                    col.AddChild(ShopTheme.MakeHeading(item.Name, 16, ShopTheme.Ink));
+                    col.AddChild(ShopTheme.MakeLabel($"进 ¥{item.BuyPrice}  ·  毛利 +¥{margin}", 13, ShopTheme.InkMuted));
+
+                    var sellBtn = new Button
+                    {
+                        Text = $"售出  +¥{item.SellPrice}",
+                        CustomMinimumSize = new Vector2(114, 36),
+                        SizeFlagsVertical = SizeFlags.ShrinkCenter
+                    };
+                    ShopTheme.StyleStampButton(sellBtn, 12, 5, 14);
+                    var itemId = item.Id;
+                    sellBtn.Pressed += () => _session.AcceptCurrentTrade(itemId);
+                    row.AddChild(sellBtn);
                 }
             }
 
-            if (hasDetails)
+            var passBtn = new Button
             {
-                var drawer = BuildCategoryDetailDrawer(st, sellable, counterDef);
-                _tradeContent.AddChild(drawer);
-                WireTradeDetailToggle(detailToggle, drawer);
-            }
-
-            var sellBtn = ShopIcons.CreateActionButton(
-                ShopIconKind.ArrowOut,
-                match == CounterMatchStatus.Matched && counterDef is not null
-                    ? $"出售 +¥{counterDef.SellPrice}"
-                    : "出售",
-                "TradePrimaryButton",
-                stamp: match != CounterMatchStatus.Mismatched,
-                paper: match == CounterMatchStatus.Mismatched,
-                padH: 16,
-                padV: 8,
-                fontSize: 15,
-                minHeight: 42,
-                iconSize: 16f);
-            sellBtn.Disabled = match == CounterMatchStatus.Empty;
-            sellBtn.Visible = sellable.Count > 0 || match != CounterMatchStatus.Empty;
-            sellBtn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            sellBtn.Pressed += OnSellCounterPressed;
-            _tradeActions.AddChild(sellBtn);
-
-            var passBtn = ShopIcons.CreateActionButton(
-                ShopIconKind.Close,
-                "告知缺货",
-                "TradeDeclineButton",
-                paper: true,
-                padH: 14,
-                padV: 8,
-                fontSize: 15,
-                minWidth: 118,
-                minHeight: 42,
-                iconSize: 14f);
-            passBtn.Pressed += () => _session.DeclineCurrentTrade();
-            _tradeActions.AddChild(passBtn);
-        }
-    }
-
-    private bool CanStoreCounterInWarehouse()
-    {
-        var counter = _session.State.CounterItem;
-        if (counter is null) return true;
-        if (_session.Economy.IsMemorialStorageItem(_session.Data.GetItem(counter.ItemId))) return false;
-        return _session.Economy.TryFindFreeSlot(_session.State, counter.Width, counter.Height, out _, out _);
-    }
-
-    private void OnBuyFromCustomerPressed()
-    {
-        if (_session.State.CounterItem is not null)
-        {
-            var stored = _session.TryStoreCounterItemInWarehouse();
-            if (!stored.Success)
-            {
-                _counterSlot.PlayRejectShake("仓库已满");
-                return;
-            }
-        }
-
-        int before = _session.State.Cash;
-        var res = _session.BuyFromCurrentCustomer();
-        if (!res.Success && res.ErrorCode == ActionErrorCode.CounterOccupied)
-        {
-            _counterSlot.PlayRejectShake("柜台已满");
-            return;
-        }
-        if (res.Success) PlayTradeFx("已收", _session.State.Cash - before);
-    }
-
-    private void OnSellCounterPressed()
-    {
-        int before = _session.State.Cash;
-        var res = _session.SellCounterItem();
-        if (!res.Success)
-        {
-            var tag = res.ErrorCode switch
-            {
-                ActionErrorCode.CounterItemMismatch => "物品不符",
-                ActionErrorCode.CounterEmpty => "柜台为空",
-                _ => null
+                Text = sellable.Count > 0 ? "暂不出售" : "请改日再来",
+                CustomMinimumSize = new Vector2(0, 38)
             };
-            _counterSlot.PlayRejectShake(tag);
-            return;
-        }
-        PlayTradeFx("售出", _session.State.Cash - before);
-    }
-
-    private void ClearTradeFx()
-    {
-        _stampTween?.Kill();
-        _stampTween = null;
-        if (_stampFx is not null && IsInstanceValid(_stampFx))
-        {
-            _stampFx.GetParent()?.RemoveChild(_stampFx);
-            _stampFx.QueueFree();
-        }
-        _stampFx = null;
-
-        _flyTween?.Kill();
-        _flyTween = null;
-        if (_flyLabel is not null && IsInstanceValid(_flyLabel))
-        {
-            _flyLabel.GetParent()?.RemoveChild(_flyLabel);
-            _flyLabel.QueueFree();
-        }
-        _flyLabel = null;
-    }
-
-    /// <summary>
-    /// The transaction beat: a cinnabar seal slams onto the trade slip, the delta flies to the cash readout,
-    /// and the cash figure rolls instead of snapping. This is the only "juice" in the core loop, so it carries
-    /// both the ledger fantasy and the number feedback.
-    /// </summary>
-    private void PlayTradeFx(string stampText, int delta)
-    {
-        Sfx.Play("stamp");
-        Sfx.Play("coin", -4f);
-
-        ClearTradeFx();
-        if (_activeOverlay != OverlayMode.None || _session.State.Phase != GamePhase.CustomerServe)
-        {
-            if (delta != 0) RollCash(_session.State.Cash - delta, _session.State.Cash);
-            return;
-        }
-
-        var tray = _tradeTray.Visible ? _tradeTray.GetGlobalRect() : new Rect2(776f, 52f, 484f, 200f);
-        var center = tray.GetCenter() + new Vector2(0f, 34f);
-        var holder = new Control
-        {
-            Name = "TradeStampFx",
-            Size = new Vector2(196f, 76f),
-            Position = center - new Vector2(98f, 38f),
-            PivotOffset = new Vector2(98f, 38f),
-            Rotation = -0.12f,
-            Scale = Vector2.One * 1.75f,
-            Modulate = new Color(1f, 1f, 1f, 0f),
-            MouseFilter = MouseFilterEnum.Ignore,
-            ZIndex = 0
-        };
-        _uiRoot.AddChild(holder);
-        int trayIdx = _tradeTray.GetIndex();
-        if (trayIdx >= 0)
-        {
-            _uiRoot.MoveChild(holder, Math.Min(trayIdx + 1, _uiRoot.GetChildCount() - 1));
-        }
-        _stampFx = holder;
-
-        var seal = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
-        seal.AddThemeStyleboxOverride("panel", ShopTheme.MakeBox(new Color(0f, 0f, 0f, 0f), ShopTheme.StampRed, ShopTheme.RadiusSmall, 14, 4, 3));
-        holder.AddChild(seal);
-        var sealText = ShopTheme.MakeHeading(stampText, 30, ShopTheme.StampRed);
-        sealText.HorizontalAlignment = HorizontalAlignment.Center;
-        sealText.MouseFilter = MouseFilterEnum.Ignore;
-        seal.AddChild(sealText);
-
-        var stampTween = CreateTween();
-        _stampTween = stampTween;
-        stampTween.TweenProperty(holder, "scale", Vector2.One, 0.13f)
-            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-        stampTween.Parallel().TweenProperty(holder, "modulate:a", 1f, 0.09f);
-        stampTween.TweenInterval(0.5f);
-        stampTween.TweenProperty(holder, "modulate:a", 0f, 0.3f);
-        stampTween.TweenCallback(Callable.From(() =>
-        {
-            if (ReferenceEquals(_stampFx, holder)) _stampFx = null;
-            if (ReferenceEquals(_stampTween, stampTween)) _stampTween = null;
-            if (IsInstanceValid(holder)) holder.QueueFree();
-        }));
-
-        if (delta != 0)
-        {
-            var fly = ShopTheme.MakeHeading(
-                ShopTheme.FormatSignedMoney(delta),
-                20,
-                delta > 0 ? ShopTheme.PineInk : ShopTheme.DangerInk);
-            fly.Name = "TradeDeltaFly";
-            // The delta leaves from the bottom-right of the slip, clear of the seal.
-            fly.Position = tray.Position + new Vector2(tray.Size.X - 120f, tray.Size.Y - 56f);
-            fly.ZIndex = 0;
-            fly.MouseFilter = MouseFilterEnum.Ignore;
-            _uiRoot.AddChild(fly);
-            int stampIdx = holder.GetIndex();
-            if (stampIdx >= 0)
-            {
-                _uiRoot.MoveChild(fly, Math.Min(stampIdx + 1, _uiRoot.GetChildCount() - 1));
-            }
-            _flyLabel = fly;
-
-            var cashCenter = _cashLabel.GetGlobalRect().GetCenter() + new Vector2(0f, 8f);
-            var flyTween = CreateTween();
-            _flyTween = flyTween;
-            flyTween.TweenProperty(fly, "position", cashCenter, 0.55f)
-                .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.In);
-            flyTween.Parallel().TweenProperty(fly, "modulate:a", 0f, 0.55f).SetDelay(0.18f);
-            flyTween.TweenCallback(Callable.From(() =>
-            {
-                if (ReferenceEquals(_flyLabel, fly)) _flyLabel = null;
-                if (ReferenceEquals(_flyTween, flyTween)) _flyTween = null;
-                if (IsInstanceValid(fly)) fly.QueueFree();
-            }));
-
-            RollCash(_session.State.Cash - delta, _session.State.Cash);
+            ShopTheme.StylePaperButton(passBtn, 14, 6, 14);
+            passBtn.Pressed += () => _session.DeclineCurrentTrade();
+            _tradeContent.AddChild(passBtn);
         }
     }
 
-    private void RollCash(int from, int to)
-    {
-        _cashTween?.Kill();
-        _cashTween = CreateTween();
-        _cashTween.TweenMethod(
-            Callable.From<float>(t => _cashLabel.Text = ShopTheme.FormatMoney((int)Mathf.Round(from + (to - from) * t))),
-            0f, 1f, 0.45f).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-    }
-
-    private ShopIcons.IconActionButton? AddTradeSlipHeader(
-        VBoxContainer parent,
-        ShopIconKind headerIcon,
-        string slipTitle,
-        bool hasDetailToggle)
+    private static void AddTradeSlipHeader(VBoxContainer parent, string slipTitle, string categoryText)
     {
         var top = new HBoxContainer();
-        top.AddChild(ShopIcons.IconMetricChip(
-            headerIcon,
-            slipTitle,
-            fontSize: 16,
-            iconColor: ShopTheme.Ink,
-            textColor: ShopTheme.Ink,
-            font: ShopTheme.FontSemibold,
-            iconSize: 16f,
-            heading: true).Row);
+        top.AddChild(ShopTheme.MakeHeading(slipTitle, 18, ShopTheme.Ink));
         top.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-
-        ShopIcons.IconActionButton? toggleBtn = null;
-        if (hasDetailToggle)
-        {
-            toggleBtn = ShopIcons.CreateActionButton(
-                _tradeDetailExpanded ? ShopIconKind.ChevronUp : ShopIconKind.Info,
-                "明细",
-                "TradeDetailToggle",
-                paper: true,
-                padH: 10,
-                padV: 4,
-                fontSize: 13,
-                minWidth: 68,
-                minHeight: 32,
-                iconSize: 13f,
-                tooltip: _tradeDetailExpanded ? "收起明细" : "展开明细");
-            top.AddChild(toggleBtn);
-        }
-
+        var catLbl = ShopTheme.MakeLabel(categoryText, 13, ShopTheme.InkMuted);
+        catLbl.VerticalAlignment = VerticalAlignment.Bottom;
+        top.AddChild(catLbl);
         parent.AddChild(top);
         parent.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRuleStrong, 1));
-        return toggleBtn;
     }
 
-    private static void AddCompactTradeItemRow(
-        VBoxContainer parent,
-        ItemDef item,
-        string pricePrefix,
-        string primaryPrice,
-        Color primaryColor)
+    private static void AddTradeObjectShowcase(VBoxContainer parent, ItemDef item)
     {
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 14);
         parent.AddChild(row);
 
-        var icon = ShopTheme.MakeItemIconWidget(item.Id, item.Name, 74, item.IsMemorial);
-        icon.TooltipText = item.Description;
-        row.AddChild(icon);
+        row.AddChild(ShopTheme.MakeItemIconWidget(item.Id, item.Name, 68, item.IsMemorial));
 
         var info = new VBoxContainer
         {
@@ -3097,108 +1827,46 @@ public partial class ShopView : Control
 
         info.AddChild(ShopTheme.MakeHeading(item.Name, 20, ShopTheme.Ink));
 
-        var priceRow = new HBoxContainer();
-        priceRow.AddThemeConstantOverride("separation", 8);
-        var prefixLbl = ShopTheme.MakeLabel(pricePrefix, 14, ShopTheme.InkSecondary);
-        prefixLbl.VerticalAlignment = VerticalAlignment.Bottom;
-        priceRow.AddChild(prefixLbl);
-        priceRow.AddChild(ShopTheme.MakeHeading(primaryPrice, 24, primaryColor));
-        info.AddChild(priceRow);
+        var desc = ShopTheme.MakeLabel(item.Description, 14, ShopTheme.InkSecondary);
+        desc.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        desc.AddThemeConstantOverride("line_spacing", 3);
+        info.AddChild(desc);
     }
 
-    private PanelContainer BuildTradeDetailDrawer(ItemDef item, int stock)
+    private static void AddTabularMetricRow(
+        VBoxContainer parent,
+        (string Label, string Value, Color Color, int Size) m1,
+        (string Label, string Value, Color Color, int Size) m2,
+        (string Label, string Value, Color Color, int Size) m3)
     {
-        int margin = item.SellPrice - item.BuyPrice;
-        var drawer = new PanelContainer
+        var hbox = new HBoxContainer
         {
-            Name = "TradeDetailDrawer",
-            Visible = _tradeDetailExpanded,
             SizeFlagsHorizontal = SizeFlags.ExpandFill
         };
-        drawer.AddThemeStyleboxOverride(
-            "panel",
-            ShopTheme.MakePanelPadding(ShopTheme.PaperSubtle, ShopTheme.PaperRule, 12, 8, 8, 12, 1, ShopTheme.RadiusSmall));
+        hbox.AddThemeConstantOverride("separation", 16);
+        parent.AddChild(hbox);
 
-        var col = new VBoxContainer();
-        col.AddThemeConstantOverride("separation", 4);
-        drawer.AddChild(col);
-
-        var priceRow = new HBoxContainer();
-        priceRow.AddThemeConstantOverride("separation", 12);
-        col.AddChild(priceRow);
-        priceRow.AddChild(ShopTheme.MakeLabel($"进价 ¥{item.BuyPrice}", ShopTheme.TextXs, ShopTheme.InkSecondary));
-        priceRow.AddChild(ShopTheme.MakeLabel($"售价 ¥{item.SellPrice}", ShopTheme.TextXs, ShopTheme.InkSecondary));
-        priceRow.AddChild(ShopTheme.MakeLabel(
-            $"单件利润 {ShopTheme.FormatSignedMoney(margin)}",
-            ShopTheme.TextXs,
-            margin > 0 ? ShopTheme.PineInk : (margin < 0 ? ShopTheme.DangerInk : ShopTheme.InkSecondary)));
-
-        col.AddChild(ShopTheme.MakeLabel(
-            $"当前库存 {stock} 件 · {CategoryLabel(item.Category)} · {item.GridWidth}×{item.GridHeight}",
-            ShopTheme.TextXs,
-            ShopTheme.InkSecondary));
-
-        if (!string.IsNullOrWhiteSpace(item.Description))
+        var items = new[] { m1, m2, m3 };
+        for (int i = 0; i < items.Length; i++)
         {
-            var desc = ShopTheme.MakeLabel(item.Description, ShopTheme.TextXs, ShopTheme.InkSecondary);
-            desc.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            desc.AddThemeConstantOverride("line_spacing", 3);
-            col.AddChild(desc);
+            if (i > 0)
+            {
+                hbox.AddChild(ShopTheme.MakeVRule(ShopTheme.PaperRule, 38));
+            }
+
+            var m = items[i];
+            var col = new VBoxContainer
+            {
+                SizeFlagsHorizontal = i == 1 ? SizeFlags.ExpandFill : SizeFlags.Fill,
+                SizeFlagsVertical = SizeFlags.ShrinkCenter,
+                CustomMinimumSize = new Vector2(i == 0 ? 96 : 0, 0)
+            };
+            col.AddThemeConstantOverride("separation", 2);
+            hbox.AddChild(col);
+
+            col.AddChild(ShopTheme.MakeLabel(m.Label, 12, ShopTheme.InkMuted));
+            col.AddChild(ShopTheme.MakeHeading(m.Value, m.Size, m.Color));
         }
-
-        return drawer;
-    }
-
-    private PanelContainer BuildCategoryDetailDrawer(GameState st, List<ItemDef> sellable, ItemDef? counterDef)
-    {
-        var drawer = new PanelContainer
-        {
-            Name = "TradeDetailDrawer",
-            Visible = _tradeDetailExpanded,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        drawer.AddThemeStyleboxOverride(
-            "panel",
-            ShopTheme.MakePanelPadding(ShopTheme.PaperSubtle, ShopTheme.PaperRule, 12, 8, 8, 12, 1, ShopTheme.RadiusSmall));
-
-        var col = new VBoxContainer();
-        col.AddThemeConstantOverride("separation", 4);
-        drawer.AddChild(col);
-
-        if (counterDef is not null)
-        {
-            int cMargin = counterDef.SellPrice - counterDef.BuyPrice;
-            int cStock = _session.Economy.GetItemCount(st, counterDef.Id);
-            col.AddChild(ShopTheme.MakeLabel(
-                $"柜台 {counterDef.Name} · 进 ¥{counterDef.BuyPrice} · 售 ¥{counterDef.SellPrice} · 利 {ShopTheme.FormatSignedMoney(cMargin)} · 库存 {cStock} · {counterDef.GridWidth}×{counterDef.GridHeight}",
-                ShopTheme.TextXs,
-                ShopTheme.Ink));
-        }
-
-        foreach (var sItem in sellable)
-        {
-            int qty = _session.Economy.GetItemCount(st, sItem.Id);
-            int margin = sItem.SellPrice - sItem.BuyPrice;
-            col.AddChild(ShopTheme.MakeLabel(
-                $"{sItem.Name} · 进 ¥{sItem.BuyPrice} · 售 ¥{sItem.SellPrice} · 利 {ShopTheme.FormatSignedMoney(margin)} · 库存 {qty} · {sItem.GridWidth}×{sItem.GridHeight}",
-                ShopTheme.TextXs,
-                ShopTheme.InkSecondary));
-        }
-
-        return drawer;
-    }
-
-    private void WireTradeDetailToggle(ShopIcons.IconActionButton? toggleBtn, PanelContainer drawer)
-    {
-        if (toggleBtn is null) return;
-        toggleBtn.Pressed += () =>
-        {
-            _tradeDetailExpanded = !_tradeDetailExpanded;
-            drawer.Visible = _tradeDetailExpanded;
-            toggleBtn.IconKind = _tradeDetailExpanded ? ShopIconKind.ChevronUp : ShopIconKind.Info;
-            toggleBtn.TooltipText = _tradeDetailExpanded ? "收起明细" : "展开明细";
-            _tradeTray.ResetSize();
-        };
     }
 
     private void SetAvgBoxContent(
@@ -3213,13 +1881,10 @@ public partial class ShopView : Control
     {
         _namePlatePanel.Visible = !string.IsNullOrWhiteSpace(speaker);
         _speakerNameLabel.Text = speaker;
-        _speakerNameLabel.AddThemeColorOverride("font_color", isProtagonist ? ShopTheme.NameplateGold : ShopTheme.NameplateText);
+        _speakerNameLabel.AddThemeColorOverride("font_color", isProtagonist ? ShopTheme.StageInkBrass : ShopTheme.StageInk);
         _speakerRoleLabel.Text = role;
         _speakerRoleLabel.Visible = !string.IsNullOrWhiteSpace(role);
-        _namePlatePanel.ResetSize();
-        _dialogueLabel.AddThemeColorOverride("font_color", isNarration ? ShopTheme.InkSecondary : ShopTheme.StageInk);
-        // Narration is "printed" voice; speech is spoken. Serif vs sans carries the distinction without colour.
-        _dialogueLabel.AddThemeFontOverride("font", isNarration ? ShopTheme.FontSerif : ShopTheme.DialogueFontRegular);
+        _dialogueLabel.AddThemeColorOverride("font_color", isNarration ? new Color("E4DACB") : ShopTheme.StageInk);
 
         _lineAllowsClickAdvance = allowsClickAdvance;
         _ctcLabel.Text = ctcSymbol;
@@ -3269,7 +1934,7 @@ public partial class ShopView : Control
         ItemCategory.Appliance => "家电照明",
         ItemCategory.Collectible => "老物件收藏",
         ItemCategory.Material => "原料配件",
-        ItemCategory.Memorial => "留念物",
+        ItemCategory.Memorial => "街坊留念",
         _ => "杂项"
     };
 }

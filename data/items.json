@@ -38,6 +38,7 @@
   },
   {
     "id": "thermos",
+    "storageHeight": 2,
     "name": "铁皮暖水瓶",
     "category": "Daily",
     "buyPrice": 24,
@@ -49,6 +50,7 @@
   },
   {
     "id": "flashlight",
+    "storageHeight": 2,
     "name": "虎头牌手电筒",
     "category": "Appliance",
     "buyPrice": 18,
@@ -71,6 +73,7 @@
   },
   {
     "id": "malted_milk",
+    "storageHeight": 2,
     "name": "罐装麦乳精",
     "category": "Food",
     "buyPrice": 24,
@@ -82,6 +85,7 @@
   },
   {
     "id": "kerosene_lamp",
+    "storageHeight": 2,
     "name": "玻璃罩煤油灯",
     "category": "Daily",
     "buyPrice": 15,
@@ -93,6 +97,7 @@
   },
   {
     "id": "comic_book",
+    "storageWidth": 2,
     "name": "旧版连环画",
     "category": "Collectible",
     "buyPrice": 14,
@@ -115,6 +120,8 @@
   },
   {
     "id": "stamp_album",
+    "storageWidth": 2,
+    "storageHeight": 2,
     "name": "旧邮票簿",
     "category": "Collectible",
     "buyPrice": 30,
@@ -126,6 +133,8 @@
   },
   {
     "id": "broken_radio",
+    "storageWidth": 2,
+    "storageHeight": 2,
     "name": "坏掉的半导体收音机",
     "category": "Material",
     "buyPrice": 20,
@@ -148,6 +157,8 @@
   },
   {
     "id": "working_radio",
+    "storageWidth": 2,
+    "storageHeight": 2,
     "name": "修好的红灯收音机",
     "category": "Appliance",
     "buyPrice": 55,
@@ -159,6 +170,7 @@
   },
   {
     "id": "cloth_bundle",
+    "storageWidth": 2,
     "name": "粗布与麻线卷",
     "category": "Material",
     "buyPrice": 14,
@@ -170,6 +182,7 @@
   },
   {
     "id": "cloth_shoes",
+    "storageWidth": 2,
     "name": "千层底手工布鞋",
     "category": "Daily",
     "buyPrice": 35,

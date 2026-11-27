@@ -1,0 +1,238 @@
+using Godot;
+using Shopkeeper.Core.State;
+using Shopkeeper.Core.Systems;
+
+namespace Shopkeeper.GodotUI.Views;
+
+public sealed class StorageInteraction
+{
+    public StorageLayout Layout { get; set; } = null!;
+    public List<StorageBoard> Boards { get; } = new();
+    public string? DragKey { get; set; }
+    public bool Rotated { get; set; }
+    public Vector2I GrabCell { get; set; }
+    public Func<bool>? IsBlocked { get; set; }
+    public Action? LayoutChanged { get; set; }
+    public void Redraw() { foreach (var board in Boards) board.QueueRedraw(); }
+    public void Cancel() { DragKey = null; Redraw(); }
+}
+
+/// <summary>A continuous timber surface. Grid lines guide placement; they are not separate slots.</summary>
+public partial class StorageBoard : Control
+{
+    public string Area { get; set; } = "cabinet";
+    public StorageInteraction Interaction { get; set; } = null!;
+    public float CellSize { get; set; } = 58;
+    private readonly StyleBoxTexture _wood = WoodSurface.Make(new Color("C9AD88"), 0, 0);
+    private static readonly Dictionary<string, Texture2D?> Cutouts = new();
+    private int Columns => Area == "counter" ? StorageLayout.CounterColumns : StorageLayout.CabinetColumns;
+    private int Rows => Area == "counter" ? StorageLayout.CounterRows : Interaction.Layout.CabinetRows;
+    public Rect2 GridRect => new(new Vector2(5, 5), new Vector2(Columns, Rows) * CellSize);
+
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Stop;
+        MouseDefaultCursorShape = CursorShape.PointingHand;
+        Interaction.Boards.Add(this);
+        RefreshSize();
+    }
+
+    public void RefreshSize()
+    {
+        CustomMinimumSize = new Vector2(Columns, Rows) * CellSize + Vector2.One * 10;
+        QueueRedraw();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (Interaction.IsBlocked?.Invoke() == true)
+        {
+            TooltipText = "";
+            return;
+        }
+        if (Interaction.DragKey is not null) QueueRedraw();
+        else
+        {
+            var entry = HitTest(GetLocalMousePosition());
+            TooltipText = entry is null ? "" : TooltipFor(entry);
+        }
+    }
+
+    public override void _Input(InputEvent @event)
+    {
+        // Only the board under the pointer handles rotation, so two boards cannot rotate twice.
+        if (Interaction.DragKey is null || !GetGlobalRect().HasPoint(GetGlobalMousePosition())) return;
+        if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.R })
+        {
+            Interaction.Rotated = !Interaction.Rotated;
+            Interaction.GrabCell = new Vector2I(Interaction.GrabCell.Y, Interaction.GrabCell.X);
+            Interaction.Redraw();
+            GetViewport().SetInputAsHandled();
+        }
+    }
+
+    public override void _GuiInput(InputEvent @event)
+    {
+        if (@event is InputEventMouseButton { ButtonIndex: MouseButton.Left }) AcceptEvent();
+    }
+
+    public override Variant _GetDragData(Vector2 atPosition)
+    {
+        if (Interaction.IsBlocked?.Invoke() == true) return default;
+        var entry = HitTest(atPosition);
+        if (entry is null || entry.IsOffer) return default;
+        var p = Interaction.Layout.State.StoragePlacements[entry.Key];
+        Interaction.DragKey = entry.Key;
+        Interaction.Rotated = p.Rotated;
+        Interaction.GrabCell = new Vector2I(
+            Mathf.FloorToInt((atPosition.X - 5) / CellSize) - p.X,
+            Mathf.FloorToInt((atPosition.Y - 5) / CellSize) - p.Y);
+        SetDragPreview(new StorageDragPreview { Board = this, Entry = entry, MouseFilter = MouseFilterEnum.Ignore });
+        Interaction.Redraw();
+        return entry.Key;
+    }
+
+    public override bool _CanDropData(Vector2 atPosition, Variant data)
+    {
+        return Interaction.IsBlocked?.Invoke() != true && Interaction.DragKey is not null &&
+        data.VariantType == Variant.Type.String && data.AsString() == Interaction.DragKey &&
+        Interaction.Layout.CanPlace(Interaction.DragKey, Proposed(atPosition));
+    }
+
+    public override void _DropData(Vector2 atPosition, Variant data)
+    {
+        if (_CanDropData(atPosition, data)) Interaction.Layout.TryMove(data.AsString(), Proposed(atPosition));
+        Interaction.Cancel();
+        foreach (var board in Interaction.Boards) board.RefreshSize();
+        Interaction.LayoutChanged?.Invoke();
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationDragEnd && Interaction is not null) Interaction.Cancel();
+    }
+
+    public StoragePlacement Proposed(Vector2 atPosition) => new()
+    {
+        Area = Area,
+        X = Mathf.FloorToInt((atPosition.X - 5) / CellSize) - Interaction.GrabCell.X,
+        Y = Mathf.FloorToInt((atPosition.Y - 5) / CellSize) - Interaction.GrabCell.Y,
+        Rotated = Interaction.Rotated
+    };
+
+    public Rect2 ItemRect(string key)
+    {
+        var p = Interaction.Layout.State.StoragePlacements[key];
+        var entry = Interaction.Layout.Entries.First(e => e.Key == key);
+        var (w, h) = Interaction.Layout.Footprint(entry, p.Rotated);
+        return new Rect2(new Vector2(p.X, p.Y) * CellSize + new Vector2(5, 5), new Vector2(w, h) * CellSize);
+    }
+
+    private StorageEntry? HitTest(Vector2 position) => Interaction.Layout.Entries.FirstOrDefault(e =>
+        Interaction.Layout.State.StoragePlacements.TryGetValue(e.Key, out var p) && p.Area == Area && ItemRect(e.Key).HasPoint(position));
+
+    private string TooltipFor(StorageEntry entry)
+    {
+        var name = ItemName?.Invoke(entry.ItemId) ?? entry.ItemId;
+        return ShopTheme.ItemTooltip(entry.ItemId, name);
+    }
+
+    public Func<string, string>? ItemName { get; set; }
+
+    public override void _Draw()
+    {
+        if (Interaction?.Layout is null) return;
+        var grid = GridRect;
+        DrawStyleBox(_wood, new Rect2(Vector2.Zero, grid.Size + Vector2.One * 10));
+        DrawRect(grid, new Color("583B24"), false, 3);
+        var gridInk = new Color(0.20f, 0.12f, 0.065f, 0.23f);
+        for (int x = 1; x < Columns; x++)
+            DrawLine(grid.Position + new Vector2(x * CellSize, 0), grid.Position + new Vector2(x * CellSize, grid.Size.Y), gridInk, 1);
+        for (int y = 1; y < Rows; y++)
+            DrawLine(grid.Position + new Vector2(0, y * CellSize), grid.Position + new Vector2(grid.Size.X, y * CellSize), gridInk, 1);
+        foreach (var entry in Interaction.Layout.Entries)
+        {
+            if (!Interaction.Layout.State.StoragePlacements.TryGetValue(entry.Key, out var p) || p.Area != Area) continue;
+            var rect = ItemRect(entry.Key).Grow(-3);
+            float alpha = entry.Key == Interaction.DragKey ? 0.25f : 1f;
+            DrawRect(rect, new Color(0.96f, 0.81f, 0.56f, 0.10f * alpha));
+            DrawRect(rect, new Color(0.34f, 0.22f, 0.12f, 0.40f * alpha), false, 1);
+            PaintItem(this, entry.ItemId, rect.Grow(-4), p.Rotated, alpha);
+            if (entry.IsOffer)
+            {
+                DrawRect(rect, new Color("E1BC6E"), false, 2);
+                DrawCircle(rect.Position + new Vector2(7, 7), 3, new Color("E1BC6E"));
+            }
+        }
+        if (Interaction.DragKey is { } key && GetGlobalRect().HasPoint(GetGlobalMousePosition()))
+        {
+            var proposed = Proposed(GetLocalMousePosition());
+            var entry = Interaction.Layout.Entries.FirstOrDefault(e => e.Key == key);
+            if (entry is null) return;
+            var (w, h) = Interaction.Layout.Footprint(entry, proposed.Rotated);
+            var rect = new Rect2(new Vector2(proposed.X, proposed.Y) * CellSize + grid.Position, new Vector2(w, h) * CellSize);
+            var ink = Interaction.Layout.CanPlace(key, proposed) ? new Color("ABC17B") : new Color("D57A57");
+            DrawRect(rect, new Color(ink, 0.25f));
+            DrawRect(rect, ink, false, 2);
+        }
+    }
+
+    public static void PaintItem(CanvasItem canvas, string itemId, Rect2 rect, bool rotated, float alpha = 1)
+    {
+        var texture = Cutout(itemId);
+        if (texture is null) return;
+        var source = texture.GetSize();
+        var available = rotated ? new Vector2(rect.Size.Y, rect.Size.X) : rect.Size;
+        var size = source * Mathf.Min(available.X / source.X, available.Y / source.Y);
+        canvas.DrawSetTransform(rect.GetCenter(), rotated ? Mathf.Pi / 2 : 0);
+        canvas.DrawTextureRect(texture, new Rect2(-size / 2, size), false, new Color(1, 1, 1, alpha));
+        canvas.DrawSetTransform(Vector2.Zero);
+    }
+
+    private static Texture2D? Cutout(string id)
+    {
+        if (Cutouts.TryGetValue(id, out var cached)) return cached;
+        var source = AssetCatalog.GetItemIcon(id);
+        if (source is null) return Cutouts[id] = null;
+        var image = source.GetImage();
+        image.Convert(Image.Format.Rgba8);
+        if (image.GetWidth() > 256) image.Resize(256, 256, Image.Interpolation.Lanczos);
+        int width = image.GetWidth(), height = image.GetHeight();
+        var background = image.GetPixel(0, 0);
+        var visited = new bool[width * height];
+        var queue = new Queue<Vector2I>();
+        for (int x = 0; x < width; x++) { queue.Enqueue(new(x, 0)); queue.Enqueue(new(x, height - 1)); }
+        for (int y = 0; y < height; y++) { queue.Enqueue(new(0, y)); queue.Enqueue(new(width - 1, y)); }
+        while (queue.TryDequeue(out var p))
+        {
+            if (p.X < 0 || p.Y < 0 || p.X >= width || p.Y >= height || visited[p.Y * width + p.X]) continue;
+            visited[p.Y * width + p.X] = true;
+            var color = image.GetPixel(p.X, p.Y);
+            if (color.A > 0.05f && (background.A < 0.05f ||
+                Math.Abs(color.R - background.R) + Math.Abs(color.G - background.G) + Math.Abs(color.B - background.B) > 0.25f)) continue;
+            image.SetPixel(p.X, p.Y, Colors.Transparent);
+            queue.Enqueue(p + Vector2I.Left); queue.Enqueue(p + Vector2I.Right);
+            queue.Enqueue(p + Vector2I.Up); queue.Enqueue(p + Vector2I.Down);
+        }
+        var used = image.GetUsedRect();
+        if (used.HasArea()) image = image.GetRegion(used);
+        return Cutouts[id] = ImageTexture.CreateFromImage(image);
+    }
+}
+
+public partial class StorageDragPreview : Control
+{
+    public StorageBoard Board { get; set; } = null!;
+    public StorageEntry Entry { get; set; } = null!;
+    public override void _Process(double delta) => QueueRedraw();
+    public override void _Draw()
+    {
+        var interaction = Board.Interaction;
+        var (w, h) = interaction.Layout.Footprint(Entry, interaction.Rotated);
+        var size = new Vector2(w, h) * Board.CellSize;
+        var offset = -(new Vector2(interaction.GrabCell.X, interaction.GrabCell.Y) + Vector2.One * 0.5f) * Board.CellSize;
+        var rect = new Rect2(offset, size);
+        DrawRect(rect, new Color(0.95f, 0.79f, 0.51f, 0.14f));
+        StorageBoard.PaintItem(this, Entry.ItemId, rect.Grow(-7), interaction.Rotated, 0.9f);
+    }
+}

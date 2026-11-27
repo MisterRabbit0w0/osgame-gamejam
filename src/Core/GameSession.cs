@@ -533,6 +533,31 @@ public sealed class GameSession
         return result;
     }
 
+    public ActionResult AcceptCurrentTrade(string selectedItemId)
+    {
+        if (State.CounterItem?.ItemId != selectedItemId)
+        {
+            if (State.CounterItem is not null)
+                return new ActionResult(false, "柜台物品不符。", ActionErrorCode.CounterItemMismatch);
+            Economy.DrainPendingDeliveries(State, Data);
+            var item = State.WarehouseItems.FirstOrDefault(i => i.ItemId == selectedItemId);
+            if (item is not null)
+            {
+                var moved = Economy.MoveWarehouseToCounter(State, item.InstanceId, Data);
+                if (!moved.Success) return moved;
+            }
+            else
+            {
+                int pending = State.PendingDeliveryItemIds.FindIndex(id => id == selectedItemId);
+                if (pending < 0) return new ActionResult(false, "库存中没有所需物品。", ActionErrorCode.UnknownItem);
+                var (width, height) = Economy.GetItemFootprint(Data, selectedItemId);
+                State.PendingDeliveryItemIds.RemoveAt(pending);
+                State.CounterItem = new CounterItem { InstanceId = Economy.NextInstanceId(State), ItemId = selectedItemId, Width = width, Height = height };
+            }
+        }
+        return AcceptCurrentTrade();
+    }
+
     public ActionResult AcceptCurrentTrade()
     {
         if (State.Phase != GamePhase.CustomerServe || State.CurrentVisit is null)

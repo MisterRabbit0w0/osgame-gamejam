@@ -38,17 +38,16 @@
     },
     {
       "id": "sq3",
-      "title": "支线三 · 巷尾小周",
-      "description": "面对窘迫的小周，不同做法会带来不同的后续来往与结局。",
+      "title": "支线三 · 余思敏的棒棒糖",
+      "description": "余思敏来小铺买棒棒糖，后来把写到小铺的作文送给阿林。",
       "inheritedStateKeys": [
-        "sq3_route",
-        "sq3_resolved",
-        "sq3_helped",
-        "sq3_helped_cash",
-        "sq3_strict",
-        "sq3_reconciled",
-        "sq3_strict_outcome",
-        "sq3_followup_done"
+        "sq3_simin_met",
+        "sq3_snacks_open",
+        "sq3_snacks_declined",
+        "sq3_candy_gift",
+        "sq3_candy_sale",
+        "sq3_simin_ended",
+        "sq3_essay_received"
       ]
     },
     {

@@ -1,0 +1,141 @@
+{
+  "id": "sq3_simin_essay",
+  "entryNodeId": "start",
+  "nodes": {
+    "start": {
+      "id": "start",
+      "speaker": "余思敏",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "我又来了！",
+      "nextNodeId": "greeting"
+    },
+    "greeting": {
+      "id": "greeting",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "neutral",
+      "text": "小敏，好久不见。你又考到90分了吗？",
+      "nextNodeId": "news"
+    },
+    "news": {
+      "id": "news",
+      "speaker": "余思敏",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "哎呀，先不管那个。我有一个更大的好消息要告诉你。",
+      "nextNodeId": "ask"
+    },
+    "ask": {
+      "id": "ask",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "neutral",
+      "text": "更大的好消息？是什么？",
+      "nextNodeId": "look"
+    },
+    "look": {
+      "id": "look",
+      "speaker": "余思敏",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "你看这个！",
+      "nextNodeId": "notebook"
+    },
+    "notebook": {
+      "id": "notebook",
+      "speaker": "旁白",
+      "portraitKey": "t3",
+      "expression": "neutral",
+      "text": "（女孩递过来一个作文本）",
+      "nextNodeId": "contest"
+    },
+    "contest": {
+      "id": "contest",
+      "speaker": "余思敏",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "我把你写到作文里了。老师说我写的特别好，很有情感，还有机会去参加作文比赛！",
+      "nextNodeId": "praise"
+    },
+    "praise": {
+      "id": "praise",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "是吗，真厉害！",
+      "nextNodeId": "mother"
+    },
+    "mother": {
+      "id": "mother",
+      "speaker": "余思敏",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "嘿嘿。而且啊，我妈妈看到了这篇作文，知道了我之前拿了她的钱。但她没有骂我，反而表扬了我的作文，还给了我钱让我来买棒棒糖。你看！",
+      "nextNodeId": "banknote"
+    },
+    "banknote": {
+      "id": "banknote",
+      "speaker": "旁白",
+      "portraitKey": "t3",
+      "expression": "neutral",
+      "text": "（女孩又拿出了一张纸钞）",
+      "nextNodeId": "buying"
+    },
+    "buying": {
+      "id": "buying",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "neutral",
+      "text": "所以今天你是来买棒棒糖的吗？",
+      "nextNodeId": "gift"
+    },
+    "gift": {
+      "id": "gift",
+      "speaker": "余思敏",
+      "portraitKey": "t3",
+      "expression": "serious",
+      "text": "不，我今天来不是为了棒棒糖，而是想把这篇作文送给你。谢谢你的棒棒糖，你对我说的话，还有，还有你做的一切！因为你，我才会被老师和妈妈表扬。",
+      "nextNodeId": "modest"
+    },
+    "modest": {
+      "id": "modest",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "nervous",
+      "text": "我没做什么，只是进了一批棒棒糖而已",
+      "nextNodeId": "handover"
+    },
+    "handover": {
+      "id": "handover",
+      "speaker": "余思敏",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "给你！",
+      "onEnterActions": [
+        { "type": "GiveMemorial", "target": "simin_essay", "amount": 1 }
+      ],
+      "nextNodeId": "home"
+    },
+    "home": {
+      "id": "home",
+      "speaker": "余思敏",
+      "portraitKey": "t3",
+      "expression": "neutral",
+      "text": "我该回去吃饭了，大哥哥再见！",
+      "nextNodeId": "next_time"
+    },
+    "next_time": {
+      "id": "next_time",
+      "speaker": "余思敏",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "下一次我还会写出更好的作文的！",
+      "onEnterActions": [
+        { "type": "SetFlag", "target": "sq3_essay_received", "amount": 1 },
+        { "type": "RecordNeighborHelp", "target": "", "amount": 1 },
+        { "type": "AdvanceQuest", "target": "sq3", "amount": 4 }
+      ]
+    }
+  }
+}

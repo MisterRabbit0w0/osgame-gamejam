@@ -128,9 +128,9 @@ def build_asset_specs() -> List[AssetSpec]:
             "slightly tousled short black hair, wearing a faded navy-blue cotton work jacket over a white undershirt, wistful honest expression.",
         ),
         (
-            "poor_zhou",
-            "Thin nervous young 1990s Chinese laborer in his early 20s, slender pale face, earnest anxious dark eyes, "
-            "slightly messy short dark hair, wearing a worn faded olive-grey patched cotton jacket over a simple shirt, shy hesitant expression.",
+            "t3",
+            "Bright curious 1990s Chinese elementary schoolgirl around 9 years old, warm expressive dark eyes, "
+            "neat dark hair, wearing a tidy retro patterned cotton sweater and simple school satchel strap, cheerful earnest expression.",
         ),
         (
             "t4",
@@ -395,7 +395,7 @@ def generate_one(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate 守望小铺 PNG assets via Gemini API.")
     parser.add_argument("--probe", action="store_true", help="Probe working image model and exit.")
-    parser.add_argument("--all", action="store_true", help="Generate all 27 assets.")
+    parser.add_argument("--all", action="store_true", help=f"Generate all {len(build_asset_specs())} assets.")
     parser.add_argument("--category", choices=["backgrounds", "characters", "items"], help="Generate one category.")
     parser.add_argument("--only", nargs="+", help="Generate specific asset names.")
     parser.add_argument("--skip-existing", action="store_true", help="Skip valid existing PNG files.")

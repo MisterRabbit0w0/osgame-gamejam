@@ -23,15 +23,13 @@ public static class SaveManager
 
     public static GameState? DeserializeElement(
         JsonElement element,
-        GameDataRepository? data = null,
-        int? sourceVersion = null)
+        GameDataRepository? data = null)
     {
         if (element.ValueKind != JsonValueKind.Object)
         {
             return null;
         }
 
-        int effectiveVersion = sourceVersion ?? SaveStateMigrator.DetectRawStateVersion(element);
         var state = element.Deserialize<GameState>(Options);
         if (state is null)
         {
@@ -110,7 +108,7 @@ public static class SaveManager
             }
         }
 
-        SaveStateMigrator.MigrateBasic(state, effectiveVersion);
+        SaveStateMigrator.MigrateBasic(state);
 
         if (data is not null)
         {

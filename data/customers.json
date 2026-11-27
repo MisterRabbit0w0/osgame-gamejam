@@ -24,12 +24,11 @@
     "defaultGreeting": "唉，下班又喝了两口，进来坐会儿不碍事吧？"
   },
   {
-    "id": "customer_poor_zhou",
-    "name": "小周",
-    "roleTitle": "巷尾打零工的年轻人",
+    "id": "customer_simin",
+    "name": "余思敏",
+    "roleTitle": "",
     "isStoryCharacter": true,
-    "portraitKey": "poor_zhou",
-    "defaultGreeting": "老板……我随便看看。"
+    "portraitKey": "t3"
   },
   {
     "id": "customer_yangyi",

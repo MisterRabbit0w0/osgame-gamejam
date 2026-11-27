@@ -58,7 +58,7 @@ public sealed class GameSessionTests
         Assert.True(repo.Commissions.ContainsKey("comm_fix_radio"));
         Assert.True(repo.Dialogues.ContainsKey("sq1_son_memorial"));
         Assert.True(repo.Dialogues.ContainsKey("sq2_li_deliver_radio"));
-        Assert.True(repo.Dialogues.ContainsKey("sq3_zhou_steal"));
+        Assert.True(repo.Dialogues.ContainsKey("sq3_simin_first"));
         Assert.True(repo.Dialogues.ContainsKey("sq5_chen_paper_chat"));
     }
 
@@ -289,7 +289,7 @@ public sealed class GameSessionTests
         Assert.True(session.State.Cash >= 0);
         Assert.True(session.State.Story.HasFlag("sq1_completed"));
         Assert.Contains("memorial_pocket_watch", session.State.MemorialIds);
-        Assert.True(session.State.Story.HasFlag("sq3_resolved"));
+        Assert.True(session.GetEndingSummary().Sq3Resolved);
         Assert.True(session.State.Story.GetFlag("sq5_chats") >= 1);
 
         // Verify JSON save/load roundtrip preserves exact grid state and counter

@@ -90,7 +90,7 @@ public sealed class SimulationAndEdgeCaseTests
             Assert.True(report.Summary.Sq1Completed, $"Seed {seed}: SQ1 not completed");
             // SideQuest 2: Craft & deliver working_radio to neighbor Li
             Assert.True(report.Summary.Sq2Completed, $"Seed {seed}: SQ2 (working_radio) not completed");
-            // SideQuest 3: Helped Poor Zhou
+            // SideQuest 3: stocked candy for Simin and followed through on her visits.
             Assert.True(report.Summary.Sq3Resolved && report.Summary.Sq3Helped, $"Seed {seed}: SQ3 not helped");
             // SideQuest 4: Yang Yi toy sales & 7-stage completion
             Assert.True(report.Summary.Sq4SalesCount >= 3,
@@ -706,6 +706,15 @@ public sealed class SimulationAndEdgeCaseTests
                                       session.Economy.GetItemCount(session.State, "working_radio") == 0 &&
                                       !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_fix_radio");
 
+            // Avoid buying non-quest ordinary stock on Days 19-20 that won't turn over before closing.
+            if (strategy == PlayStrategy.NeighborHelpful &&
+                session.State.Day >= 19 &&
+                !(sq2NeedsBrokenRadio || sq2NeedsRadioParts))
+            {
+                session.DeclineCurrentTrade();
+                return;
+            }
+
             var (w, h) = session.Economy.GetItemFootprint(session.Data, visit.OfferItemId);
             bool hasSpace = session.Economy.TryFindFreeSlot(session.State, w, h, out _, out _);
 
@@ -926,7 +935,7 @@ public sealed class SimulationAndEdgeCaseTests
                     case DialogueActionType.GiveMemorial:
                         score += 500;
                         break;
-                    case DialogueActionType.SetFlag when act.Target == "sq3_helped":
+                    case DialogueActionType.StartCommission when act.Target == "comm_snack_order":
                         score += 300;
                         break;
                     case DialogueActionType.RecordNeighborHelp:
@@ -967,8 +976,22 @@ public sealed class SimulationAndEdgeCaseTests
                         var taken = session.Data.GetItem(act.Target);
                         score -= (taken?.BuyPrice ?? 0) * Math.Max(1, act.Amount);
                         break;
-                    case DialogueActionType.SetFlag when act.Target == "sq3_strict":
-                        score += 5; // Profit-focused avoids charity expense
+                    case DialogueActionType.StartCommission:
+                        var recipe = session.Data.GetCommission(act.Target);
+                        if (recipe is not null)
+                        {
+                            score -= recipe.Fee;
+                            foreach (var input in recipe.Inputs)
+                            {
+                                var inputDef = session.Data.GetItem(input.ItemId);
+                                score -= (inputDef?.BuyPrice ?? 0) * input.Quantity;
+                            }
+                            var outputDef = session.Data.GetItem(recipe.OutputItemId);
+                            if (outputDef is not null && !outputDef.StoryTradeOnly && !outputDef.IsNonSellableKeepsake)
+                            {
+                                score += outputDef.SellPrice * Math.Max(1, recipe.OutputQuantity);
+                            }
+                        }
                         break;
                 }
             }

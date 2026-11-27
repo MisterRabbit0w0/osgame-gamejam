@@ -1,0 +1,47 @@
+{
+  "id": "sq3_simin_shop",
+  "entryNodeId": "start",
+  "nodes": {
+    "start": {
+      "id": "start",
+      "speaker": "旁白",
+      "portraitKey": "npc_male_001",
+      "expression": "neutral",
+      "text": "（走进商店，你想起今天白天来的、想要棒棒糖的小妹妹）",
+      "nextNodeId": "supplier"
+    },
+    "supplier": {
+      "id": "supplier",
+      "speaker": "供货员",
+      "portraitKey": "npc_male_001",
+      "expression": "curious",
+      "text": "棒棒糖？你为什么突然想要这个？",
+      "nextNodeId": "hobby"
+    },
+    "hobby": {
+      "id": "hobby",
+      "speaker": "阿林",
+      "portraitKey": "npc_male_001",
+      "expression": "smile",
+      "text": "个人爱好",
+      "onEnterActions": [
+        { "type": "UnlockCommission", "target": "comm_snack_order", "amount": 1 },
+        { "type": "SetFlag", "target": "sq3_snacks_open", "amount": 1 }
+      ],
+      "choices": [
+        {
+          "text": "向供货员订两根棒棒糖",
+          "actions": [
+            { "type": "StartCommission", "target": "comm_snack_order", "amount": 1 }
+          ]
+        },
+        {
+          "text": "今晚先不进棒棒糖",
+          "actions": [
+            { "type": "SetFlag", "target": "sq3_snacks_declined", "amount": 1 }
+          ]
+        }
+      ]
+    }
+  }
+}

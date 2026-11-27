@@ -392,7 +392,7 @@ public sealed class SaveSlotStore
                     return false;
                 }
 
-                var parsedState = SaveManager.DeserializeElement(stateElem, data, sourceVersion: version);
+                var parsedState = SaveManager.DeserializeElement(stateElem, data);
                 if (parsedState is null || parsedState.Day < 1 || !Enum.IsDefined(parsedState.Phase))
                 {
                     return false;

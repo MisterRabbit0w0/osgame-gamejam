@@ -7,7 +7,7 @@ Usage:
 
   # Import Markdown scripts (all in data/dialogues_md/ or specific .md files) into data/dialogues/*.json
   python3 tools/dialogue_md.py import
-  python3 tools/dialogue_md.py import data/dialogues_md/sq3_zhou_steal.md
+  python3 tools/dialogue_md.py import data/dialogues_md/sq3_simin_first.md
 
   # Validate Markdown syntax, JSON sync, and cross-table IDs (items/commissions/schedule/mails/story_rules)
   python3 tools/dialogue_md.py check

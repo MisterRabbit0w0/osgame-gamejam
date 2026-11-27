@@ -702,7 +702,7 @@ public sealed class WarehouseCounterAndCustomerTests
             // Mark story flags completed so daily queue is mostly normal NPCs
             state.Story.SetFlag("sq1_completed", 1);
             state.Story.SetFlag("sq2_got_radio", 1);
-            state.Story.SetFlag("sq3_resolved", 1);
+            state.Story.SetFlag("sq3_simin_met", 1);
             economy.TryAddItemToWarehouse(state, repo, "enamel_mug", out _);
             economy.TryAddItemToWarehouse(state, repo, "thermos", out _);
             economy.TryAddItemToWarehouse(state, repo, "flashlight", out _);
@@ -746,7 +746,7 @@ public sealed class WarehouseCounterAndCustomerTests
             };
             state.Story.SetFlag("sq1_completed", 1);
             state.Story.SetFlag("sq2_got_radio", 1);
-            state.Story.SetFlag("sq3_resolved", 1);
+            state.Story.SetFlag("sq3_simin_met", 1);
 
             // Stock 4 of each so projectedStock does not run dry mid-queue
             for (int k = 0; k < 4; k++)
@@ -795,7 +795,7 @@ public sealed class WarehouseCounterAndCustomerTests
             };
             state.Story.SetFlag("sq1_completed", 1);
             state.Story.SetFlag("sq2_got_radio", 1);
-            state.Story.SetFlag("sq3_resolved", 1);
+            state.Story.SetFlag("sq3_simin_met", 1);
 
             var queue = scheduler.BuildDailyQueue(state, repo);
             var firstBuy = queue.FirstOrDefault(v => v.Kind == VisitKind.TradeBuyFromShop);
@@ -820,7 +820,7 @@ public sealed class WarehouseCounterAndCustomerTests
         var emptyState = new GameState { Day = 15, Cash = 200, RngSeed = 4242 };
         emptyState.Story.SetFlag("sq1_completed", 1);
         emptyState.Story.SetFlag("sq2_got_radio", 1);
-        emptyState.Story.SetFlag("sq3_resolved", 1);
+        emptyState.Story.SetFlag("sq3_simin_met", 1);
         var emptyQueue = scheduler.BuildDailyQueue(emptyState, repo);
         var emptyBuys = emptyQueue.Where(v => v.Kind == VisitKind.TradeBuyFromShop).ToList();
         Assert.All(emptyBuys, v =>
@@ -1007,14 +1007,15 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.Contains("memorial_teacup", session.State.MemorialIds);
         Assert.True(session.State.Story.HasFlag("sq1_completed"));
 
-        // 4. Poor Zhou steal dialogue resolves cleanly without corrupting grid or counter
-        var zhouDlg = session.Narrative.StartDialogue("sq3_zhou_steal", session.State, session.Data, notes);
-        Assert.NotNull(zhouDlg);
-        Assert.True(session.Narrative.Advance(zhouDlg!, session.State, session.Data, notes));
-        Assert.True(zhouDlg.Choices.Count == 3);
-        session.Narrative.SelectChoice(zhouDlg, 0, session.State, session.Data, notes);
-        Assert.True(session.State.Story.HasFlag("sq3_resolved"));
-        Assert.True(session.State.Story.HasFlag("sq3_helped"));
+        // 4. Simin's missing-stock branch can finish without moving inventory.
+        var siminDlg = session.Narrative.StartDialogue("sq3_simin_money", session.State, session.Data, notes);
+        Assert.NotNull(siminDlg);
+        Assert.True(session.Narrative.Advance(siminDlg!, session.State, session.Data, notes));
+        Assert.True(session.Narrative.Advance(siminDlg, session.State, session.Data, notes));
+        Assert.False(siminDlg.Choices[0].IsAvailable);
+        Assert.True(session.Narrative.SelectChoice(siminDlg, 1, session.State, session.Data, notes));
+        Assert.True(session.Narrative.Advance(siminDlg, session.State, session.Data, notes));
+        Assert.True(session.State.Story.HasFlag("sq3_simin_ended"));
     }
 
     // -------------------------------------------------------------------------
@@ -1027,10 +1028,10 @@ public sealed class WarehouseCounterAndCustomerTests
         var session = CreateEmptyWarehouseSession();
         var data = session.Data;
 
-        // Verify IsNonSellableKeepsake predicate cleanly separates keepsakes from all 14 tradable items
+        // Verify IsNonSellableKeepsake predicate cleanly separates keepsakes from all tradable items
         foreach (var item in data.Items.Values)
         {
-            bool expectedKeepsake = item.Id is "memorial_pocket_watch" or "memorial_teacup";
+            bool expectedKeepsake = item.Id is "memorial_pocket_watch" or "memorial_teacup" or "simin_essay";
             Assert.Equal(expectedKeepsake, item.IsNonSellableKeepsake);
             Assert.Equal(expectedKeepsake, session.Economy.IsMemorialStorageItem(item));
         }

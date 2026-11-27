@@ -1,5 +1,21 @@
 [
   {
+    "id": "comm_snack_order",
+    "storyArcId": "sq3",
+    "title": "向供货员订两根棒棒糖",
+    "craftsmanName": "零食供货员",
+    "description": "跟供货员订两根棒棒糖，明早开门前送到。",
+    "inputs": [],
+    "fee": 2,
+    "leadDays": 1,
+    "outputItemId": "lollipop",
+    "outputQuantity": 2,
+    "unlockedByDefault": false,
+    "lock": {
+      "forbiddenFlags": ["sq3_simin_ended", "sq3_candy_sale", "sq3_snacks_declined"]
+    }
+  },
+  {
     "id": "comm_cloth_shoes",
     "title": "请林婆婆做千层底布鞋",
     "craftsmanName": "镇西林婆婆",

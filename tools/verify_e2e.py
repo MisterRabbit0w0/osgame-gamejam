@@ -42,9 +42,11 @@ PROTECTED_DIALOGUE_STEMS = (
     "sq2_li_intro",
     "sq2_li_deliver_radio",
     "sq2_li_recovered",
-    "sq3_zhou_steal",
-    "sq3_zhou_return",
-    "sq3_zhou_strict_return",
+    "sq3_simin_essay",
+    "sq3_simin_first",
+    "sq3_simin_money",
+    "sq3_simin_score",
+    "sq3_simin_shop",
     "sq4_yy_day1",
     "sq4_yy_day2",
     "sq4_yy_day3",
@@ -60,11 +62,14 @@ PROTECTED_DIALOGUE_STEMS = (
 )
 
 EXPECTED_DIALOGUE_SPEAKERS = {
+    "余思敏",
+    "供货员",
     "周大哥",
     "周老伯",
-    "小周",
+    "小女孩",
     "张叔",
     "杨易",
+    "旁白",
     "王婶",
     "老李",
     "老陈",
@@ -1766,7 +1771,7 @@ def skip_or_fail_runtime(
 
 # --- T1 F1: Protected Dialogue Integrity ---
 
-@register_check(1, "F1", "t1_f1_dialogue_json_count", "Exactly 27 *.json dialogue files exist in data/dialogues/")
+@register_check(1, "F1", "t1_f1_dialogue_json_count", f"Exactly {len(PROTECTED_DIALOGUE_STEMS)} *.json dialogue files exist in data/dialogues/")
 def check_t1_f1_json_count(ctx: VerifyContext) -> CheckResult:
     d = ctx.root / "data" / "dialogues"
     files = sorted(d.glob("*.json")) if d.is_dir() else []
@@ -1778,7 +1783,7 @@ def check_t1_f1_json_count(ctx: VerifyContext) -> CheckResult:
     )
 
 
-@register_check(1, "F1", "t1_f1_dialogue_md_count", "Exactly 27 *.md dialogue files exist in data/dialogues_md/")
+@register_check(1, "F1", "t1_f1_dialogue_md_count", f"Exactly {len(PROTECTED_DIALOGUE_STEMS)} *.md dialogue files exist in data/dialogues_md/")
 def check_t1_f1_md_count(ctx: VerifyContext) -> CheckResult:
     d = ctx.root / "data" / "dialogues_md"
     files = sorted(d.glob("*.md")) if d.is_dir() else []
@@ -1810,7 +1815,7 @@ def check_t1_f1_md_git_clean(ctx: VerifyContext) -> CheckResult:
     return make_result(ctx, "t1_f1_dialogue_md_git_clean", 1, "F1", "git status confirms zero modifications/additions in data/dialogues_md/", ok, "clean" if ok else f"{len(lines)} dirty path(s)", lines)
 
 
-@register_check(1, "F1", "t1_f1_dialogue_pairing_and_utf8", "1:1 JSON/MD pairing and valid UTF-8 JSON parse for all 27 dialogues")
+@register_check(1, "F1", "t1_f1_dialogue_pairing_and_utf8", f"1:1 JSON/MD pairing and valid UTF-8 JSON parse for all {len(PROTECTED_DIALOGUE_STEMS)} dialogues")
 def check_t1_f1_pairing_utf8(ctx: VerifyContext) -> CheckResult:
     jdir = ctx.root / "data" / "dialogues"
     mdir = ctx.root / "data" / "dialogues_md"
@@ -2949,7 +2954,7 @@ def check_t2_f1_speakers(ctx: VerifyContext) -> CheckResult:
     return make_result(ctx, "t2_f1_dialogue_speakers_unchanged", 2, "F1", "Unique speakers across data/dialogues/*.json match protected baseline set", ok, f"{len(speakers)} speakers", ev)
 
 
-@register_check(2, "F1", "t2_f1_dialogue_no_bom", "Zero UTF-8 BOM across all 40 dialogue JSON/MD files")
+@register_check(2, "F1", "t2_f1_dialogue_no_bom", f"Zero UTF-8 BOM across all {len(PROTECTED_DIALOGUE_STEMS) * 2} dialogue JSON/MD files")
 def check_t2_f1_no_bom(ctx: VerifyContext) -> CheckResult:
     ev: list[str] = []
     for sub, pat in (("data/dialogues", "*.json"), ("data/dialogues_md", "*.md")):
@@ -2958,7 +2963,7 @@ def check_t2_f1_no_bom(ctx: VerifyContext) -> CheckResult:
             raw = p.read_bytes()
             if raw.startswith(b"\xef\xbb\xbf"):
                 ev.append(p.relative_to(ctx.root).as_posix())
-    return make_result(ctx, "t2_f1_dialogue_no_bom", 2, "F1", "Zero UTF-8 BOM across all 40 dialogue JSON/MD files", len(ev) == 0, f"{len(ev)} BOM file(s)", ev)
+    return make_result(ctx, "t2_f1_dialogue_no_bom", 2, "F1", f"Zero UTF-8 BOM across all {len(PROTECTED_DIALOGUE_STEMS) * 2} dialogue JSON/MD files", len(ev) == 0, f"{len(ev)} BOM file(s)", ev)
 
 
 @register_check(2, "F1", "t2_f1_dialogue_cross_refs_intact", "Every dialogueId in schedule.json resolves to data/dialogues/<id>.json")
@@ -3109,7 +3114,7 @@ def check_t2_f2_test_substrings(ctx: VerifyContext) -> CheckResult:
     ev: list[str] = []
     if ctx.exists("data/endings.json"):
         end_txt = ctx.read_text("data/endings.json")
-        for s in ("黄铜怀表与青花小杯", "独自发愁", "很少再踏进店门", "先寄道歉信又登门赔了不是", "没凑齐合眼的", "夹着《青山镇报》"):
+        for s in ("黄铜怀表与青花小杯", "独自发愁", "留几根棒棒糖", "作文本", "没凑齐合眼的", "夹着《青山镇报》"):
             if s not in end_txt:
                 ev.append(f"data/endings.json missing test-asserted substring '{s}'")
     if ctx.exists("data/narrative_texts.json"):
@@ -3120,15 +3125,15 @@ def check_t2_f2_test_substrings(ctx: VerifyContext) -> CheckResult:
     return make_result(ctx, "t2_f2_test_asserted_substrings_preserved", 2, "F2", "endings.json and narrative_texts.json preserve semantic substrings asserted by Core tests", len(ev) == 0, f"{len(ev)} missing", ev)
 
 
-@register_check(2, "F2", "t2_f2_mails_14_complete_and_nonempty", "All 14 mails.json entries are complete, non-empty, and free of AI slop")
+@register_check(2, "F2", "t2_f2_mails_14_complete_and_nonempty", "All 12 mails.json entries are complete, non-empty, and free of AI slop")
 def check_t2_f2_mails_14(ctx: VerifyContext) -> CheckResult:
     rel = "data/mails.json"
     if not ctx.exists(rel):
-        return make_result(ctx, "t2_f2_mails_14_complete_and_nonempty", 2, "F2", "All 14 mails.json entries complete", False, f"missing {rel}")
+        return make_result(ctx, "t2_f2_mails_14_complete_and_nonempty", 2, "F2", "All 12 mails.json entries complete", False, f"missing {rel}")
     mails = ctx.read_json(rel)
     ev: list[str] = []
-    if len(mails) != 14:
-        ev.append(f"expected 14 mails, got {len(mails)}")
+    if len(mails) != 12:
+        ev.append(f"expected 12 mails, got {len(mails)}")
     for m in mails:
         mid = m.get("id", "<unknown>")
         for k in ("sender", "title", "body"):
@@ -3138,7 +3143,7 @@ def check_t2_f2_mails_14(ctx: VerifyContext) -> CheckResult:
             hits = detect_ai_buzzwords(val) + detect_em_dash(val) + detect_redundant_excl(val) + detect_legacy_terms(val)
             if hits:
                 ev.append(f"{mid}.{k}: {hits}")
-    return make_result(ctx, "t2_f2_mails_14_complete_and_nonempty", 2, "F2", "All 14 mails.json entries are complete, non-empty, and free of AI slop", len(ev) == 0, f"{len(mails)} mails, {len(ev)} issue(s)", ev)
+    return make_result(ctx, "t2_f2_mails_14_complete_and_nonempty", 2, "F2", "All 12 mails.json entries are complete, non-empty, and free of AI slop", len(ev) == 0, f"{len(mails)} mails, {len(ev)} issue(s)", ev)
 
 
 # --- T2 F3 Boundaries ---
@@ -3962,7 +3967,7 @@ def check_t3_runtime_bundle_states(ctx: VerifyContext) -> CheckResult:
 # TIER 4 — REAL-WORLD APPLICATION / RELEASE ACCEPTANCE (5 scenarios)
 # =============================================================================
 
-@register_check(4, "F1+F5", "t4_release_diff_and_dialogue_guard", "Release scope audit: 40 dialogue files untouched, zero .csproj/.sln edits, zero stray files")
+@register_check(4, "F1+F5", "t4_release_diff_and_dialogue_guard", f"Release scope audit: {len(PROTECTED_DIALOGUE_STEMS) * 2} dialogue files untouched, zero .csproj/.sln edits, zero stray files")
 def check_t4_release_diff(ctx: VerifyContext) -> CheckResult:
     sub_checks = (
         check_t1_f1_json_count(ctx),
@@ -3978,7 +3983,7 @@ def check_t4_release_diff(ctx: VerifyContext) -> CheckResult:
     )
     failed = [c for c in sub_checks if c.status != "PASS"]
     ev = [f"{c.check_id}: {c.details}" for c in failed]
-    return make_result(ctx, "t4_release_diff_and_dialogue_guard", 4, "F1+F5", "Release scope audit: 40 dialogue files untouched, zero .csproj/.sln edits, zero stray files", len(failed) == 0, f"{len(sub_checks) - len(failed)}/{len(sub_checks)} passed", ev)
+    return make_result(ctx, "t4_release_diff_and_dialogue_guard", 4, "F1+F5", f"Release scope audit: {len(PROTECTED_DIALOGUE_STEMS) * 2} dialogue files untouched, zero .csproj/.sln edits, zero stray files", len(failed) == 0, f"{len(sub_checks) - len(failed)}/{len(sub_checks)} passed", ev)
 
 
 @register_check(4, "F2+F5", "t4_non_dialogue_copy_sweep", "Full R1 + AGENTS.md literary & UI copy audit across all JSONs, Core mirrors, and Godot views")
@@ -4148,11 +4153,12 @@ def _create_clean_synthetic_repo(repo_dir: Path, real_root: Path) -> Path:
                 {
                     "id": "sq3",
                     "branches": [
-                        {"lock": {"requiredFlags": ["sq3_helped_cash"]}, "text": "小周站稳了脚，按数还清了应急钱。"},
-                        {"lock": {"requiredFlags": ["sq3_helped"]}, "text": "小周在县城工地站稳了脚。"},
-                        {"lock": {"requiredFlags": ["sq3_strict", "sq3_followup_done"]}, "text": "小周先寄道歉信又登门赔了不是。"},
+                        {"conditionFlag": "sq3_essay_received", "text": "小敏把写到小铺的作文本送给了阿林。"},
+                        {"conditionFlag": "sq3_candy_sale", "text": "小敏考了九十分，来铺子买到了棒棒糖。"},
+                        {"conditionFlag": "sq3_candy_gift", "text": "小敏带走了阿林送的一根棒棒糖。"},
+                        {"conditionFlag": "sq3_simin_ended", "text": "小敏听说铺子里没棒棒糖，再去别处看看。"},
                     ],
-                    "fallbackText": "巷尾的小周之后很少再踏进店门。",
+                    "fallbackText": "小铺的货架上摆过不少零食，从前也会留几根棒棒糖。",
                 },
                 {
                     "id": "sq4",

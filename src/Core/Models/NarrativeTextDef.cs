@@ -47,21 +47,26 @@ public sealed class GoodEndingDef
             {
                 new()
                 {
-                    Lock = new StoryPrerequisiteLockDef { RequiredFlags = new List<string> { "sq3_helped_cash" } },
-                    Text = "小周在县城工地站稳了脚，给妹妹买上了退烧药，双倍还清了应急钱，也一直记着铺子留给他的体面。"
+                    ConditionFlag = "sq3_essay_received",
+                    Text = "小敏把自己的作文本送给了阿林。翻到写小铺的那一页，阿林还记得她举着本子说，老师夸她写得好，说不定能去参加作文比赛。"
                 },
                 new()
                 {
-                    Lock = new StoryPrerequisiteLockDef { RequiredFlags = new List<string> { "sq3_helped" } },
-                    Text = "小周在县城工地站稳了脚，给妹妹买上了退烧药，也记着铺子留给他的体面。"
+                    ConditionFlag = "sq3_candy_sale",
+                    Text = "这回小敏考了九十分，用妈妈给的钱买到了棒棒糖。她说要把糖留到晚上，看书的时候再吃。"
                 },
                 new()
                 {
-                    Lock = new StoryPrerequisiteLockDef { RequiredFlags = new List<string> { "sq3_strict", "sq3_followup_done" } },
-                    Text = "被当场喝住的小周靠扛活挣了干净钱，先寄道歉信又登门赔了不是，往后总算能挺直腰杆进门买东西。"
+                    ConditionFlag = "sq3_candy_gift",
+                    Text = "小敏拿着百元钞票进了店，走时只带走阿林送的一根棒棒糖。她答应回家把钱放回妈妈的钱盒。"
+                },
+                new()
+                {
+                    ConditionFlag = "sq3_simin_ended",
+                    Text = "小敏第二天又来了一趟，听说阿林没找到棒棒糖，就说再去别处看看。"
                 }
             },
-            FallbackText = "巷尾的小周之后很少再踏进店门。"
+            FallbackText = "小铺的货架上摆过不少零食，老店主从前也会专门给孩子们留几根棒棒糖。"
         },
         new EndingEpilogueDef
         {

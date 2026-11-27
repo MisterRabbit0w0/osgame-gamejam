@@ -153,6 +153,13 @@ public sealed class NarrativeDataAndMarkdownTests
             Assert.Equal(expected, DialoguePortraitRules.GetCandidatePortraitKeys("t4", expr, "t4"));
         }
 
+        foreach (var expr in new[] { "neutral", "smile", "nervous", "somber", "serious", "surprised" })
+        {
+            var siminCandidates = DialoguePortraitRules.GetCandidatePortraitKeys("t3", expr, "t3");
+            Assert.Equal($"t3_{expr}", siminCandidates[0]);
+            Assert.Contains("t3_neutral", siminCandidates);
+        }
+
         // Unknown node metadata key & invalid portrait/expression syntax fail loudly during Markdown parsing
         const string badMetaKeyMd = """
             ---
@@ -353,9 +360,18 @@ public sealed class NarrativeDataAndMarkdownTests
         Assert.Equal(5, goodEnding.Notes.Count);
         Assert.Contains("黄铜怀表与青花小杯", goodEnding.Notes[0]); // sq1 met
         Assert.Contains("独自发愁", goodEnding.Notes[1]);         // sq2 fallback
-        Assert.Contains("很少再踏进店门", goodEnding.Notes[2]);   // sq3 fallback
+        Assert.Contains("给孩子们留几根棒棒糖", goodEnding.Notes[2]);   // sq3 fallback
         Assert.Contains("4 件木头玩具", goodEnding.Notes[3]);     // sq4 placeholder
         Assert.Contains("聊了 3 回", goodEnding.Notes[4]);        // sq5 placeholder
+
+        session.State.Story.SetFlag("sq3_simin_ended", 1);
+        Assert.Contains("去别处看看", session.BuildEndingPresentation().Notes[2]);
+        session.State.Story.SetFlag("sq3_candy_gift", 1);
+        Assert.Contains("妈妈的钱盒", session.BuildEndingPresentation().Notes[2]);
+        session.State.Story.SetFlag("sq3_candy_sale", 1);
+        Assert.Contains("买到了棒棒糖", session.BuildEndingPresentation().Notes[2]);
+        session.State.Story.SetFlag("sq3_essay_received", 1);
+        Assert.Contains("作文比赛", session.BuildEndingPresentation().Notes[2]);
 
         // Good ending with zero toy sales & zero newspaper chats uses natural fallbackText (no "0 件" / "0 回")
         var zeroSession = new GameSession(repo);
@@ -437,7 +453,7 @@ public sealed class NarrativeDataAndMarkdownTests
             // Partial override replaces only targeted files while keeping other 19 dialogues & items intact
             Assert.Equal("外部热更圆满标题", repo.Endings.GoodEnding.Title);
             Assert.Equal("热更后的开场问候！", repo.Dialogues["main_day1_opening"].Nodes["start"].Text);
-            Assert.True(repo.Dialogues.ContainsKey("sq3_zhou_steal"));
+            Assert.True(repo.Dialogues.ContainsKey("sq3_simin_first"));
             Assert.True(repo.Items.ContainsKey("working_radio"));
 
             var session = new GameSession(repo);

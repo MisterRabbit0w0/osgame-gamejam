@@ -1,0 +1,102 @@
+{
+  "id": "sq3_simin_first",
+  "entryNodeId": "start",
+  "nodes": {
+    "start": {
+      "id": "start",
+      "speaker": "小女孩",
+      "portraitKey": "t3",
+      "expression": "neutral",
+      "text": "你好！请问你知道之前那个老爷爷去哪里了吗？",
+      "nextNodeId": "welcome"
+    },
+    "welcome": {
+      "id": "welcome",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "neutral",
+      "text": "他去县医院治老寒腿去了，这里暂时归我管。你想要买什么？",
+      "nextNodeId": "blue_bottle"
+    },
+    "blue_bottle": {
+      "id": "blue_bottle",
+      "speaker": "小女孩",
+      "portraitKey": "t3",
+      "expression": "surprised",
+      "text": "那瓶蓝色的东西是什么啊？",
+      "nextNodeId": "mouthwash"
+    },
+    "mouthwash": {
+      "id": "mouthwash",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "surprised",
+      "text": "是漱口水，不是什么好喝的东西",
+      "nextNodeId": "ask_candy"
+    },
+    "ask_candy": {
+      "id": "ask_candy",
+      "speaker": "小女孩",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "那我要买棒棒糖！",
+      "choices": [
+        {
+          "text": "告诉小女孩店里还没进棒棒糖",
+          "nextNodeId": "sold_out"
+        }
+      ]
+    },
+    "sold_out": {
+      "id": "sold_out",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "nervous",
+      "text": "棒棒糖……现在店里没有棒棒糖",
+      "nextNodeId": "disappointed"
+    },
+    "disappointed": {
+      "id": "disappointed",
+      "speaker": "小女孩",
+      "portraitKey": "t3",
+      "expression": "somber",
+      "text": "啊……好吧……",
+      "nextNodeId": "grandpa"
+    },
+    "grandpa": {
+      "id": "grandpa",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "nervous",
+      "text": "之前坐在这里的那个老爷爷会给你卖棒棒糖吗？",
+      "nextNodeId": "saved_for_kids"
+    },
+    "saved_for_kids": {
+      "id": "saved_for_kids",
+      "speaker": "小女孩",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "会！他和我说会为小朋友专门存一些棒棒糖卖",
+      "nextNodeId": "promise"
+    },
+    "promise": {
+      "id": "promise",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "neutral",
+      "text": "那我去找找他从哪里弄到这些的，下次你来应该就能见到了",
+      "nextNodeId": "goodbye"
+    },
+    "goodbye": {
+      "id": "goodbye",
+      "speaker": "小女孩",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "谢谢大哥哥！我之后会再来的。",
+      "onEnterActions": [
+        { "type": "SetFlag", "target": "sq3_simin_met", "amount": 1 },
+        { "type": "AdvanceQuest", "target": "sq3", "amount": 1 }
+      ]
+    }
+  }
+}

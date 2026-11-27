@@ -48,9 +48,27 @@
       },
       {
         "id": "sq4",
-        "conditionFlag": "collector_sales_count",
-        "text": "阿明二十天里从店里淘走了 {collector_sales_count} 件老物件，编好号摆进了镇小学的旧物展。",
-        "fallbackText": "阿明常来铺子里翻找老物件，这阵子没淘到合心的，仍惦记着镇小学的旧物展。"
+        "branches": [
+          {
+            "lock": {
+              "requiredFlags": ["sq4_completed", "sq4_toy_sales"]
+            },
+            "text": "杨易从店里收走了 {sq4_toy_sales} 件木头玩具，又亲手雕了一只略显歪扭却心意十足的小木偶送来铺子，与刚返镇的父亲一道把柜台前的故事记进了画里。"
+          },
+          {
+            "lock": {
+              "requiredFlags": ["sq4_completed"]
+            },
+            "text": "杨易带着亲手雕刻的小木头玩具来到铺子，与刚返镇的父亲照了面；她和阿林那幅墨迹歪斜的小画也摆在了柜台一角。"
+          },
+          {
+            "lock": {
+              "requiredFlags": ["sq4_toy_sales"]
+            },
+            "text": "杨易这二十天里从店里带走了 {sq4_toy_sales} 件木头玩具，每次经过铺子总要和阿林唠几句画画与镇上的趣事。"
+          }
+        ],
+        "fallbackText": "小镇画师杨易常经过老街铺子打听木头玩具，虽这阵子没凑齐合眼的，仍常在巷口写生。"
       },
       {
         "id": "sq5",

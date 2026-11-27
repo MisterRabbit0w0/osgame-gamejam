@@ -126,7 +126,7 @@
     "inheritFromEvents": ["sq1_oldman_even_visit", "sq1_oldman_visit_5"],
     "time": {
       "minDay": 12,
-      "maxDay": 20,
+      "maxDay": 18,
       "evenDaysOnly": true,
       "repeatable": false
     },
@@ -388,6 +388,154 @@
     "lock": {
       "requiredTodayTopics": ["outside_world"],
       "forbiddenFlags": ["sq5_chat_1", "sq5_chat_5"]
+    }
+  },
+  {
+    "id": "sq4_yy_stage_1",
+    "storyArcId": "sq4",
+    "customerId": "customer_yangyi",
+    "dialogueId": "sq4_yy_day1",
+    "priority": 83,
+    "time": {
+      "minDay": 2,
+      "maxDay": 8,
+      "repeatable": false
+    },
+    "lock": {
+      "forbiddenFlags": ["sq4_stage_1"]
+    }
+  },
+  {
+    "id": "sq4_yy_stage_2",
+    "storyArcId": "sq4",
+    "customerId": "customer_yangyi",
+    "dialogueId": "sq4_yy_day2",
+    "priority": 83,
+    "inheritFromEvents": ["sq4_yy_stage_1"],
+    "time": {
+      "minDay": 4,
+      "maxDay": 10,
+      "repeatable": false,
+      "minDaysAfterEvent": {
+        "sq4_yy_stage_1": 2
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq4_yy_stage_1"],
+      "requiredFlags": ["sq4_stage_1"],
+      "forbiddenFlags": ["sq4_stage_2"]
+    }
+  },
+  {
+    "id": "sq4_yy_stage_3",
+    "storyArcId": "sq4",
+    "customerId": "customer_yangyi",
+    "dialogueId": "sq4_yy_day3",
+    "priority": 83,
+    "inheritFromEvents": ["sq4_yy_stage_2"],
+    "time": {
+      "minDay": 7,
+      "maxDay": 12,
+      "repeatable": false,
+      "minDaysAfterEvent": {
+        "sq4_yy_stage_2": 2
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq4_yy_stage_2"],
+      "requiredFlags": ["sq4_stage_2"],
+      "forbiddenFlags": ["sq4_stage_3"]
+    }
+  },
+  {
+    "id": "sq4_yy_stage_4",
+    "storyArcId": "sq4",
+    "customerId": "customer_yangyi",
+    "dialogueId": "sq4_yy_day4",
+    "priority": 84,
+    "inheritFromEvents": ["sq4_yy_stage_3"],
+    "time": {
+      "minDay": 10,
+      "maxDay": 14,
+      "repeatable": false,
+      "minDaysAfterEvent": {
+        "sq4_yy_stage_3": 2
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq4_yy_stage_3"],
+      "requiredFlags": ["sq4_stage_3"],
+      "forbiddenFlags": ["sq4_stage_4"]
+    }
+  },
+  {
+    "id": "sq4_yy_stage_5",
+    "storyArcId": "sq4",
+    "customerId": "customer_yangyi",
+    "dialogueId": "sq4_yy_day5",
+    "priority": 85,
+    "inheritFromEvents": ["sq4_yy_stage_4"],
+    "time": {
+      "minDay": 13,
+      "maxDay": 16,
+      "repeatable": false,
+      "minDaysAfterEvent": {
+        "sq4_yy_stage_4": 2
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq4_yy_stage_4"],
+      "requiredFlags": ["sq4_stage_4"],
+      "forbiddenFlags": ["sq4_stage_5"]
+    }
+  },
+  {
+    "id": "sq4_yy_stage_6",
+    "storyArcId": "sq4",
+    "customerId": "customer_yangyi",
+    "dialogueId": "sq4_yy_day6",
+    "priority": 89,
+    "urgent": true,
+    "inheritFromEvents": ["sq4_yy_stage_5", "sq1_oldman_son_farewell"],
+    "time": {
+      "minDay": 13,
+      "maxDay": 19,
+      "customerSlot": -1,
+      "repeatable": false,
+      "minDaysAfterEvent": {
+        "sq4_yy_stage_5": 1
+      },
+      "minDaysAfterFlag": {
+        "sq1_completed": 1
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq4_yy_stage_5"],
+      "requiredFlags": ["sq4_stage_5", "sq1_completed"],
+      "forbiddenFlags": ["sq4_stage_6"]
+    }
+  },
+  {
+    "id": "sq4_yy_stage_7",
+    "storyArcId": "sq4",
+    "customerId": "customer_yangyi",
+    "dialogueId": "sq4_yy_day7",
+    "priority": 95,
+    "urgent": true,
+    "inheritFromEvents": ["sq4_yy_stage_6"],
+    "time": {
+      "minDay": 20,
+      "maxDay": 20,
+      "customerSlot": -1,
+      "repeatable": false,
+      "minDaysAfterEvent": {
+        "sq4_yy_stage_6": 1
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq4_yy_stage_6"],
+      "requiredFlags": ["sq4_stage_6"],
+      "forbiddenFlags": ["sq4_completed"]
     }
   },
   {

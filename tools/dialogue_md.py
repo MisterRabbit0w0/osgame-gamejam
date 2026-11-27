@@ -713,7 +713,7 @@ def collect_produced_flags(
     narrative_texts: dict[str, Any],
     story_rules: dict[str, Any],
 ) -> set[str]:
-    flags: set[str] = {"collector_sales_count"}
+    flags: set[str] = {"sq4_toy_sales"}
 
     def scan_actions(actions: list[dict[str, Any]]) -> None:
         for act in actions:

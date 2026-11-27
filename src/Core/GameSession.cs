@@ -102,12 +102,17 @@ public sealed class GameSession
         State = loaded;
         Economy.NormalizeLoadedState(State, Data);
         Story.HydrateLegacySave(State, Data);
+        bool retiredCurrentVisit = SaveStateMigrator.MigrateRetiredSq4CollectorState(State, Data);
 
         ActiveDialogue = null;
 
         if (State.Phase == GamePhase.CustomerServe)
         {
-            if (State.CurrentVisit is null)
+            if (retiredCurrentVisit)
+            {
+                EnterCurrentCustomer();
+            }
+            else if (State.CurrentVisit is null)
             {
                 State.ActiveVisitSnapshot = null;
                 EnterClosingSettlement();
@@ -852,7 +857,7 @@ public sealed class GameSession
 
     public EndingSummary GetEndingSummary()
     {
-        var salesCount = State.Story.GetFlag("collector_sales_count");
+        var salesCount = State.Story.GetFlag("sq4_toy_sales");
         return new EndingSummary(
             Day: State.Day,
             Phase: State.Phase,
@@ -866,7 +871,7 @@ public sealed class GameSession
             Sq3Resolved: State.Story.HasFlag("sq3_resolved"),
             Sq3Helped: State.Story.HasFlag("sq3_helped"),
             Sq4SalesCount: salesCount,
-            Sq4MilestoneReached: State.Story.HasFlag("sq4_milestone_3") || salesCount >= 3,
+            Sq4MilestoneReached: State.Story.HasFlag("sq4_completed") || State.Story.HasFlag("sq4_milestone_3") || salesCount >= 3,
             Sq5ChatCount: State.Story.GetFlag("sq5_chats"));
     }
 

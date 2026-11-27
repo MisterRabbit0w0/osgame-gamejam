@@ -61,7 +61,8 @@ public sealed class SimulationAndEdgeCaseTests
             var report = RunSimulation(seed, PlayStrategy.ProfitFocused);
             reports.Add(report);
 
-            Assert.Equal(GamePhase.GoodEnding, report.Summary.Phase);
+            Assert.True(report.Summary.Phase == GamePhase.GoodEnding,
+                $"Seed {seed}: expected GoodEnding, got {report.Summary.Phase} on Day {report.Summary.Day} (Cash=¥{report.Summary.FinalCash}, Min=¥{report.MinCash}, D5=¥{report.Day5Cash})");
             Assert.Equal(20, report.Summary.Day);
             Assert.True(report.Summary.FinalCash >= 120,
                 $"Seed {seed}: expected healthy profit >= ¥120, got ¥{report.Summary.FinalCash}");
@@ -79,7 +80,8 @@ public sealed class SimulationAndEdgeCaseTests
             var report = RunSimulation(seed, PlayStrategy.NeighborHelpful);
             reports.Add(report);
 
-            Assert.Equal(GamePhase.GoodEnding, report.Summary.Phase);
+            Assert.True(report.Summary.Phase == GamePhase.GoodEnding,
+                $"Seed {seed}: expected GoodEnding, got {report.Summary.Phase} on Day {report.Summary.Day} (Cash=¥{report.Summary.FinalCash}, Min=¥{report.MinCash}, D5=¥{report.Day5Cash})");
             Assert.Equal(20, report.Summary.Day);
             Assert.True(report.Summary.FinalCash >= 50,
                 $"Seed {seed}: expected cash >= ¥50 at Day 20, got ¥{report.Summary.FinalCash}");
@@ -90,10 +92,10 @@ public sealed class SimulationAndEdgeCaseTests
             Assert.True(report.Summary.Sq2Completed, $"Seed {seed}: SQ2 (working_radio) not completed");
             // SideQuest 3: Helped Poor Zhou
             Assert.True(report.Summary.Sq3Resolved && report.Summary.Sq3Helped, $"Seed {seed}: SQ3 not helped");
-            // SideQuest 4: Collector sales & milestone
+            // SideQuest 4: Yang Yi toy sales & 7-stage completion
             Assert.True(report.Summary.Sq4SalesCount >= 3,
-                $"Seed {seed}: SQ4 collector sales expected >= 3, got {report.Summary.Sq4SalesCount}");
-            Assert.True(report.Summary.Sq4MilestoneReached, $"Seed {seed}: SQ4 milestone not reached");
+                $"Seed {seed}: SQ4 wooden_toy sales expected >= 3, got {report.Summary.Sq4SalesCount}");
+            Assert.True(report.Summary.Sq4MilestoneReached, $"Seed {seed}: SQ4 milestone/completion not reached");
             // SideQuest 5: Reader Chen newspaper chats
             Assert.True(report.Summary.Sq5ChatCount >= 2,
                 $"Seed {seed}: SQ5 newspaper chats expected >= 2, got {report.Summary.Sq5ChatCount}");
@@ -128,7 +130,8 @@ public sealed class SimulationAndEdgeCaseTests
             var report = RunSimulation(seed, PlayStrategy.CarefulBudget);
             reports.Add(report);
 
-            Assert.Equal(GamePhase.GoodEnding, report.Summary.Phase);
+            Assert.True(report.Summary.Phase == GamePhase.GoodEnding,
+                $"Seed {seed}: expected GoodEnding, got {report.Summary.Phase} on Day {report.Summary.Day} (Cash=¥{report.Summary.FinalCash}, Min=¥{report.MinCash}, D5=¥{report.Day5Cash})");
             Assert.Equal(20, report.Summary.Day);
             Assert.True(report.Summary.FinalCash >= 40,
                 $"Seed {seed}: careful budget expected cash >= ¥40, got ¥{report.Summary.FinalCash}");
@@ -393,8 +396,8 @@ public sealed class SimulationAndEdgeCaseTests
                 new CustomerVisit
                 {
                     VisitId = $"test_{i}",
-                    CustomerId = "customer_collector",
-                    DisplayName = "阿明",
+                    CustomerId = "customer_yangyi",
+                    DisplayName = "杨易",
                     Kind = VisitKind.TradeBuyCategoryFromShop,
                     RequestCategory = ItemCategory.Collectible
                 }
@@ -410,11 +413,10 @@ public sealed class SimulationAndEdgeCaseTests
             Assert.Null(session.State.CounterItem);
         }
 
-        Assert.Equal(3, session.State.Story.GetFlag("collector_sales_count"));
-        Assert.True(session.State.Story.HasFlag("collector_sales_count>=3"));
-        Assert.False(session.State.Story.HasFlag("collector_sales_count>=5"));
+        Assert.Equal(3, session.State.Story.GetFlag("sq4_toy_sales"));
+        Assert.True(session.State.Story.HasFlag("sq4_toy_sales>=3"));
+        Assert.False(session.State.Story.HasFlag("sq4_toy_sales>=5"));
         Assert.True(session.State.Story.HasFlag("sq4_milestone_3"));
-        Assert.True(session.State.Story.HasFlag("sq4_completed"));
         Assert.True(session.State.Story.NeighborHelpCount >= 1);
     }
 

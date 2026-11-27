@@ -130,8 +130,8 @@ public sealed class GameSessionTests
             new CustomerVisit
             {
                 VisitId = "mem_test",
-                CustomerId = "customer_collector",
-                DisplayName = "阿明",
+                CustomerId = "customer_yangyi",
+                DisplayName = "杨易",
                 Kind = VisitKind.TradeBuyCategoryFromShop,
                 RequestCategory = ItemCategory.Memorial
             }
@@ -155,7 +155,7 @@ public sealed class GameSessionTests
 
         session.OpenShopForToday();
         Assert.Contains(session.State.TodayQueue, v => v.CustomerId == "customer_reader_chen");
-        Assert.Contains(session.State.TodayQueue, v => v.CustomerId == "customer_collector");
+        Assert.Contains(session.State.TodayQueue, v => v.ScheduledEventId == "main_day1_opening");
     }
 
     [Fact]
@@ -270,7 +270,7 @@ public sealed class GameSessionTests
                     var items = session.Economy.GetSellableItemsInCategory(session.State, session.Data, visit.RequestCategory.Value);
                     if (items.Count > 0 && TryStageAndSellItem(session, items[0].Id))
                     {
-                        // Sold to collector via counter
+                        // Sold to category buyer via counter
                     }
                     else
                     {

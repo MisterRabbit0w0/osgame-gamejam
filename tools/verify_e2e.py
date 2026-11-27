@@ -45,6 +45,13 @@ PROTECTED_DIALOGUE_STEMS = (
     "sq3_zhou_steal",
     "sq3_zhou_return",
     "sq3_zhou_strict_return",
+    "sq4_yy_day1",
+    "sq4_yy_day2",
+    "sq4_yy_day3",
+    "sq4_yy_day4",
+    "sq4_yy_day5",
+    "sq4_yy_day6",
+    "sq4_yy_day7",
     "sq5_chen_paper_chat",
     "sq5_chen_coastal",
     "sq5_chen_phone",
@@ -57,10 +64,12 @@ EXPECTED_DIALOGUE_SPEAKERS = {
     "周老伯",
     "小周",
     "张叔",
+    "杨易",
     "王婶",
     "老李",
     "老陈",
     "阿林",
+    "？？？",
 }
 
 NON_DIALOGUE_JSON_FILES = (
@@ -1757,25 +1766,27 @@ def skip_or_fail_runtime(
 
 # --- T1 F1: Protected Dialogue Integrity ---
 
-@register_check(1, "F1", "t1_f1_dialogue_json_count", "Exactly 20 *.json dialogue files exist in data/dialogues/")
+@register_check(1, "F1", "t1_f1_dialogue_json_count", "Exactly 27 *.json dialogue files exist in data/dialogues/")
 def check_t1_f1_json_count(ctx: VerifyContext) -> CheckResult:
     d = ctx.root / "data" / "dialogues"
     files = sorted(d.glob("*.json")) if d.is_dir() else []
-    ok = len(files) == 20
+    expected = len(PROTECTED_DIALOGUE_STEMS)
+    ok = len(files) == expected
     return make_result(
-        ctx, "t1_f1_dialogue_json_count", 1, "F1", "Exactly 20 *.json dialogue files exist in data/dialogues/",
-        ok, f"found {len(files)} JSON files (expected 20)", [f.name for f in files] if not ok else [],
+        ctx, "t1_f1_dialogue_json_count", 1, "F1", f"Exactly {expected} *.json dialogue files exist in data/dialogues/",
+        ok, f"found {len(files)} JSON files (expected {expected})", [f.name for f in files] if not ok else [],
     )
 
 
-@register_check(1, "F1", "t1_f1_dialogue_md_count", "Exactly 20 *.md dialogue files exist in data/dialogues_md/")
+@register_check(1, "F1", "t1_f1_dialogue_md_count", "Exactly 27 *.md dialogue files exist in data/dialogues_md/")
 def check_t1_f1_md_count(ctx: VerifyContext) -> CheckResult:
     d = ctx.root / "data" / "dialogues_md"
     files = sorted(d.glob("*.md")) if d.is_dir() else []
-    ok = len(files) == 20
+    expected = len(PROTECTED_DIALOGUE_STEMS)
+    ok = len(files) == expected
     return make_result(
-        ctx, "t1_f1_dialogue_md_count", 1, "F1", "Exactly 20 *.md dialogue files exist in data/dialogues_md/",
-        ok, f"found {len(files)} Markdown files (expected 20)", [f.name for f in files] if not ok else [],
+        ctx, "t1_f1_dialogue_md_count", 1, "F1", f"Exactly {expected} *.md dialogue files exist in data/dialogues_md/",
+        ok, f"found {len(files)} Markdown files (expected {expected})", [f.name for f in files] if not ok else [],
     )
 
 
@@ -1799,7 +1810,7 @@ def check_t1_f1_md_git_clean(ctx: VerifyContext) -> CheckResult:
     return make_result(ctx, "t1_f1_dialogue_md_git_clean", 1, "F1", "git status confirms zero modifications/additions in data/dialogues_md/", ok, "clean" if ok else f"{len(lines)} dirty path(s)", lines)
 
 
-@register_check(1, "F1", "t1_f1_dialogue_pairing_and_utf8", "1:1 JSON/MD pairing and valid UTF-8 JSON parse for all 20 dialogues")
+@register_check(1, "F1", "t1_f1_dialogue_pairing_and_utf8", "1:1 JSON/MD pairing and valid UTF-8 JSON parse for all 27 dialogues")
 def check_t1_f1_pairing_utf8(ctx: VerifyContext) -> CheckResult:
     jdir = ctx.root / "data" / "dialogues"
     mdir = ctx.root / "data" / "dialogues_md"
@@ -1815,8 +1826,9 @@ def check_t1_f1_pairing_utf8(ctx: VerifyContext) -> CheckResult:
                 ev.append(f"{p.name}: missing id or nodes")
         except Exception as exc:
             ev.append(f"{p.name}: {exc}")
-    ok = len(ev) == 0 and len(jstems) == 20
-    return make_result(ctx, "t1_f1_dialogue_pairing_and_utf8", 1, "F1", "1:1 JSON/MD pairing and valid UTF-8 JSON parse for all 20 dialogues", ok, f"{len(jstems)} paired" if ok else f"{len(ev)} issue(s)", ev)
+    expected = len(PROTECTED_DIALOGUE_STEMS)
+    ok = len(ev) == 0 and len(jstems) == expected
+    return make_result(ctx, "t1_f1_dialogue_pairing_and_utf8", 1, "F1", f"1:1 JSON/MD pairing and valid UTF-8 JSON parse for all {expected} dialogues", ok, f"{len(jstems)} paired" if ok else f"{len(ev)} issue(s)", ev)
 
 
 # --- Helpers for scanning player-visible copy across JSON + Core + Godot ---
@@ -3025,8 +3037,10 @@ def check_t2_f2_placeholders(ctx: VerifyContext) -> CheckResult:
             if tok not in lead:
                 ev.append(f"endings.json bankruptcy.leadParagraph missing {tok}")
         eps = {e.get("id"): e for e in (endings.get("goodEnding") or {}).get("epilogues") or []}
-        if "{collector_sales_count}" not in (eps.get("sq4") or {}).get("text", ""):
-            ev.append("endings.json sq4.text missing {collector_sales_count}")
+        sq4 = eps.get("sq4") or {}
+        sq4_texts = [sq4.get("text", "")] + [b.get("text", "") for b in (sq4.get("branches") or [])]
+        if not any("{sq4_toy_sales}" in t for t in sq4_texts):
+            ev.append("endings.json sq4 missing {sq4_toy_sales}")
         if "{sq5_chats}" not in (eps.get("sq5") or {}).get("text", ""):
             ev.append("endings.json sq5.text missing {sq5_chats}")
     if ctx.exists("data/narrative_texts.json"):
@@ -3095,7 +3109,7 @@ def check_t2_f2_test_substrings(ctx: VerifyContext) -> CheckResult:
     ev: list[str] = []
     if ctx.exists("data/endings.json"):
         end_txt = ctx.read_text("data/endings.json")
-        for s in ("黄铜怀表与青花小杯", "独自发愁", "很少再踏进店门", "先寄道歉信又登门赔了不是", "没淘到合心的", "夹着《青山镇报》"):
+        for s in ("黄铜怀表与青花小杯", "独自发愁", "很少再踏进店门", "先寄道歉信又登门赔了不是", "没凑齐合眼的", "夹着《青山镇报》"):
             if s not in end_txt:
                 ev.append(f"data/endings.json missing test-asserted substring '{s}'")
     if ctx.exists("data/narrative_texts.json"):
@@ -4140,7 +4154,15 @@ def _create_clean_synthetic_repo(repo_dir: Path, real_root: Path) -> Path:
                     ],
                     "fallbackText": "巷尾的小周之后很少再踏进店门。",
                 },
-                {"id": "sq4", "conditionFlag": "collector_sales_count", "text": "阿明淘走了 {collector_sales_count} 件老物件。", "fallbackText": "阿明这阵子没淘到合心的老物件。"},
+                {
+                    "id": "sq4",
+                    "branches": [
+                        {"lock": {"requiredFlags": ["sq4_completed", "sq4_toy_sales"]}, "text": "杨易收走了 {sq4_toy_sales} 件木头玩具，还送来亲手雕的小木偶。"},
+                        {"lock": {"requiredFlags": ["sq4_completed"]}, "text": "杨易带着亲手雕刻的小木头玩具来到铺子。"},
+                        {"lock": {"requiredFlags": ["sq4_toy_sales"]}, "text": "杨易带走了 {sq4_toy_sales} 件木头玩具。"},
+                    ],
+                    "fallbackText": "小镇画师杨易常经过铺子打听木头玩具。",
+                },
                 {"id": "sq5", "conditionFlag": "sq5_chats", "text": "老陈聊了 {sq5_chats} 回镇报。", "fallbackText": "老陈仍夹着《青山镇报》在街口踱步。"},
             ],
         },
@@ -4158,7 +4180,7 @@ def _create_clean_synthetic_repo(repo_dir: Path, real_root: Path) -> Path:
             {"minPerspective": 2, "text": "现在我总算明白，老爸为什么舍不得关掉这间铺子。"},
         ],
         "collectorMilestones": [
-            {"requiredSales": 3, "flag": "sq4_milestone_3", "notification": "阿明在守望小铺淘到了第三件旧物。"},
+            {"requiredSales": 3, "flag": "sq4_milestone_3", "notification": "杨易在守望小铺收齐了好几件木头玩具。"},
         ],
     }
     (repo_dir / "data" / "narrative_texts.json").write_text(json.dumps(nt, ensure_ascii=False, indent=2), encoding="utf-8")

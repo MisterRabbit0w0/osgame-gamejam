@@ -1,0 +1,255 @@
+{
+  "id": "sq4_yy_day1",
+  "entryNodeId": "n02",
+  "nodes": {
+    "n02": {
+      "id": "n02",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "上午好",
+      "onEnterActions": [
+        { "type": "SetFlag", "target": "sq4_stage_1", "amount": 1 },
+        { "type": "AdvanceQuest", "target": "sq4", "amount": 1 }
+      ],
+      "nextNodeId": "n03"
+    },
+    "n03": {
+      "id": "n03",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "欢迎光临",
+      "nextNodeId": "n04"
+    },
+    "n04": {
+      "id": "n04",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "……",
+      "nextNodeId": "n05"
+    },
+    "n05": {
+      "id": "n05",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "……",
+      "nextNodeId": "n06"
+    },
+    "n06": {
+      "id": "n06",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "你刚刚已经看过三次店名了",
+      "nextNodeId": "n07"
+    },
+    "n07": {
+      "id": "n07",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "我再确认一下，这里是守望小铺吧？售货员是一个老爷爷的那个？",
+      "nextNodeId": "n08"
+    },
+    "n08": {
+      "id": "n08",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "这里是守望小铺",
+      "nextNodeId": "n09"
+    },
+    "n09": {
+      "id": "n09",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "surprised",
+      "text": "但你看起来不像年龄很大的样子",
+      "nextNodeId": "n10"
+    },
+    "n10": {
+      "id": "n10",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "我是他儿子阿林，老人家让我来代班",
+      "nextNodeId": "n11"
+    },
+    "n11": {
+      "id": "n11",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "那就好！最近订单很多，忙到现在我才有时间出来逛逛。还以为这家店已经易主了呢",
+      "nextNodeId": "n12"
+    },
+    "n12": {
+      "id": "n12",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "所以你是来买什么的呢？这位小姐……怎么称呼？",
+      "nextNodeId": "n13"
+    },
+    "n13": {
+      "id": "n13",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "杨易。我们差不多大，叫我全名就好",
+      "nextNodeId": "n14"
+    },
+    "n14": {
+      "id": "n14",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "看来老人家没和你提起过我",
+      "nextNodeId": "n15"
+    },
+    "n15": {
+      "id": "n15",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "他连这家店是干什么的都没说明白。还好之前有位爷爷向我介绍了一下",
+      "nextNodeId": "n16"
+    },
+    "n16": {
+      "id": "n16",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "那还真是符合他的风格",
+      "nextNodeId": "n17"
+    },
+    "n17": {
+      "id": "n17",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "从小到大我也习惯了",
+      "nextNodeId": "n18"
+    },
+    "n18": {
+      "id": "n18",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "不过你也不用太紧张，这个小镇上是没有那种人的，没有那种咄咄逼人，盯着你做错的事情骂个狗血淋头的人",
+      "nextNodeId": "n19"
+    },
+    "n19": {
+      "id": "n19",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "这么说还真是让我感觉有点放松",
+      "nextNodeId": "n20"
+    },
+    "n20": {
+      "id": "n20",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "不管怎样，我正在收集各种木头玩具，如果店铺里有的话我会很开心的！",
+      "branches": [
+        {
+          "condition": "item:wooden_toy>=1",
+          "nextNodeId": "n21_has"
+        }
+      ],
+      "nextNodeId": "n21_none"
+    },
+    "n21_has": {
+      "id": "n21_has",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "其实现在就有",
+      "choices": [
+        {
+          "text": "把架上的木头玩具卖给杨易",
+          "requireItemId": "wooden_toy",
+          "nextNodeId": "n22",
+          "actions": [
+            { "type": "TakePlayerItem", "target": "wooden_toy", "amount": 1 },
+            { "type": "AdjustCash", "target": "", "amount": 28 },
+            { "type": "AddFlagCounter", "target": "sq4_toy_sales", "amount": 1 },
+            { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
+          ]
+        },
+        {
+          "text": "先留着店里的存货，今天暂不出售",
+          "nextNodeId": "n21_keep"
+        }
+      ]
+    },
+    "n21_keep": {
+      "id": "n21_keep",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "没关系，那等你哪天方便卖了再告诉我！",
+      "nextNodeId": "n25"
+    },
+    "n21_none": {
+      "id": "n21_none",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "nervous",
+      "text": "今天店里暂时还没有木头玩具，不过我会帮你留意的",
+      "nextNodeId": "n25"
+    },
+    "n22": {
+      "id": "n22",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "太感谢了！这个就是我想要的",
+      "nextNodeId": "n23"
+    },
+    "n23": {
+      "id": "n23",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "没什么，我也拿到钱了",
+      "nextNodeId": "n24"
+    },
+    "n24": {
+      "id": "n24",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "但是如果没有你，我有钱也买不到这些",
+      "nextNodeId": "n25"
+    },
+    "n25": {
+      "id": "n25",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "好了，我得赶快回去了，下午我要把做好的东西送给预订的人",
+      "nextNodeId": "n26"
+    },
+    "n26": {
+      "id": "n26",
+      "speaker": "杨易",
+      "portraitKey": "t4",
+      "expression": "smile",
+      "text": "记得留意一下木头玩具！",
+      "nextNodeId": "n27"
+    },
+    "n27": {
+      "id": "n27",
+      "speaker": "阿林",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "……她的阳光有点刺到我了。"
+    }
+  }
+}

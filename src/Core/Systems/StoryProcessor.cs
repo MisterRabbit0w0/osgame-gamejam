@@ -58,9 +58,9 @@ public sealed class StoryProcessor
         var counterFlag = visit.SalesCounterFlag;
         if (string.IsNullOrWhiteSpace(counterFlag) &&
             visit.Kind == VisitKind.TradeBuyCategoryFromShop &&
-            string.Equals(visit.CustomerId, "customer_collector", StringComparison.Ordinal))
+            string.Equals(visit.CustomerId, "customer_yangyi", StringComparison.Ordinal))
         {
-            counterFlag = "collector_sales_count";
+            counterFlag = "sq4_toy_sales";
         }
 
         if (!string.IsNullOrWhiteSpace(counterFlag))
@@ -879,7 +879,7 @@ public sealed class StoryProcessor
     public void EvaluateMilestones(GameState state, GameDataRepository data, List<string> notifications)
     {
         // 1. Collector / flag milestones
-        var salesCount = state.Story.GetFlag("collector_sales_count");
+        var salesCount = state.Story.GetFlag("sq4_toy_sales");
         foreach (var ms in data.NarrativeTexts.CollectorMilestones.OrderBy(m => m.RequiredSales))
         {
             if (salesCount < ms.RequiredSales || string.IsNullOrWhiteSpace(ms.Flag) || state.Story.HasFlag(ms.Flag))

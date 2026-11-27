@@ -190,7 +190,7 @@ public sealed class HardeningCoverageTests
         var eco = new EconomySystem();
         var story = new StoryProcessor(eco);
         var state = new GameState { Day = 5 };
-        state.Story.Unlock("sq3_thief_followup", 4);
+        state.Story.Unlock("comm_snack_order", 4);
 
         var testMail = new MailDef
         {
@@ -263,7 +263,7 @@ public sealed class HardeningCoverageTests
         };
 
         Assert.Empty(StoryProcessor.ValidateConditionExpression("sq1_visit_1 & !sq1_completed", "valid_test", condCtx));
-        Assert.Empty(StoryProcessor.ValidateConditionExpression("var:sq3_route==cash", "valid_var", condCtx));
+        Assert.Empty(StoryProcessor.ValidateConditionExpression("var:main_opening_stance==profit", "valid_var", condCtx));
         Assert.NotEmpty(StoryProcessor.ValidateConditionExpression("(sq1_visit_1", "unbalanced_paren", condCtx));
         Assert.NotEmpty(StoryProcessor.ValidateConditionExpression("nonexistent_flag_xyz", "unknown_flag", condCtx));
         Assert.NotEmpty(StoryProcessor.ValidateConditionExpression("item:nonexistent_item_xyz", "unknown_item", condCtx));
@@ -307,23 +307,8 @@ public sealed class HardeningCoverageTests
     }
 
     [Fact]
-    public void SaveStateMigrator_MigrateBasic_UpgradesMailIdsRoutesNodesEventsAndQueueSlots()
+    public void SaveStateMigrator_MigrateBasicAndLegacyHelpers_UpgradeEventsMailsCommissionsQueueSlotsAndRetiredSq3()
     {
-        using var doc = JsonDocument.Parse("""
-            {
-              "Day": 13,
-              "Phase": "CustomerServe",
-              "Story": {
-                "UnlockedIds": ["mail_sq3_zhou_strict_day15"],
-                "UnlockedDay": { "mail_sq3_zhou_strict_day15": 4 }
-              }
-            }
-            """);
-        Assert.Equal(SaveSlotFile.CurrentVersion, SaveStateMigrator.DetectRawStateVersion(doc.RootElement));
-
-        using var v1Doc = JsonDocument.Parse("""{ "Day": 4, "Phase": "MorningBriefing" }""");
-        Assert.Equal(1, SaveStateMigrator.DetectRawStateVersion(v1Doc.RootElement));
-
         var state = new GameState
         {
             Day = 13,
@@ -331,29 +316,42 @@ public sealed class HardeningCoverageTests
             ActiveDialogueNodeId = "start",
             CurrentCustomerIndex = 0
         };
-        state.TodayQueue.Add(new CustomerVisit { VisitId = "v1", DialogueId = "sq3_zhou_return" });
+        state.TodayQueue.Add(new CustomerVisit { VisitId = "v_retired", CustomerId = "customer_poor_zhou", DialogueId = "sq3_zhou_return" });
+        state.TodayQueue.Add(new CustomerVisit { VisitId = "v_active", CustomerId = "customer_simin", DialogueId = "sq3_simin_first" });
         state.UnlockedCommissions.Add("comm_cloth_shoes");
-        state.Story.Flags["sq3_helped"] = 1;
-        state.Story.Flags["sq3_helped_cash"] = 1;
-        state.Story.Flags["sq3_followup_done"] = 1;
-        state.Story.ReadMailIds.Add(SaveStateMigrator.LegacySq3StrictMailId);
-        state.Story.ClaimedMailAttachments.Add(SaveStateMigrator.LegacySq3StrictMailId);
-        state.Story.DeliveredMailDays[SaveStateMigrator.LegacySq3StrictMailId] = 12;
-        state.Story.UnlockedIds.Add(SaveStateMigrator.LegacySq3StrictMailId);
-        state.Story.UnlockedDay[SaveStateMigrator.LegacySq3StrictMailId] = 4;
-        state.Story.CompletedVisitDay["sq3_thief_incident"] = 4;
+        state.Story.QuestStages["sq3"] = 2;
+        state.Story.Flags["sq3_resolved"] = 1;
+        state.Story.CompletedVisitDay["sq3_simin_first"] = 5;
+        state.Story.CompletedVisitDay["legacy_event_id"] = 4;
+        state.Story.UnlockedIds.Add("legacy_event_id");
+        state.Story.UnlockedDay["legacy_event_id"] = 3;
+        state.Story.ReadMailIds.Add("legacy_mail_id");
+        state.Story.ClaimedMailAttachments.Add("legacy_mail_id");
+        state.Story.DeliveredMailDays["legacy_mail_id"] = 12;
+        state.Story.UnlockedIds.Add("legacy_mail_id");
+        state.Story.UnlockedDay["legacy_mail_id"] = 4;
 
-        SaveStateMigrator.MigrateBasic(state, sourceVersion: 2);
+        SaveStateMigrator.MigrateBasic(state);
+        SaveStateMigrator.MigrateMailId(state.Story, "legacy_mail_id", "mail_ming_collector_day10");
+        SaveStateMigrator.MigrateEventId(state.Story, "legacy_event_id", "sq2_neighbor_intro");
+        bool removedCurrent = SaveStateMigrator.RemoveRetiredSq3Visits(state);
 
-        Assert.DoesNotContain(SaveStateMigrator.LegacySq3StrictMailId, state.Story.ReadMailIds);
-        Assert.Contains(SaveStateMigrator.CurrentSq3StrictMailId, state.Story.ReadMailIds);
-        Assert.Contains(SaveStateMigrator.CurrentSq3StrictMailId, state.Story.ClaimedMailAttachments);
-        Assert.Equal(12, state.Story.DeliveredMailDays[SaveStateMigrator.CurrentSq3StrictMailId]);
-        Assert.Equal(4, state.Story.UnlockedDay[SaveStateMigrator.CurrentSq3StrictMailId]);
-        Assert.Equal("cash", state.Story.GetVar("sq3_route"));
-        Assert.Equal("repay", state.ActiveDialogueNodeId);
-        Assert.True(state.Story.EventRecords.TryGetValue("sq3_thief_incident", out var rec) && rec.IsCompleted && rec.CompletedDay == 4);
+        Assert.True(removedCurrent);
+        Assert.Single(state.TodayQueue);
+        Assert.Equal("v_active", state.TodayQueue[0].VisitId);
+        Assert.Equal(2, state.TodayQueue[0].QueueSlot);
+        Assert.False(state.Story.QuestStages.ContainsKey("sq3"));
+
+        Assert.DoesNotContain("legacy_mail_id", state.Story.ReadMailIds);
+        Assert.Contains("mail_ming_collector_day10", state.Story.ReadMailIds);
+        Assert.Contains("mail_ming_collector_day10", state.Story.ClaimedMailAttachments);
+        Assert.Equal(12, state.Story.DeliveredMailDays["mail_ming_collector_day10"]);
+        Assert.Equal(4, state.Story.UnlockedDay["mail_ming_collector_day10"]);
+
+        Assert.False(state.Story.CompletedVisitDay.ContainsKey("legacy_event_id"));
+        Assert.Equal(4, state.Story.CompletedVisitDay["sq2_neighbor_intro"]);
+        Assert.True(state.Story.EventRecords.TryGetValue("sq2_neighbor_intro", out var migratedEvt) && migratedEvt.IsCompleted && migratedEvt.CompletedDay == 4);
+        Assert.True(state.Story.EventRecords.TryGetValue("sq3_simin_first", out var rec) && rec.IsCompleted && rec.CompletedDay == 5);
         Assert.True(state.Story.IsUnlocked("comm_cloth_shoes"));
-        Assert.Equal(1, state.TodayQueue[0].QueueSlot);
     }
 }

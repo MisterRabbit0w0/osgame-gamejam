@@ -102,7 +102,9 @@ public sealed class GameSession
         State = loaded;
         Economy.NormalizeLoadedState(State, Data);
         Story.HydrateLegacySave(State, Data);
-        bool retiredCurrentVisit = SaveStateMigrator.MigrateRetiredSq4CollectorState(State, Data);
+        bool retiredSq3 = SaveStateMigrator.RemoveRetiredSq3Visits(State);
+        bool retiredSq4 = SaveStateMigrator.MigrateRetiredSq4CollectorState(State, Data);
+        bool retiredCurrentVisit = retiredSq3 || retiredSq4;
 
         ActiveDialogue = null;
 
@@ -868,8 +870,8 @@ public sealed class GameSession
             NeighborHelpCount: State.Story.NeighborHelpCount,
             Sq1Completed: State.Story.HasFlag("sq1_completed"),
             Sq2Completed: State.Story.HasFlag("sq2_got_radio"),
-            Sq3Resolved: State.Story.HasFlag("sq3_resolved"),
-            Sq3Helped: State.Story.HasFlag("sq3_helped"),
+            Sq3Resolved: State.Story.HasFlag("sq3_simin_ended") || State.Story.HasFlag("sq3_essay_received"),
+            Sq3Helped: State.Story.HasFlag("sq3_candy_gift"),
             Sq4SalesCount: salesCount,
             Sq4MilestoneReached: State.Story.HasFlag("sq4_completed") || State.Story.HasFlag("sq4_milestone_3") || salesCount >= 3,
             Sq5ChatCount: State.Story.GetFlag("sq5_chats"));

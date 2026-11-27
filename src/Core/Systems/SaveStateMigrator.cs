@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Shopkeeper.Core.Models;
 using Shopkeeper.Core.State;
 
@@ -10,74 +9,10 @@ namespace Shopkeeper.Core.Systems;
 /// </summary>
 public static class SaveStateMigrator
 {
-    public const string LegacySq3StrictMailId = "mail_sq3_zhou_strict_day15";
-    public const string CurrentSq3StrictMailId = "mail_sq3_zhou_strict_day12";
-
-    public static int DetectRawStateVersion(JsonElement stateRoot)
-    {
-        if (stateRoot.ValueKind != JsonValueKind.Object) return 1;
-
-        foreach (var prop in stateRoot.EnumerateObject())
-        {
-            if (string.Equals(prop.Name, "ActiveVisitSnapshot", StringComparison.OrdinalIgnoreCase))
-            {
-                return SaveSlotFile.CurrentVersion;
-            }
-            if (string.Equals(prop.Name, "Story", StringComparison.OrdinalIgnoreCase) &&
-                prop.Value.ValueKind == JsonValueKind.Object)
-            {
-                foreach (var storyProp in prop.Value.EnumerateObject())
-                {
-                    if (string.Equals(storyProp.Name, "UnlockedIds", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(storyProp.Name, "UnlockedDay", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(storyProp.Name, "FlagSetDay", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(storyProp.Name, "StoryVars", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(storyProp.Name, "EventRecords", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(storyProp.Name, "DeliveredMailDays", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return SaveSlotFile.CurrentVersion;
-                    }
-                }
-            }
-        }
-        return 1;
-    }
-
-    public static void MigrateBasic(GameState state, int? sourceVersion = null)
+    public static void MigrateBasic(GameState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         state.EnsureNormalized();
-
-        // Migrate renamed SQ3 strict apology letter ID from Day 15 -> Day 12.
-        MigrateMailId(state.Story, LegacySq3StrictMailId, CurrentSq3StrictMailId);
-
-        // Backfill SQ3 route variable from legacy flags if absent.
-        if (!state.Story.StoryVars.ContainsKey("sq3_route"))
-        {
-            if (state.Story.HasFlag("sq3_helped_cash"))
-            {
-                state.Story.StoryVars["sq3_route"] = "cash";
-            }
-            else if (state.Story.HasFlag("sq3_helped"))
-            {
-                state.Story.StoryVars["sq3_route"] = "subtle";
-            }
-            else if (state.Story.HasFlag("sq3_strict"))
-            {
-                state.Story.StoryVars["sq3_route"] = "strict";
-            }
-        }
-
-        // Prevent V1/V2 mid-dialogue double reward if saved specifically on sq3_zhou_return :: start
-        // (where V1/V2 OnEnterActions had already granted +¥20 & cloth_bundle before moving to repay).
-        if (sourceVersion is < 3 &&
-            state.Phase == GamePhase.CustomerServe &&
-            string.Equals(state.CurrentVisit?.DialogueId, "sq3_zhou_return", StringComparison.Ordinal) &&
-            string.Equals(state.ActiveDialogueNodeId, "start", StringComparison.Ordinal) &&
-            state.Story.HasFlag("sq3_followup_done"))
-        {
-            state.ActiveDialogueNodeId = state.Story.HasFlag("sq3_helped_cash") ? "repay" : "repay_subtle";
-        }
 
         // Backfill EventRecords from CompletedVisitDay for V1/V2 saves.
         foreach (var (eventId, completedDay) in state.Story.CompletedVisitDay)
@@ -228,32 +163,13 @@ public static class SaveStateMigrator
             }
         }
 
-        // 3. Reconcile unlocks implied by already-set branch flags in legacy V2 saves (e.g. SQ3 routes).
-        bool inSq3IncidentNow = state.Phase == GamePhase.CustomerServe &&
-            string.Equals(state.CurrentVisit?.ScheduledEventId, "sq3_thief_incident", StringComparison.Ordinal);
-
-        if (state.Story.HasFlag("sq3_helped"))
-        {
-            var day = state.Story.GetEventCompletedDay("sq3_thief_incident")
-                ?? (inSq3IncidentNow ? state.Day : Math.Min(state.Day, 4));
-            state.Story.Unlock("sq3_thief_followup", day);
-            state.Story.Unlock("mail_sq3_zhou_helped_day15", day);
-        }
-        if (state.Story.HasFlag("sq3_strict"))
-        {
-            var day = state.Story.GetEventCompletedDay("sq3_thief_incident")
-                ?? (inSq3IncidentNow ? state.Day : Math.Min(state.Day, 4));
-            state.Story.Unlock("mail_sq3_zhou_strict_day12", day);
-            state.Story.Unlock("sq3_thief_strict_followup", day);
-        }
-
-        // 4. Sync already-unlocked commissions into Story.UnlockedIds.
+        // 3. Sync already-unlocked commissions into Story.UnlockedIds.
         foreach (var commId in state.UnlockedCommissions)
         {
             state.Story.Unlock(commId, 1);
         }
 
-        // 5. Backfill DeliveredMailDays for already-read or currently eligible mails.
+        // 4. Backfill DeliveredMailDays for already-read or currently eligible mails.
         foreach (var mailId in state.Story.ReadMailIds)
         {
             var mail = data.GetMail(mailId);
@@ -333,6 +249,34 @@ public static class SaveStateMigrator
             {
                 visit.PortraitKey = customer.PortraitKey;
             }
+        }
+
+        return retiredCurrentVisit;
+    }
+
+    public static bool RemoveRetiredSq3Visits(GameState state)
+    {
+        static bool IsRetiredVisit(CustomerVisit visit) =>
+            visit.CustomerId == "customer_poor_zhou" ||
+            visit.DialogueId is "sq3_zhou_steal" or "sq3_zhou_return" or "sq3_zhou_strict_return" ||
+            visit.ScheduledEventId is "sq3_thief_incident" or "sq3_thief_followup" or "sq3_thief_strict_followup";
+
+        bool retiredCurrentVisit = state.CurrentVisit is { } current && IsRetiredVisit(current);
+        for (int i = state.TodayQueue.Count - 1; i >= 0; i--)
+        {
+            if (!IsRetiredVisit(state.TodayQueue[i])) continue;
+            state.TodayQueue.RemoveAt(i);
+            if (i < state.CurrentCustomerIndex) state.CurrentCustomerIndex--;
+        }
+
+        if (!state.Story.HasFlag("sq3_simin_met") &&
+            (retiredCurrentVisit ||
+             state.Story.HasFlag("sq3_resolved") ||
+             state.Story.HasFlag("sq3_helped") ||
+             state.Story.HasFlag("sq3_strict") ||
+             state.Story.HasCompletedEvent("sq3_thief_incident")))
+        {
+            state.Story.QuestStages.Remove("sq3");
         }
 
         return retiredCurrentVisit;

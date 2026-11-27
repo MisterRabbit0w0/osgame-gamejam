@@ -1,0 +1,264 @@
+{
+  "id": "sq3_simin_money",
+  "entryNodeId": "start",
+  "nodes": {
+    "start": {
+      "id": "start",
+      "speaker": "小女孩",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "我来啦！",
+      "nextNodeId": "welcome"
+    },
+    "welcome": {
+      "id": "welcome",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "你好，小妹妹",
+      "nextNodeId": "found_it"
+    },
+    "found_it": {
+      "id": "found_it",
+      "speaker": "小女孩",
+      "portraitKey": "t3",
+      "expression": "neutral",
+      "text": "你找到棒棒糖了吗？",
+      "choices": [
+        {
+          "text": "告诉小女孩已经找到棒棒糖",
+          "requireItemId": "lollipop",
+          "nextNodeId": "found",
+          "actions": [
+            { "type": "TakePlayerItem", "target": "lollipop", "amount": 1 }
+          ]
+        },
+        {
+          "text": "告诉小女孩还没找到棒棒糖",
+          "nextNodeId": "no_candy"
+        }
+      ]
+    },
+    "no_candy": {
+      "id": "no_candy",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "nervous",
+      "text": "对不起，我没有找到。",
+      "nextNodeId": "leave"
+    },
+    "leave": {
+      "id": "leave",
+      "speaker": "小女孩",
+      "portraitKey": "t3",
+      "expression": "somber",
+      "text": "好吧……那我去别的地方看看吧。再见了，大哥哥。",
+      "onEnterActions": [
+        { "type": "SetFlag", "target": "sq3_simin_ended", "amount": 1 }
+      ]
+    },
+    "found": {
+      "id": "found",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "找到了",
+      "nextNodeId": "praise"
+    },
+    "praise": {
+      "id": "praise",
+      "speaker": "小女孩",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "好厉害！和老爷爷一样厉害！",
+      "nextNodeId": "buy_one"
+    },
+    "buy_one": {
+      "id": "buy_one",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "neutral",
+      "text": "你想买一根吗？",
+      "nextNodeId": "buy_all"
+    },
+    "buy_all": {
+      "id": "buy_all",
+      "speaker": "小女孩",
+      "portraitKey": "t3",
+      "expression": "serious",
+      "text": "我要把全部棒棒糖都买下来！",
+      "nextNodeId": "all"
+    },
+    "all": {
+      "id": "all",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "surprised",
+      "text": "全部？",
+      "nextNodeId": "has_money"
+    },
+    "has_money": {
+      "id": "has_money",
+      "speaker": "小女孩",
+      "portraitKey": "t3",
+      "expression": "serious",
+      "text": "没错，我全部都要。我有钱！",
+      "nextNodeId": "banknote"
+    },
+    "banknote": {
+      "id": "banknote",
+      "speaker": "旁白",
+      "portraitKey": "t3",
+      "expression": "neutral",
+      "text": "（女孩掏出一张皱巴巴的百元大钞）",
+      "nextNodeId": "silence"
+    },
+    "silence": {
+      "id": "silence",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "nervous",
+      "text": "……",
+      "nextNodeId": "name"
+    },
+    "name": {
+      "id": "name",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "neutral",
+      "text": "对了，我好像还没问过你的名字？",
+      "nextNodeId": "introduce"
+    },
+    "introduce": {
+      "id": "introduce",
+      "speaker": "余思敏",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "我叫余思敏",
+      "nextNodeId": "pause"
+    },
+    "pause": {
+      "id": "pause",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "neutral",
+      "text": "我没想过我会说这种话，但是……",
+      "nextNodeId": "new_year"
+    },
+    "new_year": {
+      "id": "new_year",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "nervous",
+      "text": "想要得到这种钞票，你要么得找份工作，要么得等到新年",
+      "nextNodeId": "question"
+    },
+    "question": {
+      "id": "question",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "nervous",
+      "text": "所以现在告诉我，这钱是从哪里来的？",
+      "nextNodeId": "silent"
+    },
+    "silent": {
+      "id": "silent",
+      "speaker": "余思敏",
+      "portraitKey": "t3",
+      "expression": "nervous",
+      "text": "……",
+      "nextNodeId": "confession"
+    },
+    "confession": {
+      "id": "confession",
+      "speaker": "余思敏",
+      "portraitKey": "t3",
+      "expression": "somber",
+      "text": "是我从妈妈的钱盒子里拿的……",
+      "nextNodeId": "protest"
+    },
+    "protest": {
+      "id": "protest",
+      "speaker": "余思敏",
+      "portraitKey": "t3",
+      "expression": "serious",
+      "text": "可是，可是这钱本来就该给我买棒棒糖的！",
+      "nextNodeId": "why"
+    },
+    "why": {
+      "id": "why",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "serious",
+      "text": "为什么呢？",
+      "nextNodeId": "score"
+    },
+    "score": {
+      "id": "score",
+      "speaker": "余思敏",
+      "portraitKey": "t3",
+      "expression": "somber",
+      "text": "之前妈妈说，我考到90分就给我买棒棒糖。但是上次考试我考了92分，妈妈也没有给我买……",
+      "nextNodeId": "hurt"
+    },
+    "hurt": {
+      "id": "hurt",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "somber",
+      "text": "你看，你妈妈也许只是忘了给你买棒棒糖，但你因为这件事很难过，甚至想到要悄悄拿妈妈的钱",
+      "nextNodeId": "mother"
+    },
+    "mother": {
+      "id": "mother",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "somber",
+      "text": "那么即使你只是想拿钱买本来就属于你的棒棒糖，但你妈妈会怎么想？",
+      "nextNodeId": "thinking"
+    },
+    "thinking": {
+      "id": "thinking",
+      "speaker": "余思敏",
+      "portraitKey": "t3",
+      "expression": "nervous",
+      "text": "嗯……",
+      "nextNodeId": "reward"
+    },
+    "reward": {
+      "id": "reward",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "surprised",
+      "text": "所以说，今天我不会让你用这个钱买棒棒糖。但我可以送你一根，给你你妈妈忘记给的奖励。",
+      "nextNodeId": "thanks"
+    },
+    "thanks": {
+      "id": "thanks",
+      "speaker": "余思敏",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "谢谢你！",
+      "nextNodeId": "put_it_back"
+    },
+    "put_it_back": {
+      "id": "put_it_back",
+      "speaker": "阿林",
+      "portraitKey": "t3",
+      "expression": "neutral",
+      "text": "好了，把这笔钱放回去吧。这里还有很多棒棒糖，不着急来买。",
+      "nextNodeId": "goodbye"
+    },
+    "goodbye": {
+      "id": "goodbye",
+      "speaker": "余思敏",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "知道了……再见啦！",
+      "onEnterActions": [
+        { "type": "SetFlag", "target": "sq3_candy_gift", "amount": 1 },
+        { "type": "AdvanceQuest", "target": "sq3", "amount": 2 }
+      ]
+    }
+  }
+}

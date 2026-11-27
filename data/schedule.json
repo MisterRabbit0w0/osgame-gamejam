@@ -211,71 +211,50 @@
     }
   },
   {
-    "id": "sq3_thief_incident",
+    "id": "sq3_simin_first",
     "storyArcId": "sq3",
-    "customerId": "customer_poor_zhou",
-    "dialogueId": "sq3_zhou_steal",
+    "customerId": "customer_simin",
+    "dialogueId": "sq3_simin_first",
     "priority": 86,
-    "time": {
-      "minDay": 4,
-      "maxDay": 11,
-      "repeatable": false
-    },
-    "lock": {
-      "forbiddenFlags": ["sq3_resolved"]
-    }
+    "time": { "minDay": 5, "maxDay": 13 },
+    "lock": { "forbiddenFlags": ["sq3_simin_met"] }
   },
   {
-    "id": "sq3_thief_followup",
+    "id": "sq3_simin_shop",
+    "atClosing": true,
     "storyArcId": "sq3",
-    "customerId": "customer_poor_zhou",
-    "dialogueId": "sq3_zhou_return",
-    "priority": 82,
-    "inheritFromEvents": ["sq3_thief_incident"],
-    "time": {
-      "minDay": 11,
-      "maxDay": 20,
-      "repeatable": false,
-      "minDaysAfterEvent": {
-        "sq3_thief_incident": 2
-      },
-      "minDaysAfterFlag": {
-        "sq3_helped": 2
-      }
-    },
-    "lock": {
-      "requiresUnlock": true,
-      "requiredFlags": ["sq3_helped"],
-      "forbiddenFlags": ["sq3_followup_done"]
-    }
+    "customerId": "npc_male_001",
+    "dialogueId": "sq3_simin_shop",
+    "time": { "daysAfterEvent": { "sq3_simin_first": 0 } },
+    "lock": { "requiredFlags": ["sq3_simin_met"], "forbiddenFlags": ["sq3_snacks_open"] }
   },
   {
-    "id": "sq3_thief_strict_followup",
+    "id": "sq3_simin_money",
     "storyArcId": "sq3",
-    "customerId": "customer_poor_zhou",
-    "dialogueId": "sq3_zhou_strict_return",
-    "priority": 82,
-    "inheritFromEvents": ["sq3_thief_incident"],
-    "time": {
-      "minDay": 13,
-      "maxDay": 20,
-      "repeatable": false,
-      "minDaysAfterEvent": {
-        "sq3_thief_incident": 2
-      },
-      "minDaysAfterFlag": {
-        "sq3_strict": 2
-      },
-      "minDaysAfterMailDelivered": {
-        "mail_sq3_zhou_strict_day12": 1
-      }
-    },
-    "lock": {
-      "requiresUnlock": true,
-      "requiredFlags": ["sq3_strict"],
-      "forbiddenFlags": ["sq3_followup_done"],
-      "requiredDeliveredMails": ["mail_sq3_zhou_strict_day12"]
-    }
+    "customerId": "customer_simin",
+    "dialogueId": "sq3_simin_money",
+    "urgent": true,
+    "priority": 110,
+    "time": { "customerSlot": 2, "daysAfterEvent": { "sq3_simin_first": 1 } },
+    "lock": { "requiredFlags": ["sq3_snacks_open"], "forbiddenFlags": ["sq3_simin_ended", "sq3_candy_gift"] }
+  },
+  {
+    "id": "sq3_simin_score",
+    "storyArcId": "sq3",
+    "customerId": "customer_simin",
+    "dialogueId": "sq3_simin_score",
+    "priority": 85,
+    "time": { "minDaysAfterEvent": { "sq3_simin_money": 2 } },
+    "lock": { "requiredFlags": ["sq3_candy_gift"], "forbiddenFlags": ["sq3_simin_ended", "sq3_candy_sale"] }
+  },
+  {
+    "id": "sq3_simin_essay",
+    "storyArcId": "sq3",
+    "customerId": "customer_simin",
+    "dialogueId": "sq3_simin_essay",
+    "priority": 89,
+    "time": { "minDaysAfterEvent": { "sq3_simin_score": 2 } },
+    "lock": { "requiredFlags": ["sq3_candy_sale"], "forbiddenFlags": ["sq3_essay_received"] }
   },
   {
     "id": "main_day9_midgame",

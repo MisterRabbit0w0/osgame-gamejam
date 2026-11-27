@@ -415,6 +415,13 @@ public partial class GameRoot : Control
 
         var (assetsLoaded, assetsExpected) = AssetCatalog.VerifyAllGameAssets(_session.Data);
         if (!AssertCheck(assetsLoaded == assetsExpected, $"Asset count {assetsLoaded}/{assetsExpected}")) return;
+        foreach (var expression in new[] { "neutral", "smile", "nervous", "somber", "serious", "surprised" })
+        {
+            var (texture, key) = AssetCatalog.GetCharacterPortraitWithKey("t3", expression);
+            if (!AssertCheck(texture is not null && key == $"t3_{expression}", $"Simin portrait: {expression}")) return;
+        }
+        var (siminDefault, siminDefaultKey) = AssetCatalog.GetCharacterPortraitWithKey("t3", null);
+        if (!AssertCheck(siminDefault is not null && siminDefaultKey == "t3_neutral", "Simin default portrait uses t3_neutral")) return;
 
         // Verify portrait expression & variant fallback resolution (works cleanly before artist drops in diff PNGs)
         var (liRecTex, liRecKey) = AssetCatalog.GetCharacterPortraitWithKey("neighbor_li_recovered", "smile", "neighbor_li");
@@ -600,24 +607,71 @@ public partial class GameRoot : Control
         if (!AssertCheck(_shopView.CharacterStageGlobalRect.Position.X <= 145f, $"Character stays anchored on left stage ({_shopView.CharacterStageGlobalRect.Position.X})")) return;
         if (!AssertCheck(_shopView.GetRenderedChoiceTexts().Contains("需现金 ¥14"), "Choice 0 live-flips to '需现金 ¥14' after spending cash")) return;
 
-        // Verify pure-narration AVG node ('sq3_zhou_steal' -> 'start') hides nameplate and unwraps outer parentheses
+        // Check the nameplate on Simin's first exchange, narration unwrap, and snack-order commission flow.
         _session.State.TodayQueue = new List<CustomerVisit>
         {
             new()
             {
                 VisitId = "smoke_narration",
-                CustomerId = "customer_poor_zhou",
-                DisplayName = "小周",
-                PortraitKey = "poor_zhou",
+                CustomerId = "customer_simin",
+                DisplayName = "余思敏",
+                PortraitKey = "t3",
                 Kind = VisitKind.StoryDialogue,
-                DialogueId = "sq3_zhou_steal"
+                DialogueId = "sq3_simin_first"
             }
         };
         _session.State.CurrentCustomerIndex = 0;
+        _session.State.ActiveDialogueNodeId = "start";
         _session.LoadState(_session.State);
         await WaitFrames(2);
+        var nameplate = (PanelContainer)_shopView.FindChild("SpeakerNameplate", owned: false);
+        var speakerName = (Label)nameplate.FindChild("SpeakerName", owned: false);
+        var plateLuminance = ((StyleBoxFlat)nameplate.GetThemeStylebox("panel")).BgColor.SrgbToLinear().Luminance;
+        bool CanReadSpeaker(string expected) =>
+            speakerName.IsVisibleInTree() && speakerName.Text == expected &&
+            (speakerName.GetThemeColor("font_color").SrgbToLinear().Luminance + 0.05f) / (plateLuminance + 0.05f) >= 4.5f;
+        if (!AssertCheck(CanReadSpeaker("小女孩"), "Simin's first line shows the unnamed girl label with readable contrast")) return;
+        _session.AdvanceDialogue();
+        await WaitFrames(2);
+        if (!AssertCheck(CanReadSpeaker("阿林"), "The reply switches to a readable protagonist name")) return;
+
+        _session.State.TodayQueue[0].DialogueId = "sq3_simin_money";
+        _session.State.ActiveDialogueNodeId = "banknote";
+        _session.LoadState(_session.State);
+        await WaitFrames(2);
+        if (!AssertCheck(_shopView.CurrentPortraitTextureKey == "t3_neutral", "Simin banknote scene resolves its authored pose")) return;
         if (!AssertCheck(!_shopView.IsNameplateVisible, "Pure-narration AVG node hides speaker nameplate")) return;
         if (!AssertCheck(_history.Entries.Last().Speaker == "旁白" && !_history.Entries.Last().Text.Contains('（'), "Backlog records pure narration without outer parentheses")) return;
+        _session.AdvanceDialogue(); // silence
+        _session.AdvanceDialogue(); // asks her name
+        _session.AdvanceDialogue(); // she introduces herself
+        await WaitFrames(2);
+        if (!AssertCheck(CanReadSpeaker("余思敏"), "Simin's introduction restores the nameplate and displays her full name")) return;
+
+        _session.State.Cash = 200;
+        _session.State.TodayQueue[0].DialogueId = "sq3_simin_shop";
+        _session.State.TodayQueue[0].ScheduledEventId = "sq3_simin_shop";
+        _session.State.ActiveDialogueNodeId = "supplier";
+        _session.LoadState(_session.State);
+        _session.AdvanceDialogue();
+        await WaitFrames(2);
+        if (!AssertCheck(_shopView.GetRenderedChoiceTexts().Contains("-¥2"), "Snack order displays its commission fee")) return;
+        if (DisplayServer.GetName() == "headless")
+        {
+            GetViewport().PushInput(new InputEventKey { Keycode = Key.Key1, Pressed = true });
+            GetViewport().PushInput(new InputEventKey { Keycode = Key.Key1, Pressed = false });
+        }
+        else
+        {
+            PushMouseClick(_shopView.GetChoiceBannerCenter(0), MouseButton.Left);
+        }
+        await WaitFrames(2);
+        if (!AssertCheck(_session.State.ActiveCommissions.Any(order =>
+            order.RecipeId == "comm_snack_order" && order.DueDay == _session.State.Day + 1 && !order.Claimed),
+            "Snack order button places a commission due the following morning")) return;
+        if (!AssertCheck(_session.Economy.GetItemCount(_session.State, "lollipop") == 0, "Snack order does not grant immediate stock")) return;
+        _session.ProceedFromSettlement();
+        if (!AssertCheck(_session.Economy.GetItemCount(_session.State, "lollipop") == 2, "Snack order delivers before opening")) return;
 
         // Verify disabled choice banners (sq1_oldman_regular with low cash & empty stock) have zero parenthetical clutter
         _session.StartNewGame(1995);
@@ -925,8 +979,7 @@ public partial class GameRoot : Control
         _session.Economy.AddMemorial(_session.State, "memorial_teacup");
         _session.State.Story.SetFlag("sq1_completed", 1);
         _session.State.Story.SetFlag("sq2_got_radio", 1);
-        _session.State.Story.SetFlag("sq3_helped", 1);
-        _session.Story.UnlockStoryId("mail_sq3_zhou_helped_day15", _session.State, _session.Data);
+        _session.State.Story.SetFlag("sq3_essay_received", 1);
         _session.State.Story.SetFlag("sq4_toy_sales", 4);
         _session.State.Story.SetFlag("sq4_completed", 1);
         _session.State.Story.SetFlag("sq5_chats", 3);
@@ -1805,8 +1858,7 @@ public partial class GameRoot : Control
         _session.Economy.AddMemorial(_session.State, "memorial_teacup");
         _session.State.Story.SetFlag("sq1_completed", 1);
         _session.State.Story.SetFlag("sq2_got_radio", 1);
-        _session.State.Story.SetFlag("sq3_helped", 1);
-        _session.Story.UnlockStoryId("mail_sq3_zhou_helped_day15", _session.State, _session.Data);
+        _session.State.Story.SetFlag("sq3_essay_received", 1);
         _session.State.Story.SetFlag("sq4_toy_sales", 4);
         _session.State.Story.SetFlag("sq4_completed", 1);
         _session.State.Story.SetFlag("sq5_chats", 3);
@@ -1989,8 +2041,7 @@ public partial class GameRoot : Control
         _session.State.Story.SetFlag("sq4_toy_sales", 4);
         _session.State.Story.SetFlag("sq1_completed", 1);
         _session.State.Story.SetFlag("sq2_got_radio", 1);
-        _session.State.Story.SetFlag("sq3_helped", 1);
-        _session.Story.UnlockStoryId("mail_sq3_zhou_helped_day15", _session.State, _session.Data);
+        _session.State.Story.SetFlag("sq3_essay_received", 1);
         _session.State.Story.SetFlag("sq4_stage_5", 1, 13);
         _session.State.Story.SetFlag("sq4_stage_6", 1, 14);
         _session.State.Story.SetFlag("sq4_milestone_3", 1);
@@ -2016,7 +2067,7 @@ public partial class GameRoot : Control
             GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "19b_stress_mail_expanded.png"));
         }
 
-        // Capture pure-narration + 3-choice AVG scene (sq3_zhou_steal :: decide)
+        // Capture Simin handing over her composition book.
         _overlaysView.Close();
         _shopView.SetActiveOverlay(OverlayMode.None);
         _session.State.Cash = 50;
@@ -2024,16 +2075,16 @@ public partial class GameRoot : Control
         {
             new()
             {
-                VisitId = "cap_zhou",
-                CustomerId = "customer_poor_zhou",
-                DisplayName = "小周",
-                PortraitKey = "poor_zhou",
+                VisitId = "cap_simin",
+                CustomerId = "customer_simin",
+                DisplayName = "余思敏",
+                PortraitKey = "t3",
                 Kind = VisitKind.StoryDialogue,
-                DialogueId = "sq3_zhou_steal"
+                DialogueId = "sq3_simin_essay"
             }
         };
         _session.State.CurrentCustomerIndex = 0;
-        _session.State.ActiveDialogueNodeId = "decide";
+        _session.State.ActiveDialogueNodeId = "notebook";
         _session.LoadState(_session.State);
         await WaitFrames(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(outDir, "20_pure_narration_avg.png"));

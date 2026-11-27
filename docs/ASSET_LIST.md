@@ -2,16 +2,16 @@
 
 本清单依据 [IDEA.md](IDEA.md)、`data/` 全部策划与 Markdown 对话剧本以及 `src/Godot/` 表现层代码盘点而成。
 
-当前仓库内已有 **38 个美术 PNG 文件**（背景 2 张、美术字 2 个、角色立绘 17 张、物品平涂图标 17 个），其中 **10 张角色立绘为人工绘制（5 张普通顾客 + 5 张杨易 `t4` 表情差分），其余 7 张剧情角色立绘现为简单人物剪影占位，其余 21 张（背景/美术字/物品图标）为 AI 生成（全部 17 个物品图标均为 256×256 RGBA 透明底）**；音频目录 [assets/audio/](../assets/audio/.gitkeep) 为空，尚未编写音频播放逻辑。
+当前仓库内已有 **49 个美术 PNG 文件**（背景 2 张、美术字 2 个、角色立绘与差分 28 张、物品平涂图标 17 个），其中 **22 张角色立绘为人工绘制（5 张普通顾客 + 6 张余思敏 `t3` 表情差分 + 5 张杨易 `t4` 表情差分 + 6 张 `t5` 表情差分），其余 6 张剧情角色立绘现为简单人物剪影占位，其余 21 张（背景/美术字/物品图标）为 AI 生成（全部 17 个物品图标均为 256×256 RGBA 透明底）**；音频目录 [assets/audio/](../assets/audio/.gitkeep) 为空，尚未编写音频播放逻辑。
 
 项目约定前提：
 - **游戏正式名称仍保持不定稿**：现用暂定名"守望小铺" / ShopKeeper，店名招牌字与宣传封面待正式定名后再出人工终稿。
-- **角色立绘画风口径交由画师统一**：5 张普通顾客与 5 张杨易（`t4`）表情差分已采用赛璐璐平涂手绘，其余 7 位剧情角色现统一使用 600×800 RGBA 简单人物剪影占位，待画师按统一画风出图替换。
+- **角色立绘画风口径交由画师统一**：5 张普通顾客、6 张余思敏（`t3`）、5 张杨易（`t4`）与 6 张 `t5` 表情差分已采用赛璐璐平涂手绘，其余 6 位剧情角色现统一使用 600×800 RGBA 简单人物剪影占位，待画师按统一画风出图替换。
 - **立绘差分已对接剧本字段**：代码已按 Markdown 对话中的 `- portrait:` 与 `- expression:` 字段自动加载差分图并安全回退（规则见 [DIALOGUE_GUIDE.md](DIALOGUE_GUIDE.md)），画师只需按约定文件名放入 `assets/sprites/characters/` 即可即时生效。
 
 表格列说明：
 - **需要**：正式完整版的需求数量与优先级。分四档：`必需`（主流程完整闭环）、`推荐`（显著提升情绪与质感）、`可选`（余力增强）、`暂缓`（对应 [IDEA.md](IDEA.md) 中暂缓的旧仓库与支线六）。
-- **人工产出**：当前均为 `0`，附注该项是否建议人工重绘、精修或编曲。
+- **人工产出**：标明仓库中已由人工绘制的数量，并附注缺口项是否建议人工重绘、精修或编曲。
 - **AI产出**：标明仓库中已由 AI 生成的数量，以及缺口项是否适合用 AI 辅助出初版。
 
 ---
@@ -21,13 +21,13 @@
 | 资产大类 | 需要（总计） | 必需 | 推荐 / 可选 | 暂缓 | 人工产出（现状） | AI产出（现状） | 缺口 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 场景与结局插画 | 9 张 | 4 张 | 4 张 | 1 张 | 0 张 | 2 张 | 7 张 |
-| 角色立绘与表情差分 | 39 张 | 26 张 | 13 张 | 0 | 10 张（普通顾客 5 + 杨易 5） | 0（7 张剪影占位） | 29 张 |
+| 角色立绘与表情差分 | 47 张 | 34 张 | 13 张 | 0 | 22 张（普通顾客 5 + 余思敏 6 + 杨易 5 + t5 6） | 0（6 张剪影占位） | 25 张 |
 | 物品平涂图标 | 20 个 | 17 个 | 0 | 3 个 | 0 个 | 17 个 | 3 个（暂缓） |
 | UI、美术字、道具、字体与包装 | 13 项 | 5 项 | 8 项 | 0 | 0 项 | 2 项 | 11 项 |
 | 背景音乐 BGM | 9 首 | 6 首 | 2 首 | 1 首 | 0 首 | 0 首 | 9 首 |
 | 环境音 Ambience | 3 条 | 0 | 3 条 | 0 | 0 条 | 0 条 | 3 条 |
-| 交互与剧情音效 SFX | 23 个 | 14 个 | 9 个 | 0 | 0 个 | 0 个 | 23 个 |
-| **合计** | **116 项** | **72 项** | **39 项** | **5 项** | **10（普通顾客 + 杨易）** | **21（背景/字/物品）** | **85 项** |
+| 交互与剧情音效 SFX | 22 个 | 14 个 | 8 个 | 0 | 0 个 | 0 个 | 22 个 |
+| **合计** | **123 项** | **80 项** | **38 项** | **5 项** | **22（普通顾客 + t3/t4/t5）** | **21（背景/字/物品）** | **80 项** |
 
 ---
 
@@ -47,10 +47,10 @@
 | 支线二收音机亮灯特写 CG | 1280×720 PNG，老李拧开红灯收音机、暖光与评书声漾开 | 1 张，可选 | 0，建议人工绘制 | 0，可AI辅助构图 | 对应 [sq2_li_deliver_radio.md](../data/dialogues_md/sq2_li_deliver_radio.md) |
 | 旧仓库场景 `warehouse_bg` | 1280×720 PNG，落灰老木架、旧纸箱与手电光斑 | 1 张，暂缓 | 0，暂缓 | 0，可AI初版 | 支线六及 `IAfterHoursActivity` 实装时补齐 |
 
-### 2.2 角色基础立绘（现有 13 人共 17 张 PNG：剧情角色 7 张剪影占位 + 杨易 5 张手绘差分 + 普通顾客 5 张手绘）
+### 2.2 角色基础立绘（现有 28 张 PNG：剧情角色 6 张剪影占位 + 余思敏 `t3` 6 张手绘 + 杨易 `t4` 5 张手绘 + `t5` 6 张手绘 + 普通顾客 5 张手绘）
 
 现有立绘现状：
-1. 普通顾客与剧情立绘现状：5 张普通顾客立绘（`npc_child_001`、`npc_female_001`、`npc_female_002`、`npc_male_001`、`npc_male_002`）与杨易 5 张表情差分（`t4_*`）已统一采用赛璐璐平涂手绘风；其余 7 张剧情角色的非人工立绘使用 600×800 RGBA 简单人物剪影占位，待画师按统一画风绘制正式立绘。
+1. 普通顾客与剧情立绘现状：5 张普通顾客立绘（`npc_child_001`、`npc_female_001`、`npc_female_002`、`npc_male_001`、`npc_male_002`）、支线三角色余思敏 6 张表情差分（`t3_*`）、支线四角色杨易 5 张表情差分（`t4_*`）与 6 张 `t5` 表情差分（`t5_*`）已统一采用赛璐璐平涂手绘风；其余 6 张剧情角色立绘现为 600×800 RGBA 简单人物剪影占位，待画师按统一画风绘制正式立绘。
 2. 局部微调备注：`npc_male_002.png` 已修复顶部发尖裁边并补足上边距，偏年轻热血的背心与创可贴造型若需更贴近 90 年代乡镇质感可后续微调。
 
 | 资产项 | 规格与用途 | 需要 | 人工产出 | AI产出 | 现状路径与备注 |
@@ -58,8 +58,9 @@
 | 周老伯 `oldman` | 600×800 RGBA，支线一核心角色，双数日老人 | 1 张，必需 | 0，待画师绘制正式立绘 | 0 | [oldman.png](../assets/sprites/characters/oldman.png)，简单人物剪影占位 |
 | 周大哥 `oldman_son` | 600×800 RGBA，支线一，周老伯之子 | 1 张，必需 | 0，待画师绘制正式立绘，默认神态偏克制 | 0 | [oldman_son.png](../assets/sprites/characters/oldman_son.png)，简单人物剪影占位 |
 | 老李 `neighbor_li` | 600×800 RGBA，支线二，机械厂酗酒邻居 | 1 张，必需 | 0，待画师绘制正式立绘，初见显露倦容与胡茬 | 0 | [neighbor_li.png](../assets/sprites/characters/neighbor_li.png)，简单人物剪影占位 |
-| 小周 `poor_zhou` | 600×800 RGBA，支线三，贫困打零工青年 | 1 张，必需 | 0，待画师绘制正式立绘 | 0 | [poor_zhou.png](../assets/sprites/characters/poor_zhou.png)，简单人物剪影占位 |
+| 余思敏 `t3` | 600×800 RGBA，支线三，来买棒棒糖的小学生（基础态 `t3_neutral.png`，另配 5 张表情差分见 2.3） | 1 张，必需 | 已产出 1 张 | 0 | [t3_neutral.png](../assets/sprites/characters/t3_neutral.png)，全套 6 张手绘差分均在 `assets/sprites/characters/` 根目录 |
 | 杨易 `t4` | 600×800 RGBA，支线四，小镇画师与木头玩具爱好者 | 5 张差分，必需 | 已产出 5 张 | 0 | `assets/sprites/characters/` 根目录（`smile` / `nervous` / `neutral` / `serious` / `surprised`） |
+| 角色立绘 `t5` | 600×800 RGBA，规范化表情差分套组（6 张手绘差分） | 6 张差分，必需 | 已产出 6 张 | 0 | `assets/sprites/characters/` 根目录（`neutral` / `smile` / `nervous` / `somber` / `serious` / `surprised`） |
 | 老陈 `reader_chen` | 600×800 RGBA，支线五，爱看报的镇民 | 1 张，必需 | 0，待画师绘制正式立绘 | 0 | [reader_chen.png](../assets/sprites/characters/reader_chen.png)，简单人物剪影占位 |
 | 王婶 `town_aunt` | 600×800 RGBA，邻街主妇，主线第1日与第20日剧情角色 | 1 张，必需 | 0，待画师绘制正式立绘 | 0 | [town_aunt.png](../assets/sprites/characters/town_aunt.png)，简单人物剪影占位 |
 | 张叔 `town_uncle` | 600×800 RGBA，运输队司机，主线第9日中盘剧情角色 | 1 张，必需 | 0，待画师绘制正式立绘 | 0 | [town_uncle.png](../assets/sprites/characters/town_uncle.png)，简单人物剪影占位 |
@@ -78,7 +79,7 @@
 | 周老伯 表情差分 | 600×800 RGBA，`oldman_warm.png`、`oldman_smile.png`、`oldman_tired.png` | 3 张，推荐 | 0，建议人工改画五官层 | 0，不建议纯AI | 剧本共 22 节点，第8日腿脚吃力用 `tired` |
 | 周大哥 表情差分 | 600×800 RGBA，`oldman_son_somber.png`、`oldman_son_grateful.png`（另 `warm` 可复用基础图或补 `oldman_son_warm.png`） | 2 张，必需 | 0，建议人工改画，优先级最高 | 0，不建议纯AI | [sq1_son_memorial.md](../data/dialogues_md/sq1_son_memorial.md) 报丧首句用 `somber` |
 | 老李 表情差分与戒酒形态 | 600×800 RGBA，前期补 `neighbor_li_somber.png`、`neighbor_li_hopeful.png`、`neighbor_li_warm.png`（另有 `tired`/`smile` 可按需细分）；戒酒清爽形态必补 `neighbor_li_recovered.png` | 4 张，必需 | 0，建议人工改画 | 0，不建议纯AI | [sq2_li_recovered.md](../data/dialogues_md/sq2_li_recovered.md) 已改用 `portrait: neighbor_li_recovered`，画好该图即可覆盖 3 节点 |
-| 小周 表情差分 | 600×800 RGBA，核心补 `poor_zhou_ashamed.png`、`poor_zhou_grateful.png`、`poor_zhou_smile.png`（剧本另有 `nervous`/`somber`/`warm` 可按需细分） | 3 张，必需 | 0，建议人工改画 | 0，不建议纯AI | 剧本共 15 节点，偷窃被撞见与工地还钱反差极大 |
+| 余思敏 表情差分 | 600×800 RGBA，`t3_smile.png`、`t3_nervous.png`、`t3_somber.png`、`t3_serious.png`、`t3_surprised.png`（配合基础态 `t3_neutral.png` 共 6 张） | 5 张，必需 | 已产出 5 张 | 0 | `assets/sprites/characters/` 根目录，4 次来访已逐句选配 |
 | 老陈 表情差分 | 600×800 RGBA，`reader_chen_excited.png`、`reader_chen_smile.png`、`reader_chen_somber.png`（`warm` 可复用基础图） | 3 张，推荐 | 0，建议人工改画 | 0，不建议纯AI | 剧本共 18 节点，彩电与南站剧情情绪起伏明显 |
 | 王婶 表情差分 | 600×800 RGBA，`town_aunt_smile.png`（`warm` 可复用基础图） | 1 张，推荐 | 0，建议人工改画 | 0，不建议纯AI | 主线第1日与第20日共 8 节点 |
 | 张叔 表情差分 | 600×800 RGBA，`town_uncle_smile.png`（`warm` 可复用基础图） | 1 张，推荐 | 0，建议人工改画 | 0，不建议纯AI | 主线第9日中盘 4 节点 |
@@ -89,16 +90,16 @@
 
 ### 2.4 物品平涂图标
 
-现有 17 个物品图标 100% 覆盖 [items.json](../data/items.json)，均为 256×256 RGBA 透明底 PNG。
+现有 17 个物品图标均已为 256×256 RGBA 透明底 PNG，覆盖 [items.json](../data/items.json) 全部 19 件物品（其中 `wooden_toy` 具备独立图标，`lollipop` 复用 `milk_candy.png`，`simin_essay` 复用 `comic_book.png`）。后续如需提升陈列质感，可按需由画师为复用道具补充独立图标并统一描边粗细。
 
 | 资产项 | 规格与用途 | 需要 | 人工产出 | AI产出 | 现状路径与备注 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 日用类商品（4件） | 256×256 RGBA PNG，印字搪瓷缸、铁皮暖水瓶、玻璃罩煤油灯、千层底手工布鞋 | 4 个，必需 | 0，可暂沿用AI | 已产出 4 个 | [enamel_mug.png](../assets/sprites/items/enamel_mug.png)、[thermos.png](../assets/sprites/items/thermos.png)、[kerosene_lamp.png](../assets/sprites/items/kerosene_lamp.png)、[cloth_shoes.png](../assets/sprites/items/cloth_shoes.png) |
-| 食品类商品（2件） | 256×256 RGBA PNG，铁盒奶糖、罐装麦乳精 | 2 个，必需 | 0，可暂沿用AI | 已产出 2 个 | [milk_candy.png](../assets/sprites/items/milk_candy.png)、[malted_milk.png](../assets/sprites/items/malted_milk.png) |
+| 食品类商品（3件） | 256×256 RGBA PNG，铁盒奶糖、罐装麦乳精、棒棒糖 | 2 个，必需 | 0，可暂沿用AI | 已产出 2 个 | [milk_candy.png](../assets/sprites/items/milk_candy.png)、[malted_milk.png](../assets/sprites/items/malted_milk.png)，棒棒糖复用 `milk_candy.png` |
 | 电器类商品（2件） | 256×256 RGBA PNG，虎头牌手电筒、修好的红灯收音机 | 2 个，必需 | 0，红灯收音机为支线二关键道具，可按需精修 | 已产出 2 个 | [flashlight.png](../assets/sprites/items/flashlight.png)、[working_radio.png](../assets/sprites/items/working_radio.png) |
 | 收藏类商品（4件） | 256×256 RGBA PNG，旧版连环画、发条铁皮青蛙、旧邮票簿、木头玩具 | 4 个，必需 | 0，可暂沿用AI | 已产出 4 个 | [comic_book.png](../assets/sprites/items/comic_book.png)、[tin_frog.png](../assets/sprites/items/tin_frog.png)、[stamp_album.png](../assets/sprites/items/stamp_album.png)、[wooden_toy.png](../assets/sprites/items/wooden_toy.png) |
 | 原材料类（3件） | 256×256 RGBA PNG，坏掉的半导体收音机、铜丝与电容包、粗布与麻线卷 | 3 个，必需 | 0，可暂沿用AI | 已产出 3 个 | [broken_radio.png](../assets/sprites/items/broken_radio.png)、[radio_parts.png](../assets/sprites/items/radio_parts.png)、[cloth_bundle.png](../assets/sprites/items/cloth_bundle.png) |
-| 店墙留念物（2件） | 256×256 RGBA PNG，周老伯的黄铜怀表、周老伯的青花小杯 | 2 个，必需 | 0，重要情感道具，可按需人工精修 | 已产出 2 个 | [memorial_pocket_watch.png](../assets/sprites/items/memorial_pocket_watch.png)、[memorial_teacup.png](../assets/sprites/items/memorial_teacup.png) |
+| 店墙留念物（3件） | 256×256 RGBA PNG，周老伯的黄铜怀表、周老伯的青花小杯、余思敏的作文 | 2 个，必需 | 0，重要情感道具，建议人工精修 | 已产出 2 个 | [memorial_pocket_watch.png](../assets/sprites/items/memorial_pocket_watch.png)、[memorial_teacup.png](../assets/sprites/items/memorial_teacup.png)，余思敏的作文复用 [comic_book.png](../assets/sprites/items/comic_book.png) |
 | 暂缓扩展物品（支线六） | 256×256 RGBA，遗落旧信件、铁皮时间胶囊、旧相片等 | 3 个，暂缓 | 0，暂缓 | 0，可AI先出初版 | 随旧仓库与支线六实装时补充 |
 
 ### 2.5 UI、美术字、前景道具、字体与发布包装
@@ -134,8 +135,8 @@
 | 标题主旋律 `bgm_title` | 60~90 秒循环，黄昏老街温暖怀旧，建立全作核心动机 | 1 首，必需 | 0，强烈建议人工编曲定调 | 0，可AI先出风格小样 | 用于标题界面 `TitleView` |
 | 晨间备货曲 `bgm_morning` | 60~90 秒循环，清晨宁静、轻快克制，适合读报拆信 | 1 首，必需 | 0，建议人工编曲或对AI底稿做循环剪辑 | 0，可AI生成初版 | 用于 `GamePhase.MorningBriefing` |
 | 日常营业曲 `bgm_shop_daily` | 90~120 秒循环，耐听平稳、市井烟火气，主游玩循环曲 | 1 首，必需 | 0，建议人工编曲与无缝循环母带处理 | 0，可AI生成初版 | 全程播放时间最长，忌旋律抢戏或循环断点生硬 |
-| 温情剧情曲 `bgm_story_warm` | 60~90 秒循环，温暖舒缓，用于喝茶叙旧、重拾生活、传承对话 | 1 首，必需 | 0，建议人工编曲 | 0，可AI生成初版 | 用于周老伯日常、老李康复、小周还钱、老陈读报、第20日主线 |
-| 感伤剧情曲 `bgm_story_somber` | 60~90 秒循环，低沉克制，不过度煽情 | 1 首，必需 | 0，建议人工编曲 | 0，可AI生成初版 | 用于周老伯离世报丧、老李酗酒倾诉、小周偷窃对峙 |
+| 温情剧情曲 `bgm_story_warm` | 60~90 秒循环，温暖舒缓，用于喝茶叙旧、重拾生活、传承对话 | 1 首，必需 | 0，建议人工编曲 | 0，可AI生成初版 | 用于周老伯日常、老李康复、余思敏赠送作文、老陈读报、第20日主线 |
+| 感伤剧情曲 `bgm_story_somber` | 60~90 秒循环，低沉克制，不过度煽情 | 1 首，必需 | 0，建议人工编曲 | 0，可AI生成初版 | 用于周老伯离世报丧、老李酗酒倾诉 |
 | 打烊结算曲 `bgm_evening` | 45~60 秒循环，夜灯下对账与写手记，安静收心 | 1 首，推荐 | 0，可人工做日常曲的慢速钢琴变奏 | 0，可AI生成初版 | 用于 `GamePhase.ClosingSettlement` |
 | 圆满结局曲 `bgm_ending_good` | 60~90 秒，标题主旋律的完整变奏升华，父子灯火照常 | 1 首，必需 | 0，强烈建议人工编曲，与标题曲动机呼应 | 0，AI难以稳定复用同一主旋律动机 | 用于 `GamePhase.GoodEnding` |
 | 破产结局曲 `bgm_ending_bankruptcy` | 30~45 秒短曲，落寞停歇，拉下卷闸门的遗憾感 | 1 首，推荐 | 0，建议人工编曲 | 0，可AI生成初版 | 用于 `GamePhase.Bankruptcy` |
@@ -179,7 +180,6 @@
 | 存档反馈 `sfx_save` | 0.3 秒，钢笔在账本划勾或轻盖小章 | 1 个，推荐 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 点击"存档"按钮时播放 |
 | 倒热茶声 `sfx_tea_pour` | 1.0~1.5 秒，热水注入瓷杯 | 1 个，推荐 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 周老伯、老陈与第20日喝茶剧情 |
 | 收音机调频出声 `sfx_radio_tune` | 2.0~2.5 秒，短暂沙沙电流声后切入温暖清晰的电台乐音 | 1 个，必需 | 0，强烈建议人工剪辑制作 | 0，底乐可AI但调频衔接需人工 | [sq2_li_deliver_radio.md](../data/dialogues_md/sq2_li_deliver_radio.md) 情感高潮点 |
-| 铁盒轻碰与窸窣 `sfx_tin_rustle` | 0.5 秒，铁糖盒轻磕货架声 | 1 个，推荐 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | [sq3_zhou_steal.md](../data/dialogues_md/sq3_zhou_steal.md) 小周偷塞奶糖盒 |
 
 ---
 
@@ -188,11 +188,11 @@
 1. **第一批（补齐核心缺口与情绪穿帮）**
    - 接入音频管理器并补齐 **6 首必需 BGM + 14 个必需 SFX**。
    - 打包 **1 套开源可商用中文字体**与**应用图标**。
-   - 由画师统一立绘规范后，优先补齐其余 7 位剧情角色的正式立绘及关键表情差分：`oldman_son_somber.png`、`neighbor_li_recovered.png`、老李与小周的核心负面/释怀表情。
+   - 由画师统一立绘规范后，优先补齐其余 6 位剧情角色的正式立绘及关键表情差分：`oldman_son_somber.png`、`neighbor_li_recovered.png`、老李的核心负面/释怀表情。
    - 人工绘制 **2 张结局 CG**（圆满结局父子泡茶、破产结局落卷闸门）。
 
 2. **第二批（完善演出与交互实体感）**
-   - 补齐周老伯、老陈、王婶、张叔等其余剧情差分，统一 17 个物品图标描边与细节精修。
+   - 补齐周老伯、老陈、王婶、张叔等其余剧情差分，统一 17 个物品图标描边与细节精修，并按需为棒棒糖与余思敏的作文补充独立物品图标。
    - 替换 `MorningCounterView.cs` 中代码绘制的前景木台面、折叠报纸与来信信封，补上 2 张店内晨间/夜灯背景及 3 条环境底噪。
    - 待游戏正式定名后，人工重做 `shop_sign` 招牌字与宣传封面。
 

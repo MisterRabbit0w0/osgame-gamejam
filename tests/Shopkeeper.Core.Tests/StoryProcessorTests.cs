@@ -33,172 +33,159 @@ public sealed class StoryProcessorTests
     }
 
     [Theory]
-    [InlineData(4)]
-    [InlineData(11)]
-    public void Sq3StrictLine_ApologyLetterArrivesOnDay12BeforeDay13InPersonApology(int incidentDay)
+    [InlineData(11, 2)]
+    [InlineData(12, 3)]
+    [InlineData(13, 4)]
+    public void SiminVisits_RespectRelativeDatesStockAndClosingSave(int firstPossibleDay, int lastChapter)
     {
-        var session = CreateSession(1995);
-        session.State.Cash = 300;
-
-        // Trigger sq3_thief_incident on incidentDay (4 or worst-case 11) and choose strict
-        session.State.Day = incidentDay;
-        session.State.Phase = GamePhase.CustomerServe;
-        session.State.TodayQueue = new List<CustomerVisit>
-        {
-            new()
-            {
-                VisitId = $"d{incidentDay}_v1",
-                ScheduledEventId = "sq3_thief_incident",
-                StoryArcId = "sq3",
-                QueueSlot = 1,
-                CustomerId = "customer_poor_zhou",
-                DisplayName = "小周",
-                PortraitKey = "poor_zhou",
-                Kind = VisitKind.StoryDialogue,
-                DialogueId = "sq3_zhou_steal"
-            }
-        };
-        session.State.CurrentCustomerIndex = 0;
-        session.LoadState(session.State);
-
-        // start -> decide -> choice 2 (strict) -> strict -> strict_2 -> finish
-        session.AdvanceDialogue();
-        Assert.Equal("decide", session.ActiveDialogue?.CurrentNode.Id);
-        session.SelectDialogueChoice(2); // strict
-        session.AdvanceDialogue(); // strict -> strict_2
-        session.AdvanceDialogue(); // finish visit -> settlement
-
-        Assert.True(session.State.Story.HasFlag("sq3_strict"));
-        Assert.Equal("strict", session.State.Story.GetVar("sq3_route"));
-        Assert.True(session.State.Story.IsUnlocked("mail_sq3_zhou_strict_day12"));
-        Assert.True(session.State.Story.IsUnlocked("sq3_thief_strict_followup"));
-
-        // On incidentDay itself (even Day 11!), apology letter MUST NOT arrive yet
-        Assert.DoesNotContain(
-            session.PressAndMail.GetAvailableMails(session.State, session.Data),
-            m => m.Id == "mail_sq3_zhou_strict_day12");
-
-        // Advance day by day to Day 12 morning
-        while (session.State.Day < 12)
+        var session = CreateSession();
+        session.State.Day = firstPossibleDay;
+        session.State.Cash = 3000;
+        var dates = new Dictionary<string, int>();
+        bool reloaded = false;
+        for (int step = 0; step < 1500 && session.State.Phase != GamePhase.GoodEnding; step++)
         {
             if (session.State.Phase == GamePhase.MorningBriefing)
             {
+                if (dates.TryGetValue("sq3_simin_shop", out int shopDay) && session.State.Day == shopDay + 1)
+                {
+                    Assert.Equal(lastChapter == 2 ? 0 : 2, session.Economy.GetItemCount(session.State, "lollipop"));
+                    var snackRecipe = session.Data.GetCommission("comm_snack_order")!;
+                    if (lastChapter == 2)
+                    {
+                        // Declining at closing locks comm_snack_order so Day D+1 does not offer a dead-end order.
+                        Assert.True(session.State.Story.HasFlag("sq3_snacks_declined"));
+                        Assert.False(session.Commissions.IsUnlocked(session.State, snackRecipe, session.Data));
+                    }
+                }
                 session.OpenShopForToday();
-                FinishDayPassively(session);
+                continue;
             }
             if (session.State.Phase == GamePhase.ClosingSettlement)
             {
+                Assert.Equal(session.Data.Config.GetQuotaForDay(session.State.Day), session.State.TodayLedger.CustomersServed);
                 session.ProceedFromSettlement();
+                continue;
+            }
+            var visit = Assert.IsType<CustomerVisit>(session.State.CurrentVisit);
+            string id = visit.DialogueId ?? "";
+            if (!id.StartsWith("sq3_simin_", StringComparison.Ordinal))
+            {
+                StepPassivelyOnce(session);
+                continue;
+            }
+            var dlg = Assert.IsType<ActiveDialogueState>(session.ActiveDialogue);
+            if (dlg.CurrentNode.Id == "start") dates.Add(id, session.State.Day);
+            if (id == "sq3_simin_shop" && dlg.CurrentNode.Id == "hobby" && !reloaded)
+            {
+                Assert.Equal(session.Data.Config.GetQuotaForDay(session.State.Day), session.State.TodayLedger.CustomersServed);
+                session.LoadState(SaveManager.Deserialize(SaveManager.Serialize(session.State), session.Data)!);
+                Assert.Equal("hobby", session.ActiveDialogue?.CurrentNode.Id);
+                var cash = session.State.Cash;
+                var orderFee = session.Data.GetCommission("comm_snack_order")!.Fee;
+                var restoredDialogue = session.ActiveDialogue!;
+                session.State.Cash = orderFee - 1;
+                session.Narrative.RefreshChoices(restoredDialogue, session.State, session.Data);
+                Assert.Equal($"需现金 ¥{orderFee}", restoredDialogue.Choices[0].UnavailableReason);
+                Assert.True(restoredDialogue.Choices[1].IsAvailable);
+                session.State.Cash = cash;
+                session.Narrative.RefreshChoices(restoredDialogue, session.State, session.Data);
+                reloaded = true;
+                continue;
+            }
+            if (dlg.Choices.Count == 0) session.AdvanceDialogue();
+            else
+            {
+                if (id == "sq3_simin_score" && lastChapter == 3)
+                {
+                    Assert.True(session.Economy.RemoveItem(session.State, "lollipop"));
+                    session.Narrative.RefreshChoices(dlg, session.State, session.Data);
+                }
+                if (id == "sq3_simin_money") Assert.Equal(lastChapter != 2, dlg.Choices[0].IsAvailable);
+                if (id == "sq3_simin_score") Assert.Equal(lastChapter == 4, dlg.Choices[0].IsAvailable);
+                var choice = id == "sq3_simin_shop" && lastChapter == 2
+                    ? dlg.Choices.Last() : dlg.Choices.First(c => c.IsAvailable);
+                var cashBefore = session.State.Cash;
+                session.SelectDialogueChoice(choice.Index);
+                if (id == "sq3_simin_shop")
+                {
+                    Assert.Equal(0, session.Economy.GetItemCount(session.State, "lollipop"));
+                    var orders = session.State.ActiveCommissions.Where(order => order.RecipeId == "comm_snack_order");
+                    var cashAfterUtility = cashBefore - session.State.TodayLedger.UtilityCost;
+                    if (lastChapter == 2)
+                    {
+                        Assert.Empty(orders);
+                        Assert.Equal(cashAfterUtility, session.State.Cash);
+                    }
+                    else
+                    {
+                        var order = Assert.Single(orders);
+                        var recipe = session.Data.GetCommission(order.RecipeId)!;
+                        Assert.Equal(dates[id] + 1, order.DueDay);
+                        Assert.False(order.Claimed);
+                        Assert.Equal(cashAfterUtility - recipe.Fee, session.State.Cash);
+                        Assert.Equal(recipe.Fee, session.State.TodayLedger.CommissionExpense);
+                    }
+                }
             }
         }
-
-        Assert.Equal(12, session.State.Day);
-        Assert.Equal(GamePhase.MorningBriefing, session.State.Phase);
-
-        // Day 12 morning: Apology letter HAS ARRIVED before Day 13 in-person apology!
-        var day12Mails = session.PressAndMail.GetAvailableMails(session.State, session.Data);
-        var apologyMail = day12Mails.FirstOrDefault(m => m.Id == "mail_sq3_zhou_strict_day12");
-        Assert.NotNull(apologyMail);
-        Assert.Equal(12, session.PressAndMail.GetMailDisplayDay(session.State, apologyMail!));
-
-        // Read the apology letter on Day 12
-        Assert.True(session.ReadMail(apologyMail!.Id).Success);
-
-        // Open shop on Day 12: in-person apology MUST NOT happen yet on Day 12
-        session.OpenShopForToday();
-        Assert.DoesNotContain(session.State.TodayQueue, v => v.ScheduledEventId == "sq3_thief_strict_followup");
-        FinishDayPassively(session);
-        session.ProceedFromSettlement();
-
-        // Day 13: in-person apology triggers AFTER Day 12 letter, and branches to apology_after_mail!
-        Assert.Equal(13, session.State.Day);
-        session.OpenShopForToday();
-        Assert.Contains(session.State.TodayQueue, v => v.ScheduledEventId == "sq3_thief_strict_followup");
-
-        // Advance to Xiao Zhou's strict follow-up visit
-        while (session.State.Phase == GamePhase.CustomerServe &&
-               session.State.CurrentVisit?.ScheduledEventId != "sq3_thief_strict_followup")
-        {
-            StepPassivelyOnce(session);
-        }
-
-        Assert.Equal("sq3_thief_strict_followup", session.State.CurrentVisit?.ScheduledEventId);
-        Assert.Equal("start", session.ActiveDialogue?.CurrentNode.Id);
-        session.AdvanceDialogue();
-        Assert.Equal("apology_after_mail", session.ActiveDialogue?.CurrentNode.Id);
-        Assert.Contains("道歉信", session.ActiveDialogue!.CurrentNode.Text);
-
-        // Reconcile -> sets sq3_reconciled and reflects in Good Ending epilogue
-        session.SelectDialogueChoice(0);
-        session.AdvanceDialogue();
-        Assert.True(session.State.Story.HasFlag("sq3_followup_done"));
-        Assert.True(session.State.Story.HasFlag("sq3_reconciled"));
-        Assert.Equal("reconciled", session.State.Story.GetVar("sq3_strict_outcome"));
-
-        session.State.Day = 20;
-        session.State.Phase = GamePhase.GoodEnding;
-        var ending = session.BuildEndingPresentation();
-        Assert.Contains(ending.Notes, n => n.Contains("先寄道歉信又登门赔了不是"));
+        Assert.True(reloaded);
+        Assert.Equal(GamePhase.GoodEnding, session.State.Phase);
+        Assert.Equal(dates["sq3_simin_first"], dates["sq3_simin_shop"]);
+        Assert.Equal(dates["sq3_simin_first"] + 1, dates["sq3_simin_money"]);
+        Assert.Equal(lastChapter >= 3, dates.ContainsKey("sq3_simin_score"));
+        Assert.Equal(lastChapter == 4, dates.ContainsKey("sq3_simin_essay"));
+        Assert.Equal(lastChapter == 4, session.State.MemorialIds.Contains("simin_essay"));
+        Assert.Equal(lastChapter < 4, session.State.Story.HasFlag("sq3_simin_ended"));
+        // Regardless of ending branch, comm_snack_order is permanently locked once SQ3 concludes.
+        Assert.False(session.Commissions.IsUnlocked(session.State, session.Data.GetCommission("comm_snack_order")!, session.Data));
     }
 
     [Fact]
-    public void Sq3HelpedLine_InheritsCashVsSubtleBranchWithoutFalseCashRepayment()
+    public void SiminVisits_RequireTheSameEveningFollowingDayAndTwoDayFollowupBoundaries()
     {
-        // Case A: Subtle branch (0 cash given on Day 4) -> Day 11 return gives cloth_bundle only, NO +¥20
-        var subtleSession = CreateSession(1995);
-        subtleSession.State.Cash = 200;
-        RunSq3IncidentChoice(subtleSession, day: 4, choiceIndex: 1); // subtle
+        var session = CreateSession();
+        var shop = session.Data.GetScheduledVisit("sq3_simin_shop")!;
+        var followup = session.Data.GetScheduledVisit("sq3_simin_money")!;
+        var score = session.Data.GetScheduledVisit("sq3_simin_score")!;
+        var essay = session.Data.GetScheduledVisit("sq3_simin_essay")!;
 
-        Assert.True(subtleSession.State.Story.HasFlag("sq3_helped"));
-        Assert.False(subtleSession.State.Story.HasFlag("sq3_helped_cash"));
-        Assert.Equal("subtle", subtleSession.State.Story.GetVar("sq3_route"));
+        session.State.Story.SetFlag("sq3_simin_met", 1, 7);
+        session.State.Day = 7;
+        Assert.False(session.Story.IsEventEligible(shop, session.State, session.Data));
+        session.State.Story.CompletedVisitDay["sq3_simin_first"] = 7;
+        Assert.True(session.Story.IsEventEligible(shop, session.State, session.Data));
+        session.State.Story.SetFlag("sq3_snacks_open", 1, 7);
+        Assert.False(session.Story.IsEventEligible(followup, session.State, session.Data));
 
-        int cashBeforeReturn = subtleSession.State.Cash;
-        int clothBeforeReturn = subtleSession.Economy.GetItemCount(subtleSession.State, "cloth_bundle");
+        session.State.Day = 8;
+        Assert.False(session.Story.IsEventEligible(shop, session.State, session.Data));
+        Assert.True(session.Story.IsEventEligible(followup, session.State, session.Data));
+        session.OpenShopForToday();
+        Assert.Equal(followup.Id, session.State.TodayQueue[1].ScheduledEventId);
 
-        subtleSession.State.Day = 11;
-        subtleSession.State.Phase = GamePhase.MorningBriefing;
-        subtleSession.OpenShopForToday();
-        while (subtleSession.State.Phase == GamePhase.CustomerServe &&
-               subtleSession.State.CurrentVisit?.ScheduledEventId != "sq3_thief_followup")
-        {
-            StepPassivelyOnce(subtleSession);
-        }
+        session.State.Day = 9;
+        Assert.False(session.Story.IsEventEligible(followup, session.State, session.Data));
 
-        Assert.Equal("sq3_thief_followup", subtleSession.State.CurrentVisit?.ScheduledEventId);
-        Assert.Equal("subtle", subtleSession.State.CurrentVisit!.InheritedVars["sq3_route"]);
-        subtleSession.AdvanceDialogue(); // start -> branch check -> repay_subtle!
-        Assert.Equal("repay_subtle", subtleSession.ActiveDialogue?.CurrentNode.Id);
-        Assert.DoesNotContain("二十块", subtleSession.ActiveDialogue!.CurrentNode.Text);
-        Assert.Equal(cashBeforeReturn, subtleSession.State.Cash);
-        Assert.Equal(clothBeforeReturn + 1, subtleSession.Economy.GetItemCount(subtleSession.State, "cloth_bundle"));
+        // sq3_simin_score requires minDaysAfterEvent: { sq3_simin_money: 2 }
+        session.State.Story.CompletedVisitDay["sq3_simin_money"] = 8;
+        session.State.Story.SetFlag("sq3_candy_gift", 1, 8);
+        session.State.Day = 8;
+        Assert.False(session.Story.IsEventEligible(score, session.State, session.Data));
+        session.State.Day = 9;
+        Assert.False(session.Story.IsEventEligible(score, session.State, session.Data));
+        session.State.Day = 10;
+        Assert.True(session.Story.IsEventEligible(score, session.State, session.Data));
 
-        // Case B: Cash branch (-¥10 given on Day 4) -> Day 11 return routes to 'repay' and grants +¥20 + cloth_bundle
-        var cashSession = CreateSession(1995);
-        cashSession.State.Cash = 200;
-        RunSq3IncidentChoice(cashSession, day: 4, choiceIndex: 0); // kind (-¥10)
-
-        Assert.True(cashSession.State.Story.HasFlag("sq3_helped_cash"));
-        Assert.Equal("cash", cashSession.State.Story.GetVar("sq3_route"));
-
-        int cashBeforeCashReturn = cashSession.State.Cash;
-        int clothBeforeCashReturn = cashSession.Economy.GetItemCount(cashSession.State, "cloth_bundle");
-
-        cashSession.State.Day = 11;
-        cashSession.State.Phase = GamePhase.MorningBriefing;
-        cashSession.OpenShopForToday();
-        while (cashSession.State.Phase == GamePhase.CustomerServe &&
-               cashSession.State.CurrentVisit?.ScheduledEventId != "sq3_thief_followup")
-        {
-            StepPassivelyOnce(cashSession);
-        }
-
-        Assert.Equal("sq3_thief_followup", cashSession.State.CurrentVisit?.ScheduledEventId);
-        cashSession.AdvanceDialogue(); // start -> branch sq3_helped_cash -> repay!
-        Assert.Equal("repay", cashSession.ActiveDialogue?.CurrentNode.Id);
-        Assert.Contains("二十块", cashSession.ActiveDialogue!.CurrentNode.Text);
-        Assert.Equal(cashBeforeCashReturn + 20, cashSession.State.Cash);
-        Assert.Equal(clothBeforeCashReturn + 1, cashSession.Economy.GetItemCount(cashSession.State, "cloth_bundle"));
+        // sq3_simin_essay requires minDaysAfterEvent: { sq3_simin_score: 2 }
+        session.State.Story.CompletedVisitDay["sq3_simin_score"] = 10;
+        session.State.Story.SetFlag("sq3_candy_sale", 1, 10);
+        session.State.Day = 10;
+        Assert.False(session.Story.IsEventEligible(essay, session.State, session.Data));
+        session.State.Day = 11;
+        Assert.False(session.Story.IsEventEligible(essay, session.State, session.Data));
+        session.State.Day = 12;
+        Assert.True(session.Story.IsEventEligible(essay, session.State, session.Data));
     }
 
     [Fact]
@@ -422,42 +409,265 @@ public sealed class StoryProcessorTests
     }
 
     [Fact]
-    public void Sq3StrictLine_UnreadDay12MailStillAllowsDay13InPersonApologyViaStandardNode()
+    public void MailReadConditionBranching_RoutesDifferentlyForReadVsUnreadMail()
     {
-        var session = CreateSession(1995);
-        session.State.Cash = 300;
-        RunSq3IncidentChoice(session, day: 4, choiceIndex: 2); // strict
+        const string mailBranchMd = """
+            ---
+            id: test_mail_read_branch
+            entry: start
+            ---
 
-        // Advance to Day 13 WITHOUT ever opening or reading mail_sq3_zhou_strict_day12
-        while (session.State.Day < 13)
+            ## start
+            - speaker: 张叔
+            - portrait: town_uncle
+            - branch: mail_read:mail_father_day1 -> after_read
+            - next: unread_fallback
+
+            进门先问一声。
+
+            ## after_read
+            - speaker: 张叔
+            - portrait: town_uncle
+
+            你已经看过你爸留下的那封信了。
+
+            ## unread_fallback
+            - speaker: 张叔
+            - portrait: town_uncle
+
+            抽空记得拆开桌上的信看看。
+            """;
+
+        // 1. Unread mail -> falls back cleanly to unread_fallback
+        var unreadSession = CreateSession(1995);
+        unreadSession.Data.Dialogues["test_mail_read_branch"] = DialogueMarkdown.Parse(mailBranchMd);
+        var unreadNotes = new List<string>();
+        var unreadDlg = unreadSession.Narrative.StartDialogue("test_mail_read_branch", unreadSession.State, unreadSession.Data, unreadNotes);
+        Assert.NotNull(unreadDlg);
+        Assert.True(unreadSession.Narrative.Advance(unreadDlg!, unreadSession.State, unreadSession.Data, unreadNotes));
+        Assert.Equal("unread_fallback", unreadDlg.CurrentNode.Id);
+
+        // 2. Read mail_father_day1 -> branches to after_read
+        var readSession = CreateSession(1995);
+        readSession.Data.Dialogues["test_mail_read_branch"] = DialogueMarkdown.Parse(mailBranchMd);
+        Assert.True(readSession.ReadMail("mail_father_day1").Success);
+        var readNotes = new List<string>();
+        var readDlg = readSession.Narrative.StartDialogue("test_mail_read_branch", readSession.State, readSession.Data, readNotes);
+        Assert.NotNull(readDlg);
+        Assert.True(readSession.Narrative.Advance(readDlg!, readSession.State, readSession.Data, readNotes));
+        Assert.Equal("after_read", readDlg.CurrentNode.Id);
+    }
+
+    [Fact]
+    public void SiminEdgeCases_FullWarehouseDelivery_CashCliff_DeclineWithStock_AndDay6RadioDoesNotLockOutSq1()
+    {
+        // 1. Full warehouse + occupied counter on morning comm_snack_order auto-delivery
+        var fullSession = CreateSession(1995);
+        fullSession.State.Day = 5;
+        fullSession.State.Cash = 200;
+        fullSession.Story.UnlockStoryId("comm_snack_order", fullSession.State, fullSession.Data);
+        Assert.True(fullSession.StartCommission("comm_snack_order").Success);
+        // Fill all 30 cells + counter before Day 6 morning auto-delivery
+        fullSession.State.WarehouseItems.Clear();
+        for (int y = 0; y < fullSession.State.WarehouseHeight; y++)
         {
-            if (session.State.Phase == GamePhase.MorningBriefing)
+            for (int x = 0; x < fullSession.State.WarehouseWidth; x++)
             {
-                session.OpenShopForToday();
-                FinishDayPassively(session);
+                Assert.True(fullSession.Economy.TryAddItemToWarehouse(fullSession.State, fullSession.Data, "enamel_mug", out _, x, y).Success);
             }
-            if (session.State.Phase == GamePhase.ClosingSettlement)
+        }
+        fullSession.State.CounterItem = new CounterItem
+        {
+            InstanceId = fullSession.Economy.NextInstanceId(fullSession.State),
+            ItemId = "milk_candy",
+            Width = 1,
+            Height = 1
+        };
+        fullSession.OpenShopForToday();
+        FinishDayPassively(fullSession);
+        fullSession.ProceedFromSettlement();
+
+        // Day 6 morning: commission is blocked by full warehouse (not lost!) and lollipops are not yet in inventory.
+        Assert.Equal(6, fullSession.State.Day);
+        var pendingSnack = Assert.Single(fullSession.GetReadyToClaimCommissions(), c => c.RecipeId == "comm_snack_order");
+        Assert.Equal(0, fullSession.Economy.GetItemCount(fullSession.State, "lollipop"));
+
+        // Verify PendingDeliveryItemIds interaction: if a lollipop sits in PendingDeliveryItemIds, requireItem: lollipop is satisfied and consumes it cleanly.
+        fullSession.State.PendingDeliveryItemIds.Add("lollipop");
+        Assert.Equal(1, fullSession.Economy.GetItemCount(fullSession.State, "lollipop"));
+        var pendingNotes = new List<string>();
+        var pendingDlg = fullSession.Narrative.StartDialogue("sq3_simin_money", fullSession.State, fullSession.Data, pendingNotes);
+        Assert.NotNull(pendingDlg);
+        Assert.True(fullSession.Narrative.Advance(pendingDlg!, fullSession.State, fullSession.Data, pendingNotes));
+        Assert.True(fullSession.Narrative.Advance(pendingDlg, fullSession.State, fullSession.Data, pendingNotes));
+        Assert.True(pendingDlg.Choices[0].IsAvailable);
+        Assert.True(fullSession.Narrative.SelectChoice(pendingDlg, 0, fullSession.State, fullSession.Data, pendingNotes));
+        Assert.Empty(fullSession.State.PendingDeliveryItemIds);
+        Assert.Equal(0, fullSession.Economy.GetItemCount(fullSession.State, "lollipop"));
+
+        // Free 1 warehouse slot + counter slot -> claiming blocked comm_snack_order delivers both lollipops!
+        Assert.True(fullSession.DiscardWarehouseItem(fullSession.State.WarehouseItems[0].InstanceId).Success);
+        Assert.True(fullSession.DiscardCounterItem().Success);
+        Assert.True(fullSession.ClaimCommission(pendingSnack.InstanceId).Success);
+        Assert.Equal(2, fullSession.Economy.GetItemCount(fullSession.State, "lollipop"));
+
+        // 2. Cash cliff at closing scene (Cash = ¥26 before utility ¥25):
+        //    Case A: ordering comm_snack_order (-¥2 -> ¥24) then utility (-¥25 -> -¥1) triggers Bankruptcy.
+        var cliffOrder = CreateSession(1995);
+        cliffOrder.State.Day = 5;
+        cliffOrder.State.Cash = 26;
+        cliffOrder.State.Phase = GamePhase.CustomerServe;
+        cliffOrder.State.TodayQueue = new List<CustomerVisit>
+        {
+            new()
             {
-                session.ProceedFromSettlement();
+                VisitId = "d5_closing",
+                ScheduledEventId = "sq3_simin_shop",
+                StoryArcId = "sq3",
+                CustomerId = "npc_male_001",
+                DisplayName = "周师傅",
+                PortraitKey = "npc_male_001",
+                Kind = VisitKind.StoryDialogue,
+                DialogueId = "sq3_simin_shop"
+            }
+        };
+        cliffOrder.State.CurrentCustomerIndex = 0;
+        cliffOrder.LoadState(cliffOrder.State);
+        cliffOrder.AdvanceDialogue(); // start -> supplier
+        cliffOrder.AdvanceDialogue(); // supplier -> hobby
+        Assert.True(cliffOrder.ActiveDialogue!.Choices[0].IsAvailable);
+        cliffOrder.SelectDialogueChoice(0); // -¥2 -> ¥24, enters ClosingSettlement (-¥25 -> -¥1)
+        Assert.Equal(GamePhase.ClosingSettlement, cliffOrder.State.Phase);
+        Assert.Equal(-1, cliffOrder.State.Cash);
+        cliffOrder.ProceedFromSettlement();
+        Assert.Equal(GamePhase.Bankruptcy, cliffOrder.State.Phase);
+
+        //    Case B: declining at Cash = ¥26 keeps ¥26 -> utility (-¥25 -> ¥1), sets sq3_snacks_declined, locks comm_snack_order, and survives!
+        var cliffDecline = CreateSession(1995);
+        cliffDecline.State.Day = 5;
+        cliffDecline.State.Cash = 26;
+        cliffDecline.State.Phase = GamePhase.CustomerServe;
+        cliffDecline.State.TodayQueue = new List<CustomerVisit>
+        {
+            new()
+            {
+                VisitId = "d5_closing",
+                ScheduledEventId = "sq3_simin_shop",
+                StoryArcId = "sq3",
+                CustomerId = "npc_male_001",
+                DisplayName = "周师傅",
+                PortraitKey = "npc_male_001",
+                Kind = VisitKind.StoryDialogue,
+                DialogueId = "sq3_simin_shop"
+            }
+        };
+        cliffDecline.State.CurrentCustomerIndex = 0;
+        cliffDecline.LoadState(cliffDecline.State);
+        cliffDecline.AdvanceDialogue(); // start -> supplier
+        cliffDecline.AdvanceDialogue(); // supplier -> hobby
+        cliffDecline.SelectDialogueChoice(1); // decline
+        Assert.Equal(GamePhase.ClosingSettlement, cliffDecline.State.Phase);
+        Assert.Equal(1, cliffDecline.State.Cash);
+        Assert.True(cliffDecline.State.Story.HasFlag("sq3_snacks_declined"));
+        Assert.False(cliffDecline.Commissions.IsUnlocked(cliffDecline.State, cliffDecline.Data.GetCommission("comm_snack_order")!, cliffDecline.Data));
+        cliffDecline.ProceedFromSettlement();
+        Assert.Equal(GamePhase.MorningBriefing, cliffDecline.State.Phase);
+        Assert.Equal(6, cliffDecline.State.Day);
+
+        // 3. Choosing decline in sq3_simin_money while holding 2 lollipops ends SQ3 without consuming lollipops and locks comm_snack_order.
+        var declineWithStock = CreateSession(1995);
+        declineWithStock.Story.UnlockStoryId("comm_snack_order", declineWithStock.State, declineWithStock.Data);
+        Assert.True(declineWithStock.Economy.TryAddItemToWarehouse(declineWithStock.State, declineWithStock.Data, "lollipop", out _).Success);
+        Assert.True(declineWithStock.Economy.TryAddItemToWarehouse(declineWithStock.State, declineWithStock.Data, "lollipop", out _).Success);
+        var dwsNotes = new List<string>();
+        var dwsDlg = declineWithStock.Narrative.StartDialogue("sq3_simin_money", declineWithStock.State, declineWithStock.Data, dwsNotes);
+        Assert.NotNull(dwsDlg);
+        Assert.True(declineWithStock.Narrative.Advance(dwsDlg!, declineWithStock.State, declineWithStock.Data, dwsNotes));
+        Assert.True(declineWithStock.Narrative.Advance(dwsDlg, declineWithStock.State, declineWithStock.Data, dwsNotes));
+        Assert.True(dwsDlg.Choices[0].IsAvailable);
+        Assert.True(declineWithStock.Narrative.SelectChoice(dwsDlg, 1, declineWithStock.State, declineWithStock.Data, dwsNotes));
+        Assert.True(declineWithStock.Narrative.Advance(dwsDlg, declineWithStock.State, declineWithStock.Data, dwsNotes));
+        Assert.True(declineWithStock.State.Story.HasFlag("sq3_simin_ended"));
+        Assert.False(declineWithStock.State.Story.HasFlag("sq3_candy_gift"));
+        Assert.Equal(2, declineWithStock.Economy.GetItemCount(declineWithStock.State, "lollipop"));
+        Assert.False(declineWithStock.Commissions.IsUnlocked(declineWithStock.State, declineWithStock.Data.GetCommission("comm_snack_order")!, declineWithStock.Data));
+
+        // 4. Regression: Day 4 comm_fix_radio (working_radio delivered Day 6) + Day 5 Simin (sq3_simin_money on Day 6)
+        //    must NOT lock out sq1_oldman_visit_3 on Day 6 or sq1_oldman_visit_5 on Day 10!
+        var day6Session = CreateSession(1995);
+        day6Session.State.Cash = 500;
+        var sq1Days = new Dictionary<string, int>();
+        bool startedRadioOnDay4 = false;
+
+        while (day6Session.State.Day <= 10 && day6Session.State.Phase != GamePhase.Bankruptcy)
+        {
+            if (day6Session.State.Phase == GamePhase.MorningBriefing)
+            {
+                if (day6Session.State.Day == 4)
+                {
+                    if (day6Session.Economy.GetItemCount(day6Session.State, "broken_radio") == 0)
+                        Assert.True(day6Session.Economy.TryAddItemToWarehouse(day6Session.State, day6Session.Data, "broken_radio", out _).Success);
+                    if (day6Session.Economy.GetItemCount(day6Session.State, "radio_parts") == 0)
+                        Assert.True(day6Session.Economy.TryAddItemToWarehouse(day6Session.State, day6Session.Data, "radio_parts", out _).Success);
+                    Assert.True(day6Session.StartCommission("comm_fix_radio").Success);
+                    startedRadioOnDay4 = true;
+                }
+                if (day6Session.State.Day == 6)
+                {
+                    Assert.Equal(1, day6Session.Economy.GetItemCount(day6Session.State, "working_radio"));
+                    Assert.Equal(2, day6Session.Economy.GetItemCount(day6Session.State, "lollipop"));
+                }
+                day6Session.OpenShopForToday();
+                foreach (var v in day6Session.State.TodayQueue)
+                {
+                    if (v.ScheduledEventId is not null && v.ScheduledEventId.StartsWith("sq1_oldman_", StringComparison.Ordinal))
+                    {
+                        sq1Days[v.ScheduledEventId] = day6Session.State.Day;
+                    }
+                }
+                if (day6Session.State.Day == 6)
+                {
+                    Assert.Contains(day6Session.State.TodayQueue, v => v.ScheduledEventId == "sq1_oldman_visit_3");
+                    Assert.Contains(day6Session.State.TodayQueue, v => v.ScheduledEventId == "sq2_neighbor_radio_ready");
+                    Assert.Contains(day6Session.State.TodayQueue, v => v.ScheduledEventId == "sq3_simin_money");
+                }
+            }
+            else if (day6Session.State.Phase == GamePhase.CustomerServe)
+            {
+                var v = day6Session.State.CurrentVisit!;
+                if (v.Kind == VisitKind.StoryDialogue && day6Session.ActiveDialogue is not null)
+                {
+                    if (day6Session.ActiveDialogue.Choices.Count > 0)
+                    {
+                        var firstAvail = day6Session.ActiveDialogue.Choices.First(c => c.IsAvailable);
+                        day6Session.SelectDialogueChoice(firstAvail.Index);
+                    }
+                    else
+                    {
+                        day6Session.AdvanceDialogue();
+                    }
+                }
+                else
+                {
+                    day6Session.DeclineCurrentTrade();
+                }
+            }
+            else if (day6Session.State.Phase == GamePhase.ClosingSettlement)
+            {
+                if (day6Session.State.Day == 10) break;
+                day6Session.ProceedFromSettlement();
             }
         }
 
-        Assert.Equal(13, session.State.Day);
-        Assert.True(session.State.Story.DeliveredMailDays.TryGetValue("mail_sq3_zhou_strict_day12", out var delDay));
-        Assert.Equal(12, delDay);
-        Assert.DoesNotContain("mail_sq3_zhou_strict_day12", session.State.Story.ReadMailIds);
-
-        session.OpenShopForToday();
-        Assert.Contains(session.State.TodayQueue, v => v.ScheduledEventId == "sq3_thief_strict_followup");
-        while (session.State.Phase == GamePhase.CustomerServe &&
-               session.State.CurrentVisit?.ScheduledEventId != "sq3_thief_strict_followup")
-        {
-            StepPassivelyOnce(session);
-        }
-
-        session.AdvanceDialogue(); // start -> unread mail -> falls back cleanly to 'apology'
-        Assert.Equal("apology", session.ActiveDialogue?.CurrentNode.Id);
-        Assert.DoesNotContain("道歉信", session.ActiveDialogue!.CurrentNode.Text);
+        Assert.True(startedRadioOnDay4);
+        Assert.Equal(2, sq1Days["sq1_oldman_even_visit"]);
+        Assert.Equal(4, sq1Days["sq1_oldman_visit_2"]);
+        Assert.Equal(6, sq1Days["sq1_oldman_visit_3"]);
+        Assert.Equal(8, sq1Days["sq1_oldman_visit_4"]);
+        Assert.Equal(10, sq1Days["sq1_oldman_visit_5"]);
+        Assert.True(day6Session.State.Story.HasFlag("sq1_visit_5"));
+        Assert.True(day6Session.State.Story.HasFlag("sq2_got_radio"));
+        Assert.True(day6Session.State.Story.HasFlag("sq3_candy_gift"));
     }
 
     [Fact]
@@ -602,8 +812,8 @@ public sealed class StoryProcessorTests
         var session = CreateSession(1995);
         session.State.Day = 12; // quota = 6, maxStoryPerDay = 2
         session.State.Story.SetFlag("sq2_met", 1, 3);
-        session.State.Story.SetFlag("sq3_helped", 1, 4);
-        session.Story.UnlockStoryId("sq3_thief_followup", session.State, session.Data);
+        session.State.Story.SetFlag("sq3_candy_gift", 1, 9);
+        session.State.Story.CompletedVisitDay["sq3_simin_money"] = 9;
         Assert.True(session.Economy.TryAddItemToWarehouse(session.State, session.Data, "working_radio", out _).Success);
 
         // Read Day 12 paper (unlocks 'color_tv', which ONLY exists on Day 12!)
@@ -611,13 +821,13 @@ public sealed class StoryProcessorTests
         session.OpenShopForToday();
 
         // Day 12 has: sq1_oldman_son_farewell (prio 100), sq2_neighbor_radio_ready (prio 96),
-        // sq3_thief_followup (prio 82, non-urgent), AND sq5_reader_chat_colortv (prio 77, today-only topic!).
+        // sq3_simin_score (prio 85, non-urgent), AND sq5_reader_chat_colortv (prio 77, today-only topic!).
         // Reader Chen MUST NOT be squeezed out by the non-urgent cap!
         Assert.Contains(session.State.TodayQueue, v => v.ScheduledEventId == "sq1_oldman_son_farewell");
         Assert.Contains(session.State.TodayQueue, v => v.ScheduledEventId == "sq2_neighbor_radio_ready");
         Assert.Contains(session.State.TodayQueue, v => v.ScheduledEventId == "sq5_reader_chat_colortv");
-        // Non-urgent sq3_thief_followup gracefully defers to preserve trade slots.
-        Assert.DoesNotContain(session.State.TodayQueue, v => v.ScheduledEventId == "sq3_thief_followup");
+        // Non-urgent sq3_simin_score gracefully defers to preserve trade slots.
+        Assert.DoesNotContain(session.State.TodayQueue, v => v.ScheduledEventId == "sq3_simin_score");
     }
 
     [Fact]
@@ -694,7 +904,7 @@ public sealed class StoryProcessorTests
     }
 
     [Fact]
-    public void LegacyVersion2Save_LoadsMigratesHydratesUnlocksAndResumesMidDialogue()
+    public void LegacyVersion2Save_MigratesLegacyIds_UpgradesV2ToV3_AndResumesMidDialogueWithoutReExecutingOnEnter()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), $"shopkeeper_v2_compat_{Guid.NewGuid():N}");
         var savesDir = Path.Combine(tempRoot, "saves");
@@ -704,136 +914,104 @@ public sealed class StoryProcessorTests
         {
             var store = new SaveSlotStore(savesDir);
             var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+            repo.Mails["mail_father_day1"].LegacyIds.Add("legacy_mail_father_v1");
+            repo.GetScheduledVisit("sq2_neighbor_intro")!.LegacyIds.Add("legacy_sq2_intro_v1");
 
-            // 1. Hand-crafted Version 2 SaveSlotFile JSON (NO v3 StoryState fields) on Day 11 with sq3_strict
-            const string v2StrictJson = """
+            // 1. Version 2 save carrying legacy mail & event IDs rewrites them via LegacyIds during LoadState hydration.
+            const string v2LegacyIdsJson = """
                 {
                   "Version": 2,
-                  "Metadata": {
-                    "SlotId": "slot_1",
-                    "SlotIndex": 1,
-                    "IsAutoSave": false,
-                    "SavedAtUtc": "2026-11-23T12:00:00+00:00",
-                    "Day": 11,
-                    "TotalDays": 20,
-                    "Phase": "MorningBriefing",
-                    "Cash": 240,
-                    "StockCount": 2,
-                    "MemorialCount": 0,
-                    "CustomerIndex": 0,
-                    "CustomerCount": 0,
-                    "CustomerName": null
-                  },
                   "State": {
-                    "Day": 11,
+                    "Day": 6,
                     "Phase": "MorningBriefing",
                     "Cash": 240,
                     "Inventory": { "enamel_mug": 2 },
-                    "MemorialIds": [],
-                    "ActiveCommissions": [],
                     "UnlockedCommissions": ["comm_cloth_shoes", "comm_fix_radio", "comm_refurb_lamp"],
                     "Story": {
-                      "Flags": { "sq3_resolved": 1, "sq3_strict": 1 },
-                      "QuestStages": { "sq3": 1 },
-                      "SonPerspective": 1,
-                      "NeighborHelpCount": 2,
-                      "ReadPaperDays": [1, 2, 3],
-                      "ReadMailIds": ["mail_father_day1"],
-                      "ClaimedMailAttachments": ["mail_father_day1"],
-                      "TodayTopics": [],
-                      "CompletedVisitDay": { "main_day1_opening": 1, "sq3_thief_incident": 4 }
-                    },
-                    "TodayLedger": { "Day": 11, "StartingCash": 240 },
-                    "LedgerHistory": [],
-                    "TodayQueue": [],
-                    "CurrentCustomerIndex": 0,
-                    "ActiveDialogueNodeId": null,
-                    "RngSeed": 1995,
-                    "RngStep": 15,
-                    "NextCommissionSerial": 2
-                  }
-                }
-                """;
-            File.WriteAllText(store.GetSlotFilePath("slot_1"), v2StrictJson);
-
-            var loadedV2 = store.LoadSlot("slot_1");
-            Assert.NotNull(loadedV2);
-            Assert.Equal("strict", loadedV2!.Story.GetVar("sq3_route"));
-            Assert.True(loadedV2.Story.HasCompletedEvent("sq3_thief_incident"));
-
-            var session = new GameSession(repo);
-            session.LoadState(loadedV2);
-
-            // Hydration unlocks Day 12 letter & Day 13 follow-up for legacy V2 saves
-            Assert.True(session.State.Story.IsUnlocked("mail_sq3_zhou_strict_day12"));
-            Assert.True(session.State.Story.IsUnlocked("sq3_thief_strict_followup"));
-
-            // Advance Day 11 -> Day 12 -> Day 13 and verify strict apology letter precedes Day 13 visit
-            session.OpenShopForToday();
-            FinishDayPassively(session);
-            session.ProceedFromSettlement();
-
-            Assert.Equal(12, session.State.Day);
-            Assert.Contains(
-                session.PressAndMail.GetAvailableMails(session.State, session.Data),
-                m => m.Id == "mail_sq3_zhou_strict_day12");
-
-            session.OpenShopForToday();
-            FinishDayPassively(session);
-            session.ProceedFromSettlement();
-
-            Assert.Equal(13, session.State.Day);
-            session.OpenShopForToday();
-            Assert.Contains(session.State.TodayQueue, v => v.ScheduledEventId == "sq3_thief_strict_followup");
-
-            // 2. Version 2 save on Day 16 that ALREADY read old mail_sq3_zhou_strict_day15 -> migrates cleanly without unread duplicate
-            const string v2ReadOldMailJson = """
-                {
-                  "Version": 2,
-                  "State": {
-                    "Day": 16,
-                    "Phase": "MorningBriefing",
-                    "Cash": 310,
-                    "Story": {
-                      "Flags": { "sq3_resolved": 1, "sq3_strict": 1, "sq3_followup_done": 1 },
-                      "ReadMailIds": ["mail_father_day1", "mail_sq3_zhou_strict_day15"],
-                      "CompletedVisitDay": { "sq3_thief_incident": 4, "sq3_thief_strict_followup": 13 }
+                      "Flags": { "sq2_met": 1 },
+                      "ReadMailIds": ["legacy_mail_father_v1"],
+                      "ClaimedMailAttachments": ["legacy_mail_father_v1"],
+                      "CompletedVisitDay": { "main_day1_opening": 1, "legacy_sq2_intro_v1": 3 }
                     }
                   }
                 }
                 """;
-            File.WriteAllText(store.GetSlotFilePath("slot_2"), v2ReadOldMailJson);
-            var loadedOldMail = store.LoadSlot("slot_2");
-            Assert.NotNull(loadedOldMail);
-            Assert.Contains("mail_sq3_zhou_strict_day12", loadedOldMail!.Story.ReadMailIds);
-            Assert.DoesNotContain("mail_sq3_zhou_strict_day15", loadedOldMail.Story.ReadMailIds);
+            File.WriteAllText(store.GetSlotFilePath("slot_1"), v2LegacyIdsJson);
+            var loadedV2 = store.LoadSlot("slot_1");
+            Assert.NotNull(loadedV2);
 
-            // 3. Version 2 save paused mid-dialogue on sq3_zhou_return :: repay resumes cleanly without re-executing OnEnter
+            var session = new GameSession(repo);
+            session.LoadState(loadedV2!);
+            Assert.Contains("mail_father_day1", session.State.Story.ReadMailIds);
+            Assert.DoesNotContain("legacy_mail_father_v1", session.State.Story.ReadMailIds);
+            Assert.Contains("mail_father_day1", session.State.Story.ClaimedMailAttachments);
+            Assert.True(session.State.Story.DeliveredMailDays.ContainsKey("mail_father_day1"));
+            Assert.True(session.State.Story.HasCompletedEvent("sq2_neighbor_intro"));
+            Assert.Equal(3, session.State.Story.GetEventCompletedDay("sq2_neighbor_intro"));
+            Assert.False(session.State.Story.CompletedVisitDay.ContainsKey("legacy_sq2_intro_v1"));
+
+            // 2. Re-saving upgrades Version 2 -> Version 3 cleanly and round-trips migrated StoryState fields.
+            store.SaveManual(2, session.State);
+            var rawV3 = File.ReadAllText(store.GetSlotFilePath("slot_2"));
+            using (var doc = JsonDocument.Parse(rawV3))
+            {
+                Assert.Equal(SaveSlotFile.CurrentVersion, doc.RootElement.GetProperty("Version").GetInt32());
+            }
+            var roundTripped = store.LoadSlot("slot_2");
+            Assert.NotNull(roundTripped);
+            Assert.Contains("mail_father_day1", roundTripped!.Story.ReadMailIds);
+            Assert.True(roundTripped.Story.HasCompletedEvent("sq2_neighbor_intro"));
+
+            // 3. Version 2 save paused mid-dialogue on a node with OnEnterActions resumes without re-executing OnEnter.
+            repo.Dialogues["v2_onenter_resume_dlg"] = new DialogueGraphDef
+            {
+                Id = "v2_onenter_resume_dlg",
+                EntryNodeId = "start",
+                Nodes = new Dictionary<string, DialogueNodeDef>
+                {
+                    ["start"] = new()
+                    {
+                        Id = "start",
+                        Speaker = "王婶",
+                        Text = "开场",
+                        NextNodeId = "reward_node"
+                    },
+                    ["reward_node"] = new()
+                    {
+                        Id = "reward_node",
+                        Speaker = "王婶",
+                        Text = "已经领过一次奖励。",
+                        OnEnterActions = new()
+                        {
+                            new DialogueActionDef { Type = DialogueActionType.AdjustCash, Amount = 25 },
+                            new DialogueActionDef { Type = DialogueActionType.AddFlagCounter, Target = "v2_resume_counter", Amount = 1 }
+                        }
+                    }
+                }
+            };
             const string v2MidDialogueJson = """
                 {
                   "Version": 2,
                   "State": {
-                    "Day": 11,
+                    "Day": 6,
                     "Phase": "CustomerServe",
-                    "Cash": 250,
-                    "Inventory": { "cloth_bundle": 1 },
+                    "Cash": 275,
                     "Story": {
-                      "Flags": { "sq3_resolved": 1, "sq3_helped": 1, "sq3_helped_cash": 1, "sq3_followup_done": 1 },
-                      "CompletedVisitDay": { "sq3_thief_incident": 4 }
+                      "Flags": { "v2_resume_counter": 1 }
                     },
                     "TodayQueue": [
                       {
-                        "VisitId": "d11_v1",
-                        "ScheduledEventId": "sq3_thief_followup",
-                        "CustomerId": "customer_poor_zhou",
-                        "DisplayName": "小周",
-                        "PortraitKey": "poor_zhou",
+                        "VisitId": "d6_v1",
+                        "ScheduledEventId": "legacy_sq2_intro_v1",
+                        "CustomerId": "town_aunt_wang",
+                        "DisplayName": "王婶",
+                        "PortraitKey": "town_aunt",
                         "Kind": "StoryDialogue",
-                        "DialogueId": "sq3_zhou_return"
+                        "DialogueId": "v2_onenter_resume_dlg"
                       }
                     ],
                     "CurrentCustomerIndex": 0,
-                    "ActiveDialogueNodeId": "repay"
+                    "ActiveDialogueNodeId": "reward_node"
                   }
                 }
                 """;
@@ -843,15 +1021,127 @@ public sealed class StoryProcessorTests
 
             var midSession = new GameSession(repo);
             midSession.LoadState(loadedMid!);
-            Assert.Equal("repay", midSession.ActiveDialogue?.CurrentNode.Id);
-            Assert.Equal(250, midSession.State.Cash); // OnEnter (+20) must NOT re-execute on resume
-            Assert.Equal(1, midSession.Economy.GetItemCount(midSession.State, "cloth_bundle"));
+            Assert.Equal("reward_node", midSession.ActiveDialogue?.CurrentNode.Id);
+            Assert.Equal("sq2_neighbor_intro", midSession.State.TodayQueue[0].ScheduledEventId);
+            Assert.Equal(275, midSession.State.Cash);
+            Assert.Equal(1, midSession.State.Story.GetFlag("v2_resume_counter"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
 
-            // 4. Re-saving writes Version 3 and round-trips new StoryState fields
-            store.SaveManual(4, session.State);
-            var rawV3 = File.ReadAllText(store.GetSlotFilePath("slot_4"));
-            using var doc = JsonDocument.Parse(rawV3);
-            Assert.Equal(SaveSlotFile.CurrentVersion, doc.RootElement.GetProperty("Version").GetInt32());
+    [Fact]
+    public void OldSq3Save_SkipsRetiredVisits_HandlesLastQueueSlot_AndAllowsSiminOnDays5To13()
+    {
+        // 1. Retired SQ3 visits mid-queue and later in queue are skipped while preserving cash, stock, and remaining visits.
+        const string legacyMidQueueJson = """
+            {
+              "Day": 8,
+              "Phase": "CustomerServe",
+              "Cash": 270,
+              "Inventory": { "cloth_bundle": 1 },
+              "Story": {
+                "Flags": { "sq3_resolved": 1 },
+                "QuestStages": { "sq3": 1 }
+              },
+              "TodayQueue": [
+                { "VisitId": "past", "CustomerId": "npc_male_001", "Resolved": true },
+                { "VisitId": "retired", "CustomerId": "customer_poor_zhou", "Kind": "StoryDialogue", "DialogueId": "sq3_zhou_return" },
+                { "VisitId": "next", "CustomerId": "town_uncle_zhang", "Kind": "StoryDialogue", "DialogueId": "main_day9_midgame" },
+                { "VisitId": "retired_later", "ScheduledEventId": "sq3_thief_strict_followup", "Kind": "StoryDialogue" }
+              ],
+              "CurrentCustomerIndex": 1,
+              "ActiveDialogueNodeId": "repay"
+            }
+            """;
+
+        var session = CreateSession(1995);
+        var state = SaveManager.Deserialize(legacyMidQueueJson, session.Data);
+        Assert.NotNull(state);
+        session.LoadState(state!);
+        Assert.Equal(new[] { "past", "next" }, state.TodayQueue.Select(visit => visit.VisitId));
+        Assert.Equal("next", state.CurrentVisit?.VisitId);
+        Assert.NotNull(session.ActiveDialogue);
+        Assert.NotEqual("repay", state.ActiveDialogueNodeId);
+        Assert.Equal(270, state.Cash);
+        Assert.Equal(1, session.Economy.GetItemCount(state, "cloth_bundle"));
+        Assert.Equal(0, state.Story.QuestStages.GetValueOrDefault("sq3"));
+
+        session.LoadState(state);
+        Assert.Equal("next", state.CurrentVisit?.VisitId);
+        Assert.Equal(270, state.Cash);
+
+        // 2. Retired SQ3 visit as the LAST/ONLY visit in TodayQueue cleanly enters ClosingSettlement without soft-lock.
+        const string legacyLastSlotJson = """
+            {
+              "Day": 6,
+              "Phase": "CustomerServe",
+              "Cash": 180,
+              "Story": {
+                "Flags": { "sq3_resolved": 1, "sq3_helped": 1 },
+                "QuestStages": { "sq3": 1 }
+              },
+              "TodayQueue": [
+                { "VisitId": "only_retired", "ScheduledEventId": "sq3_thief_incident", "CustomerId": "customer_poor_zhou", "Kind": "StoryDialogue", "DialogueId": "sq3_zhou_steal" }
+              ],
+              "CurrentCustomerIndex": 0,
+              "ActiveDialogueNodeId": "decide"
+            }
+            """;
+        var lastSlotSession = CreateSession(1995);
+        var lastSlotState = SaveManager.Deserialize(legacyLastSlotJson, lastSlotSession.Data);
+        Assert.NotNull(lastSlotState);
+        lastSlotSession.LoadState(lastSlotState!);
+        Assert.Empty(lastSlotSession.State.TodayQueue);
+        Assert.Equal(GamePhase.ClosingSettlement, lastSlotSession.State.Phase);
+        Assert.Null(lastSlotSession.ActiveDialogue);
+        Assert.Null(lastSlotSession.State.ActiveVisitSnapshot);
+        Assert.Equal(180 - lastSlotSession.Data.Config.DailyUtilityCost, lastSlotSession.State.Cash);
+
+        // 3. V2 SaveSlotStore load in MorningBriefing with legacy sq3 flags & retired Zhou mails still triggers Simin on Days 5-13.
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"shopkeeper_old_sq3_v2_{Guid.NewGuid():N}");
+        var savesDir = Path.Combine(tempRoot, "saves");
+        Directory.CreateDirectory(savesDir);
+        try
+        {
+            var store = new SaveSlotStore(savesDir);
+            const string v2MorningOldSq3Json = """
+                {
+                  "Version": 2,
+                  "State": {
+                    "Day": 5,
+                    "Phase": "MorningBriefing",
+                    "Cash": 240,
+                    "Inventory": { "enamel_mug": 1 },
+                    "Story": {
+                      "Flags": { "sq3_resolved": 1, "sq3_helped": 1, "sq3_strict": 1 },
+                      "QuestStages": { "sq3": 2 },
+                      "ReadMailIds": ["mail_father_day1", "mail_sq3_zhou_strict_day12", "mail_sq3_zhou_helped_day15"],
+                      "DeliveredMailDays": { "mail_sq3_zhou_strict_day12": 12, "mail_sq3_zhou_helped_day15": 15 },
+                      "CompletedVisitDay": { "main_day1_opening": 1, "sq3_thief_incident": 4 }
+                    }
+                  }
+                }
+                """;
+            File.WriteAllText(store.GetSlotFilePath("slot_1"), v2MorningOldSq3Json);
+            var loadedMorning = store.LoadSlot("slot_1");
+            Assert.NotNull(loadedMorning);
+
+            var siminSession = CreateSession(1995);
+            siminSession.LoadState(loadedMorning!);
+            Assert.Equal(GamePhase.MorningBriefing, siminSession.State.Phase);
+            Assert.False(siminSession.State.Story.QuestStages.ContainsKey("sq3"));
+            Assert.DoesNotContain(
+                siminSession.PressAndMail.GetAvailableMails(siminSession.State, siminSession.Data),
+                m => m.Id.StartsWith("mail_sq3_zhou_", StringComparison.Ordinal));
+
+            siminSession.OpenShopForToday();
+            Assert.Contains(siminSession.State.TodayQueue, v => v.ScheduledEventId == "sq3_simin_first");
         }
         finally
         {
@@ -927,22 +1217,22 @@ public sealed class StoryProcessorTests
             ---
             id: ext_syntax_test
             entry: start
-            route: var:route_key==alt & event:sq3_thief_incident -> alt_entry
+            route: var:route_key==alt & event:sq3_simin_first -> alt_entry
             ---
 
             ## start
-            - speaker: 小周
-            - portrait: poor_zhou
+            - speaker: 余思敏
+            - portrait: t3
             - expression: warm
-            - enter: UnlockStory sq3_thief_followup, SetStoryVar route_key primary
-            - branch: sq3_helped_cash -> branch_a
+            - enter: UnlockStory sq3_simin_score, SetStoryVar route_key primary
+            - branch: sq3_candy_gift -> branch_a
             - next: end_node
 
             主线入口台词。
 
             ## alt_entry
-            - speaker: 小周
-            - portrait: poor_zhou
+            - speaker: 余思敏
+            - portrait: t3
             - expression: smile
 
             条件入口台词。
@@ -950,22 +1240,22 @@ public sealed class StoryProcessorTests
             ### Choices
             - [检查继承变量和前置事件] -> end_node
               - requireVars: route_key=alt
-              - requireEvents: sq3_thief_incident
-              - forbidEvents: sq3_thief_followup
-              - requireUnlocked: sq3_thief_followup
-              - do: ClearStoryVar route_key, CompleteEvent sq3_thief_followup
+              - requireEvents: sq3_simin_first
+              - forbidEvents: sq3_simin_score
+              - requireUnlocked: sq3_simin_score
+              - do: ClearStoryVar route_key, CompleteEvent sq3_simin_score
             - [结束]
 
             ## branch_a
-            - speaker: 小周
-            - portrait: poor_zhou
+            - speaker: 余思敏
+            - portrait: t3
             - next: end_node
 
             分支节点。
 
             ## end_node
-            - speaker: 小周
-            - portrait: poor_zhou
+            - speaker: 余思敏
+            - portrait: t3
 
             结束。
             """;
@@ -979,9 +1269,9 @@ public sealed class StoryProcessorTests
 
         var c0 = parsed.Nodes["alt_entry"].Choices[0];
         Assert.Equal("alt", c0.RequiredVars["route_key"]);
-        Assert.Equal(["sq3_thief_incident"], c0.RequiredEvents);
-        Assert.Equal(["sq3_thief_followup"], c0.ForbiddenEvents);
-        Assert.Equal(["sq3_thief_followup"], c0.RequiredUnlocked);
+        Assert.Equal(["sq3_simin_first"], c0.RequiredEvents);
+        Assert.Equal(["sq3_simin_score"], c0.ForbiddenEvents);
+        Assert.Equal(["sq3_simin_score"], c0.RequiredUnlocked);
 
         var formatted = DialogueMarkdown.Format(parsed);
         var reparsed = DialogueMarkdown.Parse(formatted);
@@ -1041,11 +1331,11 @@ public sealed class StoryProcessorTests
         var afterEvtTime = new StoryTimeTriggerDef
         {
             MinDay = 1,
-            MinDaysAfterEvent = new() { ["sq3_thief_incident"] = 2 }
+            MinDaysAfterEvent = new() { ["sq3_simin_first"] = 2 }
         };
         Assert.False(session.Story.EvaluateTimeTrigger(afterEvtTime, null, null, session.State, session.Data));
 
-        session.State.Story.CompletedVisitDay["sq3_thief_incident"] = 4;
+        session.State.Story.CompletedVisitDay["sq3_simin_first"] = 4;
         Assert.False(session.Story.EvaluateTimeTrigger(afterEvtTime, null, null, session.State, session.Data)); // 5 - 4 < 2
         session.State.Day = 6;
         Assert.True(session.Story.EvaluateTimeTrigger(afterEvtTime, null, null, session.State, session.Data)); // 6 - 4 >= 2
@@ -1054,10 +1344,10 @@ public sealed class StoryProcessorTests
         var afterFlagTime = new StoryTimeTriggerDef
         {
             MinDay = 1,
-            MinDaysAfterFlag = new() { ["sq3_strict"] = 1 }
+            MinDaysAfterFlag = new() { ["sq3_candy_sale"] = 1 }
         };
         Assert.False(session.Story.EvaluateTimeTrigger(afterFlagTime, null, null, session.State, session.Data));
-        session.State.Story.SetFlag("sq3_strict", 1, 6);
+        session.State.Story.SetFlag("sq3_candy_sale", 1, 6);
         Assert.False(session.Story.EvaluateTimeTrigger(afterFlagTime, null, null, session.State, session.Data)); // same day
         session.State.Day = 7;
         Assert.True(session.Story.EvaluateTimeTrigger(afterFlagTime, null, null, session.State, session.Data));
@@ -1170,7 +1460,7 @@ public sealed class StoryProcessorTests
     public void ConditionExpressions_SupportLiteralsFailClosed_AndValidatorCatchesExpressionAndCycleBugs()
     {
         var session = CreateSession(1995);
-        session.State.Story.SetFlag("sq3_helped", 1, 4);
+        session.State.Story.SetFlag("sq3_candy_gift", 1, 4);
 
         // Boolean literals (also emitted by DialogueMarkdown.Format for empty branches)
         Assert.True(session.Story.EvaluateConditionExpression("true", session.State, session.Data));
@@ -1178,10 +1468,10 @@ public sealed class StoryProcessorTests
         Assert.True(session.Story.EvaluateConditionExpression("!false & true", session.State, session.Data));
 
         // Malformed expressions fail closed at runtime
-        Assert.False(session.Story.EvaluateConditionExpression("sq3_helped &", session.State, session.Data));
-        Assert.False(session.Story.EvaluateConditionExpression("(sq3_helped", session.State, session.Data));
-        Assert.False(session.Story.EvaluateConditionExpression("sq3_helped) & true", session.State, session.Data));
-        Assert.False(session.Story.EvaluateConditionExpression("vars:sq3_route==cash", session.State, session.Data));
+        Assert.False(session.Story.EvaluateConditionExpression("sq3_candy_gift &", session.State, session.Data));
+        Assert.False(session.Story.EvaluateConditionExpression("(sq3_candy_gift", session.State, session.Data));
+        Assert.False(session.Story.EvaluateConditionExpression("sq3_candy_gift) & true", session.State, session.Data));
+        Assert.False(session.Story.EvaluateConditionExpression("vars:route_key==cash", session.State, session.Data));
 
         // Static validator catches condition syntax/reference errors, parity impossibility, cycles, and directive/milestone errors
         var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
@@ -1191,8 +1481,8 @@ public sealed class StoryProcessorTests
             EntryNodeId = "start",
             EntryBranches = new()
             {
-                new DialogueBranchDef { Condition = "(sq3_helped", NextNodeId = "end" },
-                new DialogueBranchDef { Condition = "vars:sq3_route==cash", NextNodeId = "end" },
+                new DialogueBranchDef { Condition = "(sq3_candy_gift", NextNodeId = "end" },
+                new DialogueBranchDef { Condition = "vars:route_key==cash", NextNodeId = "end" },
                 new DialogueBranchDef { Condition = "event:missing_evt | mail_read:missing_mail | item:missing_item>=1", NextNodeId = "end" },
                 new DialogueBranchDef { Condition = "unlocked:never_unlocked_cond | ghost_cond_flag", NextNodeId = "end" }
             },
@@ -1204,8 +1494,8 @@ public sealed class StoryProcessorTests
                     Text = "互补纯条件选项不应误报软锁",
                     Choices = new()
                     {
-                        new DialogueChoiceDef { Text = "已帮过小周", RequiredFlags = new() { "sq3_helped" }, NextNodeId = "end" },
-                        new DialogueChoiceDef { Text = "未帮过小周", ForbiddenFlags = new() { "sq3_helped" }, NextNodeId = "end" }
+                        new DialogueChoiceDef { Text = "已送过棒棒糖", RequiredFlags = new() { "sq3_candy_gift" }, NextNodeId = "end" },
+                        new DialogueChoiceDef { Text = "未送过棒棒糖", ForbiddenFlags = new() { "sq3_candy_gift" }, NextNodeId = "end" }
                     }
                 },
                 ["end"] = new() { Id = "end", Text = "结束" }
@@ -1251,7 +1541,7 @@ public sealed class StoryProcessorTests
 
         var errors = GameDataValidator.Validate(repo);
         Assert.Contains(errors, e => e.Contains("unclosed '('"));
-        Assert.Contains(errors, e => e.Contains("unknown prefix") && e.Contains("vars:sq3_route==cash"));
+        Assert.Contains(errors, e => e.Contains("unknown prefix") && e.Contains("vars:route_key==cash"));
         Assert.Contains(errors, e => e.Contains("unknown event 'missing_evt'"));
         Assert.Contains(errors, e => e.Contains("unknown mail 'missing_mail'"));
         Assert.Contains(errors, e => e.Contains("unknown item 'missing_item'"));
@@ -1278,23 +1568,28 @@ public sealed class StoryProcessorTests
             var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
 
             // 1. V3 mid-dialogue save/load preserves PreVisitSnapshot so RecordedFlags/RecordedVars are NOT lost!
+            repo.Dialogues["sq3_simin_first"].Nodes["goodbye"].OnEnterActions.Add(
+                new DialogueActionDef { Type = DialogueActionType.SetStoryVar, Target = "test_route", Value = "greeted" });
             var session = new GameSession(repo);
             session.StartNewGame(1995);
             session.State.Cash = 200;
-            session.State.Day = 4;
+            session.State.Day = repo.GetScheduledVisit("sq3_simin_first")!.GetEffectiveTimeTrigger().MinDay!.Value;
             session.State.Phase = GamePhase.MorningBriefing;
             session.State.Story.SetFlag("sq1_visit_1", 1, 2);
             session.OpenShopForToday();
 
             while (session.State.Phase == GamePhase.CustomerServe &&
-                   session.State.CurrentVisit?.ScheduledEventId != "sq3_thief_incident")
+                   session.State.CurrentVisit?.ScheduledEventId != "sq3_simin_first")
             {
                 StepPassivelyOnce(session);
             }
-            Assert.Equal("sq3_thief_incident", session.State.CurrentVisit?.ScheduledEventId);
-            session.AdvanceDialogue(); // start -> decide
-            session.SelectDialogueChoice(0); // kind (mutates sq3_helped_cash, sq3_route=cash!)
-            Assert.Equal("kind", session.ActiveDialogue?.CurrentNode.Id);
+            Assert.Equal("sq3_simin_first", session.State.CurrentVisit?.ScheduledEventId);
+            while (session.ActiveDialogue is { } dialogue && dialogue.CurrentNode.Id != "goodbye")
+            {
+                if (dialogue.Choices.Count > 0) session.SelectDialogueChoice(0);
+                else session.AdvanceDialogue();
+            }
+            Assert.Equal("goodbye", session.ActiveDialogue?.CurrentNode.Id);
 
             store.SaveManual(1, session.State);
             var reloadedState = store.LoadSlot("slot_1");
@@ -1303,13 +1598,12 @@ public sealed class StoryProcessorTests
 
             var reloadedSession = new GameSession(repo);
             reloadedSession.LoadState(reloadedState);
-            Assert.Equal("kind", reloadedSession.ActiveDialogue?.CurrentNode.Id);
-            reloadedSession.AdvanceDialogue(); // kind -> kind_2
-            reloadedSession.AdvanceDialogue(); // finishes visit
+            Assert.Equal("goodbye", reloadedSession.ActiveDialogue?.CurrentNode.Id);
+            reloadedSession.AdvanceDialogue();
 
-            Assert.True(reloadedSession.State.Story.EventRecords.TryGetValue("sq3_thief_incident", out var incRec));
-            Assert.Equal("cash", incRec!.RecordedVars["sq3_route"]);
-            Assert.Equal(1, incRec.RecordedFlags["sq3_helped_cash"]);
+            Assert.True(reloadedSession.State.Story.EventRecords.TryGetValue("sq3_simin_first", out var incRec));
+            Assert.Equal("greeted", incRec!.RecordedVars["test_route"]);
+            Assert.Equal(1, incRec.RecordedFlags["sq3_simin_met"]);
 
             // 2. evt.OnComplete.Actions mutations are captured into EventRecords.RecordedVars
             repo.ScheduledVisits.Add(new ScheduledStoryVisitDef
@@ -1333,103 +1627,7 @@ public sealed class StoryProcessorTests
             reloadedSession.Story.CompleteStoryVisit(ocVisit, ocSnap, reloadedSession.State, repo, new List<string>());
             Assert.Equal("captured", reloadedSession.State.Story.EventRecords["oncomplete_record_evt"].RecordedVars["oncomplete_tag"]);
 
-            // 3. V2 save paused on sq3_zhou_return :: start (after V2 start already gave +20 & cloth_bundle) MUST NOT double-grant!
-            const string v2StartPauseJson = """
-                {
-                  "Version": 2,
-                  "State": {
-                    "Day": 11,
-                    "Phase": "CustomerServe",
-                    "Cash": 270,
-                    "Inventory": { "cloth_bundle": 1 },
-                    "Story": {
-                      "Flags": { "sq3_resolved": 1, "sq3_helped": 1, "sq3_helped_cash": 1, "sq3_followup_done": 1 },
-                      "CompletedVisitDay": { "sq3_thief_incident": 4 }
-                    },
-                    "TodayQueue": [
-                      {
-                        "VisitId": "d11_v1",
-                        "ScheduledEventId": "sq3_thief_followup",
-                        "CustomerId": "customer_poor_zhou",
-                        "DisplayName": "小周",
-                        "PortraitKey": "poor_zhou",
-                        "Kind": "StoryDialogue",
-                        "DialogueId": "sq3_zhou_return"
-                      },
-                      {
-                        "VisitId": "d11_v2",
-                        "CustomerId": "town_aunt_wang",
-                        "DisplayName": "王婶",
-                        "Kind": "TradeSellToShop",
-                        "OfferItemId": "enamel_mug",
-                        "FixedPrice": 8
-                      }
-                    ],
-                    "CurrentCustomerIndex": 0,
-                    "ActiveDialogueNodeId": "start"
-                  }
-                }
-                """;
-            File.WriteAllText(store.GetSlotFilePath("slot_2"), v2StartPauseJson);
-            var v2StartState = store.LoadSlot("slot_2");
-            Assert.NotNull(v2StartState);
-            var v2StartSession = new GameSession(repo);
-            v2StartSession.LoadState(v2StartState!);
-            Assert.Equal("repay", v2StartSession.ActiveDialogue?.CurrentNode.Id);
-            Assert.Equal(270, v2StartSession.State.Cash);
-            Assert.Equal(1, v2StartSession.Economy.GetItemCount(v2StartSession.State, "cloth_bundle"));
-            v2StartSession.SelectDialogueChoice(0);
-            v2StartSession.AdvanceDialogue();
-            Assert.Equal(270, v2StartSession.State.Cash);
-            Assert.Equal(1, v2StartSession.Economy.GetItemCount(v2StartSession.State, "cloth_bundle"));
-
-            // 3b. Contrast with a V3 save paused on sq3_zhou_return :: start -> MUST stay on start and grant +20 + cloth_bundle once!
-            var v3StartState = new GameState
-            {
-                Day = 11,
-                Phase = GamePhase.CustomerServe,
-                Cash = 250,
-                CurrentCustomerIndex = 0,
-                ActiveDialogueNodeId = "start",
-                TodayQueue = new List<CustomerVisit>
-                {
-                    new()
-                    {
-                        VisitId = "d11_v1",
-                        ScheduledEventId = "sq3_thief_followup",
-                        CustomerId = "customer_poor_zhou",
-                        DisplayName = "小周",
-                        PortraitKey = "poor_zhou",
-                        Kind = VisitKind.StoryDialogue,
-                        DialogueId = "sq3_zhou_return"
-                    },
-                    new()
-                    {
-                        VisitId = "d11_v2",
-                        CustomerId = "town_aunt_wang",
-                        DisplayName = "王婶",
-                        Kind = VisitKind.TradeSellToShop,
-                        OfferItemId = "enamel_mug",
-                        FixedPrice = 8
-                    }
-                }
-            };
-            v3StartState.Story.SetFlag("sq3_resolved", 1, 4);
-            v3StartState.Story.SetFlag("sq3_helped", 1, 4);
-            v3StartState.Story.SetFlag("sq3_helped_cash", 1, 4);
-            v3StartState.Story.SetFlag("sq3_followup_done", 1, 11);
-            store.SaveManual(5, v3StartState);
-            var loadedV3Start = store.LoadSlot("slot_5");
-            Assert.NotNull(loadedV3Start);
-            var v3StartSession = new GameSession(repo);
-            v3StartSession.LoadState(loadedV3Start!);
-            Assert.Equal("start", v3StartSession.ActiveDialogue?.CurrentNode.Id);
-            v3StartSession.AdvanceDialogue(); // start -> repay (+20 & +1 cloth_bundle)
-            Assert.Equal("repay", v3StartSession.ActiveDialogue?.CurrentNode.Id);
-            Assert.Equal(270, v3StartSession.State.Cash);
-            Assert.Equal(1, v3StartSession.Economy.GetItemCount(v3StartSession.State, "cloth_bundle"));
-
-            // 4. V2 save with burned sq2_neighbor_radio_ready (CompletedVisitDay set without sq2_got_radio) is rescued!
+            // 3. V2 save with burned sq2_neighbor_radio_ready (CompletedVisitDay set without sq2_got_radio) is rescued!
             //    AND Day 14 sq1_oldman_son_farewell backfills FlagSetDay so mail_sq1_zhou_son_day13 waits for Day 15!
             const string v2RescueAndBackfillJson = """
                 {
@@ -1474,7 +1672,7 @@ public sealed class StoryProcessorTests
                 m => m.Id == "mail_sq1_zhou_son_day13");
             Assert.Equal(15, rescueSession.PressAndMail.GetMailDisplayDay(rescueSession.State, sonMail));
 
-            // 5. Unsupported future Version=99 save is cleanly rejected
+            // 4. Unsupported future Version=99 save is cleanly rejected
             const string futureVersionJson = """
                 {
                   "Version": 99,
@@ -1485,7 +1683,7 @@ public sealed class StoryProcessorTests
             Assert.Null(store.LoadSlot("slot_4"));
             Assert.True(store.GetSlot("slot_4").IsCorrupted);
 
-            // 6. Real Version 1 raw GameState save shape migrates cleanly and unlocks SQ3 follow-ups
+            // 5. Version 1 raw GameState remains readable and hydrates FlagSetDay cleanly
             const string realV1RawJson = """
                 {
                   "Day": 5,
@@ -1494,10 +1692,10 @@ public sealed class StoryProcessorTests
                   "Inventory": { "broken_radio": 1, "enamel_mug": 1, "radio_parts": 1 },
                   "UnlockedCommissions": ["comm_cloth_shoes", "comm_fix_radio", "comm_refurb_lamp"],
                   "Story": {
-                    "Flags": { "sq3_resolved": 1, "sq3_helped": 1, "sq3_helped_cash": 1, "sq2_met": 1 },
+                    "Flags": { "sq2_met": 1 },
                     "ReadMailIds": ["mail_father_day1"],
                     "ClaimedMailAttachments": ["mail_father_day1"],
-                    "CompletedVisitDay": { "main_day1_opening": 1, "sq2_neighbor_intro": 3, "sq3_thief_incident": 4 }
+                    "CompletedVisitDay": { "main_day1_opening": 1, "sq2_neighbor_intro": 3 }
                   },
                   "RngSeed": 1995,
                   "RngStep": 26,
@@ -1508,10 +1706,8 @@ public sealed class StoryProcessorTests
             Assert.NotNull(v1State);
             var v1Session = new GameSession(repo);
             v1Session.LoadState(v1State!);
-            Assert.Equal("cash", v1Session.State.Story.GetVar("sq3_route"));
-            Assert.True(v1Session.State.Story.IsUnlocked("sq3_thief_followup"));
-            Assert.True(v1Session.State.Story.IsUnlocked("mail_sq3_zhou_helped_day15"));
-            Assert.Equal(4, v1Session.State.Story.FlagSetDay["sq3_helped_cash"]);
+            Assert.True(v1Session.State.Story.HasCompletedEvent("sq2_neighbor_intro"));
+            Assert.Equal(3, v1Session.State.Story.FlagSetDay["sq2_met"]);
         }
         finally
         {
@@ -1584,7 +1780,7 @@ public sealed class StoryProcessorTests
             SalesCounterFlag = "sq4_toy_sales"
         });
         satRepo.ScheduledVisits.Clear();
-        string[] customers = ["town_aunt_wang", "town_uncle_zhang", "customer_oldman", "customer_neighbor_li", "customer_poor_zhou"];
+        string[] customers = ["town_aunt_wang", "town_uncle_zhang", "customer_oldman", "customer_neighbor_li", "customer_simin"];
         for (int i = 0; i < 5; i++)
         {
             satRepo.ScheduledVisits.Add(new ScheduledStoryVisitDef
@@ -2424,36 +2620,6 @@ public sealed class StoryProcessorTests
             UnlockIds = new() { "legacy_mail_old" }
         };
         Assert.Empty(GameDataValidator.Validate(legacyRepo));
-    }
-
-    private static void RunSq3IncidentChoice(GameSession session, int day, int choiceIndex)
-    {
-        session.State.Day = day;
-        session.State.Phase = GamePhase.CustomerServe;
-        session.State.TodayQueue = new List<CustomerVisit>
-        {
-            new()
-            {
-                VisitId = $"d{day}_v1",
-                ScheduledEventId = "sq3_thief_incident",
-                StoryArcId = "sq3",
-                QueueSlot = 1,
-                CustomerId = "customer_poor_zhou",
-                DisplayName = "小周",
-                PortraitKey = "poor_zhou",
-                Kind = VisitKind.StoryDialogue,
-                DialogueId = "sq3_zhou_steal"
-            }
-        };
-        session.State.CurrentCustomerIndex = 0;
-        session.LoadState(session.State);
-
-        session.AdvanceDialogue(); // start -> decide
-        session.SelectDialogueChoice(choiceIndex);
-        while (session.ActiveDialogue is not null)
-        {
-            session.AdvanceDialogue();
-        }
     }
 
     private static void StepPassivelyOnce(GameSession session)

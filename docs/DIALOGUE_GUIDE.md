@@ -95,7 +95,7 @@ entry: start
 位于文件顶部 `---` 之间：
 - `id`（必填）：对话唯一 ID，需与文件名 `<id>.md` 及 `schedule.json` 中的 `dialogueId` 一致。
 - `entry`（选填，默认 `start`）：进入对话时的起始节点 ID。
-- `route`（选填，可写多行）：条件入口路由 `<条件表达式> -> <节点ID>`（如 `route: var:sq3_route==cash -> cash_entry`），命中第一条时直接从对应节点进入。
+- `route`（选填，可写多行）：条件入口路由 `<条件表达式> -> <节点ID>`（如 `route: var:route_key==alt -> alt_entry`），命中第一条时直接从对应节点进入。
 
 ### 3.3 节点定义 (`## <节点ID>`)
 
@@ -104,7 +104,7 @@ entry: start
 | 属性键 | 含义 | 说明 |
 | :--- | :--- | :--- |
 | `- speaker:` | 说话人名称 | 填 `阿林` 时姓名牌自动按主角金色高亮；留空或整段正文以全角括号包裹时作为旁白处理 |
-| `- portrait:` | 立绘资源键 | 须以小写字母开头，后接小写字母、数字或下划线，须匹配 `customers.json` 中的基础键（如 `oldman`、`neighbor_li`、`poor_zhou`、`reader_chen`、`collector`、`oldman_son`、`town_aunt`、`town_uncle`、`npc_child_001`、`npc_female_001`、`npc_female_002`、`npc_male_001`、`npc_male_002`），或以 `<基础键>_` 开头的形态变体键（如 `neighbor_li_recovered`） |
+| `- portrait:` | 立绘资源键 | 须以小写字母开头，后接小写字母、数字或下划线，须匹配 `customers.json` 中的基础键（如 `oldman`、`neighbor_li`、`t3`、`reader_chen`、`collector`、`oldman_son`、`town_aunt`、`town_uncle`、`npc_child_001`、`npc_female_001`、`npc_female_002`、`npc_male_001`、`npc_male_002`），或以 `<基础键>_` 开头的形态变体键（如 `neighbor_li_recovered`） |
 | `- expression:` | 表情标记 | 默认 `neutral`，仅允许规范标准值：`neutral`、`warm`、`smile`、`tired`、`somber`、`grateful`、`hopeful`、`nervous`、`ashamed`、`excited`、`curious`、`serious`、`surprised`（写错会在 `check` / `md` 校验时报错） |
 | `- enter:` | 进节点动作 | 首次进入该节点时立即执行的动作列表，多个动作以英文逗号 `,` 分隔 |
 | `- branch:` | 条件自动跳转 | 可写多行，格式 `<条件表达式> -> <节点ID>`；无选项节点推进时按顺序匹配第一条，否则走 `- next:` |
@@ -112,7 +112,7 @@ entry: start
 
 **立绘差分自动匹配与回退规则**：
 - 游戏会按以下顺序在 `assets/sprites/characters/` 及 `<portrait>/` 子目录中查找贴图（找不到自动回退，不会报缺失图）：
-  1. `<portrait>_<expression>.png`（例如 `oldman_son_somber.png`、`neighbor_li_recovered_smile.png`）
+  1. `<portrait>_<expression>.png`（例如 `t3_nervous.png`、`oldman_son_somber.png`）
   2. `<portrait>.png` 与 `<portrait>_neutral.png`（同一角色缺失某个表情时优先回退到自身中性立绘，不会误切到其他角色）
   3. `<顾客基础portraitKey>_<expression>.png`（仅当 `portrait` 为形态变体且未找到变体贴图时，例如 `neighbor_li_smile.png`）
   4. `<顾客基础portraitKey>.png` 与 `<顾客基础portraitKey>_neutral.png`（例如 `neighbor_li.png`）
@@ -121,7 +121,7 @@ entry: start
 
 **正文排版规则**：
 - 属性列表下方空一行即可直接书写台词正文，支持多行自然换行。
-- **纯旁白规则**：若整段正文以全角括号 `（...）` 包裹（如 `（小周低着头快步钻出布帘。）`），UI 会自动隐藏左上角姓名牌、去外层括号并以旁白样式渲染，历史记录自动归为 `旁白`。
+- **纯旁白规则**：若整段正文以全角括号 `（...）` 包裹（如 `（女孩递过来一个作文本）`），UI 会自动隐藏左上角姓名牌、去外层括号并以旁白样式渲染，历史记录自动归为 `旁白`。
 
 ### 3.4 分支选项 (`### Choices`)
 
@@ -136,9 +136,9 @@ entry: start
 | :--- | :--- | :--- |
 | `requireFlags` | `requireFlags: sq2_met, collector_sales_count>=3` | 必须满足全部 Flag 才显示该选项（支持 `>=`、`<=`、`==`、`!=`、`>`、`<`、`!`） |
 | `forbidFlags` | `forbidFlags: sq2_got_radio` | 任一 Flag 已激活时隐藏该选项 |
-| `requireVars` | `requireVars: sq3_route=cash` | 要求继承/全局剧情变量等于指定值才显示 |
-| `requireEvents` | `requireEvents: sq3_thief_incident` | 要求前置排程事件已完成才显示 |
-| `forbidEvents` | `forbidEvents: sq3_thief_followup` | 任一事件已完成时隐藏 |
+| `requireVars` | `requireVars: route_key=alt` | 要求继承/全局剧情变量等于指定值才显示 |
+| `requireEvents` | `requireEvents: sq3_simin_first` | 要求前置排程事件已完成才显示 |
+| `forbidEvents` | `forbidEvents: sq3_simin_score` | 任一事件已完成时隐藏 |
 | `requireUnlocked` | `requireUnlocked: secret_clue` | 要求指定解锁键已解锁才显示 |
 | `requireItem` | `requireItem: working_radio` | 要求库存持有该物品；不足时选项显示但置灰不可点 |
 | `requireCategory` | `requireCategory: Collectible` | 要求库存中有对应类别的可售现货（`Daily` / `Food` / `Appliance` / `Collectible` / `Material` / `Memorial` / `Misc`） |
@@ -157,11 +157,11 @@ entry: start
 | `GiveMemorial` | `GiveMemorial <留念物ID>` | `GiveMemorial memorial_teacup` | 将 `isMemorial: true` 的留念物陈列到店墙与结局栏 |
 | `AdjustCash` | `AdjustCash <正负整数>` | `AdjustCash -14` / `AdjustCash +95` | 增减玩家现金并记入当日账本其他往来 |
 | `UnlockCommission` | `UnlockCommission <配方ID>` | `UnlockCommission comm_fix_radio` | 解锁 `unlockedByDefault: false` 的委托配方 |
-| `StartCommission` | `StartCommission <配方ID>` | `StartCommission comm_cloth_shoes` | 在对话中直接发起委托（自动校验并扣除工费与原料，到期后交付成品） |
-| `UnlockStory` | `UnlockStory <事件或信件ID>` | `UnlockStory mail_sq3_zhou_strict_day12` | 解锁带 `requiresUnlock: true` 的剧情事件、信件、委托或自定义解锁键 |
-| `SetStoryVar` | `SetStoryVar <键> <值>` | `SetStoryVar sq3_route cash` | 写入可跨天继承的字符串分支状态（支持 `var:键==值` 判断与 `{var:键}` 模板插值） |
+| `StartCommission` | `StartCommission <配方ID>` | `StartCommission comm_snack_order` | 在对话中直接发起委托（自动校验并扣除工费与原料，到期后交付成品） |
+| `UnlockStory` | `UnlockStory <事件或信件ID>` | `UnlockStory secret_clue` | 解锁带 `requiresUnlock: true` 的剧情事件、信件、委托或自定义解锁键 |
+| `SetStoryVar` | `SetStoryVar <键> <值>` | `SetStoryVar route_key alt` | 写入可跨天继承的字符串分支状态（支持 `var:键==值` 判断与 `{var:键}` 模板插值） |
 | `ClearStoryVar` | `ClearStoryVar <键>` | `ClearStoryVar temp_route` | 清除指定剧情变量 |
-| `CompleteEvent` | `CompleteEvent <事件ID>` | `CompleteEvent sq3_thief_incident` | 直接标记指定排程事件已完成 |
+| `CompleteEvent` | `CompleteEvent <事件ID>` | `CompleteEvent sq3_simin_first` | 直接标记指定排程事件已完成 |
 | `AdvanceQuest` | `AdvanceQuest <支线ID> <阶段号>` | `AdvanceQuest sq2 2` | 更新支线进度阶段记录 |
 | `SetSonPerspective` | `SetSonPerspective <0~3>` | `SetSonPerspective 2` | 提升主角心境阶段（只升不降，影响每晚打烊手记） |
 | `RecordNeighborHelp` | `RecordNeighborHelp [次数=1]` | `RecordNeighborHelp 2` | 增加邻里帮衬计数（累积后自动推动主角心境成长） |

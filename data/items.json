@@ -1,5 +1,31 @@
 [
   {
+    "id": "lollipop",
+    "name": "棒棒糖",
+    "category": "Food",
+    "buyPrice": 1,
+    "sellPrice": 2,
+    "gridWidth": 1,
+    "gridHeight": 1,
+    "storyTradeOnly": true,
+    "iconPath": "res://assets/sprites/items/milk_candy.png",
+    "description": "小孩子爱吃的甜味棒棒糖，老店主从前常在柜台边给孩子们留上几根。",
+    "tags": []
+  },
+  {
+    "id": "simin_essay",
+    "name": "余思敏的作文",
+    "category": "Memorial",
+    "buyPrice": 0,
+    "sellPrice": 0,
+    "gridWidth": 1,
+    "gridHeight": 1,
+    "isMemorial": true,
+    "iconPath": "res://assets/sprites/items/comic_book.png",
+    "description": "小敏送给阿林的作文本。她把来小铺买棒棒糖的事写了进去，老师说写得好，还能去参加作文比赛。",
+    "tags": []
+  },
+  {
     "id": "enamel_mug",
     "name": "印字搪瓷缸",
     "category": "Daily",

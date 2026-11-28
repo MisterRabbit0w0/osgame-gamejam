@@ -1,0 +1,174 @@
+---
+id: sq2_du_day3
+entry: start
+---
+
+## start
+- speaker: 杜子隐
+- portrait: t2
+- expression: neutral
+- branch: sq2_day3_intro_seen -> retry_order
+- next: curious_question
+
+一瓶白酒
+
+## curious_question
+- speaker: 阿林
+- portrait: t2
+- expression: curious
+- next: go_ahead
+
+杜先生，我有个问题比较好奇
+
+## go_ahead
+- speaker: 杜子隐
+- portrait: t2
+- expression: neutral
+- next: ask_father_shop
+
+你说
+
+## ask_father_shop
+- speaker: 阿林
+- portrait: t2
+- expression: neutral
+- next: liked_other_shop
+
+在我爸在这里时，他也会像这样给你卖酒吗？
+
+## liked_other_shop
+- speaker: 杜子隐
+- portrait: t2
+- expression: neutral
+- next: other_shop_closed
+
+之前我没在这里买过酒，我喜欢去另一家
+
+## other_shop_closed
+- speaker: 杜子隐
+- portrait: t2
+- expression: somber
+- enter: SetFlag sq2_day3_intro_seen 1
+
+不过另一家现在关门了，所以我只能到这里来买酒
+
+### Choices
+- [拿出一瓶白酒卖给杜子隐] -> empty_feeling
+  - requireItem: baijiu
+  - do: TakePlayerItem baijiu 1, AdjustCash +22, SetFlag sq2_stage_3 1, RecordNeighborHelp 1
+- [抱歉店里的白酒今天还没补上] -> no_stock
+
+## retry_order
+- speaker: 杜子隐
+- portrait: t2
+- expression: neutral
+
+今天有白酒了吗？来一瓶吧
+
+### Choices
+- [拿出一瓶白酒卖给杜子隐] -> empty_feeling
+  - requireItem: baijiu
+  - do: TakePlayerItem baijiu 1, AdjustCash +22, SetFlag sq2_stage_3 1, RecordNeighborHelp 1
+- [抱歉店里的白酒今天还没补上] -> no_stock
+
+## no_stock
+- speaker: 阿林
+- portrait: t2
+- expression: nervous
+- next: no_stock_leave
+
+抱歉，杜先生，店里的白酒还没补上
+
+## no_stock_leave
+- speaker: 杜子隐
+- portrait: t2
+- expression: somber
+
+……这样啊。那我过两天再来
+
+## empty_feeling
+- speaker: 杜子隐
+- portrait: t2
+- expression: somber
+- next: describe_more
+
+你不觉得有种空落落的感觉吗
+
+## describe_more
+- speaker: 阿林
+- portrait: t2
+- expression: neutral
+- next: fading_ties
+
+详细描述一下？
+
+## fading_ties
+- speaker: 杜子隐
+- portrait: t2
+- expression: somber
+- next: red_fruit_trees
+
+之前的朋友关系会变淡，过去喜欢的店会关门
+
+## red_fruit_trees
+- speaker: 杜子隐
+- portrait: t2
+- expression: warm
+- next: yellow_spots
+
+以前这里种过一片红果子树，那个果子是我吃过最好吃的
+
+## yellow_spots
+- speaker: 杜子隐
+- portrait: t2
+- expression: somber
+- next: hard_to_erase
+
+但在一个春天，它们的叶子上都起了黄斑，到了立夏它们就全不见了
+
+## hard_to_erase
+- speaker: 阿林
+- portrait: t2
+- expression: somber
+- next: tried_anything
+
+我懂你说的是什么感觉了。这种感觉很难消除
+
+## tried_anything
+- speaker: 阿林
+- portrait: t2
+- expression: neutral
+- next: start_drinking
+
+你尝试过做一些事情，让自己不再去想这种感觉吗？
+
+## start_drinking
+- speaker: 杜子隐
+- portrait: t2
+- expression: somber
+- next: silence
+
+我尝试过。所以每当这种时候我就会开始喝酒
+
+## silence
+- speaker: 阿林
+- portrait: t2
+- expression: somber
+- next: is_it_habit
+
+……
+
+## is_it_habit
+- speaker: 阿林
+- portrait: t2
+- expression: somber
+- next: what_else
+
+这是一种习惯，对吗？
+
+## what_else
+- speaker: 杜子隐
+- portrait: t2
+- expression: somber
+
+不这么做我还能做什么呢？

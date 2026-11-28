@@ -61,7 +61,7 @@ public sealed class HardeningCoverageTests
         session.State.PendingDeliveryItemIds.Add("working_radio");
         session.State.PendingDeliveryItemIds.Add("flashlight");
 
-        var notifications = new List<string>();
+        var notifications = new List<SessionNotification>();
         session.NotificationRaised += notifications.Add;
 
         int drained = session.TryDrainPendingDeliveries();
@@ -71,7 +71,8 @@ public sealed class HardeningCoverageTests
         Assert.Equal("working_radio", session.State.PendingDeliveryItemIds[0]);
         Assert.Contains(session.State.WarehouseItems, w => w.ItemId == "flashlight" && w.X == 4 && w.Y == 4);
         Assert.Single(notifications);
-        Assert.Contains("手电筒", notifications[0]);
+        Assert.Equal(SessionNotificationKind.Info, notifications[0].Kind);
+        Assert.Contains("手电筒", notifications[0].Text);
 
         // Calling again with no space left for 2x2 returns 0 and emits no notification.
         int drainedAgain = session.TryDrainPendingDeliveries();
@@ -144,95 +145,45 @@ public sealed class HardeningCoverageTests
     }
 
     [Fact]
-    public void NormalizeLoadedState_RepairsGridDimensionsSerialsMemorialsAndOverlaps()
-    {
-        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
-        var eco = new EconomySystem();
-        var state = new GameState
-        {
-            Day = 5,
-            WarehouseWidth = 0,
-            WarehouseHeight = 1,
-            NextItemSerial = 1,
-            CounterItem = new CounterItem
-            {
-                InstanceId = "item_7",
-                ItemId = "memorial_teacup",
-                Width = 1,
-                Height = 1
-            }
-        };
-        state.MemorialItems.Add(new MemorialItem { InstanceId = "item_2", ItemId = "memorial_pocket_watch", AcquiredDay = 0 });
-        state.MemorialItems.Add(new MemorialItem { InstanceId = "item_9", ItemId = "memorial_pocket_watch", AcquiredDay = 4 }); // duplicate
-        state.WarehouseItems.Add(new WarehouseItem { InstanceId = "item_12", ItemId = "thermos", X = 0, Y = 0, Width = 1, Height = 1 });
-        state.WarehouseItems.Add(new WarehouseItem { InstanceId = "item_12", ItemId = "enamel_mug", X = 0, Y = 0, Width = 1, Height = 1 }); // duplicate ID + overlap
-        state.WarehouseItems.Add(new WarehouseItem { InstanceId = "item_3", ItemId = "milk_candy", X = 99, Y = 99, Width = 1, Height = 1 }); // OOB
-
-        eco.NormalizeLoadedState(state, repo);
-
-        Assert.Equal(repo.Config.WarehouseWidth, state.WarehouseWidth);
-        Assert.Equal(repo.Config.WarehouseHeight, state.WarehouseHeight);
-        Assert.Null(state.CounterItem);
-        Assert.Equal(2, state.MemorialItems.Count);
-        Assert.All(state.MemorialItems, m => Assert.True(m.AcquiredDay >= 1));
-        Assert.Equal(3, state.WarehouseItems.Count);
-        var thermos = Assert.Single(state.WarehouseItems, w => w.ItemId == "thermos");
-        Assert.Equal((1, 2), (thermos.Width, thermos.Height));
-        Assert.Equal(3, state.WarehouseItems.Select(w => w.InstanceId).Distinct(StringComparer.Ordinal).Count());
-        Assert.True(state.NextItemSerial >= 13);
-        Assert.All(state.WarehouseItems, w => Assert.True(eco.IsInBounds(state, w.X, w.Y, w.Width, w.Height)));
-    }
-
-    [Fact]
-    public void StoryProcessor_IsMailAvailableAndOnMailRead_HandleDeliveryUnlockAndIdempotency()
+    public void StoryProcessor_IsMailAvailableAndOnMailRead_HandleDeliveryAndIdempotency()
     {
         var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
         var eco = new EconomySystem();
         var story = new StoryProcessor(eco);
         var state = new GameState { Day = 5 };
-        state.Story.Unlock("comm_snack_order", 4);
 
         var testMail = new MailDef
         {
             Id = "test_hardening_mail",
-            Day = 5,
-            Time = new StoryTimeTriggerDef { MinDay = 5, MinDaysAfterUnlock = 1 },
-            Lock = new StoryPrerequisiteLockDef { RequiresUnlock = true, UnlockKey = "test_hardening_mail" },
+            Time = new StoryTimeTriggerDef { MinDay = 5, MinDaysAfterFlag = new() { ["test_prereq_flag"] = 1 } },
+            Lock = new StoryPrerequisiteLockDef { RequiredFlags = new() { "test_prereq_flag" } },
             Sender = "张叔",
             Title = "来信测试",
-            Body = "测试内容。",
-            OnReadUnlocks = new() { "test_unlocked_event" },
-            OnReadActions = new()
-            {
-                new DialogueActionDef { Type = DialogueActionType.AdjustCash, Amount = 15 },
-                new DialogueActionDef { Type = DialogueActionType.SetFlag, Target = "test_mail_read_flag", Amount = 1 }
-            }
+            Body = "测试内容。"
         };
 
-        // Not unlocked yet -> unavailable
+        // Prereq flag not set yet -> unavailable
         Assert.False(story.IsMailAvailable(testMail, state, repo));
 
-        // Unlocked on Day 4, MinDaysAfterUnlock = 1, Day = 5 -> available
-        state.Story.Unlock("test_hardening_mail", 4);
+        // Flag set on Day 4, MinDaysAfterFlag = 1, Day = 5 -> available
+        state.Story.SetFlag("test_prereq_flag", 1, 4);
         Assert.True(story.IsMailAvailable(testMail, state, repo));
 
-        // First read applies OnReadUnlocks and OnReadActions
-        var notes = new List<string>();
-        int cashBefore = state.Cash;
-        story.OnMailRead(testMail, state, repo, notes);
+        // First read records ReadMailIds and DeliveredMailDays
+        story.OnMailRead(testMail, state);
         Assert.Contains("test_hardening_mail", state.Story.ReadMailIds);
-        Assert.True(state.Story.DeliveredMailDays.ContainsKey("test_hardening_mail"));
-        Assert.True(state.Story.IsUnlocked("test_unlocked_event"));
-        Assert.True(state.Story.HasFlag("test_mail_read_flag"));
-        Assert.Equal(cashBefore + 15, state.Cash);
+        Assert.Equal(5, state.Story.DeliveredMailDays["test_hardening_mail"]);
 
-        // Second read is idempotent (no double cash)
-        story.OnMailRead(testMail, state, repo, notes);
-        Assert.Equal(cashBefore + 15, state.Cash);
+        // Second read is idempotent
+        story.OnMailRead(testMail, state);
+        Assert.Single(state.Story.ReadMailIds, id => id == "test_hardening_mail");
 
         // DeliveredMailDays <= state.Day makes IsMailAvailable return true directly
         state.Story.DeliveredMailDays["future_cached_mail"] = 5;
-        Assert.True(story.IsMailAvailable(new MailDef { Id = "future_cached_mail", Day = 99 }, state, repo));
+        Assert.True(story.IsMailAvailable(
+            new MailDef { Id = "future_cached_mail", Time = new StoryTimeTriggerDef { MinDay = 99 } },
+            state,
+            repo));
     }
 
     [Fact]
@@ -263,95 +214,510 @@ public sealed class HardeningCoverageTests
         };
 
         Assert.Empty(StoryProcessor.ValidateConditionExpression("sq1_visit_1 & !sq1_completed", "valid_test", condCtx));
-        Assert.Empty(StoryProcessor.ValidateConditionExpression("var:main_opening_stance==profit", "valid_var", condCtx));
+        Assert.Empty(StoryProcessor.ValidateConditionExpression("item:wooden_toy>=1", "valid_item", condCtx));
+        Assert.NotEmpty(StoryProcessor.ValidateConditionExpression("var:main_opening_stance==profit", "removed_var", condCtx));
         Assert.NotEmpty(StoryProcessor.ValidateConditionExpression("(sq1_visit_1", "unbalanced_paren", condCtx));
         Assert.NotEmpty(StoryProcessor.ValidateConditionExpression("nonexistent_flag_xyz", "unknown_flag", condCtx));
         Assert.NotEmpty(StoryProcessor.ValidateConditionExpression("item:nonexistent_item_xyz", "unknown_item", condCtx));
     }
 
     [Fact]
-    public void SaveSlotStore_MigrateLegacySaveIfNeeded_RespectsExistingSlotsAndCorruptFiles()
+    public void SaveManager_Deserialize_NormalizesNullCollectionsOnceAndPreservesState()
     {
-        var root = CreateTempDir();
-        try
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        const string sparseV5StateJson = """
+            {
+              "Day": 5,
+              "Phase": "MorningBriefing",
+              "Cash": 180,
+              "WarehouseItems": null,
+              "PendingDeliveryItemIds": null,
+              "MemorialItems": null,
+              "Story": null,
+              "TodayVisitedCustomerIds": null,
+              "TodayTriggeredEventIds": null
+            }
+            """;
+
+        var state = SaveManager.Deserialize(sparseV5StateJson, repo);
+        Assert.NotNull(state);
+        Assert.Equal(5, state!.Day);
+        Assert.Equal(180, state.Cash);
+        Assert.Equal(repo.Config.WarehouseWidth, state.WarehouseWidth);
+        Assert.Equal(repo.Config.WarehouseHeight, state.WarehouseHeight);
+        Assert.NotNull(state.WarehouseItems);
+        Assert.NotNull(state.PendingDeliveryItemIds);
+        Assert.NotNull(state.MemorialItems);
+        Assert.NotNull(state.Story);
+        Assert.NotNull(state.TodayVisitedCustomerIds);
+        Assert.NotNull(state.TodayTriggeredEventIds);
+    }
+
+    [Fact]
+    public void StoryProcessor_MailDeliveryDayLookup_IsPureReadWithoutSideEffects()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        var eco = new EconomySystem();
+        var story = new StoryProcessor(eco);
+        var state = new GameState { Day = 5 };
+
+        // mail_father_day1 is eligible on Day 5, but has NOT been synced into DeliveredMailDays yet.
+        Assert.Empty(state.Story.DeliveredMailDays);
+
+        // Evaluating condition expressions must NEVER mutate DeliveredMailDays.
+        Assert.False(story.EvaluateConditionExpression("mail_delivered:mail_father_day1", state, repo));
+        Assert.Empty(state.Story.DeliveredMailDays);
+
+        // Once SyncDeliveredMails stamps Day 5, pure lookups observe the delivered mail immediately.
+        story.SyncDeliveredMails(state, repo);
+        Assert.Equal(5, state.Story.DeliveredMailDays["mail_father_day1"]);
+        Assert.True(story.EvaluateConditionExpression("mail_delivered:mail_father_day1", state, repo));
+    }
+
+    [Fact]
+    public void StoryConditionEvaluator_SingleAstParse_CoversPrecedenceAllAtomKindsAndStructuredErrors()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        var eco = new EconomySystem();
+        var evaluator = new StoryConditionEvaluator(eco);
+        var state = new GameState { Day = 7, Cash = 150 };
+        state.Story.SetFlag("a", 1);
+        state.Story.SetFlag("c", 1);
+        state.Story.SetFlag("sq4_toy_sales", 3);
+        state.Story.NeighborHelpCount = 2;
+        state.Story.SonPerspective = 1;
+        state.Story.RecordEventVisit("main_day1_opening", 1, completed: true);
+        state.Story.Unlock("comm_snack_order");
+        state.Story.ReadMailIds.Add("mail_father_day1");
+        state.Story.DeliveredMailDays["mail_father_day1"] = 1;
+        state.Story.TodayTopics.Add("city_bus");
+        eco.AddMemorial(state, "memorial_pocket_watch");
+        Assert.True(eco.TryAddItemToWarehouse(state, repo, "wooden_toy", out _).Success);
+
+        // Precedence: ! binds tighter than &, which binds tighter than |
+        var prec = StoryConditionEvaluator.Parse("a | b & !c");
+        Assert.True(prec.IsSuccess);
+        var orNode = Assert.IsType<OrExpr>(prec.Root);
+        Assert.Equal(new FlagExpr("a"), orNode.Left);
+        var andNode = Assert.IsType<AndExpr>(orNode.Right);
+        Assert.Equal(new FlagExpr("b"), andNode.Left);
+        Assert.Equal(new NotExpr(new FlagExpr("c")), andNode.Right);
+
+        // Parentheses override precedence
+        var grouped = StoryConditionEvaluator.Parse("(a | b) & !c");
+        Assert.True(grouped.IsSuccess);
+        Assert.IsType<AndExpr>(grouped.Root);
+        Assert.True(evaluator.Evaluate("a | b & !c", state, repo));
+        Assert.False(evaluator.Evaluate("(a | b) & !c", state, repo));
+
+        // All active atom kinds & comparisons evaluate accurately via the single AST
+        Assert.True(evaluator.Evaluate("day>=7 && cash==150 && perspective>0 && help!=1", state, repo));
+        Assert.True(evaluator.Evaluate("sq4_toy_sales>=3 && sq4_toy_sales<=3 && sq4_toy_sales<4", state, repo));
+        Assert.True(evaluator.Evaluate("item:wooden_toy && item:wooden_toy>=1 && item:enamel_mug==0", state, repo));
+        Assert.True(evaluator.Evaluate("event:main_day1_opening & unlocked:comm_snack_order & mail_read:mail_father_day1 & mail_delivered:mail_father_day1 & topic:city_bus & memorial:memorial_pocket_watch", state, repo));
+
+        // Structured parse errors fail closed at runtime
+        foreach (var bad in new[] { "()", "(a", "a)", "a &&", "day", "day==abc", "var:x==1", "event:", "item:wooden_toy>=abc" })
         {
-            var savesDir = Path.Combine(root, "saves");
-            var legacyPath = Path.Combine(root, "legacy.json");
-
-            // 1. Missing legacy file -> false
-            var store = new SaveSlotStore(savesDir, legacySingleSavePath: legacyPath);
-            Assert.False(store.MigrateLegacySaveIfNeeded());
-
-            // 2. Corrupt legacy file -> false (does not crash or create slot_1)
-            File.WriteAllText(legacyPath, "{not valid json");
-            Assert.False(store.MigrateLegacySaveIfNeeded());
-            Assert.False(File.Exists(store.GetSlotFilePath("slot_1")));
-
-            // 3. Valid legacy file -> migrates to slot_1 and renames legacy file to .bak
-            SaveManager.SaveToFile(new GameState { Day = 7, Cash = 180, Phase = GamePhase.MorningBriefing }, legacyPath);
-            Assert.True(store.MigrateLegacySaveIfNeeded());
-            Assert.True(File.Exists(store.GetSlotFilePath("slot_1")));
-            Assert.False(File.Exists(legacyPath));
-            Assert.True(File.Exists(legacyPath + ".bak"));
-            Assert.Equal(180, store.LoadSlot("slot_1")!.Cash);
-
-            // 4. Subsequent legacy file ignored when multi-slot files already exist on disk
-            SaveManager.SaveToFile(new GameState { Day = 9, Cash = 999, Phase = GamePhase.MorningBriefing }, legacyPath);
-            Assert.False(store.MigrateLegacySaveIfNeeded());
-            Assert.Equal(180, store.LoadSlot("slot_1")!.Cash);
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
+            var res = StoryConditionEvaluator.Parse(bad);
+            Assert.False(res.IsSuccess, $"Expected parse failure for '{bad}'.");
+            Assert.NotEmpty(res.Errors);
+            Assert.False(evaluator.Evaluate(bad, state, repo), $"Expected fail-closed false for '{bad}'.");
         }
     }
 
     [Fact]
-    public void SaveStateMigrator_MigrateBasicAndLegacyHelpers_UpgradeEventsMailsCommissionsQueueSlotsAndRetiredSq3()
+    public void StoryProcessor_GenericFlagCounterMilestone_AndExplicitPerspectiveCondition_WorkDataDriven()
     {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        repo.StoryRules.FlagCounterMilestones.Add(new FlagCounterMilestoneDef
+        {
+            CounterFlag = "custom_tea_cups",
+            Threshold = 2,
+            GrantFlag = "custom_tea_milestone",
+            NeighborHelpBonus = 1,
+            ToastMessage = "已奉茶 {custom_tea_cups} 杯"
+        });
+
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+        var notes = new List<SessionNotification>();
+
+        session.State.Story.AddFlag("custom_tea_cups", 1, 1);
+        session.Story.EvaluateMilestones(session.State, repo, notes);
+        Assert.False(session.State.Story.HasFlag("custom_tea_milestone"));
+        Assert.Equal(0, session.State.Story.NeighborHelpCount);
+        Assert.Equal(0, session.State.Story.SonPerspective);
+
+        session.State.Story.AddFlag("custom_tea_cups", 1, 1);
+        session.Story.EvaluateMilestones(session.State, repo, notes);
+        Assert.True(session.State.Story.HasFlag("custom_tea_milestone"));
+        Assert.Equal(1, session.State.Story.NeighborHelpCount);
+        Assert.Equal(1, session.State.Story.SonPerspective); // Explicit "day>=7 || help>=1" fires immediately!
+        Assert.Contains(notes, n => n.Kind == SessionNotificationKind.Milestone && n.Text == "已奉茶 2 杯");
+
+        // Idempotent re-evaluation does not double-grant NeighborHelpCount or toast
+        notes.Clear();
+        session.Story.EvaluateMilestones(session.State, repo, notes);
+        Assert.Equal(1, session.State.Story.NeighborHelpCount);
+        Assert.Empty(notes);
+
+        // Validator rejects bad generic milestones, empty perspective condition, and operators in Lock flags
+        var badRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        badRepo.StoryRules.FlagCounterMilestones.Add(new FlagCounterMilestoneDef
+        {
+            CounterFlag = "never_produced_counter",
+            Threshold = 0,
+            GrantFlag = "bad_ms_flag"
+        });
+        badRepo.StoryRules.PerspectiveMilestones.Add(new PerspectiveMilestoneDef
+        {
+            TargetPerspective = 4,
+            Condition = ""
+        });
+        badRepo.ScheduledVisits[0].Lock.RequiredFlags.Add("!main_opening_done");
+
+        var errors = GameDataValidator.Validate(badRepo);
+        Assert.Contains(errors, e => e.Contains("never_produced_counter"));
+        Assert.Contains(errors, e => e.Contains("non-positive threshold"));
+        Assert.Contains(errors, e => e.Contains("missing a condition expression"));
+        Assert.Contains(errors, e => e.Contains("!main_opening_done") && e.Contains("plain flag name"));
+    }
+
+    [Fact]
+    public void CommitMutation_EvaluatesMilestonesBeforeMails_AndEmitsTypedChangesAndNotifications()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        repo.StoryRules.FlagCounterMilestones.Add(new FlagCounterMilestoneDef
+        {
+            CounterFlag = "order_test_counter",
+            Threshold = 1,
+            GrantFlag = "order_test_milestone_granted",
+            ToastMessage = "里程碑达成！"
+        });
+        repo.Mails["mail_depends_on_milestone"] = new MailDef
+        {
+            Id = "mail_depends_on_milestone",
+            Time = new StoryTimeTriggerDef { MinDay = 1 },
+            Lock = new StoryPrerequisiteLockDef { RequiredFlags = new() { "order_test_milestone_granted" } },
+            Sender = "系统",
+            Title = "里程碑回信",
+            Body = "里程碑刚达成即寄达。"
+        };
+        repo.Dialogues["order_test_dlg"] = new DialogueGraphDef
+        {
+            Id = "order_test_dlg",
+            EntryNodeId = "start",
+            Nodes = new Dictionary<string, DialogueNodeDef>(StringComparer.Ordinal)
+            {
+                ["start"] = new()
+                {
+                    Id = "start",
+                    Speaker = "王婶",
+                    Text = "触发计数器。",
+                    Choices = new()
+                    {
+                        new()
+                        {
+                            Text = "记一笔",
+                            Actions = new() { new DialogueActionDef { Type = DialogueActionType.AddFlagCounter, Target = "order_test_counter", Amount = 1 } }
+                        }
+                    }
+                }
+            }
+        };
+
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+        session.State.Phase = GamePhase.CustomerServe;
+        session.State.DayQuota = 2;
+        session.State.TodayLedger.CustomersServed = 0;
+        session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = "order_v1",
+            QueueSlot = 1,
+            CustomerId = "town_aunt_wang",
+            Kind = VisitKind.StoryDialogue,
+            DialogueId = "order_test_dlg"
+        };
+        session.LoadState(session.State);
+
+        var receivedChanges = new List<SessionChangeKind>();
+        var receivedNotes = new List<SessionNotification>();
+        session.StateChanged += receivedChanges.Add;
+        session.NotificationRaised += receivedNotes.Add;
+
+        session.SelectDialogueChoice(0);
+
+        // Single mutation must evaluate milestone FIRST, grant order_test_milestone_granted,
+        // and immediately deliver mail_depends_on_milestone in the exact same CommitMutation!
+        Assert.True(session.State.Story.HasFlag("order_test_milestone_granted"));
+        Assert.True(session.State.Story.DeliveredMailDays.ContainsKey("mail_depends_on_milestone"));
+        int milestoneIdx = receivedNotes.FindIndex(n => n.Kind == SessionNotificationKind.Milestone && n.Text == "里程碑达成！");
+        int mailIdx = receivedNotes.FindIndex(n => n.Kind == SessionNotificationKind.MailDelivered && n.Text.Contains("里程碑回信"));
+        Assert.True(milestoneIdx >= 0 && mailIdx > milestoneIdx, "Milestone notification must precede MailDelivered notification.");
+        Assert.Contains(receivedChanges, c => c.HasFlag(SessionChangeKind.PressAndMail) && c.HasFlag(SessionChangeKind.Notifications));
+    }
+
+    [Fact]
+    public void GetAvailableMails_IsStrictlyPureReadWithoutMutatingDeliveredMailDays()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        var eco = new EconomySystem();
+        var story = new StoryProcessor(eco);
+        var state = new GameState { Day = 5 };
+
+        Assert.Empty(state.Story.DeliveredMailDays);
+        var available = story.GetAvailableMails(state, repo);
+        Assert.Contains(available, m => m.Id == "mail_father_day1");
+        Assert.Contains(available, m => m.Id == "mail_father_day5");
+
+        // Pure read query MUST NOT mutate DeliveredMailDays!
+        Assert.Empty(state.Story.DeliveredMailDays);
+    }
+
+    [Fact]
+    public void PriorityAndUrgency_PriorityAloneDoesNotMakeEventUrgent_AndCustomerSlotMinusOneFiresStrictlyLast()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        repo.ScheduledVisits.Clear();
+
+        // High priority (150) but Urgent=false, multi-day window, unpinned -> MUST NOT be urgent!
+        var highPrioNonUrgent = new ScheduledStoryVisitDef
+        {
+            Id = "high_prio_not_urgent",
+            CustomerId = "customer_oldman",
+            DialogueId = "sq1_oldman_regular",
+            Priority = 150,
+            Urgent = false,
+            Time = new StoryTimeTriggerDef { MinDay = 5, MaxDay = 10 }
+        };
+        var urgentA = new ScheduledStoryVisitDef
+        {
+            Id = "urgent_a",
+            CustomerId = "town_aunt_wang",
+            DialogueId = "main_day1_opening",
+            Priority = 50,
+            Urgent = true,
+            Time = new StoryTimeTriggerDef { MinDay = 5, MaxDay = 10 }
+        };
+        var urgentB = new ScheduledStoryVisitDef
+        {
+            Id = "urgent_b",
+            CustomerId = "town_uncle_zhang",
+            DialogueId = "main_day9_midgame",
+            Priority = 40,
+            Urgent = true,
+            Time = new StoryTimeTriggerDef { MinDay = 5, MaxDay = 10 }
+        };
+        var pinnedLast = new ScheduledStoryVisitDef
+        {
+            Id = "pinned_last_slot",
+            CustomerId = "customer_yangyi",
+            DialogueId = "sq4_yy_day1",
+            Priority = 10,
+            Urgent = false,
+            Time = new StoryTimeTriggerDef { MinDay = 5, MaxDay = 10, CustomerSlot = -1 }
+        };
+
+        repo.ScheduledVisits.AddRange([highPrioNonUrgent, urgentA, urgentB, pinnedLast]);
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+        session.State.Day = 5; // quota = 5, maxStoryPerDay = 2
+
+        Assert.False(session.Story.IsEventUrgent(highPrioNonUrgent, highPrioNonUrgent.Time, highPrioNonUrgent.Lock, 5, repo));
+        Assert.True(session.Story.IsEventUrgent(urgentA, urgentA.Time, urgentA.Lock, 5, repo));
+        Assert.True(session.Story.IsEventUrgent(pinnedLast, pinnedLast.Time, pinnedLast.Lock, 5, repo));
+
+        session.OpenShopForToday();
+        var visits = new List<CustomerVisit>();
+        while (session.State.Phase == GamePhase.CustomerServe && session.State.CurrentVisit is { } v)
+        {
+            visits.Add(v);
+            if (v.Kind == VisitKind.StoryDialogue)
+            {
+                while (session.State.Phase == GamePhase.CustomerServe && ReferenceEquals(session.State.CurrentVisit, v))
+                {
+                    if (session.ActiveDialogue!.Choices.Count > 0)
+                        session.SelectDialogueChoice(session.ActiveDialogue.Choices.Last(c => c.IsAvailable).Index);
+                    else
+                        session.AdvanceDialogue();
+                }
+            }
+            else
+            {
+                session.DeclineCurrentTrade();
+            }
+        }
+
+        Assert.Equal(5, visits.Count);
+        Assert.Contains(visits, v => v.ScheduledEventId == "urgent_a");
+        Assert.Contains(visits, v => v.ScheduledEventId == "urgent_b");
+        // High-priority non-urgent event is deferred once maxStoryPerDay=2 is saturated (NOT treated as urgent!).
+        Assert.DoesNotContain(visits, v => v.ScheduledEventId == "high_prio_not_urgent");
+        // CustomerSlot == -1 fires strictly on the final regular slot (#5) without being crowded out or firing early!
+        Assert.Equal("pinned_last_slot", visits[4].ScheduledEventId);
+        Assert.Equal(5, visits[4].QueueSlot);
+    }
+
+    [Fact]
+    public void PityDayLastOrdinarySlot_ForcesMatchingSellerEvenWithCashTightBiasAndClosingSlotPin()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        repo.ScheduledVisits.Clear();
+        repo.ScheduledVisits.Add(new ScheduledStoryVisitDef
+        {
+            Id = "pin_last_day4",
+            CustomerId = "town_aunt_wang",
+            DialogueId = "main_day1_opening",
+            Urgent = true,
+            Time = new StoryTimeTriggerDef { MinDay = 4, MaxDay = 4, CustomerSlot = -1 }
+        });
+        // Force normalNpcBuyProbability = 1.0 so EVERY non-pity ordinary slot would roll buyer!
+        repo.Config.NormalNpcBuyProbability = 1.0;
+
+        var eco = new EconomySystem();
+        var story = new StoryProcessor(eco);
+        var scheduler = new CustomerScheduler(eco, story);
+
         var state = new GameState
         {
-            Day = 13,
-            Phase = GamePhase.CustomerServe,
-            ActiveDialogueNodeId = "start",
-            CurrentCustomerIndex = 0
+            Day = 4, // broken_radio pity day!
+            DayQuota = 5,
+            Cash = 20, // < 45 cash-tight buyer bias active!
+            TodayLedger = new DailyLedger { Day = 4 }
         };
-        state.TodayQueue.Add(new CustomerVisit { VisitId = "v_retired", CustomerId = "customer_poor_zhou", DialogueId = "sq3_zhou_return" });
-        state.TodayQueue.Add(new CustomerVisit { VisitId = "v_active", CustomerId = "customer_simin", DialogueId = "sq3_simin_first" });
-        state.UnlockedCommissions.Add("comm_cloth_shoes");
-        state.Story.QuestStages["sq3"] = 2;
-        state.Story.Flags["sq3_resolved"] = 1;
-        state.Story.CompletedVisitDay["sq3_simin_first"] = 5;
-        state.Story.CompletedVisitDay["legacy_event_id"] = 4;
-        state.Story.UnlockedIds.Add("legacy_event_id");
-        state.Story.UnlockedDay["legacy_event_id"] = 3;
-        state.Story.ReadMailIds.Add("legacy_mail_id");
-        state.Story.ClaimedMailAttachments.Add("legacy_mail_id");
-        state.Story.DeliveredMailDays["legacy_mail_id"] = 12;
-        state.Story.UnlockedIds.Add("legacy_mail_id");
-        state.Story.UnlockedDay["legacy_mail_id"] = 4;
+        Assert.True(eco.TryAddItemToWarehouse(state, repo, "enamel_mug", out _).Success);
 
-        SaveStateMigrator.MigrateBasic(state);
-        SaveStateMigrator.MigrateMailId(state.Story, "legacy_mail_id", "mail_ming_collector_day10");
-        SaveStateMigrator.MigrateEventId(state.Story, "legacy_event_id", "sq2_neighbor_intro");
-        bool removedCurrent = SaveStateMigrator.RemoveRetiredSq3Visits(state);
+        var visits = new List<CustomerVisit>();
+        for (int i = 0; i < 5; i++)
+        {
+            var next = scheduler.PickNextVisitor(state, repo);
+            Assert.NotNull(next);
+            visits.Add(next!);
+            state.TodayLedger.CustomersServed++;
+        }
 
-        Assert.True(removedCurrent);
-        Assert.Single(state.TodayQueue);
-        Assert.Equal("v_active", state.TodayQueue[0].VisitId);
-        Assert.Equal(2, state.TodayQueue[0].QueueSlot);
-        Assert.False(state.Story.QuestStages.ContainsKey("sq3"));
+        // Slots 1..3 roll buyers (NormalNpcBuyProbability=1.0), Slot 4 is the last regular ordinary slot
+        // (because Slot 5 is pinned to pin_last_day4), so Slot 4 MUST force a seller with broken_radio!
+        Assert.All(visits.Take(3), v => Assert.Equal(VisitKind.TradeBuyFromShop, v.Kind));
+        Assert.Equal(VisitKind.TradeSellToShop, visits[3].Kind);
+        Assert.Equal("broken_radio", visits[3].OfferItemId);
+        Assert.Contains("broken_radio", repo.Customers[visits[3].CustomerId].SellPoolItemIds);
+        Assert.Equal("pin_last_day4", visits[4].ScheduledEventId);
+        Assert.Equal(5, visits[4].QueueSlot);
+    }
 
-        Assert.DoesNotContain("legacy_mail_id", state.Story.ReadMailIds);
-        Assert.Contains("mail_ming_collector_day10", state.Story.ReadMailIds);
-        Assert.Contains("mail_ming_collector_day10", state.Story.ClaimedMailAttachments);
-        Assert.Equal(12, state.Story.DeliveredMailDays["mail_ming_collector_day10"]);
-        Assert.Equal(4, state.Story.UnlockedDay["mail_ming_collector_day10"]);
+    [Fact]
+    public void CustomerVisit_OmitsDerivedDisplayFieldsInV5Json_AndHydratesOnReload()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+        session.OpenShopForToday();
 
-        Assert.False(state.Story.CompletedVisitDay.ContainsKey("legacy_event_id"));
-        Assert.Equal(4, state.Story.CompletedVisitDay["sq2_neighbor_intro"]);
-        Assert.True(state.Story.EventRecords.TryGetValue("sq2_neighbor_intro", out var migratedEvt) && migratedEvt.IsCompleted && migratedEvt.CompletedDay == 4);
-        Assert.True(state.Story.EventRecords.TryGetValue("sq3_simin_first", out var rec) && rec.IsCompleted && rec.CompletedDay == 5);
-        Assert.True(state.Story.IsUnlocked("comm_cloth_shoes"));
+        var visitBefore = session.State.CurrentVisit!;
+        Assert.False(string.IsNullOrWhiteSpace(visitBefore.DisplayName));
+        Assert.False(string.IsNullOrWhiteSpace(visitBefore.PortraitKey));
+
+        var json = SaveManager.Serialize(session.State);
+        using (var doc = JsonDocument.Parse(json))
+        {
+            var visitElem = doc.RootElement.GetProperty("CurrentVisit");
+            Assert.False(visitElem.TryGetProperty("DisplayName", out _));
+            Assert.False(visitElem.TryGetProperty("RoleTitle", out _));
+            Assert.False(visitElem.TryGetProperty("PortraitKey", out _));
+            Assert.False(visitElem.TryGetProperty("Greeting", out _));
+            Assert.False(visitElem.TryGetProperty("FixedPrice", out _));
+            Assert.True(visitElem.TryGetProperty("CustomerId", out _));
+            Assert.True(visitElem.TryGetProperty("VisitId", out _));
+            Assert.True(visitElem.TryGetProperty("QueueSlot", out _));
+        }
+
+        // Reload without pre-populating derived fields -> LoadState hydrates identical visitor & dialogue node!
+        var deserialized = SaveManager.Deserialize(json);
+        Assert.NotNull(deserialized);
+        Assert.Equal(string.Empty, deserialized!.CurrentVisit!.DisplayName);
+
+        var reloaded = new GameSession(repo);
+        reloaded.LoadState(deserialized);
+        Assert.Equal(visitBefore.VisitId, reloaded.State.CurrentVisit?.VisitId);
+        Assert.Equal(visitBefore.CustomerId, reloaded.State.CurrentVisit?.CustomerId);
+        Assert.Equal(visitBefore.DisplayName, reloaded.State.CurrentVisit?.DisplayName);
+        Assert.Equal(visitBefore.RoleTitle, reloaded.State.CurrentVisit?.RoleTitle);
+        Assert.Equal(visitBefore.PortraitKey, reloaded.State.CurrentVisit?.PortraitKey);
+        Assert.Equal(session.ActiveDialogue?.CurrentNode.Id, reloaded.ActiveDialogue?.CurrentNode.Id);
+    }
+
+    [Fact]
+    public void StructuredChoiceAndCommissionReasonCodes_EliminateStringParsing()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+        session.State.WarehouseItems.Clear();
+        session.State.CounterItem = null;
+
+        // 1. CommissionUnavailableKind structured checks
+        var notFound = session.Commissions.CanStartCommission(session.State, repo, "no_such_recipe");
+        Assert.False(notFound.Success);
+        Assert.Equal(CommissionUnavailableKind.NotFound, notFound.UnavailableKind);
+
+        var locked = session.Commissions.CanStartCommission(session.State, repo, "comm_snack_order");
+        Assert.False(locked.Success);
+        Assert.Equal(CommissionUnavailableKind.Locked, locked.UnavailableKind);
+
+        session.State.Cash = 5;
+        var lowCash = session.Commissions.CanStartCommission(session.State, repo, "comm_cloth_shoes");
+        Assert.False(lowCash.Success);
+        Assert.Equal(CommissionUnavailableKind.InsufficientCash, lowCash.UnavailableKind);
+        Assert.Equal(14, lowCash.RequiredCash);
+
+        session.State.Cash = 100;
+        var missingMat = session.Commissions.CanStartCommission(session.State, repo, "comm_cloth_shoes");
+        Assert.False(missingMat.Success);
+        Assert.Equal(CommissionUnavailableKind.MissingMaterial, missingMat.UnavailableKind);
+        Assert.Equal("cloth_bundle", missingMat.MissingItemId);
+        Assert.Equal(1, missingMat.MissingItemQty);
+
+        // 2. ChoiceUnavailableKind structured checks (sq1_oldman_regular on Day 2)
+        session.State.Day = 2;
+        session.State.Cash = 8;
+        var notes = new List<SessionNotification>();
+        var dlg = session.Narrative.StartDialogue("sq1_oldman_regular", session.State, repo, notes);
+        Assert.NotNull(dlg);
+        while (dlg!.Choices.Count == 0 && session.Narrative.Advance(dlg, session.State, repo, notes)) { }
+
+        var cashChoice = dlg.Choices.First(c => c.UnavailableKind == ChoiceUnavailableKind.InsufficientCash);
+        Assert.False(cashChoice.IsAvailable);
+        Assert.Equal(14, cashChoice.RequiredMinCash);
+        Assert.Equal(-14, cashChoice.NetCashDelta);
+
+        var itemChoice = dlg.Choices.First(c => c.UnavailableKind == ChoiceUnavailableKind.MissingItem);
+        Assert.False(itemChoice.IsAvailable);
+        Assert.False(string.IsNullOrWhiteSpace(itemChoice.RequiredItemId));
+        Assert.Equal(1, itemChoice.RequiredItemQty);
+        Assert.True(itemChoice.NetCashDelta > 0);
+    }
+
+    [Fact]
+    public void AtClosing_FiresEvenWhenClosingNpcAlreadyVisitedDuringDaytime()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+        session.State.Day = 5;
+        session.State.Story.RecordEventVisit("sq3_simin_first", 5, completed: true);
+        session.State.Story.SetFlag("sq3_simin_met", 1, 5);
+        session.State.DayQuota = 5;
+        session.State.TodayLedger = new DailyLedger { Day = 5, CustomersServed = 5 };
+        // Simulate npc_male_001 already visiting during daytime trade!
+        session.State.TodayVisitedCustomerIds.Add("npc_male_001");
+
+        var closingVisit = session.Scheduler.PickNextVisitor(session.State, repo);
+        Assert.NotNull(closingVisit);
+        Assert.Equal("sq3_simin_shop", closingVisit!.ScheduledEventId);
+        Assert.Equal("npc_male_001", closingVisit.CustomerId);
+        Assert.Equal("d5_closing", closingVisit.VisitId);
     }
 }

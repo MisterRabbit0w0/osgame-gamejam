@@ -11,7 +11,6 @@
       "onEnterActions": [
         { "type": "SetFlag", "target": "sq4_stage_7", "amount": 1 },
         { "type": "SetFlag", "target": "sq4_completed", "amount": 1 },
-        { "type": "AdvanceQuest", "target": "sq4", "amount": 7 },
         { "type": "RecordNeighborHelp", "target": "", "amount": 1 },
         { "type": "SetSonPerspective", "target": "", "amount": 2 }
       ],

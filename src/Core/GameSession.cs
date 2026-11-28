@@ -5,26 +5,45 @@ using Shopkeeper.Core.Systems;
 
 namespace Shopkeeper.Core;
 
+[Flags]
+public enum SessionChangeKind
+{
+    None = 0,
+    Phase = 1 << 0,
+    Economy = 1 << 1,
+    Inventory = 1 << 2,
+    Customer = 1 << 3,
+    Dialogue = 1 << 4,
+    PressAndMail = 1 << 5,
+    Commissions = 1 << 6,
+    Notifications = 1 << 7,
+    All = Phase | Economy | Inventory | Customer | Dialogue | PressAndMail | Commissions | Notifications
+}
+
+public enum SessionNotificationKind
+{
+    Info = 0,
+    Warning,
+    TradeBought,
+    TradeSold,
+    TradeDeclined,
+    ItemAcquired,
+    ItemDelivered,
+    ItemDiscarded,
+    MemorialAcquired,
+    CashAdjusted,
+    CommissionStarted,
+    CommissionClaimed,
+    MailDelivered,
+    Milestone
+}
+
+public readonly record struct SessionNotification(SessionNotificationKind Kind, string Text);
+
 public sealed record EndingPresentation(
     string Title,
     string LeadParagraph,
     IReadOnlyList<string> Notes);
-
-public sealed record EndingSummary(
-    int Day,
-    GamePhase Phase,
-    int FinalCash,
-    int InventorySellValue,
-    int TotalTrades,
-    int SonPerspective,
-    int NeighborHelpCount,
-    bool Sq1Completed,
-    bool Sq2Completed,
-    bool Sq3Resolved,
-    bool Sq3Helped,
-    int Sq4SalesCount,
-    bool Sq4MilestoneReached,
-    int Sq5ChatCount);
 
 public sealed class GameSession
 {
@@ -39,10 +58,10 @@ public sealed class GameSession
     public List<IAfterHoursActivity> AfterHoursActivities { get; } = new();
 
     public ActiveDialogueState? ActiveDialogue { get; private set; }
-    public List<string> RecentNotifications { get; } = new();
+    public List<SessionNotification> RecentNotifications { get; } = new();
 
-    public event Action? StateChanged;
-    public event Action<string>? NotificationRaised;
+    public event Action<SessionChangeKind>? StateChanged;
+    public event Action<SessionNotification>? NotificationRaised;
 
     public GameSession(GameDataRepository data)
     {
@@ -87,128 +106,99 @@ public sealed class GameSession
 
         foreach (var recipe in Data.Commissions.Values.Where(r => r.UnlockedByDefault))
         {
-            State.UnlockedCommissions.Add(recipe.Id);
-            State.Story.Unlock(recipe.Id, 1);
+            State.Story.Unlock(recipe.Id);
         }
 
         ActiveDialogue = null;
-        State.ActiveVisitSnapshot = null;
         RecentNotifications.Clear();
         BeginMorning();
     }
 
     public void LoadState(GameState loaded)
     {
+        ArgumentNullException.ThrowIfNull(loaded);
         State = loaded;
-        Economy.NormalizeLoadedState(State, Data);
-        Story.HydrateLegacySave(State, Data);
-        bool retiredSq3 = SaveStateMigrator.RemoveRetiredSq3Visits(State);
-        bool retiredSq4 = SaveStateMigrator.MigrateRetiredSq4CollectorState(State, Data);
-        bool retiredCurrentVisit = retiredSq3 || retiredSq4;
-
         ActiveDialogue = null;
 
+        if (State.CurrentVisit is not null)
+        {
+            State.CurrentVisit.Hydrate(Data, State.Day);
+        }
+
+        var notes = new List<SessionNotification>();
         if (State.Phase == GamePhase.CustomerServe)
         {
-            if (retiredCurrentVisit)
+            if (State.DayQuota <= 0)
             {
-                EnterCurrentCustomer();
+                State.DayQuota = Data.Config.GetQuotaForDay(State.Day);
             }
-            else if (State.CurrentVisit is null)
+
+            if (State.CurrentVisit is null)
             {
-                State.ActiveVisitSnapshot = null;
                 EnterClosingSettlement();
             }
             else if (State.CurrentVisit is { Kind: VisitKind.StoryDialogue, DialogueId: not null } visit)
             {
-                if (visit.InheritedVars.Count == 0 && !string.IsNullOrWhiteSpace(visit.ScheduledEventId))
-                {
-                    var scheduledEvt = Data.GetScheduledVisit(visit.ScheduledEventId);
-                    if (scheduledEvt is not null)
-                    {
-                        visit.InheritedVars = Story.BuildInheritedContext(scheduledEvt, State, Data);
-                    }
-                }
-
-                if (State.ActiveVisitSnapshot is null ||
-                    !string.Equals(State.ActiveVisitSnapshot.EventId, visit.ScheduledEventId, StringComparison.Ordinal))
-                {
-                    State.ActiveVisitSnapshot = Story.CaptureVisitSnapshot(visit, State);
-                }
-
                 ActiveDialogue = Narrative.ResumeDialogue(
                     visit.DialogueId,
                     State.ActiveDialogueNodeId,
                     State,
                     Data,
-                    visit.InheritedVars);
+                    visit.EntryNodeId);
                 if (ActiveDialogue is null)
                 {
-                    CompleteCurrentVisit();
+                    CompleteCurrentVisit(notes);
                 }
                 else
                 {
                     State.ActiveDialogueNodeId = ActiveDialogue.CurrentNode.Id;
                 }
             }
-            else
-            {
-                State.ActiveVisitSnapshot = null;
-            }
         }
-        else
-        {
-            State.ActiveVisitSnapshot = null;
-        }
-        NotifyChanged();
+
+        CommitMutation(notes, drainPending: false, changes: SessionChangeKind.All);
     }
 
     public DailyPaperDef ReadTodayPaper(bool notify = true)
     {
         var paper = PressAndMail.ReadTodayPaper(State, Data);
-        var notes = new List<string>();
-        Story.SyncDeliveredMails(State, Data);
-        Story.EvaluateMilestones(State, Data, notes);
-        EmitNotifications(notes);
-
-        if (State.Phase == GamePhase.CustomerServe)
-        {
-            Scheduler.RefreshRemainingQueue(State, Data);
-        }
-        if (ActiveDialogue is not null)
-        {
-            Narrative.RefreshChoices(ActiveDialogue, State, Data);
-        }
+        var notes = new List<SessionNotification>();
         if (notify)
         {
-            RaiseNotification($"已翻阅今日《青山镇报》：{paper.Headline}");
+            notes.Add(new SessionNotification(SessionNotificationKind.Info, $"已翻阅今日《青山镇报》：{paper.Headline}"));
         }
-        NotifyChanged();
+        CommitMutation(notes, changes: SessionChangeKind.PressAndMail);
         return paper;
     }
 
     public ActionResult ReadMail(string mailId, bool claimAttachment = true)
     {
-        var notes = new List<string>();
-        var result = PressAndMail.ReadMail(State, Data, mailId, claimAttachment, notes);
-        EmitNotifications(notes);
+        var result = PressAndMail.ReadMail(State, Data, mailId, claimAttachment, out var attachmentLocation);
+        if (!result.Success)
+        {
+            RaiseNotification(new SessionNotification(SessionNotificationKind.Warning, result.Message));
+            return result;
+        }
 
-        if (result.Success)
+        var notes = new List<SessionNotification>();
+        if (claimAttachment)
         {
-            if (State.Phase == GamePhase.CustomerServe)
+            var kind = attachmentLocation switch
             {
-                Scheduler.RefreshRemainingQueue(State, Data);
-            }
-            if (ActiveDialogue is not null)
-            {
-                Narrative.RefreshChoices(ActiveDialogue, State, Data);
-            }
+                ItemPlacementLocation.MemorialVault => SessionNotificationKind.MemorialAcquired,
+                ItemPlacementLocation.Warehouse or ItemPlacementLocation.Counter or ItemPlacementLocation.PendingDelivery =>
+                    SessionNotificationKind.ItemAcquired,
+                _ => SessionNotificationKind.Info
+            };
+            notes.Add(new SessionNotification(kind, result.Message));
         }
-        if (claimAttachment || !result.Success)
+
+        var changes = SessionChangeKind.PressAndMail;
+        if (attachmentLocation != ItemPlacementLocation.None)
         {
-            RaiseNotification(result.Message);
+            changes |= SessionChangeKind.Inventory;
         }
-        NotifyChanged();
+        CommitMutation(notes, changes: changes);
         return result;
     }
 
@@ -216,12 +206,14 @@ public sealed class GameSession
     {
         if (State.Phase != GamePhase.MorningBriefing) return;
 
-        Story.SyncDeliveredMails(State, Data);
-        State.TodayQueue = Scheduler.BuildDailyQueue(State, Data);
-        State.CurrentCustomerIndex = 0;
+        var notes = new List<SessionNotification>();
+        State.DayQuota = Data.Config.GetQuotaForDay(State.Day);
+        State.ResetDailyVisitorTracking();
         State.Phase = GamePhase.CustomerServe;
-        EnterCurrentCustomer();
-        NotifyChanged();
+
+        SyncStoryProgress(notes);
+        SpawnAndEnterNextVisitor(notes);
+        CommitMutation(notes, changes: SessionChangeKind.Phase | SessionChangeKind.Customer | SessionChangeKind.Dialogue);
     }
 
     private bool CanManageInventory =>
@@ -237,7 +229,7 @@ public sealed class GameSession
         var result = Economy.MoveWarehouseItem(State, instanceId, targetX, targetY);
         if (result.Success)
         {
-            NotifyChanged();
+            CommitMutation(changes: SessionChangeKind.Inventory);
         }
         return result;
     }
@@ -252,11 +244,7 @@ public sealed class GameSession
         var result = Economy.MoveWarehouseToCounter(State, instanceId, Data);
         if (result.Success)
         {
-            if (ActiveDialogue is not null)
-            {
-                Narrative.RefreshChoices(ActiveDialogue, State, Data);
-            }
-            NotifyChanged();
+            CommitMutation(changes: SessionChangeKind.Inventory);
         }
         return result;
     }
@@ -271,11 +259,7 @@ public sealed class GameSession
         var result = Economy.SwapWarehouseAndCounter(State, instanceId, Data);
         if (result.Success)
         {
-            if (ActiveDialogue is not null)
-            {
-                Narrative.RefreshChoices(ActiveDialogue, State, Data);
-            }
-            NotifyChanged();
+            CommitMutation(changes: SessionChangeKind.Inventory);
         }
         return result;
     }
@@ -290,11 +274,7 @@ public sealed class GameSession
         var result = Economy.MoveCounterToWarehouse(State, targetX, targetY, Data);
         if (result.Success)
         {
-            if (ActiveDialogue is not null)
-            {
-                Narrative.RefreshChoices(ActiveDialogue, State, Data);
-            }
-            NotifyChanged();
+            CommitMutation(changes: SessionChangeKind.Inventory);
         }
         return result;
     }
@@ -309,11 +289,7 @@ public sealed class GameSession
         var result = Economy.TryStoreCounterItemInWarehouse(State, Data);
         if (result.Success)
         {
-            if (ActiveDialogue is not null)
-            {
-                Narrative.RefreshChoices(ActiveDialogue, State, Data);
-            }
-            NotifyChanged();
+            CommitMutation(changes: SessionChangeKind.Inventory);
         }
         return result;
     }
@@ -335,16 +311,7 @@ public sealed class GameSession
         }
 
         Economy.AddMemorial(State, item.Id);
-        Story.SyncDeliveredMails(State, Data);
-        if (State.Phase == GamePhase.CustomerServe)
-        {
-            Scheduler.RefreshRemainingQueue(State, Data);
-        }
-        if (ActiveDialogue is not null)
-        {
-            Narrative.RefreshChoices(ActiveDialogue, State, Data);
-        }
-        NotifyChanged();
+        CommitMutation(changes: SessionChangeKind.Inventory);
         return new ActionResult(true, $"已收入留念库「{item.Name}」。");
     }
 
@@ -361,16 +328,12 @@ public sealed class GameSession
         var result = Economy.DiscardWarehouseItem(State, instanceId);
         if (result.Success)
         {
+            var notes = new List<SessionNotification>();
             if (!string.IsNullOrEmpty(itemName))
             {
-                RaiseNotification($"已丢弃「{itemName}」。");
+                notes.Add(new SessionNotification(SessionNotificationKind.ItemDiscarded, $"已丢弃「{itemName}」。"));
             }
-            DrainAndNotifyPendingDeliveries();
-            if (ActiveDialogue is not null)
-            {
-                Narrative.RefreshChoices(ActiveDialogue, State, Data);
-            }
-            NotifyChanged();
+            CommitMutation(notes, drainPending: true, changes: SessionChangeKind.Inventory);
         }
         return result;
     }
@@ -388,36 +351,30 @@ public sealed class GameSession
         var result = Economy.DiscardCounterItem(State);
         if (result.Success)
         {
+            var notes = new List<SessionNotification>();
             if (!string.IsNullOrEmpty(itemName))
             {
-                RaiseNotification($"已丢弃柜台上的「{itemName}」。");
+                notes.Add(new SessionNotification(SessionNotificationKind.ItemDiscarded, $"已丢弃柜台上的「{itemName}」。"));
             }
-            if (ActiveDialogue is not null)
-            {
-                Narrative.RefreshChoices(ActiveDialogue, State, Data);
-            }
-            NotifyChanged();
+            CommitMutation(notes, changes: SessionChangeKind.Inventory);
         }
         return result;
     }
 
     public int TryDrainPendingDeliveries()
     {
-        var count = DrainAndNotifyPendingDeliveries();
-        if (count > 0)
+        var arrived = Economy.DrainPendingDeliveries(State, Data);
+        if (arrived.Count > 0)
         {
-            Story.SyncDeliveredMails(State, Data);
-            if (State.Phase == GamePhase.CustomerServe)
+            var notes = new List<SessionNotification>();
+            foreach (var item in arrived)
             {
-                Scheduler.RefreshRemainingQueue(State, Data);
+                var name = Data.GetItem(item.ItemId)?.Name ?? item.ItemId;
+                notes.Add(new SessionNotification(SessionNotificationKind.Info, $"暂存物品「{name}」已收入仓库。"));
             }
-            if (ActiveDialogue is not null)
-            {
-                Narrative.RefreshChoices(ActiveDialogue, State, Data);
-            }
-            NotifyChanged();
+            CommitMutation(notes, changes: SessionChangeKind.Inventory);
         }
-        return count;
+        return arrived.Count;
     }
 
     public CounterMatchStatus CheckCounterForCurrentVisit()
@@ -428,7 +385,7 @@ public sealed class GameSession
         }
 
         var visit = State.CurrentVisit;
-        if (visit.Kind != VisitKind.TradeBuyFromShop && visit.Kind != VisitKind.TradeBuyCategoryFromShop)
+        if (visit.Kind != VisitKind.TradeBuyFromShop)
         {
             return CounterMatchStatus.NotSellingVisit;
         }
@@ -444,19 +401,9 @@ public sealed class GameSession
             return CounterMatchStatus.Mismatched;
         }
 
-        if (visit.Kind == VisitKind.TradeBuyFromShop)
-        {
-            return string.Equals(item.Id, visit.RequestItemId, StringComparison.Ordinal)
-                ? CounterMatchStatus.Matched
-                : CounterMatchStatus.Mismatched;
-        }
-
-        if (visit.RequestCategory.HasValue && item.Category == visit.RequestCategory.Value)
-        {
-            return CounterMatchStatus.Matched;
-        }
-
-        return CounterMatchStatus.Mismatched;
+        return string.Equals(item.Id, visit.RequestItemId, StringComparison.Ordinal)
+            ? CounterMatchStatus.Matched
+            : CounterMatchStatus.Mismatched;
     }
 
     public ActionResult BuyFromCurrentCustomer()
@@ -473,18 +420,20 @@ public sealed class GameSession
         }
 
         var result = Economy.BuyFromCustomer(State, Data, visit.OfferItemId);
-        if (result.Success && !string.IsNullOrWhiteSpace(visit.SalesCounterFlag))
+        if (!result.Success)
         {
-            var notes = new List<string>();
-            Story.OnRecurringTradeCompleted(visit, State, Data, notes);
-            EmitNotifications(notes);
+            RaiseNotification(new SessionNotification(SessionNotificationKind.Warning, result.Message));
+            return result;
         }
-        RaiseNotification(result.Message);
-        if (result.Success)
+
+        var notes = new List<SessionNotification>
         {
-            CompleteCurrentVisit();
-            NotifyChanged();
-        }
+            new(SessionNotificationKind.TradeBought, result.Message)
+        };
+        CompleteCurrentVisit(notes);
+        CommitMutation(
+            notes,
+            changes: SessionChangeKind.Economy | SessionChangeKind.Inventory | SessionChangeKind.Customer | SessionChangeKind.Phase | SessionChangeKind.Dialogue);
         return result;
     }
 
@@ -496,40 +445,27 @@ public sealed class GameSession
         }
 
         var visit = State.CurrentVisit;
-        ActionResult result;
-        switch (visit.Kind)
+        if (visit.Kind != VisitKind.TradeBuyFromShop || string.IsNullOrWhiteSpace(visit.RequestItemId))
         {
-            case VisitKind.TradeBuyFromShop when !string.IsNullOrWhiteSpace(visit.RequestItemId):
-                result = Economy.SellCounterItem(State, Data, expectedItemId: visit.RequestItemId);
-                if (result.Success && !string.IsNullOrWhiteSpace(visit.SalesCounterFlag))
-                {
-                    var notes = new List<string>();
-                    Story.OnRecurringTradeCompleted(visit, State, Data, notes);
-                    EmitNotifications(notes);
-                }
-                break;
-
-            case VisitKind.TradeBuyCategoryFromShop when visit.RequestCategory.HasValue:
-                result = Economy.SellCounterItem(State, Data, expectedCategory: visit.RequestCategory.Value);
-                if (result.Success)
-                {
-                    var notes = new List<string>();
-                    Story.OnRecurringTradeCompleted(visit, State, Data, notes);
-                    EmitNotifications(notes);
-                }
-                break;
-
-            default:
-                return new ActionResult(false, "当前顾客并非来购买物品。", ActionErrorCode.InvalidVisitKind);
+            return new ActionResult(false, "当前顾客并非来购买物品。", ActionErrorCode.InvalidVisitKind);
         }
 
-        RaiseNotification(result.Message);
-        if (result.Success)
+        var result = Economy.SellCounterItem(State, Data, expectedItemId: visit.RequestItemId);
+        if (!result.Success)
         {
-            DrainAndNotifyPendingDeliveries();
-            CompleteCurrentVisit();
-            NotifyChanged();
+            RaiseNotification(new SessionNotification(SessionNotificationKind.Warning, result.Message));
+            return result;
         }
+
+        var notes = new List<SessionNotification>
+        {
+            new(SessionNotificationKind.TradeSold, result.Message)
+        };
+        CompleteCurrentVisit(notes);
+        CommitMutation(
+            notes,
+            drainPending: true,
+            changes: SessionChangeKind.Economy | SessionChangeKind.Inventory | SessionChangeKind.Customer | SessionChangeKind.Phase | SessionChangeKind.Dialogue);
         return result;
     }
 
@@ -568,7 +504,7 @@ public sealed class GameSession
         return State.CurrentVisit.Kind switch
         {
             VisitKind.TradeSellToShop => BuyFromCurrentCustomer(),
-            VisitKind.TradeBuyFromShop or VisitKind.TradeBuyCategoryFromShop => SellCounterItem(),
+            VisitKind.TradeBuyFromShop => SellCounterItem(),
             _ => new ActionResult(false, "当前访客处于对话环节。", ActionErrorCode.InvalidVisitKind)
         };
     }
@@ -578,47 +514,51 @@ public sealed class GameSession
         if (State.Phase != GamePhase.CustomerServe || State.CurrentVisit is null) return;
         if (State.CurrentVisit.Kind == VisitKind.StoryDialogue) return;
 
-        RaiseNotification($"婉拒了{State.CurrentVisit.DisplayName}。");
-        CompleteCurrentVisit();
-        NotifyChanged();
+        var displayName = !string.IsNullOrWhiteSpace(State.CurrentVisit.DisplayName)
+            ? State.CurrentVisit.DisplayName
+            : Data.GetCustomer(State.CurrentVisit.CustomerId)?.Name ?? "顾客";
+        var notes = new List<SessionNotification>
+        {
+            new(SessionNotificationKind.TradeDeclined, $"婉拒了{displayName}。")
+        };
+        CompleteCurrentVisit(notes);
+        CommitMutation(notes, changes: SessionChangeKind.Customer | SessionChangeKind.Phase | SessionChangeKind.Dialogue);
     }
 
     public void AdvanceDialogue()
     {
         if (State.Phase != GamePhase.CustomerServe || ActiveDialogue is null) return;
 
-        var notes = new List<string>();
+        var notes = new List<SessionNotification>();
         bool staysOpen = Narrative.Advance(ActiveDialogue, State, Data, notes);
-        EmitNotifications(notes);
 
         if (!staysOpen)
         {
-            FinishDialogueVisit();
+            FinishDialogueVisit(notes);
         }
         else
         {
             State.ActiveDialogueNodeId = ActiveDialogue.CurrentNode.Id;
         }
-        NotifyChanged();
+        CommitMutation(notes, drainPending: true, changes: SessionChangeKind.All);
     }
 
     public void SelectDialogueChoice(int choiceIndex)
     {
         if (State.Phase != GamePhase.CustomerServe || ActiveDialogue is null) return;
 
-        var notes = new List<string>();
+        var notes = new List<SessionNotification>();
         bool staysOpen = Narrative.SelectChoice(ActiveDialogue, choiceIndex, State, Data, notes);
-        EmitNotifications(notes);
 
         if (!staysOpen)
         {
-            FinishDialogueVisit();
+            FinishDialogueVisit(notes);
         }
         else
         {
             State.ActiveDialogueNodeId = ActiveDialogue.CurrentNode.Id;
         }
-        NotifyChanged();
+        CommitMutation(notes, drainPending: true, changes: SessionChangeKind.All);
     }
 
     public ActionResult StartCommission(string recipeId)
@@ -629,21 +569,20 @@ public sealed class GameSession
         }
 
         var result = Commissions.StartCommission(State, Data, recipeId);
-        if (result.Success)
+        if (!result.Success)
         {
-            DrainAndNotifyPendingDeliveries();
-            Story.SyncDeliveredMails(State, Data);
-            if (State.Phase == GamePhase.CustomerServe)
-            {
-                Scheduler.RefreshRemainingQueue(State, Data);
-            }
-            if (ActiveDialogue is not null)
-            {
-                Narrative.RefreshChoices(ActiveDialogue, State, Data);
-            }
+            RaiseNotification(new SessionNotification(SessionNotificationKind.Warning, result.Message));
+            return result;
         }
-        RaiseNotification(result.Message);
-        NotifyChanged();
+
+        var notes = new List<SessionNotification>
+        {
+            new(SessionNotificationKind.CommissionStarted, result.Message)
+        };
+        CommitMutation(
+            notes,
+            drainPending: true,
+            changes: SessionChangeKind.Economy | SessionChangeKind.Inventory | SessionChangeKind.Commissions);
         return result;
     }
 
@@ -654,23 +593,18 @@ public sealed class GameSession
             return new ActionResult(false, "当前阶段不能领取委托。", ActionErrorCode.InvalidPhase);
         }
 
-        var notes = new List<string>();
-        var result = Commissions.ClaimCommission(State, Data, commissionInstanceId, notes);
-        EmitNotifications(notes);
-        if (result.Success)
+        var result = Commissions.ClaimCommission(State, Data, commissionInstanceId);
+        if (!result.Success)
         {
-            Story.SyncDeliveredMails(State, Data);
-            if (State.Phase == GamePhase.CustomerServe)
-            {
-                Scheduler.RefreshRemainingQueue(State, Data);
-            }
-            if (ActiveDialogue is not null)
-            {
-                Narrative.RefreshChoices(ActiveDialogue, State, Data);
-            }
+            RaiseNotification(new SessionNotification(SessionNotificationKind.Warning, result.Message));
+            return result;
         }
-        RaiseNotification(result.Message);
-        NotifyChanged();
+
+        var notes = new List<SessionNotification>
+        {
+            new(SessionNotificationKind.CommissionClaimed, result.Message)
+        };
+        CommitMutation(notes, changes: SessionChangeKind.Inventory | SessionChangeKind.Commissions);
         return result;
     }
 
@@ -695,7 +629,7 @@ public sealed class GameSession
         if (State.Cash < Data.Config.BankruptcyThreshold)
         {
             State.Phase = GamePhase.Bankruptcy;
-            NotifyChanged();
+            CommitMutation(changes: SessionChangeKind.Phase | SessionChangeKind.Economy);
             return;
         }
 
@@ -703,7 +637,7 @@ public sealed class GameSession
         {
             State.Story.SonPerspective = Math.Max(State.Story.SonPerspective, 3);
             State.Phase = GamePhase.GoodEnding;
-            NotifyChanged();
+            CommitMutation(changes: SessionChangeKind.Phase | SessionChangeKind.Economy);
             return;
         }
 
@@ -711,57 +645,119 @@ public sealed class GameSession
         BeginMorning();
     }
 
+    internal void CommitMutation(
+        List<SessionNotification>? notes = null,
+        bool drainPending = false,
+        SessionChangeKind changes = SessionChangeKind.All)
+    {
+        notes ??= new List<SessionNotification>();
+
+        // 1. Optional DrainPendingDeliveries
+        if (drainPending)
+        {
+            var arrived = Economy.DrainPendingDeliveries(State, Data);
+            foreach (var item in arrived)
+            {
+                var name = Data.GetItem(item.ItemId)?.Name ?? item.ItemId;
+                notes.Add(new SessionNotification(SessionNotificationKind.Info, $"暂存物品「{name}」已收入仓库。"));
+            }
+            if (arrived.Count > 0)
+            {
+                changes |= SessionChangeKind.Inventory;
+            }
+        }
+
+        // 2. EvaluateMilestones BEFORE SyncDeliveredMails
+        // 3. SyncDeliveredMails
+        int notesBeforeStory = notes.Count;
+        int deliveredMails = SyncStoryProgress(notes);
+        if (deliveredMails > 0)
+        {
+            changes |= SessionChangeKind.PressAndMail;
+        }
+        if (notes.Count > notesBeforeStory)
+        {
+            changes |= SessionChangeKind.Notifications;
+        }
+
+        // 4. Emit structured notifications
+        if (notes.Count > 0)
+        {
+            changes |= SessionChangeKind.Notifications;
+            EmitNotifications(notes);
+        }
+
+        // 5. Refresh active dialogue choices if currently in dialogue
+        if (ActiveDialogue is not null)
+        {
+            Narrative.RefreshChoices(ActiveDialogue, State, Data);
+            changes |= SessionChangeKind.Dialogue;
+        }
+
+        // 6. Raise StateChanged
+        StateChanged?.Invoke(changes);
+    }
+
+    private int SyncStoryProgress(List<SessionNotification> notes)
+    {
+        Story.EvaluateMilestones(State, Data, notes);
+        return Story.SyncDeliveredMails(State, Data, notes);
+    }
+
     private void BeginMorning()
     {
         State.Phase = GamePhase.MorningBriefing;
         State.Story.TodayTopics.Clear();
-        State.TodayQueue.Clear();
-        State.CurrentCustomerIndex = 0;
-        State.ActiveDialogueNodeId = null;
-        State.ActiveVisitSnapshot = null;
+        State.DayQuota = Data.Config.GetQuotaForDay(State.Day);
+        State.ResetDailyVisitorTracking();
         State.TodayLedger = new DailyLedger
         {
             Day = State.Day,
             StartingCash = State.Cash
         };
 
-        DrainAndNotifyPendingDeliveries();
+        var notes = new List<SessionNotification>();
+        var arrived = Economy.DrainPendingDeliveries(State, Data);
+        foreach (var item in arrived)
+        {
+            var name = Data.GetItem(item.ItemId)?.Name ?? item.ItemId;
+            notes.Add(new SessionNotification(SessionNotificationKind.Info, $"暂存物品「{name}」已收入仓库。"));
+        }
 
-        var notes = new List<string>();
         var blocked = new List<ActiveCommission>();
-        var delivered = Commissions.CollectDueCommissions(State, Data, notes, blocked);
+        var delivered = Commissions.CollectDueCommissions(State, Data, blocked);
         foreach (var itemLabel in delivered)
         {
-            RaiseNotification($"委托成品已送达：{itemLabel}");
+            notes.Add(new SessionNotification(SessionNotificationKind.CommissionClaimed, $"委托成品已送达：{itemLabel}"));
         }
         foreach (var pendingComm in blocked)
         {
             var recipe = Data.GetCommission(pendingComm.RecipeId);
             var outName = recipe is not null ? Data.GetItem(recipe.OutputItemId)?.Name ?? recipe.OutputItemId : pendingComm.RecipeId;
-            RaiseNotification($"委托成品「{outName}」已完工，仓库腾出空位后可领取。");
+            notes.Add(new SessionNotification(SessionNotificationKind.Warning, $"委托成品「{outName}」已完工，仓库腾出空位后可领取。"));
         }
 
-        Story.OnMorningStarted(State, Data, notes);
-        EmitNotifications(notes);
-        NotifyChanged();
+        CommitMutation(notes, drainPending: false, changes: SessionChangeKind.All);
     }
 
-    private int DrainAndNotifyPendingDeliveries()
+    private void SpawnAndEnterNextVisitor(List<SessionNotification> notes)
     {
-        var arrived = Economy.DrainPendingDeliveries(State, Data);
-        foreach (var item in arrived)
+        var nextVisit = Scheduler.PickNextVisitor(State, Data);
+        if (nextVisit is null)
         {
-            var name = Data.GetItem(item.ItemId)?.Name ?? item.ItemId;
-            RaiseNotification($"暂存物品「{name}」已收入仓库。");
+            State.CurrentVisit = null;
+            EnterClosingSettlement();
+            return;
         }
-        return arrived.Count;
+
+        State.CurrentVisit = nextVisit;
+        EnterCurrentCustomer(notes);
     }
 
-    private void EnterCurrentCustomer()
+    private void EnterCurrentCustomer(List<SessionNotification> notes)
     {
         ActiveDialogue = null;
         State.ActiveDialogueNodeId = null;
-        State.ActiveVisitSnapshot = null;
 
         var visit = State.CurrentVisit;
         if (visit is null)
@@ -772,43 +768,16 @@ public sealed class GameSession
 
         if (visit.Kind == VisitKind.StoryDialogue && !string.IsNullOrWhiteSpace(visit.DialogueId))
         {
-            // Refresh inherited context & route right when the customer steps up to the counter so
-            // same-day earlier visits, OnComplete outcomes, or mid-day mail/paper reads are never stale.
-            if (!string.IsNullOrWhiteSpace(visit.ScheduledEventId))
-            {
-                var scheduledEvt = Data.GetScheduledVisit(visit.ScheduledEventId);
-                if (scheduledEvt is not null)
-                {
-                    var liveInherited = Story.BuildInheritedContext(scheduledEvt, State, Data);
-                    foreach (var (k, v) in liveInherited)
-                    {
-                        visit.InheritedVars[k] = v;
-                    }
-                    var (resolvedDialogueId, resolvedEntryNodeId) =
-                        Story.ResolveVisitDialogue(scheduledEvt, State, Data, visit.InheritedVars);
-                    if (!string.IsNullOrWhiteSpace(resolvedDialogueId) &&
-                        Data.Dialogues.ContainsKey(resolvedDialogueId))
-                    {
-                        visit.DialogueId = resolvedDialogueId;
-                        visit.EntryNodeId = resolvedEntryNodeId;
-                    }
-                }
-            }
-
-            State.ActiveVisitSnapshot = Story.CaptureVisitSnapshot(visit, State);
-            var notes = new List<string>();
             ActiveDialogue = Narrative.StartDialogue(
                 visit.DialogueId,
                 State,
                 Data,
                 notes,
-                entryNodeOverride: visit.EntryNodeId,
-                inheritedVars: visit.InheritedVars);
-            EmitNotifications(notes);
+                visit.EntryNodeId);
 
             if (ActiveDialogue is null)
             {
-                FinishDialogueVisit();
+                FinishDialogueVisit(notes);
             }
             else
             {
@@ -817,26 +786,21 @@ public sealed class GameSession
         }
     }
 
-    private void FinishDialogueVisit()
+    private void FinishDialogueVisit(List<SessionNotification> notes)
     {
         ActiveDialogue = null;
         State.ActiveDialogueNodeId = null;
 
         var visit = State.CurrentVisit;
-        var snapshot = State.ActiveVisitSnapshot;
-        State.ActiveVisitSnapshot = null;
-
         if (visit is not null)
         {
-            var notes = new List<string>();
-            Story.CompleteStoryVisit(visit, snapshot, State, Data, notes);
-            EmitNotifications(notes);
+            Story.CompleteStoryVisit(visit, State, Data);
         }
 
-        CompleteCurrentVisit();
+        CompleteCurrentVisit(notes);
     }
 
-    private void CompleteCurrentVisit()
+    private void CompleteCurrentVisit(List<SessionNotification> notes)
     {
         bool closingScene = State.CurrentVisit?.ScheduledEventId is { } id && Data.GetScheduledVisit(id)?.AtClosing == true;
         if (State.CurrentVisit is not null)
@@ -845,61 +809,27 @@ public sealed class GameSession
             if (!closingScene) State.TodayLedger.CustomersServed++;
         }
 
-        if (State.Phase == GamePhase.CustomerServe)
+        // Sync milestones and mails BEFORE picking the next visitor so same-day story events
+        // see fresh milestone flags and delivered mails immediately.
+        SyncStoryProgress(notes);
+
+        if (closingScene)
         {
-            Story.SyncDeliveredMails(State, Data);
-            if (!closingScene) Scheduler.RefreshRemainingQueue(State, Data);
+            State.CurrentVisit = null;
+            EnterClosingSettlement();
+            return;
         }
 
-        State.CurrentCustomerIndex++;
-        if (!closingScene && State.CurrentCustomerIndex == State.TodayQueue.Count &&
-            Story.PlanClosingVisit(State, Data) is { } plan)
-        {
-            var visit = CustomerScheduler.CreateStoryVisit(plan, State.TodayQueue.Count + 1);
-            visit.VisitId = $"d{State.Day}_closing";
-            State.TodayQueue.Add(visit);
-        }
-        if (State.CurrentCustomerIndex >= State.TodayQueue.Count)
-        {
-            EnterClosingSettlement();
-        }
-        else
-        {
-            EnterCurrentCustomer();
-        }
+        SpawnAndEnterNextVisitor(notes);
     }
 
     private void EnterClosingSettlement()
     {
         ActiveDialogue = null;
         State.ActiveDialogueNodeId = null;
-        State.ActiveVisitSnapshot = null;
+        State.CurrentVisit = null;
         State.Phase = GamePhase.ClosingSettlement;
         Economy.ApplyClosingSettlement(State, Data);
-
-        var notes = new List<string>();
-        Story.OnClosingSettlement(State, Data, notes);
-        EmitNotifications(notes);
-    }
-
-    public EndingSummary GetEndingSummary()
-    {
-        var salesCount = State.Story.GetFlag("sq4_toy_sales");
-        return new EndingSummary(
-            Day: State.Day,
-            Phase: State.Phase,
-            FinalCash: State.Cash,
-            InventorySellValue: Economy.GetInventorySellValue(State, Data),
-            TotalTrades: State.LedgerHistory.Sum(l => l.TradesCompleted),
-            SonPerspective: State.Story.SonPerspective,
-            NeighborHelpCount: State.Story.NeighborHelpCount,
-            Sq1Completed: State.Story.HasFlag("sq1_completed"),
-            Sq2Completed: State.Story.HasFlag("sq2_got_radio"),
-            Sq3Resolved: State.Story.HasFlag("sq3_simin_ended") || State.Story.HasFlag("sq3_essay_received"),
-            Sq3Helped: State.Story.HasFlag("sq3_candy_gift"),
-            Sq4SalesCount: salesCount,
-            Sq4MilestoneReached: State.Story.HasFlag("sq4_completed") || State.Story.HasFlag("sq4_milestone_3") || salesCount >= 3,
-            Sq5ChatCount: State.Story.GetFlag("sq5_chats"));
     }
 
     public string GetSonEveningReflection()
@@ -919,7 +849,7 @@ public sealed class GameSession
     public static string FormatStoryTemplate(string template, GameState state) =>
         StoryProcessor.FormatStoryTemplate(template, state);
 
-    private void EmitNotifications(List<string> notes)
+    private void EmitNotifications(List<SessionNotification> notes)
     {
         foreach (var note in notes)
         {
@@ -927,16 +857,14 @@ public sealed class GameSession
         }
     }
 
-    private void RaiseNotification(string message)
+    private void RaiseNotification(SessionNotification notification)
     {
-        if (string.IsNullOrWhiteSpace(message)) return;
-        RecentNotifications.Add(message);
+        if (string.IsNullOrWhiteSpace(notification.Text)) return;
+        RecentNotifications.Add(notification);
         if (RecentNotifications.Count > 30)
         {
             RecentNotifications.RemoveAt(0);
         }
-        NotificationRaised?.Invoke(message);
+        NotificationRaised?.Invoke(notification);
     }
-
-    private void NotifyChanged() => StateChanged?.Invoke();
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Shopkeeper.Core.Models;
 using Shopkeeper.Core.State;
 
@@ -14,34 +15,88 @@ public sealed class ConditionValidationContext
     public bool CheckProducedFlags { get; init; } = true;
 }
 
+public enum ComparisonOp
+{
+    Equal,
+    NotEqual,
+    GreaterThan,
+    GreaterOrEqual,
+    LessThan,
+    LessOrEqual
+}
+
+public abstract record ConditionExpr;
+public sealed record BoolLiteralExpr(bool Value) : ConditionExpr;
+public sealed record NotExpr(ConditionExpr Operand) : ConditionExpr;
+public sealed record AndExpr(ConditionExpr Left, ConditionExpr Right) : ConditionExpr;
+public sealed record OrExpr(ConditionExpr Left, ConditionExpr Right) : ConditionExpr;
+public sealed record FlagExpr(string Name) : ConditionExpr;
+public sealed record FlagComparisonExpr(string Name, ComparisonOp Op, int Value) : ConditionExpr;
+public sealed record MetricComparisonExpr(string Metric, ComparisonOp Op, int Value) : ConditionExpr;
+public sealed record ItemExpr(string ItemId, ComparisonOp? Op = null, int Value = 0) : ConditionExpr;
+public sealed record EventExpr(string EventId) : ConditionExpr;
+public sealed record UnlockedExpr(string TargetId) : ConditionExpr;
+public sealed record MailReadExpr(string MailId) : ConditionExpr;
+public sealed record MailDeliveredExpr(string MailId) : ConditionExpr;
+public sealed record TopicExpr(string Tag) : ConditionExpr;
+public sealed record MemorialExpr(string ItemId) : ConditionExpr;
+
+public sealed record ConditionParseResult(ConditionExpr? Root, IReadOnlyList<string> Errors)
+{
+    public bool IsSuccess => Root is not null && Errors.Count == 0;
+}
+
 /// <summary>
-/// Parses, evaluates, and statically validates boolean condition expressions used by
-/// StoryProcessor locks, dialogue branches, event routes, and ending branches.
+/// Single-AST parser, runtime evaluator, and static validator for boolean condition expressions.
 /// </summary>
 public sealed class StoryConditionEvaluator
 {
+    private static readonly HashSet<string> MetricNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "day", "cash", "perspective", "help"
+    };
+
+    private static readonly (string Token, ComparisonOp Op)[] ComparisonTokens =
+    [
+        (">=", ComparisonOp.GreaterOrEqual),
+        ("<=", ComparisonOp.LessOrEqual),
+        ("==", ComparisonOp.Equal),
+        ("!=", ComparisonOp.NotEqual),
+        (">", ComparisonOp.GreaterThan),
+        ("<", ComparisonOp.LessThan)
+    ];
+
     private readonly EconomySystem _economy;
-    private readonly Func<string, GameState, GameDataRepository, HashSet<string>?, int?>? _mailDeliveredDayResolver;
+    private readonly Func<string, GameState, int?>? _mailDeliveredDayResolver;
 
     public StoryConditionEvaluator(
         EconomySystem economy,
-        Func<string, GameState, GameDataRepository, HashSet<string>?, int?>? mailDeliveredDayResolver = null)
+        Func<string, GameState, int?>? mailDeliveredDayResolver = null)
     {
         _economy = economy;
         _mailDeliveredDayResolver = mailDeliveredDayResolver;
     }
 
+    public static ConditionParseResult Parse(string expression)
+    {
+        if (string.IsNullOrWhiteSpace(expression))
+        {
+            return new ConditionParseResult(new BoolLiteralExpr(true), Array.Empty<string>());
+        }
+
+        var parser = new ConditionParser(expression);
+        var root = parser.ParseRoot();
+        return new ConditionParseResult(root, parser.Errors);
+    }
+
     public bool Evaluate(
         string expression,
         GameState state,
-        GameDataRepository data,
-        IReadOnlyDictionary<string, string>? inheritedVars = null,
-        HashSet<string>? visitingMails = null)
+        GameDataRepository data)
     {
         if (string.IsNullOrWhiteSpace(expression)) return true;
-        var parser = new ConditionExpressionParser(expression, this, state, data, inheritedVars, visitingMails);
-        bool result = parser.ParseRoot();
-        return !parser.HasSyntaxError && result;
+        var parsed = Parse(expression);
+        return parsed.IsSuccess && EvaluateNode(parsed.Root!, state);
     }
 
     public static List<string> Validate(
@@ -55,49 +110,143 @@ public sealed class StoryConditionEvaluator
             return errors;
         }
 
-        var validator = new ConditionSyntaxValidator(expression, context, validation, errors);
-        validator.ValidateRoot();
+        var parsed = Parse(expression);
+        foreach (var parseError in parsed.Errors)
+        {
+            errors.Add($"{context} condition '{expression}' {parseError}.");
+        }
+        if (parsed.Root is not null)
+        {
+            ValidateNode(parsed.Root, expression, context, validation, errors);
+        }
         return errors;
     }
 
-    internal static bool IsUnlocked(string id, GameState state, GameDataRepository data)
+    private bool EvaluateNode(ConditionExpr expr, GameState state) => expr switch
     {
-        var canonical = data.GetScheduledVisit(id)?.Id ?? data.GetMail(id)?.Id ?? id;
-        return state.Story.IsUnlocked(canonical) ||
-               state.Story.IsUnlocked(id) ||
-               state.UnlockedCommissions.Contains(canonical) ||
-               state.UnlockedCommissions.Contains(id);
+        BoolLiteralExpr lit => lit.Value,
+        NotExpr not => !EvaluateNode(not.Operand, state),
+        AndExpr and => EvaluateNode(and.Left, state) && EvaluateNode(and.Right, state),
+        OrExpr or => EvaluateNode(or.Left, state) || EvaluateNode(or.Right, state),
+        FlagExpr flag => state.Story.HasFlag(flag.Name),
+        FlagComparisonExpr fc => CompareInt(state.Story.GetFlag(fc.Name), fc.Op, fc.Value),
+        MetricComparisonExpr mc => CompareInt(ReadMetric(mc.Metric, state), mc.Op, mc.Value),
+        ItemExpr item => item.Op.HasValue
+            ? CompareInt(_economy.GetItemCount(state, item.ItemId), item.Op.Value, item.Value)
+            : _economy.GetItemCount(state, item.ItemId) > 0,
+        EventExpr evt => state.Story.HasCompletedEvent(evt.EventId),
+        UnlockedExpr unlocked => state.Story.IsUnlocked(unlocked.TargetId),
+        MailReadExpr mailRead => state.Story.ReadMailIds.Contains(mailRead.MailId),
+        MailDeliveredExpr mailDel => ResolveMailDeliveredDay(mailDel.MailId, state).HasValue,
+        TopicExpr topic => state.Story.TodayTopics.Contains(topic.Tag),
+        MemorialExpr mem => _economy.HasMemorial(state, mem.ItemId),
+        _ => false
+    };
+
+    private static void ValidateNode(
+        ConditionExpr expr,
+        string src,
+        string context,
+        ConditionValidationContext ctx,
+        List<string> errors)
+    {
+        switch (expr)
+        {
+            case BoolLiteralExpr:
+            case MetricComparisonExpr:
+                break;
+
+            case NotExpr not:
+                ValidateNode(not.Operand, src, context, ctx, errors);
+                break;
+
+            case AndExpr and:
+                ValidateNode(and.Left, src, context, ctx, errors);
+                ValidateNode(and.Right, src, context, ctx, errors);
+                break;
+
+            case OrExpr or:
+                ValidateNode(or.Left, src, context, ctx, errors);
+                ValidateNode(or.Right, src, context, ctx, errors);
+                break;
+
+            case FlagExpr flag:
+                if (ctx.CheckProducedFlags && !ctx.ProducedFlags.Contains(flag.Name))
+                {
+                    errors.Add($"{context} condition '{src}' references flag '{flag.Name}' which is never produced.");
+                }
+                break;
+
+            case FlagComparisonExpr fc:
+                if (ctx.CheckProducedFlags && !ctx.ProducedFlags.Contains(fc.Name))
+                {
+                    errors.Add($"{context} condition '{src}' references flag '{fc.Name}' which is never produced.");
+                }
+                break;
+
+            case EventExpr evt:
+                if (!ctx.KnownEventIds.Contains(evt.EventId))
+                {
+                    errors.Add($"{context} condition '{src}' references unknown event '{evt.EventId}'.");
+                }
+                break;
+
+            case UnlockedExpr unlocked:
+                if (!ctx.ProducedUnlocks.Contains(unlocked.TargetId))
+                {
+                    errors.Add($"{context} condition '{src}' checks unlocked:'{unlocked.TargetId}' which is never unlocked.");
+                }
+                break;
+
+            case MailReadExpr mailRead:
+                if (!ctx.KnownMailIds.Contains(mailRead.MailId))
+                {
+                    errors.Add($"{context} condition '{src}' references unknown mail '{mailRead.MailId}'.");
+                }
+                break;
+
+            case MailDeliveredExpr mailDel:
+                if (!ctx.KnownMailIds.Contains(mailDel.MailId))
+                {
+                    errors.Add($"{context} condition '{src}' references unknown mail '{mailDel.MailId}'.");
+                }
+                break;
+
+            case TopicExpr topic:
+                if (ctx.KnownPaperTopics.Count > 0 && !ctx.KnownPaperTopics.Contains(topic.Tag))
+                {
+                    errors.Add($"{context} condition '{src}' references unknown topic '{topic.Tag}' not present in papers.json.");
+                }
+                break;
+
+            case MemorialExpr mem:
+                if (!ctx.Repo.Items.TryGetValue(mem.ItemId, out var memItem))
+                {
+                    errors.Add($"{context} condition '{src}' references unknown memorial item '{mem.ItemId}'.");
+                }
+                else if (!memItem.IsNonSellableKeepsake)
+                {
+                    errors.Add($"{context} condition '{src}' targets non-memorial item '{mem.ItemId}'.");
+                }
+                break;
+
+            case ItemExpr item:
+                if (!ctx.Repo.Items.ContainsKey(item.ItemId))
+                {
+                    errors.Add($"{context} condition '{src}' references unknown item '{item.ItemId}'.");
+                }
+                break;
+        }
     }
 
-    internal static string? ResolveVar(
-        string key,
-        GameState state,
-        IReadOnlyDictionary<string, string>? inheritedVars)
-    {
-        if (state.Story.StoryVars.TryGetValue(key, out var val))
-        {
-            return val;
-        }
-        if (inheritedVars is not null && inheritedVars.TryGetValue(key, out var inherited))
-        {
-            return inherited;
-        }
-        return null;
-    }
-
-    private int? ResolveMailDeliveredDay(
-        string mailId,
-        GameState state,
-        GameDataRepository data,
-        HashSet<string>? visitingMails)
+    private int? ResolveMailDeliveredDay(string mailId, GameState state)
     {
         if (_mailDeliveredDayResolver is not null)
         {
-            return _mailDeliveredDayResolver(mailId, state, data, visitingMails);
+            return _mailDeliveredDayResolver(mailId, state);
         }
 
-        var canonical = data.GetMail(mailId)?.Id ?? mailId;
-        if (state.Story.DeliveredMailDays.TryGetValue(canonical, out var deliveredDay) &&
+        if (state.Story.DeliveredMailDays.TryGetValue(mailId, out var deliveredDay) &&
             deliveredDay > 0 &&
             deliveredDay <= state.Day)
         {
@@ -106,182 +255,89 @@ public sealed class StoryConditionEvaluator
         return null;
     }
 
-    private bool EvaluateAtomicCondition(
-        string atom,
-        GameState state,
-        GameDataRepository data,
-        IReadOnlyDictionary<string, string>? inheritedVars,
-        HashSet<string>? visitingMails)
+    private static int ReadMetric(string metric, GameState state) => metric switch
     {
-        var trimmed = atom.Trim();
-        if (trimmed.Length == 0) return false;
+        "day" => state.Day,
+        "cash" => state.Cash,
+        "perspective" => state.Story.SonPerspective,
+        "help" => state.Story.NeighborHelpCount,
+        _ => 0
+    };
 
-        if (trimmed.Equals("true", StringComparison.OrdinalIgnoreCase)) return true;
-        if (trimmed.Equals("false", StringComparison.OrdinalIgnoreCase)) return false;
-
-        if (trimmed.StartsWith("var:", StringComparison.OrdinalIgnoreCase))
-        {
-            var expr = trimmed[4..].Trim();
-            int neIdx = expr.IndexOf("!=", StringComparison.Ordinal);
-            if (neIdx > 0)
-            {
-                var k = expr[..neIdx].Trim();
-                var expected = expr[(neIdx + 2)..].Trim();
-                return !string.Equals(ResolveVar(k, state, inheritedVars), expected, StringComparison.Ordinal);
-            }
-            int eqIdx = expr.IndexOf("==", StringComparison.Ordinal);
-            if (eqIdx > 0)
-            {
-                var k = expr[..eqIdx].Trim();
-                var expected = expr[(eqIdx + 2)..].Trim();
-                return string.Equals(ResolveVar(k, state, inheritedVars), expected, StringComparison.Ordinal);
-            }
-            int singleEq = expr.IndexOf('=');
-            if (singleEq > 0)
-            {
-                var k = expr[..singleEq].Trim();
-                var expected = expr[(singleEq + 1)..].Trim();
-                return string.Equals(ResolveVar(k, state, inheritedVars), expected, StringComparison.Ordinal);
-            }
-            return !string.IsNullOrEmpty(ResolveVar(expr, state, inheritedVars));
-        }
-
-        if (trimmed.StartsWith("event:", StringComparison.OrdinalIgnoreCase))
-        {
-            var evtId = trimmed[6..].Trim();
-            var canonical = data.GetScheduledVisit(evtId)?.Id ?? evtId;
-            return state.Story.HasCompletedEvent(canonical);
-        }
-
-        if (trimmed.StartsWith("unlocked:", StringComparison.OrdinalIgnoreCase))
-        {
-            return IsUnlocked(trimmed[9..].Trim(), state, data);
-        }
-
-        if (trimmed.StartsWith("mail_read:", StringComparison.OrdinalIgnoreCase))
-        {
-            var mailId = trimmed[10..].Trim();
-            var canonical = data.GetMail(mailId)?.Id ?? mailId;
-            return state.Story.ReadMailIds.Contains(canonical);
-        }
-
-        if (trimmed.StartsWith("mail_delivered:", StringComparison.OrdinalIgnoreCase))
-        {
-            var mailId = trimmed[15..].Trim();
-            return ResolveMailDeliveredDay(mailId, state, data, visitingMails).HasValue;
-        }
-
-        if (trimmed.StartsWith("topic:", StringComparison.OrdinalIgnoreCase))
-        {
-            return state.Story.TodayTopics.Contains(trimmed[6..].Trim());
-        }
-
-        if (trimmed.StartsWith("memorial:", StringComparison.OrdinalIgnoreCase))
-        {
-            return _economy.HasMemorial(state, trimmed[9..].Trim());
-        }
-
-        if (trimmed.StartsWith("quest:", StringComparison.OrdinalIgnoreCase))
-        {
-            var expr = trimmed[6..].Trim();
-            if (StoryState.TrySplitComparison(expr, out var qid, out var op, out var rhs))
-            {
-                return CompareInt(state.Story.QuestStages.GetValueOrDefault(qid), op, rhs);
-            }
-            return state.Story.QuestStages.GetValueOrDefault(expr) > 0;
-        }
-
-        if (trimmed.StartsWith("item:", StringComparison.OrdinalIgnoreCase))
-        {
-            var expr = trimmed[5..].Trim();
-            if (StoryState.TrySplitComparison(expr, out var itemId, out var op, out var rhs))
-            {
-                return CompareInt(_economy.GetItemCount(state, itemId), op, rhs);
-            }
-            return _economy.GetItemCount(state, expr) > 0;
-        }
-
-        if (StoryState.TrySplitComparison(trimmed, out var metric, out var mop, out var mrhs))
-        {
-            if (metric.Equals("day", StringComparison.OrdinalIgnoreCase))
-                return CompareInt(state.Day, mop, mrhs);
-            if (metric.Equals("cash", StringComparison.OrdinalIgnoreCase))
-                return CompareInt(state.Cash, mop, mrhs);
-            if (metric.Equals("perspective", StringComparison.OrdinalIgnoreCase))
-                return CompareInt(state.Story.SonPerspective, mop, mrhs);
-            if (metric.Equals("help", StringComparison.OrdinalIgnoreCase))
-                return CompareInt(state.Story.NeighborHelpCount, mop, mrhs);
-        }
-
-        if (trimmed.Contains(':'))
-        {
-            return false;
-        }
-
-        return state.Story.HasFlag(trimmed);
-    }
-
-    private static bool CompareInt(int lhs, string op, int rhs) => op switch
+    private static bool CompareInt(int lhs, ComparisonOp op, int rhs) => op switch
     {
-        ">=" => lhs >= rhs,
-        "<=" => lhs <= rhs,
-        "==" => lhs == rhs,
-        "!=" => lhs != rhs,
-        ">" => lhs > rhs,
-        "<" => lhs < rhs,
+        ComparisonOp.GreaterOrEqual => lhs >= rhs,
+        ComparisonOp.LessOrEqual => lhs <= rhs,
+        ComparisonOp.Equal => lhs == rhs,
+        ComparisonOp.NotEqual => lhs != rhs,
+        ComparisonOp.GreaterThan => lhs > rhs,
+        ComparisonOp.LessThan => lhs < rhs,
         _ => false
     };
 
-    private sealed class ConditionExpressionParser
+    private static bool TrySplitComparison(string expr, out string name, out ComparisonOp op, out int value)
+    {
+        name = "";
+        op = default;
+        value = 0;
+
+        foreach (var (token, candidateOp) in ComparisonTokens)
+        {
+            int idx = expr.IndexOf(token, StringComparison.Ordinal);
+            if (idx > 0 &&
+                int.TryParse(expr.AsSpan(idx + token.Length).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+            {
+                var lhs = expr[..idx].Trim();
+                if (lhs.Length > 0 && !HasComparisonSymbol(lhs))
+                {
+                    name = lhs;
+                    op = candidateOp;
+                    value = parsed;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static bool HasComparisonSymbol(string s) =>
+        s.Contains('=') || s.Contains('<') || s.Contains('>') || s.Contains('!');
+
+    private sealed class ConditionParser
     {
         private readonly string _src;
-        private readonly StoryConditionEvaluator _evaluator;
-        private readonly GameState _state;
-        private readonly GameDataRepository _data;
-        private readonly IReadOnlyDictionary<string, string>? _inheritedVars;
-        private readonly HashSet<string>? _visitingMails;
         private int _pos;
 
-        public bool HasSyntaxError { get; private set; }
+        public List<string> Errors { get; } = new();
 
-        public ConditionExpressionParser(
-            string src,
-            StoryConditionEvaluator evaluator,
-            GameState state,
-            GameDataRepository data,
-            IReadOnlyDictionary<string, string>? inheritedVars,
-            HashSet<string>? visitingMails)
+        public ConditionParser(string src)
         {
             _src = src;
-            _evaluator = evaluator;
-            _state = state;
-            _data = data;
-            _inheritedVars = inheritedVars;
-            _visitingMails = visitingMails;
         }
 
-        public bool ParseRoot()
+        public ConditionExpr? ParseRoot()
         {
-            bool result = ParseOr();
+            var root = ParseOr();
             SkipWs();
             if (_pos < _src.Length)
             {
-                HasSyntaxError = true;
-                return false;
+                Errors.Add($"has invalid syntax (unexpected trailing token '{_src[_pos..].Trim()}')");
             }
-            return result;
+            return root;
         }
 
-        private bool ParseOr()
+        private ConditionExpr? ParseOr()
         {
-            bool left = ParseAnd();
+            var left = ParseAnd();
             while (true)
             {
                 SkipWs();
                 if (Match("||") || Match("|"))
                 {
-                    bool right = ParseAnd();
-                    left = left || right;
+                    var right = ParseAnd();
+                    left = left is not null && right is not null
+                        ? new OrExpr(left, right)
+                        : left ?? right;
                 }
                 else
                 {
@@ -291,16 +347,18 @@ public sealed class StoryConditionEvaluator
             return left;
         }
 
-        private bool ParseAnd()
+        private ConditionExpr? ParseAnd()
         {
-            bool left = ParseUnary();
+            var left = ParseUnary();
             while (true)
             {
                 SkipWs();
                 if (Match("&&") || Match("&"))
                 {
-                    bool right = ParseUnary();
-                    left = left && right;
+                    var right = ParseUnary();
+                    left = left is not null && right is not null
+                        ? new AndExpr(left, right)
+                        : left ?? right;
                 }
                 else
                 {
@@ -310,18 +368,26 @@ public sealed class StoryConditionEvaluator
             return left;
         }
 
-        private bool ParseUnary()
+        private ConditionExpr? ParseUnary()
         {
             SkipWs();
             if (_pos < _src.Length && _src[_pos] == '!')
             {
                 _pos++;
-                return !ParseUnary();
+                var inner = ParseUnary();
+                return inner is not null ? new NotExpr(inner) : null;
             }
             if (_pos < _src.Length && _src[_pos] == '(')
             {
                 _pos++;
-                bool inner = ParseOr();
+                SkipWs();
+                if (_pos < _src.Length && _src[_pos] == ')')
+                {
+                    Errors.Add("has empty parentheses '()'");
+                    _pos++;
+                    return null;
+                }
+                var inner = ParseOr();
                 SkipWs();
                 if (_pos < _src.Length && _src[_pos] == ')')
                 {
@@ -329,360 +395,105 @@ public sealed class StoryConditionEvaluator
                 }
                 else
                 {
-                    HasSyntaxError = true;
-                    return false;
+                    Errors.Add("has unclosed '('");
                 }
                 return inner;
             }
 
             int start = _pos;
-            while (_pos < _src.Length)
+            while (_pos < _src.Length && _src[_pos] is not ('&' or '|' or '(' or ')'))
             {
-                char ch = _src[_pos];
-                if (ch is '&' or '|' or '(' or ')')
-                {
-                    break;
-                }
                 _pos++;
             }
             var atom = _src[start.._pos].Trim();
             if (atom.Length == 0)
             {
-                HasSyntaxError = true;
-                return false;
+                Errors.Add("has missing operand");
+                return null;
             }
-            return _evaluator.EvaluateAtomicCondition(atom, _state, _data, _inheritedVars, _visitingMails);
+
+            return ParseAtom(atom);
         }
 
-        private void SkipWs()
+        private ConditionExpr? ParseAtom(string atom)
         {
-            while (_pos < _src.Length && char.IsWhiteSpace(_src[_pos]))
+            if (atom.Equals("true", StringComparison.OrdinalIgnoreCase)) return new BoolLiteralExpr(true);
+            if (atom.Equals("false", StringComparison.OrdinalIgnoreCase)) return new BoolLiteralExpr(false);
+
+            int colonIdx = atom.IndexOf(':');
+            if (colonIdx >= 0)
             {
-                _pos++;
-            }
-        }
+                var prefix = atom[..colonIdx].Trim().ToLowerInvariant();
+                var rest = atom[(colonIdx + 1)..].Trim();
 
-        private bool Match(string token)
-        {
-            if (_pos + token.Length <= _src.Length &&
-                string.Compare(_src, _pos, token, 0, token.Length, StringComparison.Ordinal) == 0)
-            {
-                _pos += token.Length;
-                return true;
-            }
-            return false;
-        }
-    }
-
-    private sealed class ConditionSyntaxValidator
-    {
-        private static readonly HashSet<string> MetricNames = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "day", "cash", "perspective", "help"
-        };
-
-        private readonly string _src;
-        private readonly string _context;
-        private readonly ConditionValidationContext _ctx;
-        private readonly List<string> _errors;
-        private int _pos;
-
-        public ConditionSyntaxValidator(
-            string src,
-            string context,
-            ConditionValidationContext ctx,
-            List<string> errors)
-        {
-            _src = src;
-            _context = context;
-            _ctx = ctx;
-            _errors = errors;
-        }
-
-        public void ValidateRoot()
-        {
-            ParseOr();
-            SkipWs();
-            if (_pos < _src.Length)
-            {
-                _errors.Add($"{_context} has invalid condition syntax '{_src}' (unexpected trailing token '{_src[_pos..].Trim()}').");
-            }
-        }
-
-        private void ParseOr()
-        {
-            ParseAnd();
-            while (true)
-            {
-                SkipWs();
-                if (Match("||") || Match("|"))
+                switch (prefix)
                 {
-                    ParseAnd();
-                }
-                else
-                {
-                    break;
+                    case "event":
+                        if (rest.Length == 0) { Errors.Add("references unknown event ''"); return null; }
+                        return new EventExpr(rest);
+
+                    case "unlocked":
+                        if (rest.Length == 0) { Errors.Add("has empty unlocked: target"); return null; }
+                        return new UnlockedExpr(rest);
+
+                    case "mail_read":
+                        if (rest.Length == 0) { Errors.Add("references unknown mail ''"); return null; }
+                        return new MailReadExpr(rest);
+
+                    case "mail_delivered":
+                        if (rest.Length == 0) { Errors.Add("references unknown mail ''"); return null; }
+                        return new MailDeliveredExpr(rest);
+
+                    case "topic":
+                        if (rest.Length == 0) { Errors.Add("has empty topic: tag"); return null; }
+                        return new TopicExpr(rest);
+
+                    case "memorial":
+                        if (rest.Length == 0) { Errors.Add("references unknown memorial item ''"); return null; }
+                        return new MemorialExpr(rest);
+
+                    case "item":
+                        if (rest.Length == 0) { Errors.Add("has empty item: target"); return null; }
+                        if (HasComparisonSymbol(rest))
+                        {
+                            if (TrySplitComparison(rest, out var itemId, out var itemOp, out var itemVal))
+                            {
+                                return new ItemExpr(itemId, itemOp, itemVal);
+                            }
+                            Errors.Add($"has invalid integer comparison '{atom}'");
+                            return null;
+                        }
+                        return new ItemExpr(rest);
+
+                    default:
+                        Errors.Add($"uses unknown prefix in '{atom}'");
+                        return null;
                 }
             }
-        }
 
-        private void ParseAnd()
-        {
-            ParseUnary();
-            while (true)
-            {
-                SkipWs();
-                if (Match("&&") || Match("&"))
-                {
-                    ParseUnary();
-                }
-                else
-                {
-                    break;
-                }
-            }
-        }
-
-        private void ParseUnary()
-        {
-            SkipWs();
-            if (_pos < _src.Length && _src[_pos] == '!')
-            {
-                _pos++;
-                ParseUnary();
-                return;
-            }
-            if (_pos < _src.Length && _src[_pos] == '(')
-            {
-                _pos++;
-                SkipWs();
-                if (_pos < _src.Length && _src[_pos] == ')')
-                {
-                    _errors.Add($"{_context} has empty parentheses '()' in condition '{_src}'.");
-                    _pos++;
-                    return;
-                }
-                ParseOr();
-                SkipWs();
-                if (_pos < _src.Length && _src[_pos] == ')')
-                {
-                    _pos++;
-                }
-                else
-                {
-                    _errors.Add($"{_context} has unclosed '(' in condition '{_src}'.");
-                }
-                return;
-            }
-
-            int start = _pos;
-            while (_pos < _src.Length)
-            {
-                char ch = _src[_pos];
-                if (ch is '&' or '|' or '(' or ')')
-                {
-                    break;
-                }
-                _pos++;
-            }
-            var atom = _src[start.._pos].Trim();
-            if (atom.Length == 0)
-            {
-                _errors.Add($"{_context} has missing operand in condition '{_src}'.");
-                return;
-            }
-
-            ValidateAtom(atom);
-        }
-
-        private void ValidateAtom(string atom)
-        {
-            if (atom.Equals("true", StringComparison.OrdinalIgnoreCase) ||
-                atom.Equals("false", StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
-
-            if (atom.StartsWith("var:", StringComparison.OrdinalIgnoreCase))
-            {
-                var expr = atom[4..].Trim();
-                if (expr.Length == 0)
-                {
-                    _errors.Add($"{_context} condition '{_src}' has empty var: expression.");
-                    return;
-                }
-                int neIdx = expr.IndexOf("!=", StringComparison.Ordinal);
-                int eqIdx = expr.IndexOf("==", StringComparison.Ordinal);
-                int singleEq = expr.IndexOf('=');
-                if (neIdx >= 0)
-                {
-                    if (neIdx == 0 || expr[(neIdx + 2)..].Trim().Length == 0)
-                        _errors.Add($"{_context} condition '{_src}' has malformed var comparison '{atom}'.");
-                }
-                else if (eqIdx >= 0)
-                {
-                    if (eqIdx == 0 || expr[(eqIdx + 2)..].Trim().Length == 0)
-                        _errors.Add($"{_context} condition '{_src}' has malformed var comparison '{atom}'.");
-                }
-                else if (singleEq >= 0)
-                {
-                    if (singleEq == 0 || expr[(singleEq + 1)..].Trim().Length == 0)
-                        _errors.Add($"{_context} condition '{_src}' has malformed var comparison '{atom}'.");
-                }
-                return;
-            }
-
-            if (atom.StartsWith("event:", StringComparison.OrdinalIgnoreCase))
-            {
-                var evtId = atom[6..].Trim();
-                if (evtId.Length == 0 || (!_ctx.KnownEventIds.Contains(evtId) && _ctx.Repo.GetScheduledVisit(evtId) is null))
-                {
-                    _errors.Add($"{_context} condition '{_src}' references unknown event '{evtId}'.");
-                }
-                return;
-            }
-
-            if (atom.StartsWith("unlocked:", StringComparison.OrdinalIgnoreCase))
-            {
-                var key = atom[9..].Trim();
-                var canonical = _ctx.Repo.GetScheduledVisit(key)?.Id ?? _ctx.Repo.GetMail(key)?.Id ?? key;
-                if (key.Length == 0)
-                {
-                    _errors.Add($"{_context} condition '{_src}' has empty unlocked: target.");
-                }
-                else if (!_ctx.ProducedUnlocks.Contains(key) && !_ctx.ProducedUnlocks.Contains(canonical))
-                {
-                    _errors.Add($"{_context} condition '{_src}' checks unlocked:'{key}' which is never unlocked.");
-                }
-                return;
-            }
-
-            if (atom.StartsWith("mail_read:", StringComparison.OrdinalIgnoreCase))
-            {
-                var mailId = atom[10..].Trim();
-                if (mailId.Length == 0 || (!_ctx.KnownMailIds.Contains(mailId) && _ctx.Repo.GetMail(mailId) is null))
-                {
-                    _errors.Add($"{_context} condition '{_src}' references unknown mail '{mailId}'.");
-                }
-                return;
-            }
-
-            if (atom.StartsWith("mail_delivered:", StringComparison.OrdinalIgnoreCase))
-            {
-                var mailId = atom[15..].Trim();
-                if (mailId.Length == 0 || (!_ctx.KnownMailIds.Contains(mailId) && _ctx.Repo.GetMail(mailId) is null))
-                {
-                    _errors.Add($"{_context} condition '{_src}' references unknown mail '{mailId}'.");
-                }
-                return;
-            }
-
-            if (atom.StartsWith("topic:", StringComparison.OrdinalIgnoreCase))
-            {
-                var tag = atom[6..].Trim();
-                if (tag.Length == 0)
-                {
-                    _errors.Add($"{_context} condition '{_src}' has empty topic: tag.");
-                }
-                else if (_ctx.KnownPaperTopics.Count > 0 && !_ctx.KnownPaperTopics.Contains(tag))
-                {
-                    _errors.Add($"{_context} condition '{_src}' references unknown topic '{tag}' not present in papers.json.");
-                }
-                return;
-            }
-
-            if (atom.StartsWith("memorial:", StringComparison.OrdinalIgnoreCase))
-            {
-                var memId = atom[9..].Trim();
-                if (!_ctx.Repo.Items.TryGetValue(memId, out var memItem))
-                {
-                    _errors.Add($"{_context} condition '{_src}' references unknown memorial item '{memId}'.");
-                }
-                else if (!memItem.IsNonSellableKeepsake)
-                {
-                    _errors.Add($"{_context} condition '{_src}' targets non-memorial item '{memId}'.");
-                }
-                return;
-            }
-
-            if (atom.StartsWith("quest:", StringComparison.OrdinalIgnoreCase))
-            {
-                var expr = atom[6..].Trim();
-                if (expr.Length == 0)
-                {
-                    _errors.Add($"{_context} condition '{_src}' has empty quest: target.");
-                    return;
-                }
-                if (HasComparisonSymbol(expr) && !StoryState.TrySplitComparison(expr, out _, out _, out _))
-                {
-                    _errors.Add($"{_context} condition '{_src}' has invalid integer comparison '{atom}'.");
-                }
-                return;
-            }
-
-            if (atom.StartsWith("item:", StringComparison.OrdinalIgnoreCase))
-            {
-                var expr = atom[5..].Trim();
-                if (expr.Length == 0)
-                {
-                    _errors.Add($"{_context} condition '{_src}' has empty item: target.");
-                    return;
-                }
-                string itemId = expr;
-                if (HasComparisonSymbol(expr))
-                {
-                    if (!StoryState.TrySplitComparison(expr, out itemId, out _, out _))
-                    {
-                        _errors.Add($"{_context} condition '{_src}' has invalid integer comparison '{atom}'.");
-                        return;
-                    }
-                }
-                if (!_ctx.Repo.Items.ContainsKey(itemId))
-                {
-                    _errors.Add($"{_context} condition '{_src}' references unknown item '{itemId}'.");
-                }
-                return;
-            }
-
-            if (atom.Contains(':'))
-            {
-                _errors.Add($"{_context} condition '{_src}' uses unknown prefix in '{atom}'.");
-                return;
-            }
-
-            if (StoryState.TrySplitComparison(atom, out var lhs, out _, out _))
+            if (TrySplitComparison(atom, out var lhs, out var op, out var rhs))
             {
                 if (MetricNames.Contains(lhs))
                 {
-                    return;
+                    return new MetricComparisonExpr(lhs.ToLowerInvariant(), op, rhs);
                 }
-                if (_ctx.CheckProducedFlags && !_ctx.ProducedFlags.Contains(lhs))
-                {
-                    _errors.Add($"{_context} condition '{_src}' references flag '{lhs}' which is never produced.");
-                }
-                return;
+                return new FlagComparisonExpr(lhs, op, rhs);
             }
 
             if (HasComparisonSymbol(atom))
             {
-                _errors.Add($"{_context} condition '{_src}' has invalid comparison '{atom}'.");
-                return;
+                Errors.Add($"has invalid comparison '{atom}'");
+                return null;
             }
 
             if (MetricNames.Contains(atom))
             {
-                _errors.Add($"{_context} condition '{_src}' metric '{atom}' requires a comparison operator (e.g. '{atom}>=1').");
-                return;
+                Errors.Add($"metric '{atom}' requires a comparison operator (e.g. '{atom}>=1')");
+                return null;
             }
 
-            if (_ctx.CheckProducedFlags && !_ctx.ProducedFlags.Contains(atom))
-            {
-                _errors.Add($"{_context} condition '{_src}' references flag '{atom}' which is never produced.");
-            }
+            return new FlagExpr(atom);
         }
-
-        private static bool HasComparisonSymbol(string s) =>
-            s.Contains('=') || s.Contains('<') || s.Contains('>') || s.Contains('!');
 
         private void SkipWs()
         {

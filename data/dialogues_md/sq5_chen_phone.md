@@ -7,7 +7,7 @@ entry: start
 - speaker: 老陈
 - portrait: reader_chen
 - expression: excited
-- enter: AddFlagCounter sq5_chats 1, SetFlag sq5_chat_3 1, AdvanceQuest sq5 3
+- enter: AddFlagCounter sq5_chats 1, SetFlag sq5_chat_3 1
 - next: marvel
 
 不得了咯小老板！你读今天镇报了吗？邮电所把老摇把电话换成了程控直拨，手指头按几个数，两秒钟就能跟千里外的广州、北京搭上话！

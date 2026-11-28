@@ -81,7 +81,7 @@ public sealed class DialogueHistory
             RecordLine(
                 st.Day,
                 visit.DisplayName,
-                ShopTheme.QuoteSpeech(visit.GetGreeting()),
+                ShopTheme.QuoteSpeech(visit.Greeting),
                 LogEntryKind.Dialogue,
                 $"greet|{st.Day}|{visit.VisitId}");
         }

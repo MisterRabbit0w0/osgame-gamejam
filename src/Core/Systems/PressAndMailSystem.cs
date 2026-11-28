@@ -44,9 +44,17 @@ public sealed class PressAndMailSystem
         GameState state,
         GameDataRepository data,
         string mailId,
-        bool claimAttachment = true,
-        List<string>? notifications = null)
+        bool claimAttachment = true) =>
+        ReadMail(state, data, mailId, claimAttachment, out _);
+
+    public ActionResult ReadMail(
+        GameState state,
+        GameDataRepository data,
+        string mailId,
+        bool claimAttachment,
+        out ItemPlacementLocation attachmentLocation)
     {
+        attachmentLocation = ItemPlacementLocation.None;
         var mail = data.GetMail(mailId);
         if (mail is null)
         {
@@ -57,7 +65,7 @@ public sealed class PressAndMailSystem
             return new ActionResult(false, "该信件尚未送达。", ActionErrorCode.MailNotArrived);
         }
 
-        _story.OnMailRead(mail, state, data, notifications ?? new List<string>());
+        _story.OnMailRead(mail, state);
 
         if (claimAttachment && !string.IsNullOrWhiteSpace(mail.AttachedItemId) &&
             !state.Story.ClaimedMailAttachments.Contains(mail.Id))
@@ -78,16 +86,20 @@ public sealed class PressAndMailSystem
             var itemName = data.GetItem(mail.AttachedItemId)?.Name ?? mail.AttachedItemId;
             if (toMemorial > 0)
             {
+                attachmentLocation = ItemPlacementLocation.MemorialVault;
                 return new ActionResult(true, $"已阅信件，附带的「{itemName}」已收入留念库。");
             }
             if (toPending > 0)
             {
+                attachmentLocation = ItemPlacementLocation.PendingDelivery;
                 return new ActionResult(true, $"已阅信件，附带的「{itemName}」因仓库已满暂存待收。");
             }
             if (toCounter > 0)
             {
+                attachmentLocation = ItemPlacementLocation.Counter;
                 return new ActionResult(true, $"已阅信件，附带的「{itemName}」已放到柜台。");
             }
+            attachmentLocation = ItemPlacementLocation.Warehouse;
             return new ActionResult(true, $"已阅信件，已收下附带的「{itemName}」。");
         }
 

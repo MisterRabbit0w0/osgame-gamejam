@@ -16,17 +16,23 @@ public sealed class GameSettingsService
     private Vector2I? _lastAppliedWindowSize;
 
     public GameSettings Current => _current;
-    public bool SuppressPersistence { get; set; }
-    public bool SuppressWindowChanges { get; set; }
+#if DEBUG
+    internal bool SuppressPersistence { get; set; }
+    internal bool SuppressWindowChanges { get; set; }
+#endif
 
     public event Action<GameSettings>? SettingsChanged;
 
     public void Initialize()
     {
         EnsureAudioBuses();
+#if DEBUG
         _current = SuppressPersistence
             ? GameSettings.CreateDefault()
             : SettingsManager.LoadFromFile(ProjectSettings.GlobalizePath(SettingsUserPath));
+#else
+        _current = SettingsManager.LoadFromFile(ProjectSettings.GlobalizePath(SettingsUserPath));
+#endif
 
         ApplyAudio(_current);
         ApplyDisplayIfNeeded(_current, isStartup: true);
@@ -52,7 +58,9 @@ public sealed class GameSettingsService
         ApplyAudio(_current);
         ApplyDisplayIfNeeded(_current, isStartup: false);
 
+#if DEBUG
         if (!SuppressPersistence)
+#endif
         {
             try
             {
@@ -116,7 +124,11 @@ public sealed class GameSettingsService
         _lastAppliedDisplayMode = settings.DisplayMode;
         _lastAppliedWindowSize = targetSize;
 
+#if DEBUG
         if (SuppressWindowChanges || DisplayServer.GetName() == "headless")
+#else
+        if (DisplayServer.GetName() == "headless")
+#endif
         {
             return;
         }

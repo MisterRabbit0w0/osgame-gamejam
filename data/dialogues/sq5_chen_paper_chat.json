@@ -10,8 +10,7 @@
       "text": "小老板，今天的《青山镇报》你翻了没？省城南站扩建动工，连长途班车都早晚加开两班啦！听车站的人说，省城如今马路宽得能并排跑四辆大解放。",
       "onEnterActions": [
         { "type": "AddFlagCounter", "target": "sq5_chats", "amount": 1 },
-        { "type": "SetFlag", "target": "sq5_chat_1", "amount": 1 },
-        { "type": "AdvanceQuest", "target": "sq5", "amount": 1 }
+        { "type": "SetFlag", "target": "sq5_chat_1", "amount": 1 }
       ],
       "choices": [
         {

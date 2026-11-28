@@ -10,8 +10,7 @@
       "text": "小老板，双数日我照例来转一圈。听王婶说你爸去县城治老寒腿了，换你站柜台倒也像模像样。（老人摸出磨得发亮的黄铜怀表对了对时辰，把一本包着牛皮纸的旧连环画放上柜台。）家里翻出本品相不错的旧小人书想换点零钱，顺道也想买盒甜嘴奶糖。",
       "onEnterActions": [
         { "type": "AddFlagCounter", "target": "sq1_oldman_visits", "amount": 1 },
-        { "type": "SetFlag", "target": "sq1_visit_1", "amount": 1 },
-        { "type": "AdvanceQuest", "target": "sq1", "amount": 1 }
+        { "type": "SetFlag", "target": "sq1_visit_1", "amount": 1 }
       ],
       "choices": [
         {

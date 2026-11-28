@@ -7,7 +7,7 @@ entry: start
 - speaker: 老陈
 - portrait: reader_chen
 - expression: excited
-- enter: AddFlagCounter sq5_chats 1, SetFlag sq5_chat_1 1, AdvanceQuest sq5 1
+- enter: AddFlagCounter sq5_chats 1, SetFlag sq5_chat_1 1
 
 小老板，今天的《青山镇报》你翻了没？省城南站扩建动工，连长途班车都早晚加开两班啦！听车站的人说，省城如今马路宽得能并排跑四辆大解放。
 

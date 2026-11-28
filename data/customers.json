@@ -36,7 +36,6 @@
     "roleTitle": "小镇画师",
     "isStoryCharacter": true,
     "portraitKey": "t4",
-    "preferredBuyCategories": ["Collectible"],
     "defaultGreeting": "上午好，今天店里收到木头玩具或者有意思的小物件了吗？"
   },
   {

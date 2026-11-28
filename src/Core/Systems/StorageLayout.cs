@@ -1,3 +1,4 @@
+using System.Globalization;
 using Shopkeeper.Core.Models;
 using Shopkeeper.Core.State;
 
@@ -5,130 +6,482 @@ namespace Shopkeeper.Core.Systems;
 
 public sealed record StorageEntry(string Key, string ItemId, bool IsOffer = false);
 
-/// <summary>Physical layout is saved separately from economic inventory quantities.</summary>
+/// <summary>
+/// Continuous cabinet (6x8) and counter (12x3) placement solver.
+/// Economic inventory quantities remain authoritative on <see cref="GameState"/>.
+/// </summary>
 public sealed class StorageLayout(GameState state, Func<string, ItemDef?> findItem)
 {
     public const int CounterColumns = 12;
     public const int CounterRows = 3;
     public const int CabinetColumns = 6;
     public const int CabinetRowCount = 8;
+
     public List<StorageEntry> Entries { get; } = new();
     public GameState State => state;
     public int CabinetRows => CabinetRowCount;
-    public List<StorageEntry> UnplacedEntries => Entries.Where(e => !state.StoragePlacements.ContainsKey(e.Key)).ToList();
+    public List<StorageEntry> UnplacedEntries =>
+        Entries.Where(e => state.StoragePlacements is null || !state.StoragePlacements.ContainsKey(e.Key)).ToList();
 
     public (int Width, int Height) Footprint(StorageEntry entry, bool rotated)
     {
+        ArgumentNullException.ThrowIfNull(entry);
         var item = findItem(entry.ItemId);
-        int width = Math.Clamp(item?.StorageWidth ?? 1, 1, CabinetColumns);
-        int height = Math.Clamp(item?.StorageHeight ?? 1, 1, CounterRows);
+        int rawW = item?.StorageWidth ?? 1;
+        int rawH = item?.StorageHeight ?? 1;
+        var (width, height) = ItemDef.IsAllowedGridSize(rawW, rawH)
+            ? (rawW, rawH)
+            : (Math.Clamp(rawW, 1, 2), Math.Clamp(rawH, 1, 2));
         return rotated ? (height, width) : (width, height);
     }
 
     public void Sync()
     {
         Entries.Clear();
-        if (state.Phase == GamePhase.CustomerServe &&
-            state.CurrentVisit is { Kind: VisitKind.TradeSellToShop, OfferItemId: not null } visit)
-            Entries.Add(new StorageEntry("offer:" + visit.VisitId, visit.OfferItemId, true));
-        foreach (var (id, quantity) in state.Inventory.OrderBy(p => p.Key))
-            for (int index = 0; index < quantity; index++)
-                Entries.Add(new StorageEntry($"{id}#{index}", id));
-        foreach (string id in state.MemorialIds.Distinct())
-            Entries.Add(new StorageEntry("memorial:" + id, id));
 
-        var old = state.StoragePlacements;
-        state.StoragePlacements = new Dictionary<string, StoragePlacement>(StringComparer.Ordinal);
-        foreach (var entry in Entries)
+        if (state.Phase == GamePhase.CustomerServe &&
+            state.CurrentVisit is { Kind: VisitKind.TradeSellToShop, OfferItemId: { Length: > 0 } offerItemId } visit)
         {
-            if (old.TryGetValue(entry.Key, out var saved) && saved is not null &&
-                CanPlace(entry.Key, saved))
-                state.StoragePlacements[entry.Key] = saved;
-            else
+            Entries.Add(new StorageEntry("offer:" + visit.VisitId, offerItemId, IsOffer: true));
+        }
+
+        var economy = new EconomySystem();
+        var ownedEntries = new List<StorageEntry>();
+
+        foreach (var w in state.WarehouseItems)
+        {
+            if (w is null || string.IsNullOrWhiteSpace(w.ItemId)) continue;
+            if (string.IsNullOrWhiteSpace(w.InstanceId))
             {
-                StoragePlacement? free = entry.IsOffer ? FindSpace(entry, "counter", old) : null;
-                free ??= entry.IsOffer ? new StoragePlacement { Area = "counter" } : FindSpace(entry, "cabinet") ?? FindSpace(entry, "counter");
-                if (free is not null) state.StoragePlacements[entry.Key] = free;
+                w.InstanceId = economy.NextInstanceId(state);
+            }
+            ownedEntries.Add(new StorageEntry(w.InstanceId, w.ItemId));
+        }
+
+        if (state.CounterItem is { ItemId.Length: > 0 } counter)
+        {
+            if (string.IsNullOrWhiteSpace(counter.InstanceId))
+            {
+                counter.InstanceId = economy.NextInstanceId(state);
+            }
+            ownedEntries.Add(new StorageEntry(counter.InstanceId, counter.ItemId));
+        }
+
+        var pendingCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var pendingId in state.PendingDeliveryItemIds)
+        {
+            if (string.IsNullOrWhiteSpace(pendingId)) continue;
+            int idx = pendingCounts.GetValueOrDefault(pendingId);
+            pendingCounts[pendingId] = idx + 1;
+            ownedEntries.Add(new StorageEntry($"pending:{pendingId}#{idx}", pendingId));
+        }
+
+        // Preserve stable per-item instance ordering while sorting deterministically by ItemId.
+        foreach (var group in ownedEntries.GroupBy(e => e.ItemId, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            Entries.AddRange(group);
+        }
+
+        foreach (string id in state.MemorialIds.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.Ordinal))
+        {
+            Entries.Add(new StorageEntry("memorial:" + id, id));
+        }
+
+        var old = new Dictionary<string, StoragePlacement>(StringComparer.Ordinal);
+        if (state.StoragePlacements is not null)
+        {
+            foreach (var (k, v) in state.StoragePlacements)
+            {
+                if (!string.IsNullOrWhiteSpace(k) && v is not null)
+                {
+                    old[k] = v;
+                }
+            }
+        }
+
+        var resolvedSaved = ResolveSavedPlacements(ownedEntries, old);
+        state.StoragePlacements = new Dictionary<string, StoragePlacement>(StringComparer.Ordinal);
+
+        var tradableOwned = Entries.Where(e => !e.IsOffer && !IsMemorialEntry(e)).ToList();
+        var memorialEntries = Entries.Where(e => !e.IsOffer && IsMemorialEntry(e)).ToList();
+        var offerEntries = Entries.Where(e => e.IsOffer).ToList();
+
+        // 1. Restore existing valid placements for tradable owned stock first so new items never steal saved cells.
+        foreach (var entry in tradableOwned)
+        {
+            if (resolvedSaved.TryGetValue(entry.Key, out var saved) && CanPlace(entry.Key, saved))
+            {
+                state.StoragePlacements[entry.Key] = saved;
+            }
+        }
+
+        // 2. Auto-pack newly acquired tradable stock into cabinet first, then counter.
+        foreach (var entry in tradableOwned)
+        {
+            if (state.StoragePlacements.ContainsKey(entry.Key)) continue;
+            var free = FindSpace(entry, "cabinet") ?? FindSpace(entry, "counter");
+            if (free is not null)
+            {
+                state.StoragePlacements[entry.Key] = free;
+            }
+        }
+
+        // 3. Place keepsakes/memorials strictly inside cabinet (never on counter).
+        foreach (var entry in memorialEntries)
+        {
+            if (resolvedSaved.TryGetValue(entry.Key, out var saved) && CanPlace(entry.Key, saved))
+            {
+                state.StoragePlacements[entry.Key] = saved;
+            }
+        }
+        foreach (var entry in memorialEntries)
+        {
+            if (state.StoragePlacements.ContainsKey(entry.Key)) continue;
+            var free = FindSpace(entry, "cabinet");
+            if (free is not null)
+            {
+                state.StoragePlacements[entry.Key] = free;
+            }
+        }
+
+        // 4. Place customer offer strictly on free counter space without evicting owned items.
+        foreach (var entry in offerEntries)
+        {
+            if (resolvedSaved.TryGetValue(entry.Key, out var saved) && CanPlace(entry.Key, saved))
+            {
+                state.StoragePlacements[entry.Key] = saved;
+            }
+            else if (FindSpace(entry, "counter") is { } freeOffer)
+            {
+                state.StoragePlacements[entry.Key] = freeOffer;
             }
         }
     }
 
     public bool CanPlace(string key, StoragePlacement proposed)
     {
-        var entry = Entries.FirstOrDefault(e => e.Key == key);
-        if (entry is null || proposed.Area is not ("counter" or "cabinet") ||
-            (entry.IsOffer && proposed.Area != "counter")) return false;
+        if (string.IsNullOrWhiteSpace(key) || proposed is null)
+        {
+            return false;
+        }
+
+        var entry = Entries.FirstOrDefault(e => string.Equals(e.Key, key, StringComparison.Ordinal));
+        if (entry is null || proposed.Area is not ("counter" or "cabinet"))
+        {
+            return false;
+        }
+
+        if (entry.IsOffer && proposed.Area != "counter")
+        {
+            return false;
+        }
+
+        if (IsMemorialEntry(entry) && proposed.Area != "cabinet")
+        {
+            return false;
+        }
+
         var (width, height) = Footprint(entry, proposed.Rotated);
         int columns = proposed.Area == "counter" ? CounterColumns : CabinetColumns;
         int rows = proposed.Area == "counter" ? CounterRows : CabinetRows;
-        if (proposed.X < 0 || proposed.Y < 0 || proposed.X > columns - width || proposed.Y > rows - height) return false;
+        if (proposed.X < 0 || proposed.Y < 0 || proposed.X > columns - width || proposed.Y > rows - height)
+        {
+            return false;
+        }
+
+        if (state.StoragePlacements is null)
+        {
+            return true;
+        }
+
         foreach (var other in Entries)
         {
-            if (other.Key == key || !state.StoragePlacements.TryGetValue(other.Key, out var p) || p.Area != proposed.Area) continue;
+            if (string.Equals(other.Key, key, StringComparison.Ordinal) ||
+                !state.StoragePlacements.TryGetValue(other.Key, out var p) ||
+                p is null ||
+                !string.Equals(p.Area, proposed.Area, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             var (w, h) = Footprint(other, p.Rotated);
-            if (proposed.X < p.X + w && proposed.X + width > p.X && proposed.Y < p.Y + h && proposed.Y + height > p.Y)
+            if (proposed.X < p.X + w && proposed.X + width > p.X &&
+                proposed.Y < p.Y + h && proposed.Y + height > p.Y)
+            {
                 return false;
+            }
         }
+
         return true;
     }
 
     public bool TryMove(string key, StoragePlacement proposed)
     {
-        if (Entries.Any(e => e.Key == key && e.IsOffer)) return false;
-        if (!CanPlace(key, proposed)) return false;
+        if (string.IsNullOrWhiteSpace(key) || proposed is null)
+        {
+            return false;
+        }
+        if (Entries.Any(e => string.Equals(e.Key, key, StringComparison.Ordinal) && e.IsOffer))
+        {
+            return false;
+        }
+        if (!CanPlace(key, proposed))
+        {
+            return false;
+        }
+
+        state.StoragePlacements ??= new Dictionary<string, StoragePlacement>(StringComparer.Ordinal);
         state.StoragePlacements[key] = proposed.Copy();
         return true;
     }
 
     public StorageEntry? GetMatchingCounterSale(CustomerVisit visit)
     {
-        var counter = Entries.Where(e => state.StoragePlacements.TryGetValue(e.Key, out var p) && p.Area == "counter").ToList();
-        if (counter.Count != 1) return null;
+        if (visit is null ||
+            visit.Kind != VisitKind.TradeBuyFromShop ||
+            string.IsNullOrWhiteSpace(visit.RequestItemId) ||
+            state.StoragePlacements is null)
+        {
+            return null;
+        }
+
+        var counter = Entries
+            .Where(e => !IsMemorialEntry(e) &&
+                        state.StoragePlacements.TryGetValue(e.Key, out var p) &&
+                        p is not null &&
+                        p.Area == "counter")
+            .ToList();
+        if (counter.Count != 1)
+        {
+            return null;
+        }
+
         var entry = counter[0];
         var item = findItem(entry.ItemId);
-        if (entry.IsOffer || entry.Key.StartsWith("memorial:", StringComparison.Ordinal) || item is null || item.IsMemorial ||
-            state.Inventory.GetValueOrDefault(entry.ItemId) <= 0) return null;
-        return visit.Kind switch
+        if (entry.IsOffer ||
+            IsMemorialEntry(entry) ||
+            item is null ||
+            item.IsNonSellableKeepsake ||
+            state.Inventory.GetValueOrDefault(entry.ItemId) <= 0)
         {
-            VisitKind.TradeBuyFromShop when visit.RequestItemId == entry.ItemId => entry,
-            VisitKind.TradeBuyCategoryFromShop when visit.RequestCategory == item.Category => entry,
-            _ => null
-        };
+            return null;
+        }
+
+        return string.Equals(visit.RequestItemId, entry.ItemId, StringComparison.Ordinal)
+            ? entry
+            : null;
     }
 
-    private StoragePlacement? FindSpace(StorageEntry entry, string area, Dictionary<string, StoragePlacement>? obstacles = null)
+    public StoragePlacement? FindSpace(
+        StorageEntry entry,
+        string area,
+        Dictionary<string, StoragePlacement>? obstacles = null)
     {
+        if (entry is null || area is not ("counter" or "cabinet"))
+        {
+            return null;
+        }
+
+        var (unrotatedW, unrotatedH) = Footprint(entry, rotated: false);
+        bool[] orientations = unrotatedW == unrotatedH ? [false] : [false, true];
         int columns = area == "counter" ? CounterColumns : CabinetColumns;
         int rows = area == "counter" ? CounterRows : CabinetRows;
-        for (int y = 0; y < rows; y++)
-        for (int x = 0; x < columns; x++)
+
+        foreach (bool rotated in orientations)
         {
-            var p = new StoragePlacement { Area = area, X = x, Y = y };
-            if (!CanPlace(entry.Key, p)) continue;
-            var (w, h) = Footprint(entry, false);
-            if (obstacles is not null && Entries.Where(e => e.Key != entry.Key).Any(e =>
-                obstacles.TryGetValue(e.Key, out var other) && other is not null && other.Area == area &&
-                x < other.X + Footprint(e, other.Rotated).Width && x + w > other.X &&
-                y < other.Y + Footprint(e, other.Rotated).Height && y + h > other.Y)) continue;
-            return p;
+            var (w, h) = Footprint(entry, rotated);
+            for (int y = 0; y <= rows - h; y++)
+            {
+                for (int x = 0; x <= columns - w; x++)
+                {
+                    var p = new StoragePlacement { Area = area, X = x, Y = y, Rotated = rotated };
+                    if (!CanPlace(entry.Key, p))
+                    {
+                        continue;
+                    }
+
+                    if (obstacles is not null && Entries.Any(e =>
+                        !string.Equals(e.Key, entry.Key, StringComparison.Ordinal) &&
+                        obstacles.TryGetValue(e.Key, out var other) &&
+                        other is not null &&
+                        string.Equals(other.Area, area, StringComparison.Ordinal) &&
+                        x < other.X + Footprint(e, other.Rotated).Width &&
+                        x + w > other.X &&
+                        y < other.Y + Footprint(e, other.Rotated).Height &&
+                        y + h > other.Y))
+                    {
+                        continue;
+                    }
+
+                    return p;
+                }
+            }
         }
+
         return null;
     }
 
     public bool CanReceive(string itemId)
     {
-        var original = state.StoragePlacements;
+        if (string.IsNullOrWhiteSpace(itemId))
+        {
+            return false;
+        }
+
+        var item = findItem(itemId);
+        if (item is not null && item.IsNonSellableKeepsake)
+        {
+            return true;
+        }
+
+        var originalEntries = new List<StorageEntry>(Entries);
+        var originalPlacements = state.StoragePlacements is null
+            ? new Dictionary<string, StoragePlacement>(StringComparer.Ordinal)
+            : state.StoragePlacements
+                .Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && kv.Value is not null)
+                .ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.Ordinal);
+
         try
         {
             Sync();
-            if (UnplacedEntries.Any(e => !e.IsOffer)) return false;
-            if (Entries.Any(e => e.IsOffer && e.ItemId == itemId && state.StoragePlacements.ContainsKey(e.Key))) return true;
+            if (UnplacedEntries.Any(e => !e.IsOffer && !IsMemorialEntry(e)))
+            {
+                return false;
+            }
+            if (Entries.Any(e => e.IsOffer &&
+                                 string.Equals(e.ItemId, itemId, StringComparison.Ordinal) &&
+                                 state.StoragePlacements is not null &&
+                                 state.StoragePlacements.ContainsKey(e.Key)))
+            {
+                return true;
+            }
+
             var candidate = new StorageEntry("capacity-check", itemId);
             Entries.Add(candidate);
-            bool fits = FindSpace(candidate, "cabinet") is not null || FindSpace(candidate, "counter") is not null;
+            bool fits = FindSpace(candidate, "cabinet") is not null ||
+                        FindSpace(candidate, "counter") is not null;
+            if (!fits && state.StoragePlacements is not null)
+            {
+                // Tradable stock takes priority over keepsake display in Sync(), so memorials never lock out capacity.
+                foreach (var mem in Entries.Where(IsMemorialEntry))
+                {
+                    state.StoragePlacements.Remove(mem.Key);
+                }
+                fits = FindSpace(candidate, "cabinet") is not null ||
+                       FindSpace(candidate, "counter") is not null;
+            }
             Entries.Remove(candidate);
             return fits;
         }
-        finally { state.StoragePlacements = original; }
+        finally
+        {
+            Entries.Clear();
+            Entries.AddRange(originalEntries);
+            state.StoragePlacements = originalPlacements;
+        }
+    }
+
+    private bool IsMemorialEntry(StorageEntry entry) =>
+        entry.Key.StartsWith("memorial:", StringComparison.Ordinal) ||
+        (findItem(entry.ItemId)?.IsNonSellableKeepsake ?? false);
+
+    private Dictionary<string, StoragePlacement> ResolveSavedPlacements(
+        List<StorageEntry> ownedEntries,
+        Dictionary<string, StoragePlacement> old)
+    {
+        var resolved = new Dictionary<string, StoragePlacement>(StringComparer.Ordinal);
+        var claimedOldKeys = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var entry in Entries)
+        {
+            if (old.TryGetValue(entry.Key, out var exact) && exact is not null)
+            {
+                resolved[entry.Key] = exact.Copy();
+                claimedOldKeys.Add(entry.Key);
+            }
+        }
+
+        // Migrate unclaimed legacy "${itemId}#${index}" or drained "pending:${itemId}#${index}" placements
+        // onto instance-keyed entries so neither legacy saves nor purchase handoffs lose placement/rotation.
+        foreach (var group in ownedEntries.GroupBy(e => e.ItemId, StringComparer.Ordinal))
+        {
+            var itemId = group.Key;
+            var groupList = group.ToList();
+            var legacyCandidates = FindUnclaimedIndexedKeys(old, claimedOldKeys, itemId);
+            if (legacyCandidates.Count == 0)
+            {
+                continue;
+            }
+
+            for (int ordinal = 0; ordinal < groupList.Count; ordinal++)
+            {
+                var entry = groupList[ordinal];
+                if (resolved.ContainsKey(entry.Key))
+                {
+                    continue;
+                }
+
+                string preferredLegacy = $"{itemId}#{ordinal}";
+                string preferredPending = $"pending:{itemId}#{ordinal}";
+                string? chosenOldKey = null;
+
+                if (!claimedOldKeys.Contains(preferredLegacy) && old.ContainsKey(preferredLegacy))
+                {
+                    chosenOldKey = preferredLegacy;
+                }
+                else if (!claimedOldKeys.Contains(preferredPending) && old.ContainsKey(preferredPending))
+                {
+                    chosenOldKey = preferredPending;
+                }
+                else
+                {
+                    chosenOldKey = legacyCandidates
+                        .FirstOrDefault(c => !claimedOldKeys.Contains(c.Key)).Key;
+                }
+
+                if (chosenOldKey is not null &&
+                    old.TryGetValue(chosenOldKey, out var migrated) &&
+                    migrated is not null)
+                {
+                    resolved[entry.Key] = migrated.Copy();
+                    claimedOldKeys.Add(chosenOldKey);
+                }
+            }
+        }
+
+        return resolved;
+    }
+
+    private static List<(string Key, int Index)> FindUnclaimedIndexedKeys(
+        Dictionary<string, StoragePlacement> old,
+        HashSet<string> claimedOldKeys,
+        string itemId)
+    {
+        var result = new List<(string Key, int Index, int KindOrder)>();
+        string legacyPrefix = itemId + "#";
+        string pendingPrefix = "pending:" + itemId + "#";
+
+        foreach (var key in old.Keys)
+        {
+            if (claimedOldKeys.Contains(key)) continue;
+
+            if (key.StartsWith(legacyPrefix, StringComparison.Ordinal) &&
+                int.TryParse(key.AsSpan(legacyPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out int legacyIdx))
+            {
+                result.Add((key, legacyIdx, 0));
+            }
+            else if (key.StartsWith(pendingPrefix, StringComparison.Ordinal) &&
+                     int.TryParse(key.AsSpan(pendingPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out int pendingIdx))
+            {
+                result.Add((key, pendingIdx, 1));
+            }
+        }
+
+        return result
+            .OrderBy(x => x.KindOrder)
+            .ThenBy(x => x.Index)
+            .ThenBy(x => x.Key, StringComparer.Ordinal)
+            .Select(x => (x.Key, x.Index))
+            .ToList();
     }
 }

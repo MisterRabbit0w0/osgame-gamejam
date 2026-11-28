@@ -779,6 +779,9 @@ public static partial class ShopIcons
             set { _iconVisible = value; RefreshContentMargins(); QueueRedraw(); }
         }
 
+        public float EffectiveLeftMargin =>
+            _iconVisible ? MathF.Max(30f, _basePadH + _iconSize + _iconGap) : _basePadH;
+
         public IconActionButton()
         {
             FocusMode = FocusModeEnum.None;
@@ -870,10 +873,10 @@ public static partial class ShopIcons
 
         private void RefreshContentMargins()
         {
-            float leftMargin = _iconVisible ? _basePadH + _iconSize + _iconGap : _basePadH;
+            float leftMargin = EffectiveLeftMargin;
             foreach (var slot in new[] { "normal", "hover", "pressed", "focus", "disabled" })
             {
-                if (GetThemeStylebox(slot) is StyleBoxFlat sb)
+                if (GetThemeStylebox(slot) is StyleBox sb)
                 {
                     sb.ContentMarginLeft = leftMargin;
                     sb.ContentMarginRight = _basePadH;
@@ -896,7 +899,7 @@ public static partial class ShopIcons
                         ? GetThemeColor("font_hover_color")
                         : GetThemeColor("font_color");
 
-            float leftMargin = _basePadH + _iconSize + _iconGap;
+            float leftMargin = EffectiveLeftMargin;
             float iconX = _basePadH;
 
             if (Alignment == HorizontalAlignment.Center && !string.IsNullOrEmpty(Text))

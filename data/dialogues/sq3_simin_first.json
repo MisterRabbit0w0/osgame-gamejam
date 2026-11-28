@@ -94,8 +94,7 @@
       "expression": "smile",
       "text": "谢谢大哥哥！我之后会再来的。",
       "onEnterActions": [
-        { "type": "SetFlag", "target": "sq3_simin_met", "amount": 1 },
-        { "type": "AdvanceQuest", "target": "sq3", "amount": 1 }
+        { "type": "SetFlag", "target": "sq3_simin_met", "amount": 1 }
       ]
     }
   }

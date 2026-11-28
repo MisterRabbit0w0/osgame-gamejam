@@ -1,4 +1,5 @@
 using Godot;
+using Shopkeeper.Core.Systems;
 
 namespace Shopkeeper.GodotUI;
 
@@ -8,10 +9,17 @@ public static class ShopTheme
 
     public static string ItemTooltip(string itemId, string fallbackName) =>
         ItemTooltipProvider?.Invoke(itemId) ?? fallbackName;
+
     // Geometry tokens: crisp paper & timber edges, never bubbly app-card radii
     public const int RadiusPanel = 4;
     public const int RadiusSmall = 2;
+    public const int TextXs = 12;
     public const int TextSm = 14;
+    public const int TextMd = 16;
+    public const int TextLg = 20;
+    public const int DisplayXl = 24;
+    public const int DisplayXxl = 28;
+
     public static readonly Color GridBoardBg = new("EDE2CE");
     public static readonly Color GridCellEmpty = new("F7F0E1");
     public static readonly Color GridCellBorder = new("CBBB9F");
@@ -21,6 +29,8 @@ public static class ShopTheme
     public static readonly Color DropValidBorder = new(0.36f, 0.82f, 0.48f, 0.95f);
     public static readonly Color DropInvalidFill = new(0.76f, 0.22f, 0.16f, 0.38f);
     public static readonly Color DropInvalidBorder = new(0.95f, 0.36f, 0.28f, 0.95f);
+    public static readonly Color DropSwapFill = new(0.85f, 0.69f, 0.42f, 0.28f);
+    public static readonly Color DropSwapBorder = new("D9B06A");
 
     // Spatial lighting veils over shop illustration
     public static readonly Color MorningVeil = new(0.12f, 0.08f, 0.05f, 0.24f);
@@ -318,7 +328,7 @@ public static class ShopTheme
         var hoverBg = active ? StampRedHover : StageHover;
         var border = active ? StageInkBrass : (hasNotice ? StageRuleStrong : StageRule);
 
-        btn.AddThemeFontOverride("font", active ? FontSemibold : FontRegular);
+        btn.AddThemeFontOverride("font", font ?? (active ? FontSemibold : FontRegular));
         btn.AddThemeFontSizeOverride("font_size", fontSize);
         btn.AddThemeStyleboxOverride("normal", MakeBox(bg, border, RadiusSmall, padH, padV, 1));
         btn.AddThemeStyleboxOverride("hover", MakeBox(hoverBg, StageRuleStrong, RadiusSmall, padH, padV, 1));
@@ -488,9 +498,6 @@ public static class ShopTheme
         int? quantityBadge = null,
         bool onDarkSurface = false)
     {
-        var borderColor = isMemorial
-            ? StageInkBrass
-            : (onDarkSurface ? StageRule : PaperRule);
         int pad = 2;
         int total = iconSize + pad * 2;
 
@@ -603,27 +610,15 @@ public static class ShopTheme
     public static string FormatOutflow(int amount) =>
         amount > 0 ? $"-¥{amount}" : "¥0";
 
-    public static string CompactCommissionReason(string raw)
+    public static string CompactCommissionReason(CommissionUnavailableKind kind) => kind switch
     {
-        if (string.IsNullOrWhiteSpace(raw)) return "不可用";
-        if (raw.Contains("资金不足", StringComparison.Ordinal) || raw.Contains("现金不足", StringComparison.Ordinal))
-        {
-            return "资金不足";
-        }
-        if (raw.Contains("缺少", StringComparison.Ordinal) || raw.Contains("原料", StringComparison.Ordinal))
-        {
-            return "缺原料";
-        }
-        if (raw.Contains("进行中", StringComparison.Ordinal))
-        {
-            return "进行中";
-        }
-        if (raw.Contains("尚未解锁", StringComparison.Ordinal))
-        {
-            return "未解锁";
-        }
-        return raw.Length > 8 ? raw[..8] : raw;
-    }
+        CommissionUnavailableKind.InsufficientCash => "资金不足",
+        CommissionUnavailableKind.MissingMaterial => "缺原料",
+        CommissionUnavailableKind.AlreadyActive => "进行中",
+        CommissionUnavailableKind.Locked => "未解锁",
+        CommissionUnavailableKind.WarehouseFull => "仓库已满",
+        _ => "不可用"
+    };
 
     public static string NormalizeQuotes(string text)
     {

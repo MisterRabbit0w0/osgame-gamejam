@@ -23,6 +23,9 @@ public sealed class GameDataRepository
     public EndingsDef Endings { get; set; } = new();
     public NarrativeTextsDef NarrativeTexts { get; set; } = new();
     public StoryRulesDef StoryRules { get; set; } = new();
+
+    private bool _endingsLoaded;
+    private bool _narrativeTextsLoaded;
     private bool _storyRulesLoaded;
 
     public ItemDef? GetItem(string itemId) => Items.TryGetValue(itemId, out var item) ? item : null;
@@ -33,16 +36,13 @@ public sealed class GameDataRepository
     public ScheduledStoryVisitDef? GetScheduledVisit(string id)
     {
         if (string.IsNullOrWhiteSpace(id)) return null;
-        return ScheduledVisits.FirstOrDefault(v =>
-            string.Equals(v.Id, id, StringComparison.Ordinal) ||
-            v.LegacyIds.Contains(id, StringComparer.Ordinal));
+        return ScheduledVisits.FirstOrDefault(v => string.Equals(v.Id, id, StringComparison.Ordinal));
     }
 
     public MailDef? GetMail(string id)
     {
         if (string.IsNullOrWhiteSpace(id)) return null;
-        if (Mails.TryGetValue(id, out var mail)) return mail;
-        return Mails.Values.FirstOrDefault(m => m.LegacyIds.Contains(id, StringComparer.Ordinal));
+        return Mails.TryGetValue(id, out var mail) ? mail : null;
     }
 
     public DailyPaperDef GetPaperForDay(int day)
@@ -63,9 +63,29 @@ public sealed class GameDataRepository
 
     public static GameDataRepository LoadFromDirectory(string dataDir)
     {
+        if (string.IsNullOrWhiteSpace(dataDir) || !Directory.Exists(dataDir))
+        {
+            throw new DirectoryNotFoundException($"Game data directory not found: '{dataDir}'.");
+        }
+
         var repo = new GameDataRepository();
         repo.ApplyDirectoryOverlay(dataDir);
+        repo.EnsureRequiredTablesLoaded(dataDir);
         return repo;
+    }
+
+    public void EnsureRequiredTablesLoaded(string sourceDescription)
+    {
+        var missing = new List<string>();
+        if (!_storyRulesLoaded) missing.Add("story_rules.json");
+        if (!_endingsLoaded) missing.Add("endings.json");
+        if (!_narrativeTextsLoaded) missing.Add("narrative_texts.json");
+
+        if (missing.Count > 0)
+        {
+            throw new FileNotFoundException(
+                $"Required game data file(s) missing in '{sourceDescription}': {string.Join(", ", missing)}.");
+        }
     }
 
     public void ApplyDirectoryOverlay(string dataDir)
@@ -184,12 +204,20 @@ public sealed class GameDataRepository
 
             case "endings.json":
                 var endings = JsonSerializer.Deserialize<EndingsDef>(json, JsonOptions);
-                if (endings is not null) Endings = endings;
+                if (endings is not null)
+                {
+                    Endings = endings;
+                    _endingsLoaded = true;
+                }
                 break;
 
             case "narrative_texts.json":
                 var texts = JsonSerializer.Deserialize<NarrativeTextsDef>(json, JsonOptions);
-                if (texts is not null) NarrativeTexts = texts;
+                if (texts is not null)
+                {
+                    NarrativeTexts = texts;
+                    _narrativeTextsLoaded = true;
+                }
                 break;
 
             case "story_rules.json":
@@ -209,8 +237,8 @@ public sealed class GameDataRepository
         if (root.ValueKind != JsonValueKind.Object) return;
 
         bool hasArcs = TryGetPropertyIgnoreCase(root, "arcs", out var arcsElem);
-        bool hasRecurring = TryGetPropertyIgnoreCase(root, "recurringVisits", out var recElem);
         bool hasDirectives = TryGetPropertyIgnoreCase(root, "itemDirectives", out var dirElem);
+        bool hasFlagCounterMilestones = TryGetPropertyIgnoreCase(root, "flagCounterMilestones", out var fcmElem);
         bool hasPerspective = TryGetPropertyIgnoreCase(root, "perspectiveMilestones", out var pmElem);
 
         if (!_storyRulesLoaded)
@@ -218,10 +246,10 @@ public sealed class GameDataRepository
             _storyRulesLoaded = true;
             if (hasArcs)
                 StoryRules.Arcs = JsonSerializer.Deserialize<List<StoryArcDef>>(arcsElem.GetRawText(), JsonOptions) ?? new();
-            if (hasRecurring)
-                StoryRules.RecurringVisits = JsonSerializer.Deserialize<List<RecurringTradeVisitDef>>(recElem.GetRawText(), JsonOptions) ?? new();
             if (hasDirectives)
                 StoryRules.ItemDirectives = JsonSerializer.Deserialize<List<StoryItemDirectiveDef>>(dirElem.GetRawText(), JsonOptions) ?? new();
+            if (hasFlagCounterMilestones)
+                StoryRules.FlagCounterMilestones = JsonSerializer.Deserialize<List<FlagCounterMilestoneDef>>(fcmElem.GetRawText(), JsonOptions) ?? new();
             if (hasPerspective)
                 StoryRules.PerspectiveMilestones = JsonSerializer.Deserialize<List<PerspectiveMilestoneDef>>(pmElem.GetRawText(), JsonOptions) ?? new();
             return;
@@ -233,15 +261,15 @@ public sealed class GameDataRepository
             var incoming = JsonSerializer.Deserialize<List<StoryArcDef>>(arcsElem.GetRawText(), JsonOptions) ?? new();
             MergeById(StoryRules.Arcs, incoming, a => a.Id);
         }
-        if (hasRecurring)
-        {
-            var incoming = JsonSerializer.Deserialize<List<RecurringTradeVisitDef>>(recElem.GetRawText(), JsonOptions) ?? new();
-            MergeById(StoryRules.RecurringVisits, incoming, r => r.Id);
-        }
         if (hasDirectives)
         {
             var incoming = JsonSerializer.Deserialize<List<StoryItemDirectiveDef>>(dirElem.GetRawText(), JsonOptions) ?? new();
             MergeById(StoryRules.ItemDirectives, incoming, d => d.Id);
+        }
+        if (hasFlagCounterMilestones)
+        {
+            var incoming = JsonSerializer.Deserialize<List<FlagCounterMilestoneDef>>(fcmElem.GetRawText(), JsonOptions) ?? new();
+            MergeById(StoryRules.FlagCounterMilestones, incoming, m => m.GrantFlag);
         }
         if (hasPerspective)
         {

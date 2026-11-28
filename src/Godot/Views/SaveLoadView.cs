@@ -59,8 +59,10 @@ public partial class SaveLoadView : Control
     private float _flashTimer;
 
     public bool IsOpen => Visible;
-    public SaveLoadMode CurrentMode => _mode;
-    public SaveLoadContext CurrentContext => _context;
+#if DEBUG
+    internal SaveLoadMode CurrentMode => _mode;
+    internal SaveLoadContext CurrentContext => _context;
+#endif
 
     public void Bind(GameSaveService saveService, GameSession session)
     {
@@ -337,7 +339,7 @@ public partial class SaveLoadView : Control
             title.VerticalAlignment = VerticalAlignment.Center;
             corruptRow.AddChild(title);
 
-            var errLbl = ShopTheme.MakeHeading("存档损坏", 14, ShopTheme.DangerInk);
+            var errLbl = ShopTheme.MakeHeading(slot.IsIncompatibleVersion ? "版本不兼容" : "存档损坏", 14, ShopTheme.DangerInk);
             errLbl.VerticalAlignment = VerticalAlignment.Center;
             corruptRow.AddChild(errLbl);
 
@@ -492,7 +494,7 @@ public partial class SaveLoadView : Control
         }
         else if (slot.IsCorrupted)
         {
-            col.AddChild(ShopTheme.MakeHeading("存档损坏", 14, ShopTheme.DangerInk));
+            col.AddChild(ShopTheme.MakeHeading(slot.IsIncompatibleVersion ? "版本不兼容" : "存档损坏", 14, ShopTheme.DangerInk));
         }
         else
         {

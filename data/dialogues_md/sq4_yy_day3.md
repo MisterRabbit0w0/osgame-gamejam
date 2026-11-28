@@ -7,7 +7,7 @@ entry: n59
 - speaker: 杨易
 - portrait: t4
 - expression: nervous
-- enter: SetFlag sq4_stage_3 1, AdvanceQuest sq4 3, ClearFlag sq4_day3_traded
+- enter: SetFlag sq4_stage_3 1, ClearFlag sq4_day3_traded
 - next: n60
 
 ……

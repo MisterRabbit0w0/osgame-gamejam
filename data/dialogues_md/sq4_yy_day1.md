@@ -7,7 +7,7 @@ entry: n02
 - speaker: 杨易
 - portrait: t4
 - expression: smile
-- enter: SetFlag sq4_stage_1 1, AdvanceQuest sq4 1
+- enter: SetFlag sq4_stage_1 1
 - next: n03
 
 上午好

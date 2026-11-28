@@ -57,7 +57,9 @@ public partial class SettingsView : Control
     private float _confirmQuitTimer;
 
     public bool IsOpen => Visible;
-    public SettingsContext CurrentContext => _context;
+#if DEBUG
+    internal SettingsContext CurrentContext => _context;
+#endif
 
     public void Bind(GameSettingsService settingsService)
     {

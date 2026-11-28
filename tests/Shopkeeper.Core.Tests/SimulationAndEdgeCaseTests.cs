@@ -44,7 +44,18 @@ public sealed class SimulationAndEdgeCaseTests
 
     private sealed record SimulationReport(
         int Seed,
-        EndingSummary Summary,
+        int Day,
+        GamePhase Phase,
+        int FinalCash,
+        int SonPerspective,
+        bool Sq1Completed,
+        bool Sq2Completed,
+        bool Sq3Resolved,
+        bool Sq3Helped,
+        int Sq4SalesCount,
+        bool Sq4MilestoneReached,
+        int Sq5ChatCount,
+        EndingPresentation Ending,
         int MinCash,
         int MaxCash,
         int Day5Cash,
@@ -61,11 +72,12 @@ public sealed class SimulationAndEdgeCaseTests
             var report = RunSimulation(seed, PlayStrategy.ProfitFocused);
             reports.Add(report);
 
-            Assert.True(report.Summary.Phase == GamePhase.GoodEnding,
-                $"Seed {seed}: expected GoodEnding, got {report.Summary.Phase} on Day {report.Summary.Day} (Cash=¥{report.Summary.FinalCash}, Min=¥{report.MinCash}, D5=¥{report.Day5Cash})");
-            Assert.Equal(20, report.Summary.Day);
-            Assert.True(report.Summary.FinalCash >= 120,
-                $"Seed {seed}: expected healthy profit >= ¥120, got ¥{report.Summary.FinalCash}");
+            Assert.True(report.Phase == GamePhase.GoodEnding,
+                $"Seed {seed}: expected GoodEnding, got {report.Phase} on Day {report.Day} (Cash=¥{report.FinalCash}, Min=¥{report.MinCash}, D5=¥{report.Day5Cash})");
+            Assert.Equal(20, report.Day);
+            Assert.True(report.FinalCash >= 120,
+                $"Seed {seed}: expected healthy profit >= ¥120, got ¥{report.FinalCash}");
+            Assert.Equal("二十日期满 · 灯火照常", report.Ending.Title);
         }
 
         LogStrategySummary("Strategy A (Profit-focused)", reports);
@@ -80,26 +92,28 @@ public sealed class SimulationAndEdgeCaseTests
             var report = RunSimulation(seed, PlayStrategy.NeighborHelpful);
             reports.Add(report);
 
-            Assert.True(report.Summary.Phase == GamePhase.GoodEnding,
-                $"Seed {seed}: expected GoodEnding, got {report.Summary.Phase} on Day {report.Summary.Day} (Cash=¥{report.Summary.FinalCash}, Min=¥{report.MinCash}, D5=¥{report.Day5Cash})");
-            Assert.Equal(20, report.Summary.Day);
-            Assert.True(report.Summary.FinalCash >= 50,
-                $"Seed {seed}: expected cash >= ¥50 at Day 20, got ¥{report.Summary.FinalCash}");
+            Assert.True(report.Phase == GamePhase.GoodEnding,
+                $"Seed {seed}: expected GoodEnding, got {report.Phase} on Day {report.Day} (Cash=¥{report.FinalCash}, Min=¥{report.MinCash}, D5=¥{report.Day5Cash})");
+            Assert.Equal(20, report.Day);
+            Assert.True(report.FinalCash >= 50,
+                $"Seed {seed}: expected cash >= ¥50 at Day 20, got ¥{report.FinalCash}");
 
             // SideQuest 1: Oldman & son memorials
-            Assert.True(report.Summary.Sq1Completed, $"Seed {seed}: SQ1 not completed");
+            Assert.True(report.Sq1Completed, $"Seed {seed}: SQ1 not completed");
             // SideQuest 2: Craft & deliver working_radio to neighbor Li
-            Assert.True(report.Summary.Sq2Completed, $"Seed {seed}: SQ2 (working_radio) not completed");
+            Assert.True(report.Sq2Completed, $"Seed {seed}: SQ2 (working_radio) not completed");
             // SideQuest 3: stocked candy for Simin and followed through on her visits.
-            Assert.True(report.Summary.Sq3Resolved && report.Summary.Sq3Helped, $"Seed {seed}: SQ3 not helped");
+            Assert.True(report.Sq3Resolved && report.Sq3Helped, $"Seed {seed}: SQ3 not helped");
             // SideQuest 4: Yang Yi toy sales & 7-stage completion
-            Assert.True(report.Summary.Sq4SalesCount >= 3,
-                $"Seed {seed}: SQ4 wooden_toy sales expected >= 3, got {report.Summary.Sq4SalesCount}");
-            Assert.True(report.Summary.Sq4MilestoneReached, $"Seed {seed}: SQ4 milestone/completion not reached");
+            Assert.True(report.Sq4SalesCount >= 3,
+                $"Seed {seed}: SQ4 wooden_toy sales expected >= 3, got {report.Sq4SalesCount}");
+            Assert.True(report.Sq4MilestoneReached, $"Seed {seed}: SQ4 milestone/completion not reached");
             // SideQuest 5: Reader Chen newspaper chats
-            Assert.True(report.Summary.Sq5ChatCount >= 2,
-                $"Seed {seed}: SQ5 newspaper chats expected >= 2, got {report.Summary.Sq5ChatCount}");
-            Assert.Equal(3, report.Summary.SonPerspective);
+            Assert.True(report.Sq5ChatCount >= 2,
+                $"Seed {seed}: SQ5 newspaper chats expected >= 2, got {report.Sq5ChatCount}");
+            Assert.Equal(3, report.SonPerspective);
+            Assert.Equal("二十日期满 · 灯火照常", report.Ending.Title);
+            Assert.Equal(5, report.Ending.Notes.Count);
         }
 
         LogStrategySummary("Strategy B (Neighbor-helpful)", reports);
@@ -112,10 +126,11 @@ public sealed class SimulationAndEdgeCaseTests
         foreach (var seed in TenSeeds.Take(5))
         {
             var report = RunSimulation(seed, PlayStrategy.Passive);
-            Assert.Equal(GamePhase.Bankruptcy, report.Summary.Phase);
-            Assert.True(report.Summary.Day < 20,
-                $"Seed {seed}: passive play should go bankrupt before Day 20, ended Day {report.Summary.Day}");
-            bankruptcyDays.Add(report.Summary.Day);
+            Assert.Equal(GamePhase.Bankruptcy, report.Phase);
+            Assert.True(report.Day < 20,
+                $"Seed {seed}: passive play should go bankrupt before Day 20, ended Day {report.Day}");
+            Assert.Equal("周转中断 · 暂停营业", report.Ending.Title);
+            bankruptcyDays.Add(report.Day);
         }
 
         _output.WriteLine($"Strategy C (Passive): 100% Bankruptcy, days = [{string.Join(", ", bankruptcyDays)}]");
@@ -130,11 +145,11 @@ public sealed class SimulationAndEdgeCaseTests
             var report = RunSimulation(seed, PlayStrategy.CarefulBudget);
             reports.Add(report);
 
-            Assert.True(report.Summary.Phase == GamePhase.GoodEnding,
-                $"Seed {seed}: expected GoodEnding, got {report.Summary.Phase} on Day {report.Summary.Day} (Cash=¥{report.Summary.FinalCash}, Min=¥{report.MinCash}, D5=¥{report.Day5Cash})");
-            Assert.Equal(20, report.Summary.Day);
-            Assert.True(report.Summary.FinalCash >= 40,
-                $"Seed {seed}: careful budget expected cash >= ¥40, got ¥{report.Summary.FinalCash}");
+            Assert.True(report.Phase == GamePhase.GoodEnding,
+                $"Seed {seed}: expected GoodEnding, got {report.Phase} on Day {report.Day} (Cash=¥{report.FinalCash}, Min=¥{report.MinCash}, D5=¥{report.Day5Cash})");
+            Assert.Equal(20, report.Day);
+            Assert.True(report.FinalCash >= 40,
+                $"Seed {seed}: careful budget expected cash >= ¥40, got ¥{report.FinalCash}");
         }
 
         LogStrategySummary("Strategy D (Careful budget)", reports);
@@ -156,16 +171,15 @@ public sealed class SimulationAndEdgeCaseTests
                     session.OpenShopForToday();
                 }
 
-                if (session.State.TodayQueue.Any(v => v.Kind == VisitKind.TradeSellToShop && v.OfferItemId == "broken_radio"))
-                {
-                    firstSeenDay = day;
-                    break;
-                }
-
                 // Keep cash healthy by selling stocked items via 2-step counter flow
                 while (session.State.Phase == GamePhase.CustomerServe)
                 {
                     var visit = session.State.CurrentVisit!;
+                    if (visit.Kind == VisitKind.TradeSellToShop && visit.OfferItemId == "broken_radio")
+                    {
+                        firstSeenDay = day;
+                        break;
+                    }
                     if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
                     {
                         StepDialogue(session, PlayStrategy.Passive);
@@ -177,18 +191,15 @@ public sealed class SimulationAndEdgeCaseTests
                             session.DeclineCurrentTrade();
                         }
                     }
-                    else if (visit.Kind == VisitKind.TradeBuyCategoryFromShop && visit.RequestCategory.HasValue)
-                    {
-                        var items = session.Economy.GetSellableItemsInCategory(session.State, session.Data, visit.RequestCategory.Value);
-                        if (items.Count == 0 || !TryStageAndSellItem(session, items[0].Id))
-                        {
-                            session.DeclineCurrentTrade();
-                        }
-                    }
                     else
                     {
                         session.DeclineCurrentTrade();
                     }
+                }
+
+                if (firstSeenDay.HasValue)
+                {
+                    break;
                 }
 
                 if (session.State.Phase == GamePhase.ClosingSettlement)
@@ -368,7 +379,7 @@ public sealed class SimulationAndEdgeCaseTests
             }
         };
 
-        var notes = new List<string>();
+        var notes = new List<SessionNotification>();
         var active = session.Narrative.StartDialogue("test_take_guard", session.State, session.Data, notes);
         Assert.NotNull(active);
         Assert.False(active!.Choices[0].IsAvailable);
@@ -384,38 +395,24 @@ public sealed class SimulationAndEdgeCaseTests
     public void StoryState_ThresholdFlagsAndCollectorMilestones_WorkCleanly()
     {
         var session = CreateSession(1995);
-        for (int k = 0; k < 3; k++)
+        var notes = new List<SessionNotification>();
+        var toySaleAction = new[]
         {
-            Assert.True(session.Economy.TryAddItemToWarehouse(session.State, session.Data, "comic_book", out _).Success);
-        }
+            new DialogueActionDef { Type = DialogueActionType.AddFlagCounter, Target = "sq4_toy_sales", Amount = 1 }
+        };
 
         for (int i = 1; i <= 3; i++)
         {
-            session.State.TodayQueue = new List<CustomerVisit>
-            {
-                new CustomerVisit
-                {
-                    VisitId = $"test_{i}",
-                    CustomerId = "customer_yangyi",
-                    DisplayName = "杨易",
-                    Kind = VisitKind.TradeBuyCategoryFromShop,
-                    RequestCategory = ItemCategory.Collectible
-                }
-            };
-            session.State.CurrentCustomerIndex = 0;
-            session.State.Phase = GamePhase.CustomerServe;
-
-            var comic = session.State.WarehouseItems.First(w => w.ItemId == "comic_book");
-            Assert.True(session.MoveWarehouseToCounter(comic.InstanceId).Success);
-            Assert.Equal(CounterMatchStatus.Matched, session.CheckCounterForCurrentVisit());
-            var res = session.SellCounterItem();
-            Assert.True(res.Success);
-            Assert.Null(session.State.CounterItem);
+            session.Story.ExecuteActions(toySaleAction, session.State, session.Data, notes);
+            session.Story.EvaluateMilestones(session.State, session.Data, notes);
         }
 
         Assert.Equal(3, session.State.Story.GetFlag("sq4_toy_sales"));
-        Assert.True(session.State.Story.HasFlag("sq4_toy_sales>=3"));
-        Assert.False(session.State.Story.HasFlag("sq4_toy_sales>=5"));
+        Assert.True(session.State.Story.HasFlag("sq4_toy_sales"));
+        Assert.False(session.State.Story.HasFlag("!sq4_toy_sales"));
+        Assert.False(session.State.Story.HasFlag("sq4_toy_sales>=3"));
+        Assert.True(session.Story.EvaluateConditionExpression("sq4_toy_sales>=3", session.State, session.Data));
+        Assert.False(session.Story.EvaluateConditionExpression("sq4_toy_sales>=5", session.State, session.Data));
         Assert.True(session.State.Story.HasFlag("sq4_milestone_3"));
         Assert.True(session.State.Story.NeighborHelpCount >= 1);
     }
@@ -424,7 +421,7 @@ public sealed class SimulationAndEdgeCaseTests
     public void PressAndMail_LockedFutureMailCannotBeReadPrematurely()
     {
         var session = CreateSession(1995);
-        var futureMail = session.Data.Mails.Values.FirstOrDefault(m => m.Day > 1);
+        var futureMail = session.Data.Mails.Values.FirstOrDefault(m => (m.Time.MinDay ?? 1) > 1);
         Assert.NotNull(futureMail);
 
         var res = session.ReadMail(futureMail!.Id);
@@ -475,32 +472,33 @@ public sealed class SimulationAndEdgeCaseTests
             session.ReadTodayPaper();
             session.OpenShopForToday();
 
-            var ordinaryVisits = session.State.TodayQueue
-                .Where(v => v.Kind is VisitKind.TradeBuyFromShop or VisitKind.TradeSellToShop)
-                .ToList();
+            var ordinaryVisits = new List<CustomerVisit>();
+            string? lastRecordedVisitId = null;
 
-            for (int i = 0; i < ordinaryVisits.Count; i++)
-            {
-                var v = ordinaryVisits[i];
-                if (i > 0)
-                {
-                    Assert.NotEqual(ordinaryVisits[i - 1].CustomerId, v.CustomerId);
-                }
-
-                if (v.Kind == VisitKind.TradeSellToShop && v.OfferItemId is not null)
-                {
-                    Assert.Equal(session.Data.Items[v.OfferItemId].BuyPrice, v.FixedPrice);
-                }
-                else if (v.Kind == VisitKind.TradeBuyFromShop && v.RequestItemId is not null)
-                {
-                    Assert.Equal(session.Data.Items[v.RequestItemId].SellPrice, v.FixedPrice);
-                }
-            }
-
-            // Finish day using 2-step counter flow
+            // Finish day using 2-step counter flow while verifying ordinary visit invariants on-demand
             while (session.State.Phase == GamePhase.CustomerServe)
             {
                 var visit = session.State.CurrentVisit!;
+                if (visit.VisitId != lastRecordedVisitId &&
+                    visit.Kind is VisitKind.TradeBuyFromShop or VisitKind.TradeSellToShop)
+                {
+                    lastRecordedVisitId = visit.VisitId;
+                    if (ordinaryVisits.Count > 0)
+                    {
+                        Assert.NotEqual(ordinaryVisits[^1].CustomerId, visit.CustomerId);
+                    }
+
+                    if (visit.Kind == VisitKind.TradeSellToShop && visit.OfferItemId is not null)
+                    {
+                        Assert.Equal(session.Data.Items[visit.OfferItemId].BuyPrice, visit.FixedPrice);
+                    }
+                    else if (visit.Kind == VisitKind.TradeBuyFromShop && visit.RequestItemId is not null)
+                    {
+                        Assert.Equal(session.Data.Items[visit.RequestItemId].SellPrice, visit.FixedPrice);
+                    }
+                    ordinaryVisits.Add(visit);
+                }
+
                 if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
                 {
                     StepDialogue(session, PlayStrategy.ProfitFocused);
@@ -611,15 +609,27 @@ public sealed class SimulationAndEdgeCaseTests
             }
         }
 
+        var salesCount = session.State.Story.GetFlag("sq4_toy_sales");
         return new SimulationReport(
-            seed,
-            session.GetEndingSummary(),
-            minCash,
-            maxCash,
-            day5Cash,
-            day10Cash,
-            day15Cash,
-            day20Cash);
+            Seed: seed,
+            Day: session.State.Day,
+            Phase: session.State.Phase,
+            FinalCash: session.State.Cash,
+            SonPerspective: session.State.Story.SonPerspective,
+            Sq1Completed: session.State.Story.HasFlag("sq1_completed"),
+            Sq2Completed: session.State.Story.HasFlag("sq2_got_radio"),
+            Sq3Resolved: session.State.Story.HasFlag("sq3_simin_ended") || session.State.Story.HasFlag("sq3_essay_received"),
+            Sq3Helped: session.State.Story.HasFlag("sq3_candy_gift"),
+            Sq4SalesCount: salesCount,
+            Sq4MilestoneReached: session.State.Story.HasFlag("sq4_completed") || session.State.Story.HasFlag("sq4_milestone_3") || salesCount >= 3,
+            Sq5ChatCount: session.State.Story.GetFlag("sq5_chats"),
+            Ending: session.BuildEndingPresentation(),
+            MinCash: minCash,
+            MaxCash: maxCash,
+            Day5Cash: day5Cash,
+            Day10Cash: day10Cash,
+            Day15Cash: day15Cash,
+            Day20Cash: day20Cash);
     }
 
     private static void HandleMorningCommissions(GameSession session, PlayStrategy strategy)
@@ -777,23 +787,6 @@ public sealed class SimulationAndEdgeCaseTests
             else if (TryStageAndSellItem(session, visit.RequestItemId))
             {
                 // Sold in two steps via counter
-            }
-            else
-            {
-                session.DeclineCurrentTrade();
-            }
-        }
-        else if (visit.Kind == VisitKind.TradeBuyCategoryFromShop && visit.RequestCategory.HasValue)
-        {
-            var items = session.Economy.GetSellableItemsInCategory(session.State, session.Data, visit.RequestCategory.Value);
-            if (items.Count > 0)
-            {
-                // Sell highest-price collectible first
-                var best = items.OrderByDescending(i => i.SellPrice).First();
-                if (!TryStageAndSellItem(session, best.Id))
-                {
-                    session.DeclineCurrentTrade();
-                }
             }
             else
             {
@@ -1037,9 +1030,9 @@ public sealed class SimulationAndEdgeCaseTests
 
     private void LogStrategySummary(string title, List<SimulationReport> reports)
     {
-        var avgFinal = reports.Average(r => r.Summary.FinalCash);
-        var minFinal = reports.Min(r => r.Summary.FinalCash);
-        var maxFinal = reports.Max(r => r.Summary.FinalCash);
+        var avgFinal = reports.Average(r => r.FinalCash);
+        var minFinal = reports.Min(r => r.FinalCash);
+        var maxFinal = reports.Max(r => r.FinalCash);
         var avgD5 = reports.Average(r => r.Day5Cash);
         var avgD10 = reports.Average(r => r.Day10Cash);
         var avgD15 = reports.Average(r => r.Day15Cash);
@@ -1047,11 +1040,11 @@ public sealed class SimulationAndEdgeCaseTests
 
         _output.WriteLine($"{title} ({reports.Count} seeds):");
         _output.WriteLine($"  Cash curve avg: D5=¥{avgD5:F0}, D10=¥{avgD10:F0}, D15=¥{avgD15:F0}, D20=¥{avgD20:F0} (min=¥{minFinal}, max=¥{maxFinal}, avg=¥{avgFinal:F1})");
-        _output.WriteLine($"  SQ rates: SQ1={reports.Count(r => r.Summary.Sq1Completed)}/{reports.Count}, " +
-                          $"SQ2={reports.Count(r => r.Summary.Sq2Completed)}/{reports.Count}, " +
-                          $"SQ3_helped={reports.Count(r => r.Summary.Sq3Helped)}/{reports.Count}, " +
-                          $"SQ4_avg={reports.Average(r => r.Summary.Sq4SalesCount):F1} (milestone={reports.Count(r => r.Summary.Sq4MilestoneReached)}/{reports.Count}), " +
-                          $"SQ5_avg={reports.Average(r => r.Summary.Sq5ChatCount):F1}");
+        _output.WriteLine($"  SQ rates: SQ1={reports.Count(r => r.Sq1Completed)}/{reports.Count}, " +
+                          $"SQ2={reports.Count(r => r.Sq2Completed)}/{reports.Count}, " +
+                          $"SQ3_helped={reports.Count(r => r.Sq3Helped)}/{reports.Count}, " +
+                          $"SQ4_avg={reports.Average(r => r.Sq4SalesCount):F1} (milestone={reports.Count(r => r.Sq4MilestoneReached)}/{reports.Count}), " +
+                          $"SQ5_avg={reports.Average(r => r.Sq5ChatCount):F1}");
     }
 
     private sealed class TestWarehouseSearchActivity : IAfterHoursActivity

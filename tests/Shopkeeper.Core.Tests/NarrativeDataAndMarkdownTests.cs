@@ -289,10 +289,7 @@ public sealed class NarrativeDataAndMarkdownTests
 
             ### Choices
             - [拿出收藏品并解锁新委托] -> done
-              - requireFlags: met_chen
-              - forbidFlags: blocked_flag
               - requireItem: comic_book
-              - requireCategory: Collectible
               - requireMinCash: 15
               - do: TakePlayerItem comic_book 1, AdjustCash +30, UnlockCommission comm_fix_radio, GiveMemorial memorial_teacup, ClearFlag temp_flag, SetSonPerspective 2, RecordNeighborHelp 1
             - [改天再聊]
@@ -312,10 +309,7 @@ public sealed class NarrativeDataAndMarkdownTests
 
         var c0 = graph.Nodes["branch"].Choices[0];
         Assert.Equal("done", c0.NextNodeId);
-        Assert.Equal(["met_chen"], c0.RequiredFlags);
-        Assert.Equal(["blocked_flag"], c0.ForbiddenFlags);
         Assert.Equal("comic_book", c0.RequireItemId);
-        Assert.Equal(ItemCategory.Collectible, c0.RequireItemCategory);
         Assert.Equal(15, c0.RequireMinCash);
         Assert.Equal(7, c0.Actions.Count);
 
@@ -464,11 +458,22 @@ public sealed class NarrativeDataAndMarkdownTests
             for (int day = 1; day <= 4 && (buyVisit is null || sellVisit is null); day++)
             {
                 session.OpenShopForToday();
-                buyVisit ??= session.State.TodayQueue.FirstOrDefault(v => v.Kind == VisitKind.TradeBuyFromShop);
-                sellVisit ??= session.State.TodayQueue.FirstOrDefault(v => v.Kind == VisitKind.TradeSellToShop);
                 while (session.State.Phase == GamePhase.CustomerServe)
                 {
-                    if (session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
+                    var visit = session.State.CurrentVisit;
+                    if (visit is not null)
+                    {
+                        if (buyVisit is null && visit.Kind == VisitKind.TradeBuyFromShop)
+                        {
+                            buyVisit = visit;
+                        }
+                        if (sellVisit is null && visit.Kind == VisitKind.TradeSellToShop)
+                        {
+                            sellVisit = visit;
+                        }
+                    }
+
+                    if (visit?.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
                     {
                         if (session.ActiveDialogue.Choices.Count > 0)
                         {
@@ -508,26 +513,38 @@ public sealed class NarrativeDataAndMarkdownTests
         }
     }
 
-    [Fact]
-    public void CSharpDefaultMirrors_MatchJsonCopyVerbatim()
+    [Theory]
+    [InlineData("story_rules.json")]
+    [InlineData("endings.json")]
+    [InlineData("narrative_texts.json")]
+    public void LoadFromDirectory_FailsFastWhenRequiredJsonFileIsMissing(string missingFile)
     {
-        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
-        var opts = new JsonSerializerOptions { WriteIndented = false };
+        var sourceDir = LocateDataDir();
+        var tempDir = Path.Combine(Path.GetTempPath(), $"shopkeeper_missing_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
 
-        var defaultEndings = new EndingsDef();
-        Assert.Equal(
-            JsonSerializer.Serialize(repo.Endings, opts),
-            JsonSerializer.Serialize(defaultEndings, opts));
+        try
+        {
+            foreach (var file in GameDataRepository.TableFileNames)
+            {
+                if (string.Equals(file, missingFile, StringComparison.OrdinalIgnoreCase)) continue;
+                var src = Path.Combine(sourceDir, file);
+                if (File.Exists(src))
+                {
+                    File.Copy(src, Path.Combine(tempDir, file));
+                }
+            }
 
-        var defaultTexts = new NarrativeTextsDef();
-        Assert.Equal(
-            JsonSerializer.Serialize(repo.NarrativeTexts, opts),
-            JsonSerializer.Serialize(defaultTexts, opts));
-
-        var defaultStoryRules = new StoryRulesDef();
-        Assert.Equal(
-            JsonSerializer.Serialize(repo.StoryRules.Arcs, opts),
-            JsonSerializer.Serialize(defaultStoryRules.Arcs, opts));
+            var ex = Assert.Throws<FileNotFoundException>(() => GameDataRepository.LoadFromDirectory(tempDir));
+            Assert.Contains(missingFile, ex.Message);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 
     private static void AssertGraphsEqual(DialogueGraphDef expected, DialogueGraphDef actual)

@@ -128,6 +128,6 @@ entry: start
 - speaker: 余思敏
 - portrait: t3
 - expression: smile
-- enter: SetFlag sq3_essay_received 1, RecordNeighborHelp 1, AdvanceQuest sq3 4
+- enter: SetFlag sq3_essay_received 1, RecordNeighborHelp 1
 
 下一次我还会写出更好的作文的！

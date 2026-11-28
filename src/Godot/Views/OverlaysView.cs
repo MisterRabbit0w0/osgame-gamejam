@@ -1,6 +1,5 @@
 using Godot;
 using Shopkeeper.Core;
-using Shopkeeper.Core.Models;
 using Shopkeeper.Core.State;
 
 namespace Shopkeeper.GodotUI.Views;
@@ -20,10 +19,12 @@ public enum OverlayMode
 
 public partial class OverlaysView : Control
 {
+    public event Action? Opened;
+    public event Action? Closed;
+
     private GameSession _session = null!;
     private DialogueHistory? _history;
     private OverlayMode _mode = OverlayMode.None;
-    private string? _openLetterId;
 
     private ColorRect _scrim = null!;
     private PanelContainer _modalCard = null!;
@@ -94,7 +95,9 @@ public partial class OverlaysView : Control
 
         _closeBtn = new Button
         {
+            Name = "OverlayCloseButton",
             Text = "关闭",
+            TooltipText = "关闭",
             CustomMinimumSize = new Vector2(60, 32),
             FocusMode = FocusModeEnum.None
         };
@@ -196,41 +199,31 @@ public partial class OverlaysView : Control
         _mode = mode;
         Visible = mode != OverlayMode.None;
         _scroll.ScrollVertical = 0;
-
-        if (mode == OverlayMode.Newspaper && !_session.State.Story.ReadPaperDays.Contains(_session.State.Day))
+        if (Visible)
         {
-            _session.ReadTodayPaper(notify: false);
+            Opened?.Invoke();
         }
-        else if (mode == OverlayMode.Letters)
-        {
-            _openLetterId = null;
-            var mails = _session.PressAndMail.GetAvailableMails(_session.State, _session.Data);
-            if (mails.Count == 1)
-            {
-                OpenLetter(mails[0]);
-                _closeBtn.GrabFocus();
-                return;
-            }
-        }
-
         Refresh();
-        if (mode is OverlayMode.Newspaper or OverlayMode.Letters)
-        {
-            _closeBtn.GrabFocus();
-        }
     }
 
     public void Close()
     {
         if (_mode == OverlayMode.Settlement) return;
+        if (!Visible && _mode == OverlayMode.None) return;
         _mode = OverlayMode.None;
         Visible = false;
+        Closed?.Invoke();
     }
 
     public void ForceClose()
     {
+        bool wasOpen = Visible || _mode != OverlayMode.None;
         _mode = OverlayMode.None;
         Visible = false;
+        if (wasOpen)
+        {
+            Closed?.Invoke();
+        }
     }
 
     public void Refresh()
@@ -242,7 +235,7 @@ public partial class OverlaysView : Control
         ShopTheme.ClearChildrenImmediate(_staticBox);
         ShopTheme.ClearChildrenImmediate(_footerBox);
 
-        bool isSplitMode = _mode is OverlayMode.PaperAndMail or OverlayMode.Ledger;
+        bool isSplitMode = _mode == OverlayMode.Ledger;
         bool isSettlement = _mode == OverlayMode.Settlement;
         _scroll.Visible = !isSplitMode && !isSettlement;
         _splitHost.Visible = isSplitMode;
@@ -250,8 +243,7 @@ public partial class OverlaysView : Control
         _footerBox.Visible = isSettlement;
 
         bool isAvgDark = _mode == OverlayMode.Backlog;
-        bool isReading = _mode is OverlayMode.Newspaper or OverlayMode.Letters;
-        bool isTabbedWorkbench = _mode is OverlayMode.Inventory or OverlayMode.Commissions or OverlayMode.PaperAndMail or OverlayMode.Ledger;
+        bool isTabbedWorkbench = _mode is OverlayMode.Inventory or OverlayMode.Commissions or OverlayMode.Ledger;
 
         if (isAvgDark)
         {
@@ -276,17 +268,6 @@ public partial class OverlaysView : Control
             ShopTheme.StylePaperButton(_closeBtn, 12, 4, 13);
             _headerRule.Color = ShopTheme.PaperRuleStrong;
         }
-        else if (isReading)
-        {
-            var pageSize = new Vector2(672, _mode == OverlayMode.Letters ? 365 : 285);
-            _modalCard.CustomMinimumSize = pageSize;
-            _modalCard.Size = pageSize;
-            _modalCard.AddThemeStyleboxOverride(
-                "panel",
-                ShopTheme.MakePanelPadding(ShopTheme.PaperBg, ShopTheme.PaperRuleStrong, 28, 20, 26, 28, 1, ShopTheme.RadiusSmall, withShadow: true));
-            ShopTheme.StylePaperButton(_closeBtn, 12, 4, 13);
-            _headerRule.Color = ShopTheme.PaperRuleStrong;
-        }
         else
         {
             _modalCard.CustomMinimumSize = new Vector2(920, 480);
@@ -299,11 +280,11 @@ public partial class OverlaysView : Control
         }
 
         _tabBar.Visible = isTabbedWorkbench;
-        _singleTitleLabel.Visible = !isTabbedWorkbench && _mode != OverlayMode.Newspaper;
-        _headerRule.Visible = _mode != OverlayMode.Newspaper && !isSettlement;
+        _singleTitleLabel.Visible = !isTabbedWorkbench;
+        _headerRule.Visible = !isSettlement;
         _closeBtn.Visible = !isSettlement;
-        _closeBtn.FocusMode = isReading ? FocusModeEnum.All : FocusModeEnum.None;
-        _cashChipLabel.Visible = _mode != OverlayMode.Backlog && !isSettlement && !isReading;
+        _closeBtn.FocusMode = FocusModeEnum.None;
+        _cashChipLabel.Visible = _mode != OverlayMode.Backlog && !isSettlement;
         _cashChipLabel.Text = $"现金  {ShopTheme.FormatMoney(_session.State.Cash)}";
         _cashChipLabel.AddThemeColorOverride("font_color", ShopTheme.Ink);
 
@@ -319,17 +300,6 @@ public partial class OverlaysView : Control
                 break;
             case OverlayMode.Commissions:
                 RenderCommissions();
-                break;
-            case OverlayMode.PaperAndMail:
-                RenderPaperAndMail();
-                break;
-            case OverlayMode.Newspaper:
-                AddNewspaperContents(_contentBox, 24, 18);
-                break;
-            case OverlayMode.Letters:
-                _singleTitleLabel.Text = "来信";
-                _singleTitleLabel.AddThemeColorOverride("font_color", ShopTheme.Ink);
-                RenderLetters();
                 break;
             case OverlayMode.Ledger:
                 RenderLiveLedger();
@@ -352,7 +322,8 @@ public partial class OverlaysView : Control
         ShopTheme.ClearChildrenImmediate(_tabBar);
 
         var st = _session.State;
-        int stockCount = st.Inventory.Values.Sum();
+        var stockSnapshot = st.Inventory;
+        int stockCount = stockSnapshot.Values.Sum();
         int activeComm = st.ActiveCommissions.Count(c => !c.Claimed);
         AddTabButton($"货架 {stockCount}", OverlayMode.Inventory);
         AddTabButton(activeComm > 0 ? $"委托 {activeComm}" : "委托", OverlayMode.Commissions);
@@ -389,14 +360,16 @@ public partial class OverlaysView : Control
     private void RenderInventory()
     {
         var st = _session.State;
-        int totalUnits = st.Inventory.Values.Sum();
+        var stockSnapshot = st.Inventory;
+        int totalUnits = stockSnapshot.Values.Sum();
         int totalSellValue = _session.Economy.GetInventorySellValue(st, _session.Data);
+        var memorials = _session.GetMemorialItems();
 
-        var summaryText = $"货架现存 {totalUnits} 件   ·   转售总估值 ¥{totalSellValue}   ·   店墙留念 {st.MemorialIds.Count} 件";
+        var summaryText = $"货架现存 {totalUnits} 件   ·   转售总估值 ¥{totalSellValue}   ·   留念库 {memorials.Count} 件";
         _contentBox.AddChild(ShopTheme.MakeLabel(summaryText, 13, ShopTheme.InkSecondary));
         _contentBox.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRule, 1));
 
-        if (st.Inventory.Count == 0)
+        if (stockSnapshot.Count == 0)
         {
             var empty = ShopTheme.MakeLabel("当前货架已空。", 15, ShopTheme.InkMuted);
             _contentBox.AddChild(empty);
@@ -412,7 +385,7 @@ public partial class OverlaysView : Control
             grid.AddThemeConstantOverride("v_separation", 0);
             _contentBox.AddChild(grid);
 
-            foreach (var (itemId, qty) in st.Inventory.OrderBy(k => k.Key))
+            foreach (var (itemId, qty) in stockSnapshot.OrderBy(k => k.Key, StringComparer.Ordinal))
             {
                 var def = _session.Data.GetItem(itemId);
                 if (def is null) continue;
@@ -462,16 +435,16 @@ public partial class OverlaysView : Control
                 sellLbl.HorizontalAlignment = HorizontalAlignment.Right;
                 priceCol.AddChild(sellLbl);
 
-                var costLbl = ShopTheme.MakeLabel($"进 ¥{def.BuyPrice} · 利 +{margin}", 12, ShopTheme.InkMuted);
+                var costLbl = ShopTheme.MakeLabel($"进 ¥{def.BuyPrice} · 利 {ShopTheme.FormatSignedMoney(margin)}", 12, ShopTheme.InkMuted);
                 costLbl.HorizontalAlignment = HorizontalAlignment.Right;
                 priceCol.AddChild(costLbl);
             }
         }
 
-        if (st.MemorialIds.Count > 0)
+        if (memorials.Count > 0)
         {
             _contentBox.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
-            _contentBox.AddChild(ShopTheme.MakeHeading("店墙留念", 16, ShopTheme.Ink));
+            _contentBox.AddChild(ShopTheme.MakeHeading("留念库", 16, ShopTheme.Ink));
             _contentBox.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRule, 1));
 
             var memGrid = new GridContainer
@@ -483,9 +456,9 @@ public partial class OverlaysView : Control
             memGrid.AddThemeConstantOverride("v_separation", 0);
             _contentBox.AddChild(memGrid);
 
-            foreach (var mid in st.MemorialIds)
+            foreach (var mem in memorials)
             {
-                var def = _session.Data.GetItem(mid);
+                var def = _session.Data.GetItem(mem.ItemId);
                 if (def is null) continue;
 
                 var cell = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -551,14 +524,18 @@ public partial class OverlaysView : Control
                 var craftsmanLbl = ShopTheme.MakeLabel(recipe?.CraftsmanName ?? "", 13, ShopTheme.InkMuted);
                 hbox.AddChild(craftsmanLbl);
 
-                var dueLbl = ShopTheme.MakeHeading($"第 {c.DueDay} 日交货 · 剩 {remain} 日", 13, ShopTheme.PineInk);
-                hbox.AddChild(dueLbl);
                 if (remain == 0)
                 {
                     var claim = new Button { Text = "领取" };
                     ShopTheme.StyleStageButton(claim, fontSize: 14);
-                    claim.Pressed += () => _session.ClaimCommission(c.InstanceId);
+                    var instanceId = c.InstanceId;
+                    claim.Pressed += () => _session.ClaimCommission(instanceId);
                     hbox.AddChild(claim);
+                }
+                else
+                {
+                    var dueLbl = ShopTheme.MakeHeading($"第 {c.DueDay} 日交货 · 剩 {remain} 日", 13, ShopTheme.PineInk);
+                    hbox.AddChild(dueLbl);
                 }
             }
 
@@ -653,7 +630,7 @@ public partial class OverlaysView : Control
             // Right: Dispatch CTA
             var btn = new Button
             {
-                Text = check.Success ? $"派发  -¥{recipe.Fee}" : ShopTheme.CompactCommissionReason(check.Message),
+                Text = check.Success ? $"派发  -¥{recipe.Fee}" : ShopTheme.CompactCommissionReason(check.UnavailableKind),
                 Disabled = !check.Success,
                 CustomMinimumSize = new Vector2(120, 38),
                 SizeFlagsVertical = SizeFlags.ShrinkCenter
@@ -662,242 +639,6 @@ public partial class OverlaysView : Control
             var id = recipe.Id;
             btn.Pressed += () => _session.StartCommission(id);
             mainRow.AddChild(btn);
-        }
-    }
-
-    private void RenderPaperAndMail()
-    {
-        var st = _session.State;
-        bool alreadyRead = st.Story.ReadPaperDays.Contains(st.Day);
-
-        // Left Column: Pinned Newspaper Sheet (never pushed off-screen by long mail lists)
-        var pv = new VBoxContainer
-        {
-            CustomMinimumSize = new Vector2(384, 0),
-            SizeFlagsHorizontal = SizeFlags.Fill,
-            SizeFlagsVertical = SizeFlags.ExpandFill
-        };
-        pv.AddThemeConstantOverride("separation", 8);
-        _splitHost.AddChild(pv);
-
-        AddNewspaperContents(pv, 18, 15);
-
-        var readPaperBtn = new Button
-        {
-            Text = alreadyRead ? "今日已阅" : "翻阅镇报",
-            Disabled = alreadyRead,
-            CustomMinimumSize = new Vector2(0, 38)
-        };
-        ShopTheme.StyleStampButton(readPaperBtn, 14, 6, 14);
-        readPaperBtn.Pressed += () => _session.ReadTodayPaper();
-        pv.AddChild(readPaperBtn);
-
-        _splitHost.AddChild(new ColorRect
-        {
-            Color = ShopTheme.PaperRule,
-            CustomMinimumSize = new Vector2(1, 0),
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            MouseFilter = MouseFilterEnum.Ignore
-        });
-
-        // Right Column: Independently scrollable Letters pane
-        var mailPane = new VBoxContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill
-        };
-        mailPane.AddThemeConstantOverride("separation", 6);
-        _splitHost.AddChild(mailPane);
-
-        mailPane.AddChild(ShopTheme.MakeHeading("柜台来信", 17, ShopTheme.Ink));
-        mailPane.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRuleStrong, 1));
-
-        var mailScroll = new ScrollContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
-        };
-        mailPane.AddChild(mailScroll);
-
-        var mailPad = new MarginContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        mailPad.AddThemeConstantOverride("margin_right", 10);
-        mailPad.AddThemeConstantOverride("margin_bottom", 8);
-        mailScroll.AddChild(mailPad);
-
-        var mailCol = new VBoxContainer
-        {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        mailCol.AddThemeConstantOverride("separation", 0);
-        mailPad.AddChild(mailCol);
-
-        foreach (var mail in _session.PressAndMail.GetAvailableMails(st, _session.Data))
-        {
-            var mailEntry = new PanelContainer();
-            mailEntry.AddThemeStyleboxOverride(
-                "panel",
-                ShopTheme.MakeBottomBorderBox(Colors.Transparent, ShopTheme.PaperRule, 2, 12, 1));
-            mailCol.AddChild(mailEntry);
-
-            var mv = new VBoxContainer();
-            mv.AddThemeConstantOverride("separation", 6);
-            mailEntry.AddChild(mv);
-
-            AddLetterContents(mv, mail);
-        }
-    }
-
-    private void AddNewspaperContents(VBoxContainer page, int headlineSize, int bodySize)
-    {
-        var paper = _session.PressAndMail.GetTodayPaper(_session.State, _session.Data);
-        page.AddChild(ShopTheme.MakeNewspaperMasthead(paper.SubHeadline));
-
-        var rulesBox = new VBoxContainer();
-        rulesBox.AddThemeConstantOverride("separation", 2);
-        rulesBox.AddChild(ShopTheme.MakeRule(ShopTheme.Ink, 2));
-        rulesBox.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRuleStrong, 1));
-        page.AddChild(rulesBox);
-
-        var headline = ShopTheme.MakeHeading(paper.Headline, headlineSize, ShopTheme.Ink);
-        headline.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        page.AddChild(headline);
-
-        var body = ShopTheme.MakeLabel(paper.Body, bodySize, ShopTheme.InkSecondary);
-        body.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        body.SizeFlagsVertical = SizeFlags.ExpandFill;
-        body.AddThemeConstantOverride("line_spacing", 5);
-        page.AddChild(body);
-    }
-
-    private void RenderLetters()
-    {
-        var st = _session.State;
-        var mails = _session.PressAndMail.GetAvailableMails(st, _session.Data);
-        var selected = mails.FirstOrDefault(mail => mail.Id == _openLetterId);
-
-        if (selected is not null)
-        {
-            _singleTitleLabel.Text = selected.Title;
-            if (mails.Count > 1)
-            {
-                var back = new Button { Text = "全部来信", SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
-                ShopTheme.StylePaperButton(back);
-                back.Pressed += () =>
-                {
-                    _openLetterId = null;
-                    _scroll.ScrollVertical = 0;
-                    Refresh();
-                };
-                _contentBox.AddChild(back);
-            }
-
-            AddLetterContents(_contentBox, selected);
-            return;
-        }
-
-        foreach (var mail in mails.OrderByDescending(IsLetterPending))
-        {
-            string marker = !_session.State.Story.ReadMailIds.Contains(mail.Id) ? "  ·  未阅"
-                : HasUnclaimedAttachment(mail) ? "  ·  附物待领" : "";
-            var button = new Button
-            {
-                Text = $"{mail.Title}  ·  {mail.Sender}{marker}",
-                Alignment = HorizontalAlignment.Left,
-                CustomMinimumSize = new Vector2(0, 42)
-            };
-            ShopTheme.StylePaperButton(button, 12, 6, 15);
-            button.Pressed += () => OpenLetter(mail);
-            _contentBox.AddChild(button);
-        }
-    }
-
-    private bool HasUnclaimedAttachment(MailDef mail) =>
-        !string.IsNullOrWhiteSpace(mail.AttachedItemId) &&
-        !_session.State.Story.ClaimedMailAttachments.Contains(mail.Id);
-
-    private bool IsLetterPending(MailDef mail) =>
-        !_session.State.Story.ReadMailIds.Contains(mail.Id) || HasUnclaimedAttachment(mail);
-
-    private void OpenLetter(MailDef mail)
-    {
-        _openLetterId = mail.Id;
-        _scroll.ScrollVertical = 0;
-        if (!_session.State.Story.ReadMailIds.Contains(mail.Id))
-        {
-            _session.ReadMail(mail.Id, claimAttachment: false);
-        }
-        Refresh();
-    }
-
-    private void AddLetterContents(VBoxContainer mv, MailDef mail)
-    {
-        bool isReading = _mode == OverlayMode.Letters;
-        bool isRead = _session.State.Story.ReadMailIds.Contains(mail.Id);
-        bool hasUnclaimed = HasUnclaimedAttachment(mail);
-
-        var displayDay = _session.PressAndMail.GetMailDisplayDay(_session.State, mail);
-        var senderMeta = ShopTheme.MakeLabel($"第 {displayDay} 日 · {mail.Sender}", 12, ShopTheme.InkMuted);
-        senderMeta.VerticalAlignment = VerticalAlignment.Center;
-        if (isReading)
-        {
-            mv.AddChild(senderMeta);
-        }
-        else
-        {
-            var top = new HBoxContainer();
-            top.AddThemeConstantOverride("separation", 10);
-            mv.AddChild(top);
-
-            var titleLbl = ShopTheme.MakeHeading(mail.Title, 16, ShopTheme.Ink);
-            titleLbl.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            titleLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            top.AddChild(titleLbl);
-            top.AddChild(senderMeta);
-        }
-
-        var bodyLbl = ShopTheme.MakeLabel(mail.Body, isReading ? 17 : 14, ShopTheme.InkSecondary);
-        bodyLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        bodyLbl.AddThemeConstantOverride("line_spacing", isReading ? 8 : 4);
-        mv.AddChild(bodyLbl);
-
-        if (isReading && string.IsNullOrWhiteSpace(mail.AttachedItemId)) return;
-
-        var footer = new HBoxContainer();
-        footer.AddThemeConstantOverride("separation", 10);
-        mv.AddChild(footer);
-
-        if (!string.IsNullOrWhiteSpace(mail.AttachedItemId))
-        {
-            var attachedDef = _session.Data.GetItem(mail.AttachedItemId);
-            var attachedName = attachedDef?.Name ?? mail.AttachedItemId;
-            footer.AddChild(ShopTheme.MakeItemIconWidget(mail.AttachedItemId, attachedName, 26));
-            var attText = hasUnclaimed ? $"随信附物：{attachedName} · 待领" : $"随信附物：{attachedName} · 已收";
-            var attLbl = ShopTheme.MakeLabel(attText, 13, hasUnclaimed ? ShopTheme.StampRed : ShopTheme.InkMuted);
-            attLbl.VerticalAlignment = VerticalAlignment.Center;
-            footer.AddChild(attLbl);
-        }
-
-        footer.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-
-        if (!isRead || hasUnclaimed)
-        {
-            var mailBtn = new Button
-            {
-                Text = hasUnclaimed ? (isReading ? "收下附物" : "拆信收物") : "拆阅",
-                CustomMinimumSize = new Vector2(96, 32)
-            };
-            ShopTheme.StyleStampButton(mailBtn, 12, 4, 13);
-            var mid = mail.Id;
-            mailBtn.Pressed += () => _session.ReadMail(mid);
-            footer.AddChild(mailBtn);
-        }
-        else
-        {
-            footer.AddChild(ShopTheme.MakeLabel("已阅", 12, ShopTheme.InkMuted));
         }
     }
 
@@ -1179,8 +920,10 @@ public partial class OverlaysView : Control
         ShopTheme.FillParent(outline);
         proceedBtn.Pressed += () =>
         {
+            Sfx.Play("paper", -8f);
             _mode = OverlayMode.None;
             Visible = false;
+            Closed?.Invoke();
             _session.ProceedFromSettlement();
         };
         _footerBox.AddChild(proceedBtn);

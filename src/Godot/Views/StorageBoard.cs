@@ -13,8 +13,26 @@ public sealed class StorageInteraction
     public Vector2I GrabCell { get; set; }
     public Func<bool>? IsBlocked { get; set; }
     public Action? LayoutChanged { get; set; }
-    public void Redraw() { foreach (var board in Boards) board.QueueRedraw(); }
-    public void Cancel() { DragKey = null; Redraw(); }
+
+    public void Redraw()
+    {
+        foreach (var board in Boards)
+        {
+            board.QueueRedraw();
+        }
+    }
+
+    public void Cancel()
+    {
+        DragKey = null;
+#if DEBUG
+        foreach (var board in Boards)
+        {
+            board.SimulatedLocalPointer = null;
+        }
+#endif
+        Redraw();
+    }
 }
 
 /// <summary>A continuous timber surface. Grid lines guide placement; they are not separate slots.</summary>
@@ -23,8 +41,56 @@ public partial class StorageBoard : Control
     public string Area { get; set; } = "cabinet";
     public StorageInteraction Interaction { get; set; } = null!;
     public float CellSize { get; set; } = 58;
+    public Func<string, string>? ItemName { get; set; }
+
+#if DEBUG
+    internal Vector2? SimulatedLocalPointer { get; set; }
+
+    internal bool SimulateBeginDragAt(Vector2 localPosition)
+    {
+        foreach (var board in Interaction.Boards)
+        {
+            board.SimulatedLocalPointer = ReferenceEquals(board, this) ? localPosition : null;
+        }
+        var data = _GetDragData(localPosition);
+        return data.VariantType == Variant.Type.String && !string.IsNullOrEmpty(data.AsString());
+    }
+
+    internal void SimulateHoverAt(Vector2 localPosition)
+    {
+        foreach (var board in Interaction.Boards)
+        {
+            board.SimulatedLocalPointer = ReferenceEquals(board, this) ? localPosition : null;
+        }
+        if (Interaction.IsBlocked?.Invoke() == true)
+        {
+            TooltipText = "";
+            return;
+        }
+        if (Interaction.DragKey is null)
+        {
+            var entry = HitTest(localPosition);
+            TooltipText = entry is null ? "" : TooltipFor(entry);
+        }
+        Interaction.Redraw();
+    }
+
+    internal bool SimulateDropAt(Vector2 localPosition)
+    {
+        if (Interaction.DragKey is not { } key) return false;
+        foreach (var board in Interaction.Boards)
+        {
+            board.SimulatedLocalPointer = ReferenceEquals(board, this) ? localPosition : null;
+        }
+        bool placed = _CanDropData(localPosition, key);
+        _DropData(localPosition, key);
+        return placed;
+    }
+#endif
+
     private readonly StyleBoxTexture _wood = WoodSurface.Make(new Color("C9AD88"), 0, 0);
     private static readonly Dictionary<string, Texture2D?> Cutouts = new();
+
     private int Columns => Area == "counter" ? StorageLayout.CounterColumns : StorageLayout.CabinetColumns;
     private int Rows => Area == "counter" ? StorageLayout.CounterRows : Interaction.Layout.CabinetRows;
     public Rect2 GridRect => new(new Vector2(5, 5), new Vector2(Columns, Rows) * CellSize);
@@ -43,6 +109,32 @@ public partial class StorageBoard : Control
         QueueRedraw();
     }
 
+    private bool HasPointerOverBoard()
+    {
+#if DEBUG
+        if (SimulatedLocalPointer is { } sim)
+        {
+            return new Rect2(Vector2.Zero, Size).HasPoint(sim) || GridRect.Grow(5).HasPoint(sim);
+        }
+        if (Interaction.Boards.Any(b => b.SimulatedLocalPointer.HasValue))
+        {
+            return false;
+        }
+#endif
+        return GetGlobalRect().HasPoint(GetGlobalMousePosition());
+    }
+
+    private Vector2 GetEffectiveLocalMousePosition()
+    {
+#if DEBUG
+        if (SimulatedLocalPointer is { } sim)
+        {
+            return sim;
+        }
+#endif
+        return GetLocalMousePosition();
+    }
+
     public override void _Process(double delta)
     {
         if (Interaction.IsBlocked?.Invoke() == true)
@@ -50,18 +142,32 @@ public partial class StorageBoard : Control
             TooltipText = "";
             return;
         }
-        if (Interaction.DragKey is not null) QueueRedraw();
+        if (Interaction.DragKey is not null)
+        {
+            QueueRedraw();
+        }
         else
         {
-            var entry = HitTest(GetLocalMousePosition());
+            var entry = HitTest(GetEffectiveLocalMousePosition());
             TooltipText = entry is null ? "" : TooltipFor(entry);
         }
     }
 
     public override void _Input(InputEvent @event)
     {
+        if (Interaction.IsBlocked?.Invoke() == true) return;
+        if (Interaction.DragKey is null) return;
+
+        if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
+        {
+            Interaction.Cancel();
+            GetViewport().GuiCancelDrag();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         // Only the board under the pointer handles rotation, so two boards cannot rotate twice.
-        if (Interaction.DragKey is null || !GetGlobalRect().HasPoint(GetGlobalMousePosition())) return;
+        if (!HasPointerOverBoard()) return;
         if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.R })
         {
             Interaction.Rotated = !Interaction.Rotated;
@@ -94,14 +200,19 @@ public partial class StorageBoard : Control
 
     public override bool _CanDropData(Vector2 atPosition, Variant data)
     {
-        return Interaction.IsBlocked?.Invoke() != true && Interaction.DragKey is not null &&
-        data.VariantType == Variant.Type.String && data.AsString() == Interaction.DragKey &&
-        Interaction.Layout.CanPlace(Interaction.DragKey, Proposed(atPosition));
+        return Interaction.IsBlocked?.Invoke() != true &&
+               Interaction.DragKey is not null &&
+               data.VariantType == Variant.Type.String &&
+               data.AsString() == Interaction.DragKey &&
+               Interaction.Layout.CanPlace(Interaction.DragKey, Proposed(atPosition));
     }
 
     public override void _DropData(Vector2 atPosition, Variant data)
     {
-        if (_CanDropData(atPosition, data)) Interaction.Layout.TryMove(data.AsString(), Proposed(atPosition));
+        if (_CanDropData(atPosition, data))
+        {
+            Interaction.Layout.TryMove(data.AsString(), Proposed(atPosition));
+        }
         Interaction.Cancel();
         foreach (var board in Interaction.Boards) board.RefreshSize();
         Interaction.LayoutChanged?.Invoke();
@@ -109,7 +220,10 @@ public partial class StorageBoard : Control
 
     public override void _Notification(int what)
     {
-        if (what == NotificationDragEnd && Interaction is not null) Interaction.Cancel();
+        if (what == NotificationDragEnd && Interaction is not null)
+        {
+            Interaction.Cancel();
+        }
     }
 
     public StoragePlacement Proposed(Vector2 atPosition) => new()
@@ -128,16 +242,25 @@ public partial class StorageBoard : Control
         return new Rect2(new Vector2(p.X, p.Y) * CellSize + new Vector2(5, 5), new Vector2(w, h) * CellSize);
     }
 
-    private StorageEntry? HitTest(Vector2 position) => Interaction.Layout.Entries.FirstOrDefault(e =>
-        Interaction.Layout.State.StoragePlacements.TryGetValue(e.Key, out var p) && p.Area == Area && ItemRect(e.Key).HasPoint(position));
+    private StorageEntry? HitTest(Vector2 position)
+    {
+        foreach (var e in Interaction.Layout.Entries)
+        {
+            if (Interaction.Layout.State.StoragePlacements.TryGetValue(e.Key, out var p) &&
+                p.Area == Area &&
+                ItemRect(e.Key).HasPoint(position))
+            {
+                return e;
+            }
+        }
+        return null;
+    }
 
     private string TooltipFor(StorageEntry entry)
     {
         var name = ItemName?.Invoke(entry.ItemId) ?? entry.ItemId;
         return ShopTheme.ItemTooltip(entry.ItemId, name);
     }
-
-    public Func<string, string>? ItemName { get; set; }
 
     public override void _Draw()
     {
@@ -147,9 +270,14 @@ public partial class StorageBoard : Control
         DrawRect(grid, new Color("583B24"), false, 3);
         var gridInk = new Color(0.20f, 0.12f, 0.065f, 0.23f);
         for (int x = 1; x < Columns; x++)
+        {
             DrawLine(grid.Position + new Vector2(x * CellSize, 0), grid.Position + new Vector2(x * CellSize, grid.Size.Y), gridInk, 1);
+        }
         for (int y = 1; y < Rows; y++)
+        {
             DrawLine(grid.Position + new Vector2(0, y * CellSize), grid.Position + new Vector2(grid.Size.X, y * CellSize), gridInk, 1);
+        }
+
         foreach (var entry in Interaction.Layout.Entries)
         {
             if (!Interaction.Layout.State.StoragePlacements.TryGetValue(entry.Key, out var p) || p.Area != Area) continue;
@@ -164,9 +292,10 @@ public partial class StorageBoard : Control
                 DrawCircle(rect.Position + new Vector2(7, 7), 3, new Color("E1BC6E"));
             }
         }
-        if (Interaction.DragKey is { } key && GetGlobalRect().HasPoint(GetGlobalMousePosition()))
+
+        if (Interaction.DragKey is { } key && HasPointerOverBoard())
         {
-            var proposed = Proposed(GetLocalMousePosition());
+            var proposed = Proposed(GetEffectiveLocalMousePosition());
             var entry = Interaction.Layout.Entries.FirstOrDefault(e => e.Key == key);
             if (entry is null) return;
             var (w, h) = Interaction.Layout.Footprint(entry, proposed.Rotated);
@@ -211,8 +340,10 @@ public partial class StorageBoard : Control
             if (color.A > 0.05f && (background.A < 0.05f ||
                 Math.Abs(color.R - background.R) + Math.Abs(color.G - background.G) + Math.Abs(color.B - background.B) > 0.25f)) continue;
             image.SetPixel(p.X, p.Y, Colors.Transparent);
-            queue.Enqueue(p + Vector2I.Left); queue.Enqueue(p + Vector2I.Right);
-            queue.Enqueue(p + Vector2I.Up); queue.Enqueue(p + Vector2I.Down);
+            queue.Enqueue(p + Vector2I.Left);
+            queue.Enqueue(p + Vector2I.Right);
+            queue.Enqueue(p + Vector2I.Up);
+            queue.Enqueue(p + Vector2I.Down);
         }
         var used = image.GetUsedRect();
         if (used.HasArea()) image = image.GetRegion(used);
@@ -224,7 +355,9 @@ public partial class StorageDragPreview : Control
 {
     public StorageBoard Board { get; set; } = null!;
     public StorageEntry Entry { get; set; } = null!;
+
     public override void _Process(double delta) => QueueRedraw();
+
     public override void _Draw()
     {
         var interaction = Board.Interaction;

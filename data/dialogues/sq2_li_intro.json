@@ -9,8 +9,7 @@
       "expression": "tired",
       "text": "唉……小老板，刚下晚班路过，浑身一股机油和酒气，进来坐会儿不碍你做生意吧？",
       "onEnterActions": [
-        { "type": "SetFlag", "target": "sq2_met", "amount": 1 },
-        { "type": "AdvanceQuest", "target": "sq2", "amount": 1 }
+        { "type": "SetFlag", "target": "sq2_met", "amount": 1 }
       ],
       "nextNodeId": "confess"
     },

@@ -31,11 +31,11 @@ public partial class WarehouseGridControl : Control
     private bool _previewValid;
 
     private string? _highlightMatchItemId;
-    private ItemCategory? _highlightMatchCategory;
 
-    public float CellSize => _cellSize;
     public string? SelectedInstanceId => _selectedInstanceId;
-    public string? HoveredInstanceId => _hoveredInstanceId;
+#if DEBUG
+    internal float CellSize => _cellSize;
+#endif
 
     public void Bind(GameSession session, ShopDragController dragController, float cellSize = 54f)
     {
@@ -51,10 +51,9 @@ public partial class WarehouseGridControl : Control
         MouseExited += OnMouseExited;
     }
 
-    public void SetRequestedHighlight(string? itemId, ItemCategory? category)
+    public void SetRequestedHighlight(string? itemId)
     {
         _highlightMatchItemId = itemId;
-        _highlightMatchCategory = category;
         QueueRedraw();
     }
 
@@ -115,13 +114,14 @@ public partial class WarehouseGridControl : Control
             GetItemPixelSize(width, height));
     }
 
-    public Vector2 GetCellCenterGlobal(int x, int y)
+#if DEBUG
+    internal Vector2 GetCellCenterGlobal(int x, int y)
     {
         var localRect = GetItemLocalRect(x, y, 1, 1);
         return GetGlobalRect().Position + localRect.GetCenter();
     }
 
-    public Vector2 GetItemCenterGlobal(string instanceId)
+    internal Vector2 GetItemCenterGlobal(string instanceId)
     {
         if (_session is null) return Vector2.Zero;
         var item = _session.Economy.GetWarehouseItem(_session.State, instanceId);
@@ -129,6 +129,7 @@ public partial class WarehouseGridControl : Control
         var localRect = GetItemLocalRect(item.X, item.Y, item.Width, item.Height);
         return GetGlobalRect().Position + localRect.GetCenter();
     }
+#endif
 
     public bool TryComputeDropCell(
         Vector2 globalMousePos,
@@ -443,14 +444,7 @@ public partial class WarehouseGridControl : Control
     private bool IsRequestedMatch(ItemDef def)
     {
         if (def.IsNonSellableKeepsake) return false;
-        if (!string.IsNullOrWhiteSpace(_highlightMatchItemId))
-        {
-            return string.Equals(def.Id, _highlightMatchItemId, StringComparison.Ordinal);
-        }
-        if (_highlightMatchCategory.HasValue)
-        {
-            return def.Category == _highlightMatchCategory.Value;
-        }
-        return false;
+        return !string.IsNullOrWhiteSpace(_highlightMatchItemId) &&
+               string.Equals(def.Id, _highlightMatchItemId, StringComparison.Ordinal);
     }
 }

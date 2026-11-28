@@ -11,7 +11,6 @@
       "onEnterActions": [
         { "type": "AddFlagCounter", "target": "sq5_chats", "amount": 1 },
         { "type": "SetFlag", "target": "sq5_chat_5", "amount": 1 },
-        { "type": "AdvanceQuest", "target": "sq5", "amount": 5 },
         { "type": "SetSonPerspective", "target": "", "amount": 2 },
         { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
       ],

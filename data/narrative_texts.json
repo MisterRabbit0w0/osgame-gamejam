@@ -21,25 +21,5 @@
       "minPerspective": 3,
       "text": "二十天撑过来了。守着这间铺子、照应左邻右舍，本来就是一家人传下来的本分。"
     }
-  ],
-  "collectorMilestones": [
-    {
-      "requiredSales": 3,
-      "flag": "sq4_milestone_3",
-      "extraFlags": [],
-      "questId": "sq4",
-      "questStage": 0,
-      "neighborHelpBonus": 1,
-      "notification": "杨易收齐了好几件木头玩具，离做出自己心里的那套玩具又近了一步。"
-    },
-    {
-      "requiredSales": 5,
-      "flag": "sq4_milestone_5",
-      "extraFlags": [],
-      "questId": "sq4",
-      "questStage": 0,
-      "neighborHelpBonus": 0,
-      "notification": "杨易收齐了五件心仪的木头玩具，兴奋地说这下她的手工玩具套装总算能添齐最后几处细节。"
-    }
   ]
 }

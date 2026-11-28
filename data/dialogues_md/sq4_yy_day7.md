@@ -7,7 +7,7 @@ entry: n192
 - speaker: 杨易
 - portrait: t4
 - expression: smile
-- enter: SetFlag sq4_stage_7 1, SetFlag sq4_completed 1, AdvanceQuest sq4 7, RecordNeighborHelp 1, SetSonPerspective 2
+- enter: SetFlag sq4_stage_7 1, SetFlag sq4_completed 1, RecordNeighborHelp 1, SetSonPerspective 2
 - next: n193
 
 傍晚好！赶在你打烊前再进来坐会儿。

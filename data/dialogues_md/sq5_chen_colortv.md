@@ -7,7 +7,7 @@ entry: start
 - speaker: 老陈
 - portrait: reader_chen
 - expression: excited
-- enter: AddFlagCounter sq5_chats 1, SetFlag sq5_chat_4 1, AdvanceQuest sq5 4
+- enter: AddFlagCounter sq5_chats 1, SetFlag sq5_chat_4 1
 - next: sigh
 
 小老板，今日头条看见没？县百货大楼运来第一批二十一寸大彩电，橱窗外头围了三层人！我托张叔捎口信问了，说里头放的高楼大厦和足球赛，颜色鲜亮得像真的一样。

@@ -17,7 +17,6 @@
             { "type": "TakePlayerItem", "target": "working_radio", "amount": 1 },
             { "type": "AdjustCash", "target": "", "amount": 95 },
             { "type": "SetFlag", "target": "sq2_got_radio", "amount": 1 },
-            { "type": "AdvanceQuest", "target": "sq2", "amount": 2 },
             { "type": "RecordNeighborHelp", "target": "", "amount": 2 }
           ]
         },

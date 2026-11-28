@@ -10,7 +10,6 @@
       "text": "小老板，你看我今儿气色是不是换了个人？胡子刮干净了，眼里也没红血丝啦！",
       "onEnterActions": [
         { "type": "SetFlag", "target": "sq2_epilogue_seen", "amount": 1 },
-        { "type": "AdvanceQuest", "target": "sq2", "amount": 3 },
         { "type": "GivePlayerItem", "target": "malted_milk", "amount": 1 },
         { "type": "SetSonPerspective", "target": "", "amount": 2 }
       ],

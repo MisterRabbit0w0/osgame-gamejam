@@ -10,8 +10,7 @@
       "text": "不得了咯小老板！你读今天镇报了吗？邮电所把老摇把电话换成了程控直拨，手指头按几个数，两秒钟就能跟千里外的广州、北京搭上话！",
       "onEnterActions": [
         { "type": "AddFlagCounter", "target": "sq5_chats", "amount": 1 },
-        { "type": "SetFlag", "target": "sq5_chat_3", "amount": 1 },
-        { "type": "AdvanceQuest", "target": "sq5", "amount": 3 }
+        { "type": "SetFlag", "target": "sq5_chat_3", "amount": 1 }
       ],
       "nextNodeId": "marvel"
     },

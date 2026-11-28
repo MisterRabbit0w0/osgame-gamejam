@@ -9,8 +9,7 @@
       "expression": "nervous",
       "text": "今天你看起来比上次累一些？",
       "onEnterActions": [
-        { "type": "SetFlag", "target": "sq4_stage_4", "amount": 1 },
-        { "type": "AdvanceQuest", "target": "sq4", "amount": 4 }
+        { "type": "SetFlag", "target": "sq4_stage_4", "amount": 1 }
       ],
       "nextNodeId": "n109"
     },

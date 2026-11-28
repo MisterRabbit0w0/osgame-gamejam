@@ -7,7 +7,7 @@ entry: n131
 - speaker: 杨易
 - portrait: t4
 - expression: smile
-- enter: SetFlag sq4_stage_5 1, AdvanceQuest sq4 5
+- enter: SetFlag sq4_stage_5 1
 - next: n132
 
 嗯哼哼~

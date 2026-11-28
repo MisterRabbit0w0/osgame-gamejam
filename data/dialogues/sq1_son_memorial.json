@@ -28,7 +28,6 @@
         { "type": "GiveMemorial", "target": "memorial_pocket_watch", "amount": 1 },
         { "type": "GiveMemorial", "target": "memorial_teacup", "amount": 1 },
         { "type": "SetFlag", "target": "sq1_completed", "amount": 1 },
-        { "type": "AdvanceQuest", "target": "sq1", "amount": 2 },
         { "type": "SetSonPerspective", "target": "", "amount": 2 }
       ],
       "choices": [

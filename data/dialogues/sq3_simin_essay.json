@@ -133,8 +133,7 @@
       "text": "下一次我还会写出更好的作文的！",
       "onEnterActions": [
         { "type": "SetFlag", "target": "sq3_essay_received", "amount": 1 },
-        { "type": "RecordNeighborHelp", "target": "", "amount": 1 },
-        { "type": "AdvanceQuest", "target": "sq3", "amount": 4 }
+        { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
       ]
     }
   }

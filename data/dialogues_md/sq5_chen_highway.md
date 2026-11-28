@@ -7,7 +7,7 @@ entry: start
 - speaker: 老陈
 - portrait: reader_chen
 - expression: warm
-- enter: AddFlagCounter sq5_chats 1, SetFlag sq5_chat_5 1, AdvanceQuest sq5 5, SetSonPerspective 2, RecordNeighborHelp 1
+- enter: AddFlagCounter sq5_chats 1, SetFlag sq5_chat_5 1, SetSonPerspective 2, RecordNeighborHelp 1
 - next: epiphany
 
 阿林，今天报纸上说省道改建的二级柏油路快修到青山镇南口了。刚才我在巷口都听见压路机的动静了。

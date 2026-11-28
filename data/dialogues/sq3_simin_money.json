@@ -256,8 +256,7 @@
       "expression": "smile",
       "text": "知道了……再见啦！",
       "onEnterActions": [
-        { "type": "SetFlag", "target": "sq3_candy_gift", "amount": 1 },
-        { "type": "AdvanceQuest", "target": "sq3", "amount": 2 }
+        { "type": "SetFlag", "target": "sq3_candy_gift", "amount": 1 }
       ]
     }
   }

@@ -7,7 +7,7 @@ entry: n108
 - speaker: 杨易
 - portrait: t4
 - expression: nervous
-- enter: SetFlag sq4_stage_4 1, AdvanceQuest sq4 4
+- enter: SetFlag sq4_stage_4 1
 - next: n109
 
 今天你看起来比上次累一些？

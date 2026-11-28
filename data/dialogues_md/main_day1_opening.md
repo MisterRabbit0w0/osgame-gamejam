@@ -21,9 +21,7 @@ entry: start
 
 ### Choices
 - [“王婶放心，我照老价钱做买卖，先把账本和周转资金稳住。”] -> reply_pragmatic
-  - do: SetStoryVar main_opening_stance pragmatic
 - [“固定价利润实在太薄……不过既然答应了爸，我会守满这二十天。”] -> reply_skeptic
-  - do: SetStoryVar main_opening_stance skeptic
 
 ## reply_pragmatic
 - speaker: 王婶

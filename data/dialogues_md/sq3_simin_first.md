@@ -89,6 +89,6 @@ entry: start
 - speaker: 小女孩
 - portrait: t3
 - expression: smile
-- enter: SetFlag sq3_simin_met 1, AdvanceQuest sq3 1
+- enter: SetFlag sq3_simin_met 1
 
 谢谢大哥哥！我之后会再来的。

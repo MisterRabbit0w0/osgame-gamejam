@@ -7,7 +7,7 @@ entry: start
 - speaker: 老李
 - portrait: neighbor_li_recovered
 - expression: smile
-- enter: SetFlag sq2_epilogue_seen 1, AdvanceQuest sq2 3, GivePlayerItem malted_milk 1, SetSonPerspective 2
+- enter: SetFlag sq2_epilogue_seen 1, GivePlayerItem malted_milk 1, SetSonPerspective 2
 - next: story
 
 小老板，你看我今儿气色是不是换了个人？胡子刮干净了，眼里也没红血丝啦！

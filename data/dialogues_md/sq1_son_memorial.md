@@ -23,7 +23,7 @@ entry: start
 - speaker: 周大哥
 - portrait: oldman_son
 - expression: warm
-- enter: GiveMemorial memorial_pocket_watch, GiveMemorial memorial_teacup, SetFlag sq1_completed 1, AdvanceQuest sq1 2, SetSonPerspective 2
+- enter: GiveMemorial memorial_pocket_watch, GiveMemorial memorial_teacup, SetFlag sq1_completed 1, SetSonPerspective 2
 
 这是父亲临走前特意交代我送来的，一只随身戴了一辈子的黄铜怀表，还有常在你店里用的青花小杯。他说不想锁进冷柜子里，摆在你们柜台后头，就像他还隔日坐着陪街坊喝茶一样。
 

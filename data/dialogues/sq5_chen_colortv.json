@@ -10,8 +10,7 @@
       "text": "小老板，今日头条看见没？县百货大楼运来第一批二十一寸大彩电，橱窗外头围了三层人！我托张叔捎口信问了，说里头放的高楼大厦和足球赛，颜色鲜亮得像真的一样。",
       "onEnterActions": [
         { "type": "AddFlagCounter", "target": "sq5_chats", "amount": 1 },
-        { "type": "SetFlag", "target": "sq5_chat_4", "amount": 1 },
-        { "type": "AdvanceQuest", "target": "sq5", "amount": 4 }
+        { "type": "SetFlag", "target": "sq5_chat_4", "amount": 1 }
       ],
       "nextNodeId": "sigh"
     },

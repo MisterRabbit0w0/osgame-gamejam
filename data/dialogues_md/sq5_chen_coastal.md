@@ -7,7 +7,7 @@ entry: start
 - speaker: 老陈
 - portrait: reader_chen
 - expression: excited
-- enter: AddFlagCounter sq5_chats 1, SetFlag sq5_chat_2 1, AdvanceQuest sq5 2
+- enter: AddFlagCounter sq5_chats 1, SetFlag sq5_chat_2 1
 - next: yearning
 
 阿林，你瞧车站墙上贴的招工简章了吗？今儿报纸也登了！南方沿海的电子厂包住楼房、晚上厂区亮着霓虹灯，据说走几步就能看见大海呢。

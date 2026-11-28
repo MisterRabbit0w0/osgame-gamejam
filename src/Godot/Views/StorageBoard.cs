@@ -193,7 +193,10 @@ public partial class StorageBoard : Control
         Interaction.GrabCell = new Vector2I(
             Mathf.FloorToInt((atPosition.X - 5) / CellSize) - p.X,
             Mathf.FloorToInt((atPosition.Y - 5) / CellSize) - p.Y);
-        SetDragPreview(new StorageDragPreview { Board = this, Entry = entry, MouseFilter = MouseFilterEnum.Ignore });
+        if (IsInsideTree() && GetViewport().GuiIsDragging())
+        {
+            SetDragPreview(new StorageDragPreview { Board = this, Entry = entry, MouseFilter = MouseFilterEnum.Ignore });
+        }
         Interaction.Redraw();
         return entry.Key;
     }

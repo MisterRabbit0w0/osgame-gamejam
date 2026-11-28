@@ -108,12 +108,11 @@ public sealed class SimulationAndEdgeCaseTests
             Assert.True(report.Sq4SalesCount >= 3,
                 $"Seed {seed}: SQ4 wooden_toy sales expected >= 3, got {report.Sq4SalesCount}");
             Assert.True(report.Sq4MilestoneReached, $"Seed {seed}: SQ4 milestone/completion not reached");
-            // SideQuest 5: Reader Chen newspaper chats
-            Assert.True(report.Sq5ChatCount >= 2,
-                $"Seed {seed}: SQ5 newspaper chats expected >= 2, got {report.Sq5ChatCount}");
+            // SideQuest 5 is temporarily disabled along with newspapers & mailbox
+            Assert.Equal(0, report.Sq5ChatCount);
             Assert.Equal(3, report.SonPerspective);
             Assert.Equal("二十日期满 · 灯火照常", report.Ending.Title);
-            Assert.Equal(5, report.Ending.Notes.Count);
+            Assert.Equal(4, report.Ending.Notes.Count);
         }
 
         LogStrategySummary("Strategy B (Neighbor-helpful)", reports);
@@ -217,8 +216,8 @@ public sealed class SimulationAndEdgeCaseTests
     public void Commission_TwoDayLeadTime_DeliversWorkingRadioAndSetsFlagOnDueDay()
     {
         var session = CreateSession(1995);
+        Assert.Equal(1, session.Economy.GetItemCount(session.State, "radio_parts"));
         Assert.True(session.Economy.TryAddItemToWarehouse(session.State, session.Data, "broken_radio", out _).Success);
-        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, session.Data, "radio_parts", out _).Success);
         var cashBefore = session.State.Cash;
 
         var startRes = session.StartCommission("comm_fix_radio");
@@ -244,32 +243,22 @@ public sealed class SimulationAndEdgeCaseTests
     public void MidDaySaveLoad_DuringStoryDialogue_DoesNotReExecuteOnEnterActions()
     {
         var session = CreateSession(1995);
-        session.ReadTodayPaper(); // Unlocks outside_world -> Reader Chen visits on Day 1
+        var openingStart = session.Data.Dialogues["main_day1_opening"].Nodes["start"];
+        openingStart.OnEnterActions.Add(new DialogueActionDef
+        {
+            Type = DialogueActionType.AddFlagCounter,
+            Target = "opening_enter_count",
+            Amount = 1
+        });
         session.OpenShopForToday();
 
-        // Advance until we hit Reader Chen's dialogue (whose start node has OnEnter AddFlagCounter sq5_chats +1)
-        int guard = 0;
-        while (session.State.Phase == GamePhase.CustomerServe &&
-               session.State.CurrentVisit?.CustomerId != "customer_reader_chen" &&
-               guard++ < 100)
-        {
-            if (session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
-            {
-                StepDialogue(session, PlayStrategy.Passive);
-            }
-            else
-            {
-                session.DeclineCurrentTrade();
-            }
-        }
-
-        Assert.Equal("customer_reader_chen", session.State.CurrentVisit?.CustomerId);
+        Assert.Equal("town_aunt_wang", session.State.CurrentVisit?.CustomerId);
         Assert.NotNull(session.ActiveDialogue);
         var dialogueId = session.ActiveDialogue!.Graph.Id;
         var nodeId = session.ActiveDialogue.CurrentNode.Id;
-        var chatsBeforeSave = session.State.Story.GetFlag("sq5_chats");
+        var countBeforeSave = session.State.Story.GetFlag("opening_enter_count");
         var cashBeforeSave = session.State.Cash;
-        Assert.True(chatsBeforeSave >= 1);
+        Assert.Equal(1, countBeforeSave);
 
         // Save mid-dialogue and restore into a brand new GameSession
         var json = SaveManager.Serialize(session.State);
@@ -283,7 +272,7 @@ public sealed class SimulationAndEdgeCaseTests
         Assert.NotNull(loadedSession.ActiveDialogue);
         Assert.Equal(dialogueId, loadedSession.ActiveDialogue!.Graph.Id);
         Assert.Equal(nodeId, loadedSession.ActiveDialogue.CurrentNode.Id);
-        Assert.Equal(chatsBeforeSave, loadedSession.State.Story.GetFlag("sq5_chats"));
+        Assert.Equal(countBeforeSave, loadedSession.State.Story.GetFlag("opening_enter_count"));
         Assert.Equal(cashBeforeSave, loadedSession.State.Cash);
 
         // Completing the dialogue after reload still resolves cleanly without double-counting
@@ -300,7 +289,7 @@ public sealed class SimulationAndEdgeCaseTests
                 loadedSession.AdvanceDialogue();
             }
         }
-        Assert.Equal(chatsBeforeSave, loadedSession.State.Story.GetFlag("sq5_chats"));
+        Assert.Equal(countBeforeSave, loadedSession.State.Story.GetFlag("opening_enter_count"));
     }
 
     [Fact]

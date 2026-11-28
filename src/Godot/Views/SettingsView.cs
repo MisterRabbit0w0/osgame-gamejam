@@ -575,6 +575,7 @@ public partial class SettingsView : Control
         slider.AddThemeStyleboxOverride("grabber_area_highlight", fill);
         slider.AddThemeIconOverride("grabber", PaperGrabber());
         slider.AddThemeIconOverride("grabber_highlight", PaperGrabber());
+        slider.AddThemeIconOverride("grabber_disabled", PaperGrabber());
         slider.ValueChanged += value => onChanged((int)Math.Round(value));
         row.AddChild(slider);
 

@@ -34,16 +34,19 @@ public partial class TitleView : Control
     private int _previousSelection;
     private bool _deleteArmed;
     private bool _lookingAtBookmarks;
+
     public bool IsStarting { get; private set; }
 
     public override void _Ready()
     {
         ShopTheme.FillParent(this);
         ClipContents = true;
+
         _stage = AddGroup(this);
         _world = AddGroup(_stage);
         _world.TextureFilter = TextureFilterEnum.Nearest;
-        _desk = AddArt(_world, GD.Load<Texture2D>(Art + "desk.png"), Vector2.Zero);
+
+        _desk = AddArt(_world, AssetCatalog.LoadTexture(Art + "desk.png"), Vector2.Zero);
         _desk.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
         _desk.StretchMode = TextureRect.StretchModeEnum.Tile;
         _desk.TextureRepeat = TextureRepeatEnum.Mirror;
@@ -51,9 +54,10 @@ public partial class TitleView : Control
         for (int i = 0; i < _slots.Length; i++)
         {
             Vector2 position = RibbonPosition(i);
-            _ribbons[i] = AddArt(_world, GD.Load<Texture2D>($"{Art}bookmark_{i + 1}.png"), position);
+            _ribbons[i] = AddArt(_world, AssetCatalog.LoadTexture($"{Art}bookmark_{i + 1}.png"), position);
         }
-        _closedBook = AddArt(_world, GD.Load<Texture2D>(Art + "book_body.png"), BookPosition);
+
+        _closedBook = AddArt(_world, AssetCatalog.LoadTexture(Art + "book_body.png"), BookPosition);
         _flip = AddArt(_world, null, BookPosition - new Vector2(183, 52));
         _flip.Hide();
 
@@ -89,6 +93,7 @@ public partial class TitleView : Control
         _fade = new ColorRect { Color = new Color(0, 0, 0, 0), MouseFilter = MouseFilterEnum.Ignore };
         AddChild(_fade);
         ShopTheme.FillParent(_fade);
+
         Resized += LayoutStage;
         ResetBook();
         LayoutStage();
@@ -156,6 +161,7 @@ public partial class TitleView : Control
     private void ShowBookmarks(bool show)
     {
         if (IsStarting) return;
+        Sfx.Play("paper", -8f);
         if (show) _previousSelection = _selected;
         ResetDeleteButton();
         _lookingAtBookmarks = show;
@@ -219,18 +225,23 @@ public partial class TitleView : Control
         if (IsStarting || _slots[_selected] is { IsCorrupted: true }) return;
         int index = _selected;
         IsStarting = true;
+        Sfx.Play("paper", -6f);
         _fade.MouseFilter = MouseFilterEnum.Stop;
         _cover.Hide();
         _closeup.Hide();
         _motion?.Kill();
 
-        var atlas = new AtlasTexture
-        {
-            Atlas = GD.Load<Texture2D>($"{Art}book_flip_{index + 1}.png"),
-            Region = new Rect2(0, 0, 399, 328),
-            FilterClip = true
-        };
+        var flipTex = AssetCatalog.LoadTexture($"{Art}book_flip_{index + 1}.png");
+        AtlasTexture? atlas = flipTex is not null
+            ? new AtlasTexture
+            {
+                Atlas = flipTex,
+                Region = new Rect2(0, 0, 399, 328),
+                FilterClip = true
+            }
+            : null;
         _flip.Texture = atlas;
+
         // Use the live cover and ribbons for frame zero, including any remaining hover motion.
         for (int i = 0; i < _ribbons.Length; i++) MoveRibbon(i, false, 0.76 / 11);
 
@@ -248,7 +259,7 @@ public partial class TitleView : Control
         _motion.Parallel().TweenMethod(Callable.From((float progress) =>
         {
             int frame = Mathf.FloorToInt(progress);
-            if (frame == 0) return;
+            if (frame == 0 || atlas is null) return;
             atlas.Region = new Rect2(frame * 399, 0, 399, 328);
             if (_flip.Visible) return;
             _flip.Show();
@@ -292,8 +303,15 @@ public partial class TitleView : Control
 
     private void ExtendDesk()
     {
+        if (_desk?.Texture is null || _stage is null || _world is null ||
+            _zoom <= 0f || _stage.Scale.X <= 0f || _stage.Scale.Y <= 0f)
+        {
+            return;
+        }
+
         // Start on a whole mirrored repeat so the grain stays anchored as the camera moves.
         Vector2 period = _desk.Texture.GetSize() * 2;
+        if (period.X <= 0f || period.Y <= 0f) return;
         Vector2 topLeft = (-_stage.Position / _stage.Scale - _world.Position) / _zoom;
         Vector2 bottomRight = topLeft + Size / _stage.Scale / _zoom;
         _desk.Position = (topLeft / period).Floor() * period;
@@ -320,7 +338,10 @@ public partial class TitleView : Control
     {
         var button = new Button
         {
-            Name = name, Text = text, Position = bounds.Position, Size = bounds.Size * TextScale,
+            Name = name,
+            Text = text,
+            Position = bounds.Position,
+            Size = bounds.Size * TextScale,
             Scale = Vector2.One / TextScale,
             TextureFilter = TextureFilterEnum.Linear,
             MouseDefaultCursorShape = CursorShape.PointingHand

@@ -325,6 +325,11 @@ public partial class GameRoot : Control
             case GamePhase.MorningBriefing:
             case GamePhase.CustomerServe:
             {
+                if (_overlaysView.CurrentMode == OverlayMode.Settlement)
+                {
+                    _overlaysView.ForceClose();
+                    _shopView.SetActiveOverlay(OverlayMode.None);
+                }
                 bool becameVisible = !_shopView.Visible;
                 _titleView.Visible = false;
                 _endingView.Visible = false;

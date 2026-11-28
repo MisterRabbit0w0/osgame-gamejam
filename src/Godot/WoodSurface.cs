@@ -1,4 +1,5 @@
 using Godot;
+using Shopkeeper.GodotUI.Views;
 
 namespace Shopkeeper.GodotUI;
 
@@ -7,7 +8,10 @@ public static class WoodSurface
 {
     private static Texture2D? _texture;
 
-    public static StyleBoxTexture Make(Color tint, int horizontal = 12, int vertical = 8)
+    public static StyleBoxTexture Make(Color tint, int horizontal = 12, int vertical = 8) =>
+        MakeMargins(tint, horizontal, horizontal, vertical, vertical);
+
+    public static StyleBoxTexture MakeMargins(Color tint, float left, float right, float top, float bottom)
     {
         if (_texture is null)
         {
@@ -56,22 +60,42 @@ public static class WoodSurface
         }
         return new StyleBoxTexture
         {
-            Texture = _texture, ModulateColor = tint,
-            TextureMarginLeft = 6, TextureMarginRight = 6,
-            TextureMarginTop = 6, TextureMarginBottom = 6,
-            ContentMarginLeft = horizontal, ContentMarginRight = horizontal,
-            ContentMarginTop = vertical, ContentMarginBottom = vertical
+            Texture = _texture,
+            ModulateColor = tint,
+            TextureMarginLeft = 6,
+            TextureMarginRight = 6,
+            TextureMarginTop = 6,
+            TextureMarginBottom = 6,
+            ContentMarginLeft = left,
+            ContentMarginRight = right,
+            ContentMarginTop = top,
+            ContentMarginBottom = bottom
         };
     }
 
     public static void StyleButton(Button button, int fontSize = 15)
     {
+        float existingLeft = button.HasThemeStyleboxOverride("normal") &&
+                             button.GetThemeStylebox("normal") is StyleBox existingSb
+            ? existingSb.ContentMarginLeft
+            : 0f;
+
+        float leftMargin = 12f;
+        if (button is ShopIcons.IconActionButton iconBtn && iconBtn.IconVisible)
+        {
+            leftMargin = MathF.Max(30f, iconBtn.EffectiveLeftMargin);
+        }
+        else if (button.Icon is not null || existingLeft >= 30f)
+        {
+            leftMargin = MathF.Max(30f, existingLeft);
+        }
+
         button.AddThemeFontSizeOverride("font_size", fontSize);
-        button.AddThemeStyleboxOverride("normal", Make(new Color("A58A70")));
-        button.AddThemeStyleboxOverride("hover", Make(new Color("DCC09A")));
-        button.AddThemeStyleboxOverride("pressed", Make(new Color("82684F")));
-        button.AddThemeStyleboxOverride("focus", Make(new Color("DCC09A")));
-        button.AddThemeStyleboxOverride("disabled", Make(new Color("746A5C")));
+        button.AddThemeStyleboxOverride("normal", MakeMargins(new Color("A58A70"), leftMargin, 12f, 8f, 8f));
+        button.AddThemeStyleboxOverride("hover", MakeMargins(new Color("DCC09A"), leftMargin, 12f, 8f, 8f));
+        button.AddThemeStyleboxOverride("pressed", MakeMargins(new Color("82684F"), leftMargin, 12f, 8f, 8f));
+        button.AddThemeStyleboxOverride("focus", MakeMargins(new Color("DCC09A"), leftMargin, 12f, 8f, 8f));
+        button.AddThemeStyleboxOverride("disabled", MakeMargins(new Color("746A5C"), leftMargin, 12f, 8f, 8f));
         button.AddThemeColorOverride("font_color", ShopTheme.StageInk);
         button.AddThemeColorOverride("font_hover_color", Colors.White);
         button.AddThemeColorOverride("font_pressed_color", ShopTheme.StageInkBrass);

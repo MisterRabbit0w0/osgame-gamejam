@@ -3,7 +3,7 @@ namespace Shopkeeper.Core.Models;
 public sealed class GameConfig
 {
     public const int DefaultWarehouseWidth = 6;
-    public const int DefaultWarehouseHeight = 5;
+    public const int DefaultWarehouseHeight = 8;
 
     public int TotalDays { get; set; } = 20;
     public int StartingCash { get; set; } = 180;

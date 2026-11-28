@@ -52,14 +52,14 @@ public sealed class SaveSlotStoreTests
             ItemId = "comic_book",
             X = 0,
             Y = 0,
-            Width = 1,
+            Width = 2,
             Height = 1
         });
         state.WarehouseItems.Add(new WarehouseItem
         {
             InstanceId = "item_2",
             ItemId = "thermos",
-            X = 1,
+            X = 2,
             Y = 0,
             Width = 1,
             Height = 2
@@ -192,7 +192,7 @@ public sealed class SaveSlotStoreTests
             Assert.Equal(5, loaded1.WarehouseHeight);
             Assert.Equal(2, loaded1.WarehouseItems.Count);
             var thermos = Assert.Single(loaded1.WarehouseItems, w => w.InstanceId == "item_2");
-            Assert.Equal(("thermos", 1, 0, 1, 2), (thermos.ItemId, thermos.X, thermos.Y, thermos.Width, thermos.Height));
+            Assert.Equal(("thermos", 2, 0, 1, 2), (thermos.ItemId, thermos.X, thermos.Y, thermos.Width, thermos.Height));
             Assert.NotNull(loaded1.CounterItem);
             Assert.Equal(("item_3", "milk_candy", 1, 1),
                 (loaded1.CounterItem!.InstanceId, loaded1.CounterItem.ItemId, loaded1.CounterItem.Width, loaded1.CounterItem.Height));

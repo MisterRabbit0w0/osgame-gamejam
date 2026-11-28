@@ -7,5 +7,11 @@ public sealed class StoragePlacement
     public int Y { get; set; }
     public bool Rotated { get; set; }
 
-    public StoragePlacement Copy() => new() { Area = Area, X = X, Y = Y, Rotated = Rotated };
+    public StoragePlacement Copy() => new()
+    {
+        Area = Area,
+        X = X,
+        Y = Y,
+        Rotated = Rotated
+    };
 }

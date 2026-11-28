@@ -329,16 +329,16 @@ public sealed class EnginePrimitivesTests
         Assert.False(active.Choices[0].IsAvailable);
         Assert.Contains("14", active.Choices[0].UnavailableReason ?? "");
 
-        // 3. Fill remaining 28 cells (cloth_bundle takes 2x1 at (0,0)..(1,0)), queue pending 2x1 item, give cash
-        for (int y = 0; y < 5; y++)
+        // 3. Fill remaining cells (cloth_bundle takes 2x1 at (0,0)..(1,0)), queue pending 2x1 item, give cash
+        for (int y = 0; y < session.State.WarehouseHeight; y++)
         {
-            for (int x = 0; x < 6; x++)
+            for (int x = 0; x < session.State.WarehouseWidth; x++)
             {
                 if (y == 0 && x < 2) continue;
                 Assert.True(session.Economy.TryAddItemToWarehouse(session.State, repo, "enamel_mug", out _, x, y).Success);
             }
         }
-        session.State.PendingDeliveryItemIds.Add("flashlight"); // 2x1, cannot fit until cloth_bundle is consumed
+        session.State.PendingDeliveryItemIds.Add("comic_book"); // 2x1, cannot fit until cloth_bundle is consumed
         session.State.Cash = 50;
 
         session.Narrative.RefreshChoices(active, session.State, repo);
@@ -351,7 +351,7 @@ public sealed class EnginePrimitivesTests
         Assert.Contains(session.State.ActiveCommissions, c => c.RecipeId == "comm_cloth_shoes" && !c.Claimed);
         Assert.Equal(0, session.Economy.GetItemCount(session.State, "cloth_bundle"));
         Assert.Empty(session.State.PendingDeliveryItemIds);
-        Assert.Contains(session.State.WarehouseItems, w => w.ItemId == "flashlight");
+        Assert.Contains(session.State.WarehouseItems, w => w.ItemId == "comic_book");
     }
 
     [Fact]

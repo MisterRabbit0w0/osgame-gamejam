@@ -85,7 +85,8 @@ public partial class ShopView
         {
             Name = "CounterTradeButton",
             Text = "交易",
-            SizeFlagsVertical = SizeFlags.ExpandFill
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            FocusMode = FocusModeEnum.None
         };
         WoodSurface.StyleButton(_tradeButton);
         _tradeButton.Pressed += () =>
@@ -109,7 +110,8 @@ public partial class ShopView
         {
             Name = "CounterDeclineButton",
             Text = "拒绝",
-            SizeFlagsVertical = SizeFlags.ExpandFill
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            FocusMode = FocusModeEnum.None
         };
         WoodSurface.StyleButton(_declineButton);
         _declineButton.Pressed += () =>
@@ -169,7 +171,7 @@ public partial class ShopView
         _tradeButton.Disabled = state.Phase is not (GamePhase.MorningBriefing or GamePhase.CustomerServe);
         bool allStoryChoicesUnavailable = visit?.Kind == VisitKind.StoryDialogue &&
                                           _session.ActiveDialogue is { Choices.Count: > 0 } dlgCheck &&
-                                          dlgCheck.Choices.All(c => !c.IsAvailable);
+                                          dlgCheck.Choices.All(c => !c.IsAvailable || c.IsFallback);
         _declineButton.Disabled = visit is null || (visit.Kind == VisitKind.StoryDialogue && !allStoryChoicesUnavailable);
         _tradeButton.TooltipText = "";
         _tradeButton.Text = "交易";

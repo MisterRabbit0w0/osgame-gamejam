@@ -1,62 +1,25 @@
 using Godot;
+using Shopkeeper.Core.Systems;
 
 namespace Shopkeeper.GodotUI;
 
 public static class ShopTheme
 {
+    public static Func<string, string?>? ItemTooltipProvider { get; set; }
+
+    public static string ItemTooltip(string itemId, string fallbackName) =>
+        ItemTooltipProvider?.Invoke(itemId) ?? fallbackName;
+
     // Geometry tokens: crisp paper & timber edges, never bubbly app-card radii
     public const int RadiusPanel = 4;
     public const int RadiusSmall = 2;
+    public const int TextXs = 12;
+    public const int TextSm = 14;
+    public const int TextMd = 16;
+    public const int TextLg = 20;
+    public const int DisplayXl = 24;
+    public const int DisplayXxl = 28;
 
-    // Spatial lighting veils over shop illustration
-    public static readonly Color MorningVeil = new(0.72f, 0.88f, 0.96f, 0.13f);
-    public static readonly Color ClearVeil = new(0f, 0f, 0f, 0f);
-    public static readonly Color DuskVeil = new(0.10f, 0.06f, 0.04f, 0.36f);
-
-    // Type scale: 4 text steps + 2 display steps. No ad-hoc sizes.
-    public const int TextXs = 12;   // metadata, prices on grid cells
-    public const int TextSm = 14;   // body secondary, buttons
-    public const int TextMd = 16;   // body primary
-    public const int TextLg = 20;   // headings, HUD figures
-    public const int DisplayXl = 24; // prices, key figures
-    public const int DisplayXxl = 28; // panel titles, mastheads
-
-    // Primary Brand Accent: 1990s general-store cinnabar stamp ink (One Accent, One Voice)
-    public static readonly Color StampRed = new("A63A28");
-    public static readonly Color StampRedHover = new("BC4633");
-    public static readonly Color StampRedPressed = new("7E2A1C");
-
-    // Stage chrome: light paper and timber surfaces; dark lacquer is reserved for AVG dialogue and title wordmarks
-    public static readonly Color StageBg = new("F6EFE2");
-    public static readonly Color StageBarBg = new("F1E8D7");
-    public static readonly Color StageSurface = new("EDE1CC");
-    public static readonly Color StageHover = new("E2D2B7");
-    public static readonly Color StageDisabled = new("E8E0D2");
-    public static readonly Color StageRule = new("C9B89C");
-    public static readonly Color StageRuleStrong = new("9E886B");
-    public static readonly Color StageInk = new("261B14");
-    public static readonly Color StageInkMuted = new("615040");
-    public static readonly Color StageInkBrass = new("754D1E");
-    public static readonly Color NameplateText = new("F4EEE3");
-    public static readonly Color NameplateGold = new("E7C88F");
-
-    // Countertop Paper & Ledger Surfaces (Morning sheets, Counter trade slip, Workbench, Settlement)
-    public static readonly Color PaperBg = new("F6EFE2");
-    public static readonly Color PaperSubtle = new("ECE2D0");
-    public static readonly Color PaperHover = new("E2D4BE");
-    public static readonly Color PaperDisabled = new("E5DCCB");
-    public static readonly Color IconTileBg = new("F7EEDB");
-    public static readonly Color PaperRule = new("D5C6AE");
-    public static readonly Color PaperRuleStrong = new("9E886B");
-    public static readonly Color Ink = new("261B14");
-    public static readonly Color InkSecondary = new("594739");
-    public static readonly Color InkMuted = new("615040");
-
-    // Restrained numeric polarity inks (used on figures/states only, never as rainbow pill backgrounds)
-    public static readonly Color PineInk = new("355E42");
-    public static readonly Color DangerInk = new("96281C");
-
-    // Tactile grid & drag-drop feedback colors (warm 90s shop palette)
     public static readonly Color GridBoardBg = new("EDE2CE");
     public static readonly Color GridCellEmpty = new("F7F0E1");
     public static readonly Color GridCellBorder = new("CBBB9F");
@@ -69,46 +32,85 @@ public static class ShopTheme
     public static readonly Color DropSwapFill = new(0.85f, 0.69f, 0.42f, 0.28f);
     public static readonly Color DropSwapBorder = new("D9B06A");
 
-    private static FontFile? _fontRegular;
-    private static FontFile? _fontSemibold;
-    private static FontFile? _fontSerif;
-    private static FontFile? _dialogueFontRegular;
-    private static FontFile? _dialogueFontMedium;
-    private static FontFile? _settlementTitleFont;
+    // Spatial lighting veils over shop illustration
+    public static readonly Color MorningVeil = new(0.12f, 0.08f, 0.05f, 0.24f);
+    public static readonly Color ClearVeil = new(0f, 0f, 0f, 0f);
+    public static readonly Color DuskVeil = new(0.10f, 0.06f, 0.04f, 0.44f);
+
+    // Primary Brand Accent: 1990s general-store cinnabar stamp ink (One Accent, One Voice)
+    public static readonly Color StampRed = new("A63A28");
+    public static readonly Color StampRedHover = new("BC4633");
+    public static readonly Color StampRedPressed = new("7E2A1C");
+
+    // Dark Lacquer Stage Chrome (AVG window, HUD bar, Title menu, Backlog, Epilogue)
+    public static readonly Color StageBg = new(0.102f, 0.070f, 0.052f, 0.95f);
+    public static readonly Color StageBarBg = new(0.094f, 0.064f, 0.048f, 0.94f);
+    public static readonly Color StageSurface = new(0.156f, 0.108f, 0.080f, 0.95f);
+    public static readonly Color StageHover = new(0.224f, 0.152f, 0.110f, 0.97f);
+    public static readonly Color StageDisabled = new(0.125f, 0.092f, 0.072f, 0.90f);
+    public static readonly Color StageRule = new("5E4633");
+    public static readonly Color StageRuleStrong = new("916E4B");
+    public static readonly Color StageInk = new("F4EEE3");
+    public static readonly Color StageInkMuted = new("B3A08C");
+    public static readonly Color StageInkBrass = new("D9B06A");
+
+    // Countertop Paper & Ledger Surfaces (Morning sheets, Counter trade slip, Workbench, Settlement)
+    public static readonly Color PaperBg = new("F6EFE2");
+    public static readonly Color PaperSubtle = new("ECE2D0");
+    public static readonly Color PaperHover = new("E2D4BE");
+    public static readonly Color PaperDisabled = new("E5DCCB");
+    public static readonly Color IconTileBg = new("F7EEDB");
+    public static readonly Color PaperRule = new("D5C6AE");
+    public static readonly Color PaperRuleStrong = new("9E886B");
+    public static readonly Color Ink = new("261B14");
+    public static readonly Color InkSecondary = new("594739");
+    public static readonly Color InkMuted = new("877360");
+
+    // Restrained numeric polarity inks (used on figures/states only, never as rainbow pill backgrounds)
+    public static readonly Color PineInk = new("355E42");
+    public static readonly Color DangerInk = new("B03425");
+
+    private static SystemFont? _fontRegular;
+    private static SystemFont? _fontSemibold;
     private static Texture2D? _sliderGrabberNormal;
     private static Texture2D? _sliderGrabberHighlight;
     private static Texture2D? _sliderGrabberDisabled;
 
-    public static FontFile FontRegular => _fontRegular ??=
-        GD.Load<FontFile>("res://assets/fonts/SourceHanSansCN-Regular.otf");
+    public static SystemFont FontRegular => _fontRegular ??= new SystemFont
+    {
+        FontNames = new[]
+        {
+            "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC",
+            "Heiti SC", "STHeiti", "SimHei", "Arial Unicode MS"
+        },
+        FontWeight = 400
+    };
 
-    public static FontFile FontSemibold => _fontSemibold ??=
-        GD.Load<FontFile>("res://assets/fonts/SourceHanSansCN-Medium.otf");
-
-    // Serif for "printed matter": newspaper, letters, diary, narration. UI chrome stays sans.
-    public static FontFile FontSerif => _fontSerif ??=
-        GD.Load<FontFile>("res://assets/fonts/SourceHanSerifCN-Regular.otf");
-
-    public static FontFile DialogueFontRegular => _dialogueFontRegular ??=
-        GD.Load<FontFile>("res://assets/fonts/SourceHanSansCN-Regular.otf");
-
-    public static FontFile DialogueFontMedium => _dialogueFontMedium ??=
-        GD.Load<FontFile>("res://assets/fonts/SourceHanSansCN-Medium.otf");
-
-    // WenYuan Rounded SC v1.110 Medium, subset to the settlement title and day digits.
-    public static FontFile SettlementTitleFont => _settlementTitleFont ??=
-        GD.Load<FontFile>("res://assets/fonts/ShopkeeperRounded-Medium.otf");
+    public static SystemFont FontSemibold => _fontSemibold ??= new SystemFont
+    {
+        FontNames = new[]
+        {
+            "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC",
+            "Heiti SC", "STHeiti", "SimHei", "Arial Unicode MS"
+        },
+        FontWeight = 600
+    };
 
     public static Theme BuildTheme()
     {
         var theme = new Theme
         {
             DefaultFont = FontRegular,
-            DefaultFontSize = 17
+            DefaultFontSize = 15
         };
 
         theme.SetColor("font_color", "Label", Ink);
         theme.SetColor("default_color", "RichTextLabel", Ink);
+        theme.SetStylebox("panel", "TooltipPanel", TornPaperTooltip.CreateStyle());
+        theme.SetFont("font", "TooltipLabel", FontRegular);
+        theme.SetFontSize("font_size", "TooltipLabel", 16);
+        theme.SetColor("font_color", "TooltipLabel", InkSecondary);
+        theme.SetColor("font_shadow_color", "TooltipLabel", Colors.Transparent);
 
         theme.SetStylebox("panel", "PanelContainer", MakePanel(PaperBg, PaperRuleStrong, 1, RadiusPanel, 14));
         theme.SetStylebox("normal", "Button", MakeBox(PaperSubtle, PaperRuleStrong, RadiusSmall, 12, 6, 1));
@@ -212,15 +214,11 @@ public static class ShopTheme
         };
     }
 
-    // AVG dialogue window: theme paper at 80% opacity so the shop scene breathes through the text.
-    public static Color AvgWindowInk => StageBg;
-    public const float AvgWindowAlpha = 0.80f;
-
     public static StyleBoxFlat MakeAvgWindowStyle()
     {
         return new StyleBoxFlat
         {
-            BgColor = new Color(StageBg.R, StageBg.G, StageBg.B, AvgWindowAlpha),
+            BgColor = StageBg,
             BorderColor = StageRuleStrong,
             BorderWidthLeft = 1,
             BorderWidthRight = 1,
@@ -233,10 +231,7 @@ public static class ShopTheme
             ContentMarginLeft = 30,
             ContentMarginRight = 30,
             ContentMarginTop = 24,
-            ContentMarginBottom = 16,
-            ShadowColor = new Color(0.10f, 0.06f, 0.03f, 0.30f),
-            ShadowSize = 10,
-            ShadowOffset = new Vector2(0, 3)
+            ContentMarginBottom = 16
         };
     }
 
@@ -297,11 +292,11 @@ public static class ShopTheme
         btn.AddThemeStyleboxOverride("pressed", MakeBox(StampRedPressed, StageInkBrass, RadiusSmall, padH, padV, 1));
         btn.AddThemeStyleboxOverride("focus", MakeBox(StampRedHover, StageInkBrass, RadiusSmall, padH, padV, 1));
         btn.AddThemeStyleboxOverride("disabled", MakeBox(PaperDisabled, PaperRule, RadiusSmall, padH, padV, 1));
-        btn.AddThemeColorOverride("font_color", Colors.White);
+        btn.AddThemeColorOverride("font_color", StageInk);
         btn.AddThemeColorOverride("font_hover_color", Colors.White);
-        btn.AddThemeColorOverride("font_pressed_color", Colors.White);
-        btn.AddThemeColorOverride("font_hover_pressed_color", Colors.White);
+        btn.AddThemeColorOverride("font_pressed_color", StageInk);
         btn.AddThemeColorOverride("font_disabled_color", InkMuted);
+        WoodSurface.StyleButton(btn, fontSize);
     }
 
     public static void StylePaperButton(Button btn, int padH = 12, int padV = 6, int fontSize = 14)
@@ -316,8 +311,8 @@ public static class ShopTheme
         btn.AddThemeColorOverride("font_color", Ink);
         btn.AddThemeColorOverride("font_hover_color", Ink);
         btn.AddThemeColorOverride("font_pressed_color", Ink);
-        btn.AddThemeColorOverride("font_hover_pressed_color", Ink);
         btn.AddThemeColorOverride("font_disabled_color", InkMuted);
+        WoodSurface.StyleButton(btn, fontSize);
     }
 
     public static void StyleStageButton(
@@ -340,11 +335,11 @@ public static class ShopTheme
         btn.AddThemeStyleboxOverride("pressed", MakeBox(StampRedPressed, StageRuleStrong, RadiusSmall, padH, padV, 1));
         btn.AddThemeStyleboxOverride("focus", MakeBox(hoverBg, StageRuleStrong, RadiusSmall, padH, padV, 1));
         btn.AddThemeStyleboxOverride("disabled", MakeBox(StageDisabled, new Color(0.32f, 0.24f, 0.18f, 0.55f), RadiusSmall, padH, padV, 1));
-        btn.AddThemeColorOverride("font_color", active ? Colors.White : (hasNotice ? StampRed : Ink));
-        btn.AddThemeColorOverride("font_hover_color", active ? Colors.White : Ink);
-        btn.AddThemeColorOverride("font_pressed_color", Colors.White);
-        btn.AddThemeColorOverride("font_hover_pressed_color", Colors.White);
-        btn.AddThemeColorOverride("font_disabled_color", InkMuted);
+        btn.AddThemeColorOverride("font_color", active || hasNotice ? StageInk : StageInkMuted);
+        btn.AddThemeColorOverride("font_hover_color", StageInk);
+        btn.AddThemeColorOverride("font_pressed_color", StageInk);
+        btn.AddThemeColorOverride("font_disabled_color", new Color(0.58f, 0.50f, 0.43f, 0.72f));
+        WoodSurface.StyleButton(btn, fontSize);
     }
 
     public static void StyleStageSlider(HSlider slider)
@@ -425,7 +420,7 @@ public static class ShopTheme
         return ImageTexture.CreateFromImage(img);
     }
 
-    public static Label MakeHeading(string text, int fontSize = TextLg, Color? color = null, Font? font = null)
+    public static Label MakeHeading(string text, int fontSize = 20, Color? color = null, Font? font = null)
     {
         var label = new Label { Text = text };
         label.AddThemeFontOverride("font", font ?? FontSemibold);
@@ -434,7 +429,7 @@ public static class ShopTheme
         return label;
     }
 
-    public static Label MakeLabel(string text, int fontSize = TextSm, Color? color = null, Font? font = null)
+    public static Label MakeLabel(string text, int fontSize = 15, Color? color = null, Font? font = null)
     {
         var label = new Label { Text = text };
         label.AddThemeFontOverride("font", font ?? FontRegular);
@@ -503,9 +498,6 @@ public static class ShopTheme
         int? quantityBadge = null,
         bool onDarkSurface = false)
     {
-        var borderColor = isMemorial
-            ? StageInkBrass
-            : (onDarkSurface ? StageRule : PaperRule);
         int pad = 2;
         int total = iconSize + pad * 2;
 
@@ -514,9 +506,9 @@ public static class ShopTheme
             CustomMinimumSize = new Vector2(total, total),
             SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin,
             SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-            TooltipText = fallbackName
+            TooltipText = ItemTooltip(itemId, fallbackName)
         };
-        frame.AddThemeStyleboxOverride("panel", MakePanel(IconTileBg, borderColor, 1, RadiusSmall, pad));
+        frame.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("756049"), pad, pad));
 
         var overlayRoot = new Control
         {
@@ -573,7 +565,7 @@ public static class ShopTheme
             };
             qPanel.AddThemeStyleboxOverride("panel", qStyle);
 
-            var qLbl = MakeLabel($"×{quantityBadge.Value}", 12, new Color("F4EEE3"));
+            var qLbl = MakeLabel($"×{quantityBadge.Value}", 11, StageInk);
             qLbl.MouseFilter = Control.MouseFilterEnum.Ignore;
             qPanel.AddChild(qLbl);
             overlayRoot.AddChild(qPanel);
@@ -618,31 +610,15 @@ public static class ShopTheme
     public static string FormatOutflow(int amount) =>
         amount > 0 ? $"-¥{amount}" : "¥0";
 
-    public static string CompactCommissionReason(string raw)
+    public static string CompactCommissionReason(CommissionUnavailableKind kind) => kind switch
     {
-        if (string.IsNullOrWhiteSpace(raw)) return "不可用";
-        if (raw.Contains("资金不足", StringComparison.Ordinal) || raw.Contains("现金不足", StringComparison.Ordinal))
-        {
-            return "资金不足";
-        }
-        if (raw.Contains("缺少", StringComparison.Ordinal) || raw.Contains("原料", StringComparison.Ordinal))
-        {
-            return "缺原料";
-        }
-        if (raw.Contains("进行中", StringComparison.Ordinal))
-        {
-            return "进行中";
-        }
-        if (raw.Contains("尚未解锁", StringComparison.Ordinal))
-        {
-            return "未解锁";
-        }
-        if (raw.Contains("仓库", StringComparison.Ordinal) || raw.Contains("空间不足", StringComparison.Ordinal) || raw.Contains("已满", StringComparison.Ordinal))
-        {
-            return "仓库已满";
-        }
-        return raw.Length > 8 ? raw[..8] : raw;
-    }
+        CommissionUnavailableKind.InsufficientCash => "资金不足",
+        CommissionUnavailableKind.MissingMaterial => "缺原料",
+        CommissionUnavailableKind.AlreadyActive => "进行中",
+        CommissionUnavailableKind.Locked => "未解锁",
+        CommissionUnavailableKind.WarehouseFull => "仓库已满",
+        _ => "不可用"
+    };
 
     public static string NormalizeQuotes(string text)
     {

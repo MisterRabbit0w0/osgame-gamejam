@@ -9,8 +9,7 @@
       "expression": "smile",
       "text": "我又来啦",
       "onEnterActions": [
-        { "type": "SetFlag", "target": "sq4_stage_2", "amount": 1 },
-        { "type": "AdvanceQuest", "target": "sq4", "amount": 2 }
+        { "type": "SetFlag", "target": "sq4_stage_2", "amount": 1 }
       ],
       "nextNodeId": "n31"
     },

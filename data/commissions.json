@@ -58,5 +58,37 @@
     "outputItemId": "flashlight",
     "outputQuantity": 1,
     "unlockedByDefault": true
+  },
+  {
+    "id": "comm_city_cube",
+    "storyArcId": "sq5",
+    "title": "托班车捎带城里魔方",
+    "craftsmanName": "县城杂货供货员",
+    "description": "托跑县城的供货员捎一只魔方，明早开门前送到。",
+    "inputs": [],
+    "fee": 10,
+    "leadDays": 1,
+    "outputItemId": "rubiks_cube",
+    "outputQuantity": 1,
+    "unlockedByDefault": false,
+    "lock": {
+      "forbiddenFlags": ["sq5_ended", "sq5_city_2"]
+    }
+  },
+  {
+    "id": "comm_city_book",
+    "storyArcId": "sq5",
+    "title": "托书摊寻本百科全书",
+    "craftsmanName": "县城书摊供货员",
+    "description": "向县城书摊订一本硬壳百科全书，明早开门前送到。",
+    "inputs": [],
+    "fee": 14,
+    "leadDays": 1,
+    "outputItemId": "encyclopedia",
+    "outputQuantity": 1,
+    "unlockedByDefault": false,
+    "lock": {
+      "forbiddenFlags": ["sq5_ended", "sq5_city_4"]
+    }
   }
 ]

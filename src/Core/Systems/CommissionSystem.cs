@@ -1,7 +1,32 @@
+using System.Text.Json.Serialization;
 using Shopkeeper.Core.Models;
 using Shopkeeper.Core.State;
 
 namespace Shopkeeper.Core.Systems;
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum CommissionUnavailableKind
+{
+    None = 0,
+    NotFound,
+    Locked,
+    AlreadyActive,
+    InsufficientCash,
+    MissingMaterial,
+    WarehouseFull
+}
+
+public readonly record struct CommissionCheckResult(
+    bool Success,
+    string Message,
+    ActionErrorCode ErrorCode = ActionErrorCode.None,
+    CommissionUnavailableKind UnavailableKind = CommissionUnavailableKind.None,
+    string? MissingItemId = null,
+    int MissingItemQty = 0,
+    int RequiredCash = 0)
+{
+    public ActionResult ToActionResult() => new(Success, Message, ErrorCode);
+}
 
 public sealed class CommissionSystem
 {
@@ -36,30 +61,49 @@ public sealed class CommissionSystem
             .ToList();
     }
 
-    public ActionResult CanStartCommission(GameState state, GameDataRepository data, string recipeId)
+    public CommissionCheckResult CanStartCommission(GameState state, GameDataRepository data, string recipeId)
     {
         var recipe = data.GetCommission(recipeId);
         if (recipe is null)
         {
-            return new ActionResult(false, "未找到该委托配方。", ActionErrorCode.CommissionNotFound);
+            return new CommissionCheckResult(
+                false,
+                "未找到该委托配方。",
+                ActionErrorCode.CommissionNotFound,
+                CommissionUnavailableKind.NotFound);
         }
         if (!IsUnlocked(state, recipe, data))
         {
-            return new ActionResult(false, "该委托尚未解锁。", ActionErrorCode.CommissionLocked);
+            return new CommissionCheckResult(
+                false,
+                "该委托尚未解锁。",
+                ActionErrorCode.CommissionLocked,
+                CommissionUnavailableKind.Locked);
         }
         if (state.Cash < recipe.Fee)
         {
-            return new ActionResult(false, $"资金不足，派发委托需要 ¥{recipe.Fee}。", ActionErrorCode.InsufficientCash);
+            return new CommissionCheckResult(
+                false,
+                $"资金不足，派发委托需要 ¥{recipe.Fee}。",
+                ActionErrorCode.InsufficientCash,
+                CommissionUnavailableKind.InsufficientCash,
+                RequiredCash: recipe.Fee);
         }
         foreach (var input in recipe.Inputs)
         {
             if (_economy.GetItemCount(state, input.ItemId) < input.Quantity)
             {
                 var itemName = data.GetItem(input.ItemId)?.Name ?? input.ItemId;
-                return new ActionResult(false, $"缺少原料「{itemName}」×{input.Quantity}。", ActionErrorCode.InsufficientMaterial);
+                return new CommissionCheckResult(
+                    false,
+                    $"缺少原料「{itemName}」×{input.Quantity}。",
+                    ActionErrorCode.InsufficientMaterial,
+                    CommissionUnavailableKind.MissingMaterial,
+                    MissingItemId: input.ItemId,
+                    MissingItemQty: input.Quantity);
             }
         }
-        return new ActionResult(true, "可派发委托。");
+        return new CommissionCheckResult(true, "可派发委托。");
     }
 
     public ActionResult StartCommission(GameState state, GameDataRepository data, string recipeId)
@@ -67,7 +111,7 @@ public sealed class CommissionSystem
         var check = CanStartCommission(state, data, recipeId);
         if (!check.Success)
         {
-            return check;
+            return check.ToActionResult();
         }
 
         var recipe = data.Commissions[recipeId];
@@ -95,8 +139,7 @@ public sealed class CommissionSystem
     public ActionResult ClaimCommission(
         GameState state,
         GameDataRepository data,
-        string commissionInstanceId,
-        List<string>? notifications = null)
+        string commissionInstanceId)
     {
         var comm = state.ActiveCommissions.FirstOrDefault(
             c => string.Equals(c.InstanceId, commissionInstanceId, StringComparison.Ordinal));
@@ -132,7 +175,7 @@ public sealed class CommissionSystem
             }
 
             comm.Claimed = true;
-            _story.OnCommissionCompleted(recipe, state, data, notifications ?? new List<string>());
+            _story.OnCommissionCompleted(recipe, state);
 
             var memName = data.GetItem(recipe.OutputItemId)?.Name ?? recipe.OutputItemId;
             state.TodayLedger.CompletedCommissionOutputs.Add(memName);
@@ -193,7 +236,7 @@ public sealed class CommissionSystem
         }
 
         comm.Claimed = true;
-        _story.OnCommissionCompleted(recipe, state, data, notifications ?? new List<string>());
+        _story.OnCommissionCompleted(recipe, state);
 
         var outputName = data.GetItem(recipe.OutputItemId)?.Name ?? recipe.OutputItemId;
         state.TodayLedger.CompletedCommissionOutputs.Add(outputName);
@@ -203,7 +246,6 @@ public sealed class CommissionSystem
     public List<string> CollectDueCommissions(
         GameState state,
         GameDataRepository data,
-        List<string>? notifications = null,
         List<ActiveCommission>? blockedBySpace = null)
     {
         var deliveredNames = new List<string>();
@@ -221,7 +263,7 @@ public sealed class CommissionSystem
                 continue;
             }
 
-            var claimResult = ClaimCommission(state, data, comm.InstanceId, notifications);
+            var claimResult = ClaimCommission(state, data, comm.InstanceId);
             if (claimResult.Success)
             {
                 var outputName = data.GetItem(recipe.OutputItemId)?.Name ?? recipe.OutputItemId;

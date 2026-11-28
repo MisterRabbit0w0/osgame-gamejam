@@ -53,8 +53,8 @@
     "category": "Appliance",
     "buyPrice": 18,
     "sellPrice": 29,
-    "gridWidth": 2,
-    "gridHeight": 1,
+    "gridWidth": 1,
+    "gridHeight": 2,
     "description": "两节一号电池驱动，走夜路回村最靠得住。",
     "tags": ["appliance"]
   },
@@ -97,7 +97,7 @@
     "category": "Collectible",
     "buyPrice": 14,
     "sellPrice": 26,
-    "gridWidth": 1,
+    "gridWidth": 2,
     "gridHeight": 1,
     "description": "边角起毛、页码齐全的小人书，收藏客常来问。",
     "tags": ["collectible"]
@@ -213,5 +213,29 @@
     "gridHeight": 1,
     "description": "手工雕琢的小木头玩具，朴拙温润，拿在手里总想摆弄几下。",
     "tags": ["collectible", "sidequest_4"]
+  },
+  {
+    "id": "rubiks_cube",
+    "name": "魔方",
+    "category": "Collectible",
+    "buyPrice": 10,
+    "sellPrice": 20,
+    "gridWidth": 1,
+    "gridHeight": 1,
+    "iconPath": "res://assets/sprites/items/rubiks_cube.png",
+    "description": "城里传来的六面彩色塑料魔方，打乱后要想办法拧回整齐的颜色。",
+    "tags": ["collectible", "sidequest_5"]
+  },
+  {
+    "id": "encyclopedia",
+    "name": "百科全书",
+    "category": "Collectible",
+    "buyPrice": 16,
+    "sellPrice": 28,
+    "gridWidth": 2,
+    "gridHeight": 1,
+    "iconPath": "res://assets/sprites/items/encyclopedia.png",
+    "description": "硬壳封面的百科全书，印着城市风貌与大千世界的图文。",
+    "tags": ["collectible", "sidequest_5"]
   }
 ]

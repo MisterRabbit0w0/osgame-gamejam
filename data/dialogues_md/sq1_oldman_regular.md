@@ -7,7 +7,7 @@ entry: start
 - speaker: 周老伯
 - portrait: oldman
 - expression: warm
-- enter: AddFlagCounter sq1_oldman_visits 1, SetFlag sq1_visit_1 1, AdvanceQuest sq1 1
+- enter: AddFlagCounter sq1_oldman_visits 1, SetFlag sq1_visit_1 1
 
 小老板，双数日我照例来转一圈。听王婶说你爸去县城治老寒腿了，换你站柜台倒也像模像样。（老人摸出磨得发亮的黄铜怀表对了对时辰，把一本包着牛皮纸的旧连环画放上柜台。）家里翻出本品相不错的旧小人书想换点零钱，顺道也想买盒甜嘴奶糖。
 

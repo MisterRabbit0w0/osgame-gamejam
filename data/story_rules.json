@@ -3,87 +3,34 @@
     {
       "id": "main",
       "title": "主线 · 守望传承",
-      "description": "二十天代父看店，从只看账面利润到理解老街邻里互助。",
-      "inheritedStateKeys": [
-        "main_opening_stance",
-        "main_opening_done",
-        "main_midgame_done",
-        "main_day20_done"
-      ]
+      "description": "二十天代父看店，从只看账面利润到理解老街邻里互助。"
     },
     {
       "id": "sq1",
       "title": "支线一 · 隔日登门的老人",
-      "description": "周老伯逢双数日来铺子喝茶闲谈，离世后儿子送来怀表与青花小杯留念。",
-      "inheritedStateKeys": [
-        "sq1_oldman_visits",
-        "sq1_visit_1",
-        "sq1_visit_2",
-        "sq1_visit_3",
-        "sq1_visit_4",
-        "sq1_visit_5",
-        "sq1_completed"
-      ]
+      "description": "周老伯逢双数日来铺子喝茶闲谈，离世后儿子送来怀表与青花小杯留念。"
     },
     {
       "id": "sq2",
       "title": "支线二 · 酗酒倾诉的邻居",
-      "description": "帮机械厂老李修好红灯收音机，让他每晚听评书戒掉晚酒。",
-      "inheritedStateKeys": [
-        "sq2_met",
-        "crafted_working_radio",
-        "sq2_got_radio",
-        "sq2_epilogue_seen"
-      ]
+      "description": "帮机械厂老李修好红灯收音机，让他每晚听评书戒掉晚酒。"
     },
     {
       "id": "sq3",
       "title": "支线三 · 余思敏的棒棒糖",
-      "description": "余思敏来小铺买棒棒糖，后来把写到小铺的作文送给阿林。",
-      "inheritedStateKeys": [
-        "sq3_simin_met",
-        "sq3_snacks_open",
-        "sq3_snacks_declined",
-        "sq3_candy_gift",
-        "sq3_candy_sale",
-        "sq3_simin_ended",
-        "sq3_essay_received"
-      ]
+      "description": "余思敏来小铺买棒棒糖，后来把写到小铺的作文送给阿林。"
     },
     {
       "id": "sq4",
       "title": "支线四 · 守望情感的画师",
-      "description": "小镇画师杨易来铺子收集木头玩具，从画布聊到人情，与阿林成为彼此倾听的朋友。",
-      "inheritedStateKeys": [
-        "sq4_toy_sales",
-        "sq4_day3_traded",
-        "sq4_stage_1",
-        "sq4_stage_2",
-        "sq4_stage_3",
-        "sq4_stage_4",
-        "sq4_stage_5",
-        "sq4_stage_6",
-        "sq4_stage_7",
-        "sq4_milestone_3",
-        "sq4_milestone_5",
-        "sq4_completed"
-      ]
+      "description": "小镇画师杨易来铺子收集木头玩具，从画布聊到人情，与阿林成为彼此倾听的朋友。"
     },
     {
       "id": "sq5",
-      "title": "支线五 · 爱看报的镇民",
-      "description": "老陈常拿《青山镇报》来柜台边聊镇外的新变化。",
-      "inheritedStateKeys": [
-        "sq5_chats",
-        "sq5_chat_1",
-        "sq5_chat_2",
-        "sq5_chat_3",
-        "sq5_chat_4",
-        "sq5_chat_5"
-      ]
+      "title": "支线五 · 向往城里的学生",
+      "description": "镇上学生李南来铺子打听城里的新鲜事物，从魔方到百科全书，立下考去城里再带礼物回镇的心愿。"
     }
   ],
-  "recurringVisits": [],
   "itemDirectives": [
     {
       "id": "sq2_broken_radio_supply",
@@ -166,18 +113,86 @@
         "forbiddenFlags": ["sq4_stage_5"]
       },
       "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq5_rubiks_cube_supply",
+      "storyArcId": "sq5",
+      "itemId": "rubiks_cube",
+      "lock": {
+        "requiredFlags": ["sq5_city_1"],
+        "forbiddenFlags": ["sq5_city_2", "sq5_ended"],
+        "forbidInventoryItems": [
+          { "itemId": "rubiks_cube", "quantity": 1 }
+        ],
+        "forbiddenActiveCommissions": ["comm_city_cube"]
+      },
+      "boostMinDay": 3,
+      "boostMaxDay": 12,
+      "boostChance": 0.45,
+      "pityDays": [5, 8, 11],
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq5_protect_rubiks_cube",
+      "storyArcId": "sq5",
+      "itemId": "rubiks_cube",
+      "lock": {
+        "forbiddenFlags": ["sq5_city_2", "sq5_ended"]
+      },
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq5_encyclopedia_supply",
+      "storyArcId": "sq5",
+      "itemId": "encyclopedia",
+      "lock": {
+        "requiredFlags": ["sq5_city_3"],
+        "forbiddenFlags": ["sq5_city_4", "sq5_ended"],
+        "forbidInventoryItems": [
+          { "itemId": "encyclopedia", "quantity": 1 }
+        ],
+        "forbiddenActiveCommissions": ["comm_city_book"]
+      },
+      "boostMinDay": 7,
+      "boostMaxDay": 17,
+      "boostChance": 0.45,
+      "pityDays": [11, 13, 16],
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq5_protect_encyclopedia",
+      "storyArcId": "sq5",
+      "itemId": "encyclopedia",
+      "lock": {
+        "forbiddenFlags": ["sq5_city_4", "sq5_ended"]
+      },
+      "protectFromOrdinaryBuyers": true
+    }
+  ],
+  "flagCounterMilestones": [
+    {
+      "counterFlag": "sq4_toy_sales",
+      "threshold": 3,
+      "grantFlag": "sq4_milestone_3",
+      "neighborHelpBonus": 1,
+      "toastMessage": "杨易收齐了好几件木头玩具，离做出自己心里的那套玩具又近了一步。"
+    },
+    {
+      "counterFlag": "sq4_toy_sales",
+      "threshold": 5,
+      "grantFlag": "sq4_milestone_5",
+      "neighborHelpBonus": 0,
+      "toastMessage": "杨易收齐了五件心仪的木头玩具，兴奋地说这下她的手工玩具套装总算能添齐最后几处细节。"
     }
   ],
   "perspectiveMilestones": [
     {
       "targetPerspective": 1,
-      "minDay": 7,
-      "minNeighborHelp": 1
+      "condition": "day>=7 || help>=1"
     },
     {
       "targetPerspective": 2,
-      "minDay": 14,
-      "minNeighborHelp": 3
+      "condition": "day>=14 || help>=3"
     }
   ]
 }

@@ -1,0 +1,653 @@
+#if DEBUG
+using Godot;
+using Shopkeeper.Core;
+using Shopkeeper.Core.Models;
+using Shopkeeper.Core.State;
+using Shopkeeper.Core.Systems;
+using Shopkeeper.GodotUI.Views;
+
+namespace Shopkeeper.GodotUI.Debug;
+
+internal sealed class SmokeTestRunner
+{
+    private readonly DebugHarnessContext _ctx;
+
+    private GameSession Session => _ctx.Session;
+    private DialogueHistory History => _ctx.History;
+    private GameSettingsService SettingsService => _ctx.SettingsService;
+    private GameSaveService SaveService => _ctx.SaveService;
+    private TitleView TitleView => _ctx.TitleView;
+    private ShopView ShopView => _ctx.ShopView;
+    private OverlaysView OverlaysView => _ctx.OverlaysView;
+    private EndingView EndingView => _ctx.EndingView;
+    private SettingsView SettingsView => _ctx.SettingsView;
+    private SaveLoadView SaveLoadView => _ctx.SaveLoadView;
+
+    public SmokeTestRunner(DebugHarnessContext ctx)
+    {
+        _ctx = ctx;
+    }
+
+    public async System.Threading.Tasks.Task RunAndQuitAsync()
+    {
+        try
+        {
+            await RunInnerAsync();
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[SmokeTest] Unhandled exception: {ex}");
+            _ctx.CleanupTempRunSaveDir();
+            _ctx.Host.GetTree().Quit(1);
+        }
+    }
+
+    private async System.Threading.Tasks.Task RunInnerAsync()
+    {
+        GD.Print("[SmokeTest] Starting wooden shop & torn-paper UI regression checks inside Godot runtime...");
+        await _ctx.WaitFrames(2);
+
+        int smokeMasterBus = AudioServer.GetBusIndex(GameSettingsService.MasterBusName);
+        if (!_ctx.AssertCheck(smokeMasterBus >= 0 && AudioServer.IsBusMute(smokeMasterBus), "Master audio bus is muted in smoke mode")) return;
+
+        var (assetsLoaded, assetsExpected) = AssetCatalog.VerifyAllGameAssets(Session.Data);
+        if (!_ctx.AssertCheck(assetsLoaded == assetsExpected, $"Asset count {assetsLoaded}/{assetsExpected}")) return;
+
+        foreach (var expression in new[] { "neutral", "smile", "nervous", "somber", "serious", "surprised" })
+        {
+            var (texture, key) = AssetCatalog.GetCharacterPortraitWithKey("t3", expression);
+            if (!_ctx.AssertCheck(texture is not null && key == $"t3_{expression}", $"Simin portrait: {expression}")) return;
+
+            var (linanTex, linanKey) = AssetCatalog.GetCharacterPortraitWithKey("t5", expression);
+            if (!_ctx.AssertCheck(linanTex is not null && linanKey == $"t5_{expression}", $"Li Nan portrait: {expression}")) return;
+        }
+        var (liRecTex, liRecKey) = AssetCatalog.GetCharacterPortraitWithKey("neighbor_li_recovered", "smile", "neighbor_li");
+        if (!_ctx.AssertCheck(liRecTex is not null && !string.IsNullOrEmpty(liRecKey), $"Fallback resolution for neighbor_li_recovered (got '{liRecKey}')")) return;
+        var (oldmanSmileTex, oldmanSmileKey) = AssetCatalog.GetCharacterPortraitWithKey("oldman", "smile", "oldman");
+        if (!_ctx.AssertCheck(oldmanSmileTex is not null && !string.IsNullOrEmpty(oldmanSmileKey), $"Fallback resolution for oldman_smile (got '{oldmanSmileKey}')")) return;
+
+        // Verify Simplified Chinese glyph coverage & theme helpers
+        if (!_ctx.AssertCheck(ShopTheme.FontRegular.HasChar('稳'), "FontRegular has glyph '稳'")) return;
+        if (!_ctx.AssertCheck(ShopTheme.FontSemibold.HasChar('稳'), "FontSemibold has glyph '稳'")) return;
+        if (!_ctx.AssertCheck(ShopTheme.FormatMoney(-12) == "-¥12", "FormatMoney(-12)")) return;
+        if (!_ctx.AssertCheck(ShopTheme.FormatSignedMoney(-29) == "-¥29", "FormatSignedMoney(-29)")) return;
+        if (!_ctx.AssertCheck(ShopTheme.FormatSignedMoney(0) == "¥0", "FormatSignedMoney(0)")) return;
+        if (!_ctx.AssertCheck(ShopTheme.FormatOutflow(0) == "¥0", "FormatOutflow(0)")) return;
+        if (!_ctx.AssertCheck(ShopTheme.CompactCommissionReason(CommissionUnavailableKind.InsufficientCash) == "资金不足", "CompactCommissionReason cash")) return;
+        if (!_ctx.AssertCheck(ShopTheme.CompactCommissionReason(CommissionUnavailableKind.MissingMaterial) == "缺原料", "CompactCommissionReason material")) return;
+        if (!_ctx.AssertCheck(ShopTheme.CompactCommissionReason(CommissionUnavailableKind.WarehouseFull) == "仓库已满", "CompactCommissionReason warehouse full")) return;
+        if (!_ctx.AssertCheck(ShopTheme.QuoteSpeech("家里闲着件「铁皮暖水瓶」") == "「家里闲着件『铁皮暖水瓶』」", "QuoteSpeech nested")) return;
+
+        // 1. Verify Morning auto-open & ShopClock 08:00 reset
+        ShopView.InstantTextMode = true;
+        _ctx.SetHoldMorningForChecks(false);
+        SaveService.ClearActiveManualSlot();
+        History.Clear();
+        Session.StartNewGame(1995);
+        await _ctx.WaitFrames(2);
+
+        if (!_ctx.AssertCheck(
+                Session.State.Phase == GamePhase.CustomerServe &&
+                Session.State.TodayLedger.CustomersServed == 0 &&
+                Session.State.CurrentVisit is not null,
+                "New game immediately opens shop and serves first customer")) return;
+        if (!_ctx.AssertCheck(ShopView.DisplayedTime == "08:00", $"Every day opens at 08:00 (got {ShopView.DisplayedTime})")) return;
+        if (!_ctx.AssertCheck(
+                Session.Economy.GetItemCount(Session.State, "radio_parts") >= 1,
+                "Initial inventory provides radio_parts without requiring Day 1 father letter")) return;
+        if (!_ctx.AssertCheck(
+                Session.State.WarehouseWidth == StorageLayout.CabinetColumns &&
+                Session.State.WarehouseHeight == StorageLayout.CabinetRowCount,
+                $"Warehouse dimensions align with 6x8 cabinet (got {Session.State.WarehouseWidth}x{Session.State.WarehouseHeight})")) return;
+
+        Session.State.Phase = GamePhase.ClosingSettlement;
+        Session.ProceedFromSettlement();
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                Session.State.Day == 2 &&
+                Session.State.Phase == GamePhase.CustomerServe &&
+                Session.State.TodayLedger.CustomersServed == 0,
+                "Next day immediately serves its first customer")) return;
+        if (!_ctx.AssertCheck(ShopView.DisplayedTime == "08:00", "Clock resets to 08:00 on the next day")) return;
+
+        Session.LoadState(new GameState { Day = 3, Cash = 180, Phase = GamePhase.MorningBriefing });
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                Session.State.Phase == GamePhase.CustomerServe && Session.State.CurrentVisit is not null,
+                "Loading a MorningBriefing save enters CustomerServe automatically")) return;
+
+        // 2. Verify multi-cell item footprints & deterministic StorageBoard drag, rotation, right-click cancel, and modal block
+        SaveService.ClearActiveManualSlot();
+        History.Clear();
+        Session.StartNewGame(1995);
+        await _ctx.WaitFrames(2);
+        if (!await VerifyStorageDragAndRotationAsync()) return;
+
+        // 3. Verify Newspaper/Letters overlays are disabled and PR #11 UI omits removed buttons
+        OverlaysView.Open(OverlayMode.Newspaper);
+        OverlaysView.Open(OverlayMode.Letters);
+        OverlaysView.Open(OverlayMode.PaperAndMail);
+        if (!_ctx.AssertCheck(!OverlaysView.IsOpen, "Newspaper and Letters overlays remain disabled")) return;
+
+        if (!_ctx.AssertCheck(
+                ShopView.FindChild("PaperMailButton", owned: false) is null &&
+                ShopView.FindChild("MorningSaveButton", owned: false) is null &&
+                ShopView.FindChild("QuickLogButton", owned: false) is null &&
+                ShopView.FindChild("QuickAutoButton", owned: false) is null &&
+                ShopView.FindChild("QuickSaveButton", owned: false) is null &&
+                ShopView.FindChild("Newspaper", owned: false) is null &&
+                ShopView.FindChild("Letters", owned: false) is null,
+                "Removed newspaper/mailbox and shortcut buttons are absent from ShopView")) return;
+
+        OverlaysView.Open(OverlayMode.Inventory);
+        OverlaysView.Open(OverlayMode.Commissions);
+        OverlaysView.Open(OverlayMode.Ledger);
+        OverlaysView.Open(OverlayMode.Backlog);
+        _ctx.PushMouseClick(new Vector2(640, 360), MouseButton.Right);
+        if (!_ctx.AssertCheck(!OverlaysView.IsOpen, "Right-click closes non-Settlement overlay")) return;
+
+        // 4. Verify StoryDialogue right-click HIDE, linear Space/click progression, fixed 3-line dialogue window, and 30-min clock step
+        if (!_ctx.AssertCheck(!ShopView.IsUiHidden, "UI initially visible")) return;
+        ShopView.SetSkipForTest(true);
+        _ctx.PushMouseClick(new Vector2(400, 220), MouseButton.Right);
+        if (!_ctx.AssertCheck(ShopView.IsUiHidden, "Right-click on StoryDialogue stage hides UI")) return;
+        await _ctx.WaitFrames(10);
+        if (!_ctx.AssertCheck(Session.ActiveDialogue?.CurrentNode.Id == "start", "Skip mode pauses while UI is hidden")) return;
+        ShopView.SetSkipForTest(false);
+        _ctx.PushMouseClick(new Vector2(400, 220), MouseButton.Left);
+        if (!_ctx.AssertCheck(!ShopView.IsUiHidden, "Left-click restores hidden UI")) return;
+
+        var fixedDialogueSize = ShopView.DialogueWindowGlobalRect.Size;
+        var nodeBeforeSpace = Session.ActiveDialogue?.CurrentNode.Id;
+        var exprBeforeSpace = ShopView.CurrentPortraitExpression;
+        _ctx.PushKeyPress(Key.Space);
+        await _ctx.WaitFrames(1);
+        var nodeAfterSpace = Session.ActiveDialogue?.CurrentNode.Id;
+        var exprAfterSpace = ShopView.CurrentPortraitExpression;
+        if (!_ctx.AssertCheck(
+                nodeBeforeSpace == "start" && nodeAfterSpace == "father_words",
+                $"Key.Space advances linear dialogue ({nodeBeforeSpace} -> {nodeAfterSpace})")) return;
+        if (!_ctx.AssertCheck(
+                exprBeforeSpace == "warm" && exprAfterSpace == "smile",
+                $"Expression tracks dialogue nodes ({exprBeforeSpace} -> {exprAfterSpace})")) return;
+        if (!_ctx.AssertCheck(ShopView.RenderedChoiceCount == 0, "Story choices remain hidden in wooden linear UI")) return;
+
+        _ctx.PushMouseClick(new Vector2(400, 220), MouseButton.WheelUp);
+        if (!_ctx.AssertCheck(OverlaysView.IsOpen && OverlaysView.CurrentMode == OverlayMode.Backlog, "WheelUp on stage opens Backlog")) return;
+        _ctx.PushMouseClick(new Vector2(640, 360), MouseButton.Right);
+        if (!_ctx.AssertCheck(!OverlaysView.IsOpen, "Right-click closes Backlog")) return;
+
+        _ctx.PushKeyPress(Key.Space);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                Session.ActiveDialogue?.CurrentNode.Id == "reply_pragmatic",
+                $"Space selects first available route -> reply_pragmatic (got {Session.ActiveDialogue?.CurrentNode.Id})")) return;
+        if (!_ctx.AssertCheck(ShopView.DisplayedTime == "08:00", "Advancing within dialogue does not advance clock")) return;
+        if (!_ctx.AssertCheck(
+                (ShopView.DialogueWindowGlobalRect.Size - fixedDialogueSize).Length() < 1f,
+                "Short and long lines keep the fixed three-line dialogue window height")) return;
+
+        _ctx.PushKeyPress(Key.Space);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                Session.State.TodayLedger.CustomersServed == 1,
+                $"Completing first customer increments CustomersServed (got {Session.State.TodayLedger.CustomersServed})")) return;
+        if (!_ctx.AssertCheck(ShopView.DisplayedTime == "08:30", $"Completing 1 customer advances clock to 08:30 (got {ShopView.DisplayedTime})")) return;
+
+        // 5. Verify Simin pure narration unwrap, StartCommission fee on CounterTradeButton, and all-unavailable choice deadlock protection
+        Session.State.DayQuota = 5;
+        Session.State.TodayLedger.CustomersServed = 1;
+        Session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = "smoke_simin_money",
+            QueueSlot = 2,
+            CustomerId = "customer_simin",
+            Kind = VisitKind.StoryDialogue,
+            DialogueId = "sq3_simin_money"
+        };
+        Session.State.ActiveDialogueNodeId = "banknote";
+        Session.LoadState(Session.State);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(!ShopView.IsNameplateVisible, "Pure-narration node hides SpeakerNameplate")) return;
+        if (!_ctx.AssertCheck(
+                History.Entries.Last().Speaker == "旁白" && !History.Entries.Last().Text.Contains('（'),
+                "Backlog records pure narration without outer parentheses")) return;
+
+        Session.State.Cash = 200;
+        Session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = "smoke_simin_shop",
+            QueueSlot = 6,
+            CustomerId = "npc_male_001",
+            ScheduledEventId = "sq3_simin_shop",
+            Kind = VisitKind.StoryDialogue,
+            DialogueId = "sq3_simin_shop"
+        };
+        Session.State.ActiveDialogueNodeId = "supplier";
+        Session.LoadState(Session.State);
+        Session.AdvanceDialogue(); // -> hobby choice node with StartCommission("comm_snack_order", fee=2)
+        await _ctx.WaitFrames(2);
+        var counterTradeBtn = (Button)ShopView.FindChild("CounterTradeButton", owned: false);
+        var counterDeclineBtn = (Button)ShopView.FindChild("CounterDeclineButton", owned: false);
+        if (!_ctx.AssertCheck(
+                counterTradeBtn.Text == "交易（-2 元）",
+                $"CounterTradeButton quotes StartCommission fee '-2 元' (got '{counterTradeBtn.Text}')")) return;
+        counterTradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                Session.State.ActiveCommissions.Any(c => c.RecipeId == "comm_snack_order" && !c.Claimed),
+                "Clicking CounterTradeButton dispatches comm_snack_order")) return;
+
+        // Deadlock protection: node where ALL choices are unavailable must safely advance without softlocking
+        Session.Data.Dialogues["smoke_deadlock_guard"] = new DialogueGraphDef
+        {
+            Id = "smoke_deadlock_guard",
+            EntryNodeId = "locked_choices",
+            Nodes = new Dictionary<string, DialogueNodeDef>
+            {
+                ["locked_choices"] = new()
+                {
+                    Id = "locked_choices",
+                    Speaker = "周老伯",
+                    PortraitKey = "oldman",
+                    Text = "如果所有选项都不满足条件，也不能卡死。",
+                    Choices = new List<DialogueChoiceDef>
+                    {
+                        new()
+                        {
+                            Text = "需要天价资金",
+                            RequireMinCash = 99999,
+                            Actions = new List<DialogueActionDef>
+                            {
+                                new() { Type = DialogueActionType.AdjustCash, Amount = -99999 }
+                            }
+                        }
+                    }
+                }
+            }
+        };
+        Session.State.Phase = GamePhase.CustomerServe;
+        Session.State.DayQuota = 5;
+        Session.State.TodayLedger.CustomersServed = 1;
+        Session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = "smoke_deadlock_visit",
+            QueueSlot = 2,
+            CustomerId = "customer_oldman",
+            Kind = VisitKind.StoryDialogue,
+            DialogueId = "smoke_deadlock_guard"
+        };
+        Session.State.ActiveDialogueNodeId = "locked_choices";
+        Session.LoadState(Session.State);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                !counterTradeBtn.Disabled && !counterDeclineBtn.Disabled,
+                "When all story choices are unavailable, both Trade and Decline allow safe exit")) return;
+        _ctx.PushKeyPress(Key.Space);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                Session.State.CurrentVisit?.VisitId != "smoke_deadlock_visit",
+                "Pressing Space on an all-unavailable choice node safely finishes the dialogue visit")) return;
+
+        // 6. Verify Counter buy/sell flow & Memorial non-counter constraint
+        if (!await VerifyCounterTransactionsAsync()) return;
+
+        // 7. Verify SettingsView, SaveLoadView (including IconActionButton margin >= 30), EndingView, and TitleView bookmarks
+        if (!await VerifyModalsSaveLoadEndingAndTitleAsync()) return;
+
+        GD.Print($"[SmokeTest] PASS! Day={Session.State.Day}, Cash={Session.State.Cash}, Quota={Session.State.DayQuota}, ItemsLoaded={Session.Data.Items.Count}, AssetsLoaded={assetsLoaded}/{assetsExpected}");
+        _ctx.CleanupTempRunSaveDir();
+        _ctx.Host.GetTree().Quit(0);
+    }
+
+    private async System.Threading.Tasks.Task<bool> VerifyStorageDragAndRotationAsync()
+    {
+        var cabinet = ShopView.CabinetBoard;
+        var counter = ShopView.CounterBoard;
+
+        var comicDef = Session.Data.GetItem("comic_book");
+        var flashDef = Session.Data.GetItem("flashlight");
+        var cubeDef = Session.Data.GetItem("rubiks_cube");
+        var bookDef = Session.Data.GetItem("encyclopedia");
+        if (!_ctx.AssertCheck(
+                comicDef is not null && comicDef.GridWidth == 2 && comicDef.GridHeight == 1 &&
+                flashDef is not null && flashDef.GridWidth == 1 && flashDef.GridHeight == 2 &&
+                cubeDef is not null && cubeDef.GridWidth == 1 && cubeDef.GridHeight == 1 &&
+                bookDef is not null && bookDef.GridWidth == 2 && bookDef.GridHeight == 1,
+                $"Item footprints configured accurately (comic_book={comicDef?.GridWidth}x{comicDef?.GridHeight}, flashlight={flashDef?.GridWidth}x{flashDef?.GridHeight}, rubiks_cube={cubeDef?.GridWidth}x{cubeDef?.GridHeight}, encyclopedia={bookDef?.GridWidth}x{bookDef?.GridHeight})")) return false;
+
+        var thermosEntry = cabinet.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "thermos");
+        var mugEntry = cabinet.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "enamel_mug");
+        if (!_ctx.AssertCheck(thermosEntry is not null && mugEntry is not null, "Initial stock contains thermos and enamel_mug entries")) return false;
+
+        string key = thermosEntry!.Key;
+        string mugKey = mugEntry!.Key;
+        int thermosCountBefore = Session.Economy.GetItemCount(Session.State, "thermos");
+        var mugBefore = Session.State.StoragePlacements[mugKey].Copy();
+
+        // Hover tooltip check without OS cursor dependency
+        cabinet.SimulateHoverAt(cabinet.ItemRect(key).GetCenter());
+        if (!_ctx.AssertCheck(
+                cabinet.TooltipText == "铁皮暖水瓶（预估售价：37 元）",
+                $"Thermos hover tooltip matches expected text (got '{cabinet.TooltipText}')")) return false;
+
+        // Start dragging thermos and verify right-click cancels drag WITHOUT hiding ShopView UI
+        var grabPoint = cabinet.ItemRect(key).Position + new Vector2(20, 20);
+        if (!_ctx.AssertCheck(cabinet.SimulateBeginDragAt(grabPoint), "SimulateBeginDragAt starts thermos drag")) return false;
+        var counterTargetLocal = counter.GridRect.Position + new Vector2(4.4f, 1.4f) * counter.CellSize;
+        counter.SimulateHoverAt(counterTargetLocal);
+        _ctx.PushMouseClick(new Vector2(400, 220), MouseButton.Right);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                counter.Interaction.DragKey is null && !ShopView.IsUiHidden,
+                "Right-click during active storage drag cancels drag without hiding ShopView UI")) return false;
+
+        // Begin drag again, verify modal blocks R key, then rotate and drop onto counter (4, 1)
+        if (!_ctx.AssertCheck(cabinet.SimulateBeginDragAt(grabPoint), "Restart thermos drag")) return false;
+        counter.SimulateHoverAt(counterTargetLocal);
+
+        OverlaysView.Open(OverlayMode.Commissions);
+        await _ctx.WaitFrames(1);
+        bool rotBeforeBlockedR = counter.Interaction.Rotated;
+        _ctx.PushKeyPress(Key.R);
+        if (!_ctx.AssertCheck(
+                counter.Interaction.Rotated == rotBeforeBlockedR,
+                "StorageBoard._Input ignores Key.R when modal overlay is blocking")) return false;
+        OverlaysView.Close();
+        ShopView.SetActiveOverlay(OverlayMode.None);
+
+        // Re-initiate drag cleanly after modal close (since SetActiveOverlay cancels active drag)
+        if (!_ctx.AssertCheck(cabinet.SimulateBeginDragAt(grabPoint), "Start thermos drag after modal close")) return false;
+        counter.SimulateHoverAt(counterTargetLocal);
+        _ctx.PushKeyPress(Key.R);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(counter.Interaction.Rotated, "Key.R rotates active dragged item")) return false;
+        if (!_ctx.AssertCheck(counter.SimulateDropAt(counterTargetLocal), "Drop rotated thermos onto counter (4,1)")) return false;
+
+        var moved = Session.State.StoragePlacements[key];
+        if (!_ctx.AssertCheck(
+                moved.Area == "counter" && moved.X == 4 && moved.Y == 1 && moved.Rotated,
+                $"Thermos transferred and rotated to counter 4,1 (got {moved.Area} {moved.X},{moved.Y} rotated={moved.Rotated})")) return false;
+        if (!_ctx.AssertCheck(
+                Session.Economy.GetItemCount(Session.State, "thermos") == thermosCountBefore,
+                "Storage transfer preserves economic inventory count")) return false;
+
+        // Dropping mug onto occupied counter (4, 1) must reject and preserve original cabinet coordinates
+        var mugGrab = cabinet.ItemRect(mugKey).Position + new Vector2(20, 20);
+        if (!_ctx.AssertCheck(cabinet.SimulateBeginDragAt(mugGrab), "Start enamel_mug drag")) return false;
+        counter.SimulateHoverAt(counterTargetLocal);
+        bool occupiedAccepted = counter.SimulateDropAt(counterTargetLocal);
+        var mugAfter = Session.State.StoragePlacements[mugKey];
+        if (!_ctx.AssertCheck(
+                !occupiedAccepted &&
+                mugAfter.Area == mugBefore.Area && mugAfter.X == mugBefore.X && mugAfter.Y == mugBefore.Y,
+                "Dropping onto occupied cells restores original position")) return false;
+
+        // Return thermos from counter back to free cabinet slot and un-rotate
+        var returnGrab = counter.ItemRect(key).Position + new Vector2(20, 20);
+        if (!_ctx.AssertCheck(counter.SimulateBeginDragAt(returnGrab), "Start return drag from counter")) return false;
+        var freeReturn = Enumerable.Range(0, StorageLayout.CabinetRowCount)
+            .SelectMany(y => Enumerable.Range(0, StorageLayout.CabinetColumns - 1).Select(x => new StoragePlacement { Area = "cabinet", X = x, Y = y, Rotated = false }))
+            .First(p => cabinet.Interaction.Layout.CanPlace(key, p));
+        var returnLocal = cabinet.GridRect.Position + new Vector2(freeReturn.X + 0.4f, freeReturn.Y + 0.4f) * cabinet.CellSize;
+        cabinet.SimulateHoverAt(returnLocal);
+        _ctx.PushKeyPress(Key.R);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(cabinet.SimulateDropAt(returnLocal), "Return thermos to cabinet")) return false;
+        return _ctx.AssertCheck(
+            Session.State.StoragePlacements[key].Area == "cabinet" && !Session.State.StoragePlacements[key].Rotated,
+            "Thermos returned to cabinet unrotated");
+    }
+
+    private async System.Threading.Tasks.Task<bool> VerifyCounterTransactionsAsync()
+    {
+        var cabinet = ShopView.CabinetBoard;
+        var counter = ShopView.CounterBoard;
+        var tradeBtn = (Button)ShopView.FindChild("CounterTradeButton", owned: false);
+        var declineBtn = (Button)ShopView.FindChild("CounterDeclineButton", owned: false);
+
+        if (!_ctx.AssertCheck(
+                tradeBtn.GetGlobalRect().End.Y <= declineBtn.GetGlobalRect().Position.Y + 1f,
+                "CounterTradeButton is stacked above CounterDeclineButton")) return false;
+
+        // Visit A: Customer offers milk_candy -> unpurchased offer is non-draggable, purchasing preserves counter placement
+        Session.State.Cash = 200;
+        Session.State.Phase = GamePhase.CustomerServe;
+        Session.State.DayQuota = 5;
+        Session.State.TodayLedger.CustomersServed = 0;
+        Session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = "smoke_offer_candy",
+            QueueSlot = 1,
+            CustomerId = "npc_male_001",
+            Kind = VisitKind.TradeSellToShop,
+            OfferItemId = "milk_candy"
+        };
+        Session.LoadState(Session.State);
+        await _ctx.WaitFrames(2);
+
+        // Right-click during Trade must NOT hide ShopView UI
+        _ctx.PushMouseClick(new Vector2(400, 220), MouseButton.Right);
+        if (!_ctx.AssertCheck(!ShopView.IsUiHidden, "Right-click during Trade does not hide UI")) return false;
+
+        var offered = counter.Interaction.Layout.Entries.FirstOrDefault(e => e.IsOffer);
+        if (!_ctx.AssertCheck(offered is not null, "Customer offer entry appears on counter")) return false;
+        var offeredPos = Session.State.StoragePlacements[offered!.Key].Copy();
+        if (!_ctx.AssertCheck(
+                counter._GetDragData(counter.ItemRect(offered.Key).Position + new Vector2(15, 15)).VariantType == Variant.Type.Nil,
+                "Unpurchased offer item cannot be dragged")) return false;
+
+        int candyBefore = Session.Economy.GetItemCount(Session.State, "milk_candy");
+        var keysBeforeBuy = counter.Interaction.Layout.Entries.Where(e => !e.IsOffer).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
+        tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+
+        var acquiredCandy = counter.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "milk_candy" && !keysBeforeBuy.Contains(e.Key));
+        if (!_ctx.AssertCheck(
+                Session.Economy.GetItemCount(Session.State, "milk_candy") == candyBefore + 1 &&
+                acquiredCandy is not null &&
+                Session.State.StoragePlacements.TryGetValue(acquiredCandy.Key, out var candyPlaced) &&
+                candyPlaced.Area == "counter" && candyPlaced.X == offeredPos.X && candyPlaced.Y == offeredPos.Y,
+                "Buying customer item preserves its counter placement")) return false;
+
+        // Move bought candy into cabinet so counter is clear for selling thermos
+        var freeCab = Enumerable.Range(0, StorageLayout.CabinetRowCount)
+            .SelectMany(y => Enumerable.Range(0, StorageLayout.CabinetColumns).Select(x => new StoragePlacement { Area = "cabinet", X = x, Y = y }))
+            .First(p => cabinet.Interaction.Layout.CanPlace(acquiredCandy!.Key, p));
+        cabinet.Interaction.Layout.TryMove(acquiredCandy!.Key, freeCab);
+        ShopView.Refresh();
+        await _ctx.WaitFrames(1);
+
+        // Visit B: Customer requests thermos -> move thermos to counter -> sell succeeds & adds +¥37
+        Session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = "smoke_buy_thermos",
+            QueueSlot = 2,
+            CustomerId = "npc_female_001",
+            Kind = VisitKind.TradeBuyFromShop,
+            RequestItemId = "thermos"
+        };
+        Session.LoadState(Session.State);
+        await _ctx.WaitFrames(2);
+
+        if (!_ctx.AssertCheck(tradeBtn.Disabled, "CounterTradeButton disabled while counter has no matching item")) return false;
+        var thermosEntry = cabinet.Interaction.Layout.Entries.First(e => !e.IsOffer && e.ItemId == "thermos");
+        counter.Interaction.Layout.TryMove(thermosEntry.Key, new StoragePlacement { Area = "counter", X = 2, Y = 0 });
+        ShopView.Refresh();
+        await _ctx.WaitFrames(1);
+
+        if (!_ctx.AssertCheck(!tradeBtn.Disabled && tradeBtn.Text == "交易（+37 元）", $"CounterTradeButton enabled for thermos sale (got '{tradeBtn.Text}')")) return false;
+        int cashBeforeSale = Session.State.Cash;
+        tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        return _ctx.AssertCheck(
+            Session.State.Cash == cashBeforeSale + 37,
+            $"Selling thermos from counter adds ¥37 ({cashBeforeSale} -> {Session.State.Cash})");
+    }
+
+    private async System.Threading.Tasks.Task<bool> VerifyModalsSaveLoadEndingAndTitleAsync()
+    {
+        if (!_ctx.AssertCheck(AudioServer.GetBusIndex(GameSettingsService.BgmBusName) >= 0, "BGM audio bus registered")) return false;
+        if (!_ctx.AssertCheck(AudioServer.GetBusIndex(GameSettingsService.SfxBusName) >= 0, "SFX audio bus registered")) return false;
+
+        var shopSettingsBtn = ShopView.FindChild("SettingsButton", owned: false) as Button;
+        var titleSettingsBtn = TitleView.FindChild("SettingsButton", owned: false) as Button;
+        var endingSettingsBtn = EndingView.FindChild("SettingsButton", owned: false) as Button;
+        if (!_ctx.AssertCheck(shopSettingsBtn is not null && titleSettingsBtn is not null && endingSettingsBtn is not null,
+                "All three views expose SettingsButton")) return false;
+
+        // Esc closes non-Settlement overlay first, second Esc opens Settings
+        OverlaysView.Open(OverlayMode.Inventory);
+        _ctx.PushKeyPress(Key.Escape);
+        if (!_ctx.AssertCheck(!OverlaysView.IsOpen && !SettingsView.IsOpen, "Esc closes Inventory overlay first")) return false;
+        _ctx.PushKeyPress(Key.Escape);
+        if (!_ctx.AssertCheck(SettingsView.IsOpen && SettingsView.CurrentContext == SettingsContext.InGame, "Second Esc opens InGame Settings")) return false;
+
+        _ctx.PushMouseClick(new Vector2(640, 360), MouseButton.Right);
+        if (!_ctx.AssertCheck(!SettingsView.IsOpen && !ShopView.IsUiHidden, "Right-click closes Settings without hiding ShopView")) return false;
+
+        // Settings updates & ResetToDefaults
+        SettingsService.Update(s =>
+        {
+            s.MasterVolume = 0;
+            s.BgmVolume = 50;
+            s.DialogueFontSize = DialogueFontSizePreset.Large;
+            s.AutoSaveDaily = false;
+        });
+        int masterIdx = AudioServer.GetBusIndex(GameSettingsService.MasterBusName);
+        int bgmIdx = AudioServer.GetBusIndex(GameSettingsService.BgmBusName);
+        if (!_ctx.AssertCheck(AudioServer.IsBusMute(masterIdx), "MasterVolume=0 mutes Master bus")) return false;
+        if (!_ctx.AssertCheck(!AudioServer.IsBusMute(bgmIdx) && AudioServer.GetBusVolumeDb(bgmIdx) < -5.5f, "BgmVolume=50 attenuates BGM")) return false;
+        if (!_ctx.AssertCheck(ShopView.CurrentDialogueFontSizePx == 23, "Large dialogue font size applied")) return false;
+        SettingsService.ResetToDefaults();
+        if (!_ctx.AssertCheck(!AudioServer.IsBusMute(masterIdx) && ShopView.CurrentDialogueFontSizePx == 20 && SettingsService.Current.AutoSaveDaily,
+                "ResetToDefaults restores defaults")) return false;
+        DebugHarnessContext.MuteMasterBus();
+
+        // Settlement -> Esc -> two-click ReturnToTitle
+        OverlaysView.Open(OverlayMode.Settlement);
+        _ctx.PushKeyPress(Key.Escape);
+        if (!_ctx.AssertCheck(SettingsView.IsOpen && OverlaysView.CurrentMode == OverlayMode.Settlement, "Esc opens Settings above Settlement")) return false;
+        var returnTitleBtn = (Button)SettingsView.FindChild("SettingsReturnTitleButton", owned: false);
+        returnTitleBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!_ctx.AssertCheck(SettingsView.IsOpen && returnTitleBtn.Text == "确认返回", "First ReturnToTitle click arms confirmation")) return false;
+        returnTitleBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!_ctx.AssertCheck(!SettingsView.IsOpen && !OverlaysView.IsOpen && TitleView.Visible && !ShopView.Visible, "Second click returns to Title")) return false;
+
+        // SaveLoadView: verify icon left margin >= 30 (no icon overlap!) + save/overwrite/load/delete
+        SaveService.ClearActiveManualSlot();
+        History.Clear();
+        Session.StartNewGame(1995);
+        Session.State.Day = 2;
+        Session.State.Cash = 188;
+        ShopView.Refresh();
+        await _ctx.WaitFrames(1);
+
+        _ctx.OpenInGameSaveLoad(SaveLoadMode.Save);
+        await _ctx.WaitFrames(1);
+        var saveTabBtn = SaveLoadView.FindChild("SaveModeTabButton", owned: false) as Button;
+        var slot1Action = SaveLoadView.FindChild("ManualSlotActionButton_1", owned: false) as Button;
+        if (!_ctx.AssertCheck(
+                saveTabBtn is not null && saveTabBtn.GetThemeStylebox("normal").ContentMarginLeft >= 30f &&
+                slot1Action is not null && slot1Action.GetThemeStylebox("normal").ContentMarginLeft >= 30f &&
+                slot1Action.Text == "存入",
+                $"SaveLoadView icon buttons preserve ContentMarginLeft >= 30 (tab={saveTabBtn?.GetThemeStylebox("normal").ContentMarginLeft}, slot1={slot1Action?.GetThemeStylebox("normal").ContentMarginLeft})")) return false;
+
+        slot1Action!.EmitSignal(BaseButton.SignalName.Pressed);
+        Session.State.Day = 3;
+        Session.State.Cash = 222;
+        var slot1Overwrite = (Button)SaveLoadView.FindChild("ManualSlotActionButton_1", owned: false);
+        slot1Overwrite.EmitSignal(BaseButton.SignalName.Pressed);
+        var slot1Armed = (Button)SaveLoadView.FindChild("ManualSlotActionButton_1", owned: false);
+        if (!_ctx.AssertCheck(slot1Armed.Text == "确认覆盖", "First click on occupied slot arms '确认覆盖'")) return false;
+        slot1Armed.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!_ctx.AssertCheck(SaveService.LoadSlot("slot_1")?.Cash == 222, "Second click overwrites slot 1")) return false;
+
+        Session.State.Day = 6;
+        Session.State.Cash = 345;
+        ((Button)SaveLoadView.FindChild("ManualSlotActionButton_2", owned: false)).EmitSignal(BaseButton.SignalName.Pressed);
+        _ctx.PushMouseClick(new Vector2(640, 360), MouseButton.Right);
+        if (!_ctx.AssertCheck(!SaveLoadView.IsOpen, "Right-click closes SaveLoadView")) return false;
+
+        _ctx.OpenInGameSettings();
+        ((Button)SettingsView.FindChild("SettingsLoadButton", owned: false)).EmitSignal(BaseButton.SignalName.Pressed);
+        var loadSlot1 = (Button)SaveLoadView.FindChild("ManualSlotActionButton_1", owned: false);
+        loadSlot1.EmitSignal(BaseButton.SignalName.Pressed);
+        var loadSlot1Armed = (Button)SaveLoadView.FindChild("ManualSlotActionButton_1", owned: false);
+        loadSlot1Armed.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!_ctx.AssertCheck(!SaveLoadView.IsOpen && Session.State.Day == 3 && Session.State.Cash == 222, "In-game load restores slot 1")) return false;
+
+        // EndingView: verify icon button margin >= 30, drawers expand, and Esc collapses drawers before opening Settings
+        Session.StartNewGame(1995);
+        Session.State.Day = 20;
+        Session.State.Cash = 328;
+        Session.State.Phase = GamePhase.GoodEnding;
+        Session.Economy.AddMemorial(Session.State, "memorial_pocket_watch");
+        Session.Economy.AddMemorial(Session.State, "memorial_teacup");
+        Session.State.Story.SetFlag("sq1_completed", 1);
+        Session.State.Story.SetFlag("sq2_got_radio", 1);
+        Session.State.Story.SetFlag("sq3_essay_received", 1);
+        Session.State.Story.SetFlag("sq4_toy_sales", 4);
+        Session.State.Story.SetFlag("sq4_completed", 1);
+        Session.State.Story.SetFlag("sq5_completed", 1);
+        ShopView.Visible = false;
+        TitleView.Visible = false;
+        EndingView.Visible = true;
+        EndingView.ShowEnding(Session);
+        _ctx.RefreshSaveEntryPoints();
+        await _ctx.WaitFrames(1);
+
+        var endingEpToggle = (Button)EndingView.FindChild("EndingEpilogueToggle", owned: false);
+        var endingMemToggle = (Button)EndingView.FindChild("EndingMemorialToggle", owned: false);
+        var endingEpDrawer = (Control)EndingView.FindChild("EndingEpilogueDrawer", owned: false);
+        var endingMemDrawer = (Control)EndingView.FindChild("EndingMemorialSection", owned: false);
+        if (!_ctx.AssertCheck(
+                endingEpToggle.GetThemeStylebox("normal").ContentMarginLeft >= 30f &&
+                endingSettingsBtn!.GetThemeStylebox("normal").ContentMarginLeft >= 30f,
+                "EndingView icon buttons preserve ContentMarginLeft >= 30")) return false;
+
+        endingEpToggle.EmitSignal(BaseButton.SignalName.Pressed);
+        endingMemToggle.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(endingEpDrawer.Visible && endingMemDrawer.Visible, "Ending drawers expand")) return false;
+        _ctx.PushKeyPress(Key.Escape);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(!endingEpDrawer.Visible && !endingMemDrawer.Visible && !SettingsView.IsOpen,
+                "Esc collapses EndingView drawers before opening Settings")) return false;
+
+        // TitleView bookmarks: browse, delete slot 2, confirm slot 1, and flip book into game
+        EndingView.Visible = false;
+        _ctx.ShowTitle();
+        await _ctx.WaitFrames(1);
+        var titleStartBtn = (Button)TitleView.FindChild("StartButton", owned: false);
+        var titleLoadBtn = (Button)TitleView.FindChild("LoadSlotsButton", owned: false);
+        titleLoadBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(0.45), SceneTreeTimer.SignalName.Timeout);
+
+        var slot2Bookmark = TitleView.FindChild("BookmarkButton_2", owned: false) as Button;
+        var deleteBookmarkBtn = TitleView.FindChild("BookmarkDeleteButton", owned: false) as Button;
+        if (!_ctx.AssertCheck(slot2Bookmark?.IsVisibleInTree() == true && deleteBookmarkBtn?.IsVisibleInTree() == true,
+                "TitleView '存档' button reveals bookmark closeup")) return false;
+        slot2Bookmark!.EmitSignal(BaseButton.SignalName.Pressed);
+        deleteBookmarkBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!_ctx.AssertCheck(deleteBookmarkBtn.Text == "确认删除", "First bookmark delete click arms '确认删除'")) return false;
+        deleteBookmarkBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!_ctx.AssertCheck(SaveService.LoadSlot("slot_2") is null, "Second bookmark delete click deletes slot_2")) return false;
+
+        var slot1Bookmark = (Button)TitleView.FindChild("BookmarkButton_1", owned: false);
+        var confirmBookmarkBtn = (Button)TitleView.FindChild("BookmarkConfirmButton", owned: false);
+        slot1Bookmark.EmitSignal(BaseButton.SignalName.Pressed);
+        confirmBookmarkBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(0.45), SceneTreeTimer.SignalName.Timeout);
+        if (!_ctx.AssertCheck(titleStartBtn.IsVisibleInTree() && !TitleView.IsStarting, "Bookmark confirm returns to book cover")) return false;
+
+        titleStartBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!_ctx.AssertCheck(TitleView.IsStarting && TitleView.Visible, "StartButton triggers book flip animation")) return false;
+        await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(1.5), SceneTreeTimer.SignalName.Timeout);
+        return _ctx.AssertCheck(
+            ShopView.Visible && !TitleView.Visible && SaveService.ActiveManualSlotId == "slot_1" &&
+            Session.State.Day == 3 && Session.State.Cash == 222,
+            $"Book flip enters selected save slot_1 (Day={Session.State.Day}, Cash={Session.State.Cash})");
+    }
+}
+#endif

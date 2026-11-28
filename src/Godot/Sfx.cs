@@ -1,16 +1,16 @@
 using Godot;
-using System.Collections.Generic;
 
 namespace Shopkeeper.GodotUI;
 
 /// <summary>
 /// Tiny fire-and-forget SFX pool on the SFX bus.
-/// Assets live in assets/audio/sfx; nothing is preloaded so a missing file is a no-op.
+/// Loads loose WAV files directly from disk when .godot/imported samples are absent,
+/// with ResourceLoader fallback for exported builds.
 /// </summary>
 public static class Sfx
 {
     private const string Dir = "res://assets/audio/sfx/";
-    private static readonly Dictionary<string, AudioStream> Cache = new();
+    private static readonly Dictionary<string, AudioStream?> Cache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly List<AudioStreamPlayer> Pool = new();
     private static Node? _root;
     private static int _next;
@@ -36,15 +36,38 @@ public static class Sfx
         if (_root is null || Pool.Count == 0) return;
         if (!Cache.TryGetValue(name, out var stream))
         {
-            stream = GD.Load<AudioStream>(Dir + name + ".wav");
-            if (stream is null) return;
+            stream = LoadWav($"{Dir}{name}.wav");
             Cache[name] = stream;
         }
+        if (stream is null) return;
 
         var player = Pool[_next++ % Pool.Count];
         player.Stop();
         player.Stream = stream;
         player.VolumeDb = volumeDb;
         player.Play();
+    }
+
+    private static AudioStream? LoadWav(string resPath)
+    {
+        var globalPath = ProjectSettings.GlobalizePath(resPath);
+        if (!string.IsNullOrWhiteSpace(globalPath) && File.Exists(globalPath))
+        {
+            var direct = AudioStreamWav.LoadFromFile(globalPath);
+            if (direct is not null) return direct;
+        }
+
+        if (resPath.StartsWith("res://", StringComparison.OrdinalIgnoreCase))
+        {
+            var rel = resPath["res://".Length..].Replace('/', Path.DirectorySeparatorChar);
+            var localPath = Path.Combine(AppContext.BaseDirectory, rel);
+            if (File.Exists(localPath))
+            {
+                var local = AudioStreamWav.LoadFromFile(localPath);
+                if (local is not null) return local;
+            }
+        }
+
+        return ResourceLoader.Exists(resPath) ? ResourceLoader.Load<AudioStream>(resPath) : null;
     }
 }

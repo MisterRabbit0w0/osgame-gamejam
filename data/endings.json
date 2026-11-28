@@ -12,13 +12,13 @@
     "epilogues": [
       {
         "id": "sq1",
-        "conditionFlag": "sq1_completed",
+        "lock": { "requiredFlags": ["sq1_completed"] },
         "text": "周老伯留下的黄铜怀表与青花小杯摆在柜台后，熟客进门喝茶时总还会提起他。",
         "fallbackText": "隔日登门的周老伯依旧记挂着守望小铺。"
       },
       {
         "id": "sq2",
-        "conditionFlag": "sq2_got_radio",
+        "lock": { "requiredFlags": ["sq2_got_radio"] },
         "text": "老李靠着修好的红灯收音机戒掉了晚酒，每晚八点准时打开省台听评书。",
         "fallbackText": "老李下班后仍时常在巷口独自发愁。"
       },
@@ -26,19 +26,19 @@
         "id": "sq3",
         "branches": [
           {
-            "conditionFlag": "sq3_essay_received",
+            "lock": { "requiredFlags": ["sq3_essay_received"] },
             "text": "小敏把自己的作文本送给了阿林。翻到写小铺的那一页，阿林还记得她举着本子说，老师夸她写得好，说不定能去参加作文比赛。"
           },
           {
-            "conditionFlag": "sq3_candy_sale",
+            "lock": { "requiredFlags": ["sq3_candy_sale"] },
             "text": "这回小敏考了九十分，用妈妈给的钱买到了棒棒糖。她说要把糖留到晚上，看书的时候再吃。"
           },
           {
-            "conditionFlag": "sq3_candy_gift",
+            "lock": { "requiredFlags": ["sq3_candy_gift"] },
             "text": "小敏拿着百元钞票进了店，走时只带走阿林送的一根棒棒糖。她答应回家把钱放回妈妈的钱盒。"
           },
           {
-            "conditionFlag": "sq3_simin_ended",
+            "lock": { "requiredFlags": ["sq3_simin_ended"] },
             "text": "小敏第二天又来了一趟，听说阿林没找到棒棒糖，就说再去别处看看。"
           }
         ],
@@ -70,9 +70,21 @@
       },
       {
         "id": "sq5",
-        "conditionFlag": "sq5_chats",
-        "text": "老陈趴在柜台边与你聊了 {sq5_chats} 回镇报上的新变化。",
-        "fallbackText": "老陈仍旧夹着《青山镇报》在街口踱步，总盼着找个清闲晌午进来聊两句镇外的新鲜事。"
+        "branches": [
+          {
+            "lock": { "requiredFlags": ["sq5_completed"] },
+            "text": "李南读完了那本硬壳百科全书，没看漏掉的教程纸就自己拼好了魔方。他立下心愿要考去城里读大学，将来带回魔方和百科全书分给镇上的孩子。"
+          },
+          {
+            "lock": { "requiredFlags": ["sq5_city_2"] },
+            "text": "李南从铺子里买走了那只彩色魔方，自己摸索着把打乱的六面拧回了原样，闲暇时总爱打听城里的生活。"
+          },
+          {
+            "lock": { "requiredFlags": ["sq5_ended"] },
+            "text": "李南按约再来打听城里的新鲜物件，听说阿林手头正忙没能寻到，便体谅地道别离开了。"
+          }
+        ],
+        "fallbackText": "镇上学生李南还没出过青山镇，路过铺子时总好奇店里有没有来自城里的新鲜玩意儿。"
       }
     ]
   }

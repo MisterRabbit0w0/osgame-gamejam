@@ -50,28 +50,26 @@ public sealed class WarehouseCounterAndCustomerTests
         return session;
     }
 
-    private static void SetupVisitWithNextPending(GameSession session, params CustomerVisit[] visits)
+    private static void SetupVisitWithNextPending(GameSession session, CustomerVisit visit, int totalQuota = 2)
     {
-        session.State.Story.CompletedVisitDay["main_day1_opening"] = session.State.Day;
-        var list = visits.ToList();
-        list.Add(new CustomerVisit
-        {
-            VisitId = "tail_guard",
-            CustomerId = "npc_child_001",
-            DisplayName = "小梅",
-            Kind = VisitKind.TradeSellToShop,
-            OfferItemId = "milk_candy",
-            FixedPrice = 11
-        });
-        session.State.TodayQueue = list;
-        session.State.CurrentCustomerIndex = 0;
+        session.State.Story.RecordEventVisit("main_day1_opening", session.State.Day, completed: true);
+        visit.QueueSlot = Math.Max(1, visit.QueueSlot);
+        visit.Hydrate(session.Data, session.State.Day);
+        session.State.DayQuota = Math.Max(2, totalQuota);
+        session.State.ResetDailyVisitorTracking();
+        session.State.TodayLedger.CustomersServed = 0;
+        session.State.CurrentVisit = visit;
         session.State.Phase = GamePhase.CustomerServe;
     }
 
     private static void SetupSingleVisit(GameSession session, CustomerVisit visit)
     {
-        session.State.TodayQueue = new List<CustomerVisit> { visit };
-        session.State.CurrentCustomerIndex = 0;
+        visit.QueueSlot = Math.Max(1, visit.QueueSlot);
+        visit.Hydrate(session.Data, session.State.Day);
+        session.State.DayQuota = 1;
+        session.State.ResetDailyVisitorTracking();
+        session.State.TodayLedger.CustomersServed = 0;
+        session.State.CurrentVisit = visit;
         session.State.Phase = GamePhase.CustomerServe;
     }
 
@@ -103,7 +101,7 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.Equal(session.Data.Config.WarehouseWidth, state.WarehouseWidth);
         Assert.Equal(session.Data.Config.WarehouseHeight, state.WarehouseHeight);
         Assert.Equal(6, state.WarehouseWidth);
-        Assert.Equal(5, state.WarehouseHeight);
+        Assert.Equal(8, state.WarehouseHeight);
         Assert.Null(state.CounterItem);
         Assert.Empty(state.PendingDeliveryItemIds);
 
@@ -130,7 +128,7 @@ public sealed class WarehouseCounterAndCustomerTests
         }
 
         Assert.Equal(occupied.Count, session.Economy.GetOccupiedCellCount(state));
-        Assert.Equal(30 - occupied.Count, session.Economy.GetFreeCellCount(state));
+        Assert.Equal(48 - occupied.Count, session.Economy.GetFreeCellCount(state));
     }
 
     [Fact]
@@ -140,13 +138,13 @@ public sealed class WarehouseCounterAndCustomerTests
         var state = session.State;
         var data = session.Data;
 
-        // Place all four footprints at exact corners / boundaries of 6x5 grid:
-        // 1x1 enamel_mug at (5, 4)
-        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "enamel_mug", out var i11, 5, 4).Success);
-        // 1x2 thermos at (5, 2) -> occupies (5,2) and (5,3)
-        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "thermos", out var i12, 5, 2).Success);
-        // 2x1 flashlight at (0, 4) -> occupies (0,4) and (1,4)
-        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "flashlight", out var i21, 0, 4).Success);
+        // Place all four footprints at exact corners / boundaries of 6x8 grid:
+        // 1x1 enamel_mug at (5, 7)
+        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "enamel_mug", out var i11, 5, 7).Success);
+        // 1x2 thermos at (5, 5) -> occupies (5,5) and (5,6)
+        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "thermos", out var i12, 5, 5).Success);
+        // 2x1 comic_book at (0, 7) -> occupies (0,7) and (1,7)
+        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "comic_book", out var i21, 0, 7).Success);
         // 2x2 broken_radio at (0, 0) -> occupies (0,0),(1,0),(0,1),(1,1)
         Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "broken_radio", out var i22, 0, 0).Success);
 
@@ -157,14 +155,14 @@ public sealed class WarehouseCounterAndCustomerTests
 
         // Occupied cells = 1 + 2 + 2 + 4 = 9; item count = 4 (not cell count!)
         Assert.Equal(9, session.Economy.GetOccupiedCellCount(state));
-        Assert.Equal(21, session.Economy.GetFreeCellCount(state));
+        Assert.Equal(39, session.Economy.GetFreeCellCount(state));
         Assert.Equal(4, state.TotalOwnedItemCount);
         Assert.Equal(1, session.Economy.GetItemCount(state, "broken_radio"));
 
         // Verify GetItemAtCell returns the owning multi-cell instance on every covered cell
         Assert.Same(i22, session.Economy.GetItemAtCell(state, 1, 1));
-        Assert.Same(i12, session.Economy.GetItemAtCell(state, 5, 3));
-        Assert.Same(i21, session.Economy.GetItemAtCell(state, 1, 4));
+        Assert.Same(i12, session.Economy.GetItemAtCell(state, 5, 6));
+        Assert.Same(i21, session.Economy.GetItemAtCell(state, 1, 7));
         Assert.Null(session.Economy.GetItemAtCell(state, 2, 0));
         Assert.Null(session.Economy.GetItemAtCell(state, -1, 0));
         Assert.Null(session.Economy.GetItemAtCell(state, 6, 0));
@@ -175,23 +173,23 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.Equal(ActionErrorCode.OutOfBounds,
             session.Economy.TryAddItemToWarehouse(state, data, "enamel_mug", out _, 6, 0).ErrorCode);
         Assert.Equal(ActionErrorCode.OutOfBounds,
-            session.Economy.TryAddItemToWarehouse(state, data, "thermos", out _, 4, 4).ErrorCode); // 1x2 overflows Y=5
+            session.Economy.TryAddItemToWarehouse(state, data, "thermos", out _, 4, 7).ErrorCode); // 1x2 overflows Y=8
         Assert.Equal(ActionErrorCode.OutOfBounds,
-            session.Economy.TryAddItemToWarehouse(state, data, "flashlight", out _, 5, 0).ErrorCode); // 2x1 overflows X=6
+            session.Economy.TryAddItemToWarehouse(state, data, "comic_book", out _, 5, 0).ErrorCode); // 2x1 overflows X=6
         Assert.Equal(ActionErrorCode.OutOfBounds,
-            session.Economy.TryAddItemToWarehouse(state, data, "broken_radio", out _, 5, 3).ErrorCode); // 2x2 overflows X=6
+            session.Economy.TryAddItemToWarehouse(state, data, "broken_radio", out _, 5, 6).ErrorCode); // 2x2 overflows X=6
         Assert.Equal(ActionErrorCode.OutOfBounds,
-            session.Economy.TryAddItemToWarehouse(state, data, "broken_radio", out _, 3, 4).ErrorCode); // 2x2 overflows Y=5
+            session.Economy.TryAddItemToWarehouse(state, data, "broken_radio", out _, 3, 7).ErrorCode); // 2x2 overflows Y=8
 
         // Overlap checks (single cell & partial overlap with multi-cell footprints)
         Assert.Equal(ActionErrorCode.CellOccupied,
             session.Economy.TryAddItemToWarehouse(state, data, "enamel_mug", out _, 1, 1).ErrorCode);
         Assert.Equal(ActionErrorCode.CellOccupied,
-            session.Economy.TryAddItemToWarehouse(state, data, "flashlight", out _, 1, 0).ErrorCode); // overlaps (1,0) of 2x2
+            session.Economy.TryAddItemToWarehouse(state, data, "comic_book", out _, 1, 0).ErrorCode); // overlaps (1,0) of 2x2
         Assert.Equal(ActionErrorCode.CellOccupied,
-            session.Economy.TryAddItemToWarehouse(state, data, "thermos", out _, 1, 3).ErrorCode); // overlaps (1,4) of 2x1
+            session.Economy.TryAddItemToWarehouse(state, data, "thermos", out _, 1, 6).ErrorCode); // overlaps (1,7) of 2x1
         Assert.Equal(ActionErrorCode.CellOccupied,
-            session.Economy.TryAddItemToWarehouse(state, data, "stamp_album", out _, 4, 1).ErrorCode); // overlaps (5,2) of 1x2
+            session.Economy.TryAddItemToWarehouse(state, data, "stamp_album", out _, 4, 4).ErrorCode); // overlaps (5,5) of 1x2
 
         // Failed placements never mutate state
         Assert.Equal(4, state.WarehouseItems.Count);
@@ -207,7 +205,7 @@ public sealed class WarehouseCounterAndCustomerTests
         // Place 2x2 at (1,1), 1x2 at (0,0), 2x1 at (3,0), and blocker 1x1 at (3,2)
         Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "broken_radio", out var radio, 1, 1).Success);
         Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "thermos", out var thermos, 0, 0).Success);
-        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "flashlight", out var lamp, 3, 0).Success);
+        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "comic_book", out var lamp, 3, 0).Success);
         Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "enamel_mug", out _, 3, 2).Success);
 
         // Shift 2x2 radio down by 1 cell: (1,1) -> (1,2) overlaps own old cells (1,2),(2,2) -> MUST SUCCEED
@@ -223,7 +221,7 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.Null(session.Economy.GetItemAtCell(state, 0, 0));
         Assert.Same(thermos, session.Economy.GetItemAtCell(state, 0, 2));
 
-        // Shift 2x1 flashlight right by 1 cell: (3,0) -> (4,0) overlaps own old (4,0) -> MUST SUCCEED
+        // Shift 2x1 comic_book right by 1 cell: (3,0) -> (4,0) overlaps own old (4,0) -> MUST SUCCEED
         Assert.True(session.MoveWarehouseItem(lamp!.InstanceId, 4, 0).Success);
         Assert.Null(session.Economy.GetItemAtCell(state, 3, 0));
         Assert.Same(lamp, session.Economy.GetItemAtCell(state, 5, 0));
@@ -253,14 +251,14 @@ public sealed class WarehouseCounterAndCustomerTests
         var state = session.State;
         var data = session.Data;
 
-        // Completely fill 6x5 grid with 30 1x1 items -> rejects any new item
+        // Completely fill 6x8 grid with 48 1x1 items -> rejects any new item
         FillEntireWarehouseWith1x1(session);
         var fullRes = session.Economy.TryAddItemToWarehouse(state, data, "milk_candy", out var nonePlaced);
         Assert.False(fullRes.Success);
         Assert.Equal(ActionErrorCode.WarehouseFull, fullRes.ErrorCode);
         Assert.Null(nonePlaced);
 
-        // Checkerboard fragmentation: leave alternating 1x1 holes (15 free cells, but NO 2-cell contiguous block!)
+        // Checkerboard fragmentation: leave alternating 1x1 holes (24 free cells, but NO 2-cell contiguous block!)
         state.WarehouseItems.Clear();
         for (int y = 0; y < state.WarehouseHeight; y++)
         {
@@ -272,16 +270,16 @@ public sealed class WarehouseCounterAndCustomerTests
                 }
             }
         }
-        Assert.Equal(15, session.Economy.GetFreeCellCount(state));
+        Assert.Equal(24, session.Economy.GetFreeCellCount(state));
 
-        // 1x2, 2x1, and 2x2 MUST fail with WarehouseFull despite 15 free cells, while 1x1 succeeds
+        // 1x2, 2x1, and 2x2 MUST fail with WarehouseFull despite 24 free cells, while 1x1 succeeds
         Assert.Equal(ActionErrorCode.WarehouseFull,
             session.Economy.TryAddItemToWarehouse(state, data, "thermos", out _).ErrorCode);
         Assert.Equal(ActionErrorCode.WarehouseFull,
-            session.Economy.TryAddItemToWarehouse(state, data, "flashlight", out _).ErrorCode);
+            session.Economy.TryAddItemToWarehouse(state, data, "comic_book", out _).ErrorCode);
         Assert.Equal(ActionErrorCode.WarehouseFull,
             session.Economy.TryAddItemToWarehouse(state, data, "broken_radio", out _).ErrorCode);
-        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "comic_book", out _).Success);
+        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "tin_frog", out _).Success);
     }
 
     // -------------------------------------------------------------------------
@@ -292,33 +290,18 @@ public sealed class WarehouseCounterAndCustomerTests
     public void BuyFromCustomer_PlacesItemOnCounterAndBlocksWhenCounterOccupiedOrCashLow()
     {
         var session = CreateEmptyWarehouseSession();
-        session.State.Story.CompletedVisitDay["main_day1_opening"] = session.State.Day;
+        session.State.Story.RecordEventVisit("main_day1_opening", session.State.Day, completed: true);
         var thermos = session.Data.Items["thermos"]; // 1x2, buyPrice 24
         var mug = session.Data.Items["enamel_mug"];  // 1x1, buyPrice 12
 
-        session.State.TodayQueue = new List<CustomerVisit>
+        SetupVisitWithNextPending(session, new CustomerVisit
         {
-            new CustomerVisit
-            {
-                VisitId = "buy_1",
-                CustomerId = "npc_male_001",
-                DisplayName = "周师傅",
-                Kind = VisitKind.TradeSellToShop,
-                OfferItemId = thermos.Id,
-                FixedPrice = thermos.BuyPrice
-            },
-            new CustomerVisit
-            {
-                VisitId = "buy_2",
-                CustomerId = "npc_female_001",
-                DisplayName = "林老师",
-                Kind = VisitKind.TradeSellToShop,
-                OfferItemId = mug.Id,
-                FixedPrice = mug.BuyPrice
-            }
-        };
-        session.State.CurrentCustomerIndex = 0;
-        session.State.Phase = GamePhase.CustomerServe;
+            VisitId = "buy_1",
+            QueueSlot = 1,
+            CustomerId = "npc_male_001",
+            Kind = VisitKind.TradeSellToShop,
+            OfferItemId = thermos.Id
+        }, totalQuota: 2);
         int cashStart = session.State.Cash;
 
         // 1. First buy succeeds -> item lands on COUNTER (NOT warehouse!), cash deducted, advances to visit 2
@@ -331,9 +314,20 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.NotNull(session.State.CounterItem);
         Assert.Equal(thermos.Id, session.State.CounterItem!.ItemId);
         Assert.Equal((1, 2), (session.State.CounterItem.Width, session.State.CounterItem.Height));
-        Assert.Equal(1, session.State.CurrentCustomerIndex);
+        Assert.Equal(1, session.State.TodayLedger.CustomersServed);
 
-        // 2. Second buy MUST fail because counter is occupied (without changing cash, counter, or visit index!)
+        // Set deterministic second visit (seller offering mug)
+        session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = "buy_2",
+            QueueSlot = 2,
+            CustomerId = "npc_female_001",
+            Kind = VisitKind.TradeSellToShop,
+            OfferItemId = mug.Id
+        };
+        session.State.CurrentVisit.Hydrate(session.Data, session.State.Day);
+
+        // 2. Second buy MUST fail because counter is occupied (without changing cash, counter, or visit count!)
         int cashBeforeBlocked = session.State.Cash;
         string counterIdBefore = session.State.CounterItem.InstanceId;
         var blockedBuy = session.BuyFromCurrentCustomer();
@@ -341,10 +335,10 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.Equal(ActionErrorCode.CounterOccupied, blockedBuy.ErrorCode);
         Assert.Equal(cashBeforeBlocked, session.State.Cash);
         Assert.Equal(counterIdBefore, session.State.CounterItem.InstanceId);
-        Assert.Equal(1, session.State.CurrentCustomerIndex);
+        Assert.Equal(1, session.State.TodayLedger.CustomersServed);
 
         // 3. Move counter item into warehouse: verify error paths preserve counter item, then valid move clears counter
-        Assert.Equal(ActionErrorCode.OutOfBounds, session.MoveCounterToWarehouse(0, 4).ErrorCode); // 1x2 overflows Y=5
+        Assert.Equal(ActionErrorCode.OutOfBounds, session.MoveCounterToWarehouse(0, 7).ErrorCode); // 1x2 overflows Y=8
         Assert.NotNull(session.State.CounterItem);
         Assert.True(session.Economy.TryAddItemToWarehouse(session.State, session.Data, "milk_candy", out var blocker, 2, 2).Success);
         Assert.Equal(ActionErrorCode.CellOccupied, session.MoveCounterToWarehouse(2, 1).ErrorCode); // overlaps (2,2)
@@ -368,7 +362,7 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.False(poorBuy.Success);
         Assert.Equal(ActionErrorCode.InsufficientCash, poorBuy.ErrorCode);
         Assert.Null(session.State.CounterItem);
-        Assert.Equal(1, session.State.CurrentCustomerIndex);
+        Assert.Equal(1, session.State.TodayLedger.CustomersServed);
 
         // 5. Restore cash -> second buy succeeds onto counter
         session.State.Cash = mug.BuyPrice + 20;
@@ -407,7 +401,7 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.False(emptySell.Success);
         Assert.Equal(ActionErrorCode.CounterEmpty, emptySell.ErrorCode);
         Assert.Equal(cashBefore, session.State.Cash);
-        Assert.Equal(0, session.State.CurrentCustomerIndex);
+        Assert.Equal(0, session.State.TodayLedger.CustomersServed);
         Assert.Equal(GamePhase.CustomerServe, session.State.Phase);
 
         // Step B: Move WRONG item (enamel_mug) to counter -> mismatch check fails without mutating cash/visit/item
@@ -418,7 +412,7 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.Equal(ActionErrorCode.CounterItemMismatch, wrongSell.ErrorCode);
         Assert.Equal(cashBefore, session.State.Cash);
         Assert.Equal(mug.InstanceId, session.State.CounterItem!.InstanceId);
-        Assert.Equal(0, session.State.CurrentCustomerIndex);
+        Assert.Equal(0, session.State.TodayLedger.CustomersServed);
         Assert.Equal(GamePhase.CustomerServe, session.State.Phase);
 
         // Moving another warehouse item with strict MoveWarehouseToCounter fails when counter is occupied
@@ -445,68 +439,35 @@ public sealed class WarehouseCounterAndCustomerTests
     }
 
     [Fact]
-    public void TwoStepSell_CategoryCollectorAndCounterDirectSell_WorkCleanly()
+    public void TwoStepSell_CounterDirectSell_WorksCleanly()
     {
         var session = CreateEmptyWarehouseSession();
-        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, session.Data, "enamel_mug", out var mug, 0, 0).Success);
-        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, session.Data, "stamp_album", out var album, 2, 0).Success);
-
-        var albumDef = session.Data.Items["stamp_album"];
-        SetupVisitWithNextPending(session, new CustomerVisit
-        {
-            VisitId = "col_1",
-            CustomerId = "customer_yangyi",
-            DisplayName = "杨易",
-            Kind = VisitKind.TradeBuyCategoryFromShop,
-            RequestCategory = ItemCategory.Collectible
-        });
-
-        int cashBefore = session.State.Cash;
-
-        // Non-collectible mug on counter -> Mismatched, no state mutation
-        Assert.True(session.MoveWarehouseToCounter(mug!.InstanceId).Success);
-        Assert.Equal(CounterMatchStatus.Mismatched, session.CheckCounterForCurrentVisit());
-        Assert.Equal(ActionErrorCode.CounterItemMismatch, session.SellCounterItem().ErrorCode);
-        Assert.Equal(0, session.State.Story.GetFlag("sq4_toy_sales"));
-
-        // Move mug back to warehouse, move 2x2 collectible stamp_album to counter -> frees all 4 cells -> sells!
-        Assert.True(session.MoveCounterToWarehouse(0, 0).Success);
-        Assert.True(session.MoveWarehouseToCounter(album!.InstanceId).Success);
-        Assert.Null(session.Economy.GetItemAtCell(session.State, 2, 0));
-        Assert.Null(session.Economy.GetItemAtCell(session.State, 3, 1));
-        Assert.Equal(CounterMatchStatus.Matched, session.CheckCounterForCurrentVisit());
-
-        var sellRes = session.SellCounterItem();
-        Assert.True(sellRes.Success);
-        Assert.Null(session.State.CounterItem);
-        Assert.Equal(cashBefore + albumDef.SellPrice, session.State.Cash);
-        Assert.Equal(1, session.State.Story.GetFlag("sq4_toy_sales"));
-
         // Verify item bought from Customer 1 onto counter can be sold directly to Customer 2 without round-tripping
         var mugDef = session.Data.Items["enamel_mug"];
         SetupVisitWithNextPending(session,
             new CustomerVisit
             {
                 VisitId = "chain_buy",
+                QueueSlot = 1,
                 CustomerId = "npc_child_001",
-                DisplayName = "小梅",
                 Kind = VisitKind.TradeSellToShop,
-                OfferItemId = mugDef.Id,
-                FixedPrice = mugDef.BuyPrice
-            },
-            new CustomerVisit
-            {
-                VisitId = "chain_sell",
-                CustomerId = "npc_female_002",
-                DisplayName = "刘嫂",
-                Kind = VisitKind.TradeBuyFromShop,
-                RequestItemId = mugDef.Id,
-                FixedPrice = mugDef.SellPrice
-            });
+                OfferItemId = mugDef.Id
+            }, totalQuota: 3);
         int cashChainStart = session.State.Cash;
 
         Assert.True(session.AcceptCurrentTrade().Success);
         Assert.Equal(mugDef.Id, session.State.CounterItem!.ItemId);
+
+        session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = "chain_sell",
+            QueueSlot = 2,
+            CustomerId = "npc_female_002",
+            Kind = VisitKind.TradeBuyFromShop,
+            RequestItemId = mugDef.Id
+        };
+        session.State.CurrentVisit.Hydrate(session.Data, session.State.Day);
+
         Assert.Equal(CounterMatchStatus.Matched, session.CheckCounterForCurrentVisit());
         Assert.True(session.AcceptCurrentTrade().Success);
         Assert.Null(session.State.CounterItem);
@@ -520,8 +481,8 @@ public sealed class WarehouseCounterAndCustomerTests
         var state = session.State;
         var data = session.Data;
 
-        // Place 2x2 broken_radio on counter, and 1x1 enamel_mug at corner (5,4) where a 2x2 CANNOT fit at (5,4)
-        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "enamel_mug", out var cornerMug, 5, 4).Success);
+        // Place 2x2 broken_radio on counter, and 1x1 enamel_mug at corner (5,7) where a 2x2 CANNOT fit at (5,7)
+        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "enamel_mug", out var cornerMug, 5, 7).Success);
         state.CounterItem = new CounterItem
         {
             InstanceId = session.Economy.NextInstanceId(state),
@@ -538,7 +499,7 @@ public sealed class WarehouseCounterAndCustomerTests
         var relocatedRadio = Assert.Single(state.WarehouseItems, w => w.InstanceId == radioId);
         Assert.True(session.Economy.IsInBounds(state, relocatedRadio.X, relocatedRadio.Y, 2, 2));
 
-        // Now fill the entire warehouse with 30 1x1 items and put 2x2 on counter -> swap MUST fail WarehouseFull atomically
+        // Now fill the entire warehouse with 48 1x1 items and put 2x2 on counter -> swap MUST fail WarehouseFull atomically
         FillEntireWarehouseWith1x1(session);
         state.CounterItem = new CounterItem
         {
@@ -554,7 +515,7 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.False(swapFail.Success);
         Assert.Equal(ActionErrorCode.WarehouseFull, swapFail.ErrorCode);
         Assert.Equal(bigCounterId, state.CounterItem!.InstanceId);
-        Assert.Equal(30, state.WarehouseItems.Count);
+        Assert.Equal(48, state.WarehouseItems.Count);
         Assert.Same(targetMug, session.Economy.GetItemAtCell(state, targetMug.X, targetMug.Y));
     }
 
@@ -601,7 +562,7 @@ public sealed class WarehouseCounterAndCustomerTests
         // Place one of each size: 1x1, 1x2, 2x1, 2x2
         Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "enamel_mug", out var i11, 0, 0).Success);
         Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "thermos", out var i12, 1, 0).Success);
-        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "flashlight", out var i21, 2, 0).Success);
+        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "comic_book", out var i21, 2, 0).Success);
         Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "broken_radio", out var i22, 4, 0).Success);
         Assert.Equal(9, session.Economy.GetOccupiedCellCount(state));
 
@@ -689,17 +650,34 @@ public sealed class WarehouseCounterAndCustomerTests
         int buyCount = 0;
         int sellCount = 0;
 
-        // Sample across 600 independent queues (each has 4-6 normal NPC slots -> ~3000 normal visits)
+        static List<CustomerVisit> DrawFullDay(CustomerScheduler sched, GameState st, GameDataRepository data)
+        {
+            int quota = data.Config.GetQuotaForDay(st.Day);
+            st.DayQuota = quota;
+            st.TodayLedger = new DailyLedger { Day = st.Day };
+            st.ResetDailyVisitorTracking();
+            var visits = new List<CustomerVisit>(quota);
+            for (int i = 0; i < quota; i++)
+            {
+                var v = sched.PickNextVisitor(st, data);
+                if (v is null) break;
+                visits.Add(v);
+                st.TodayLedger.CustomersServed++;
+            }
+            return visits;
+        }
+
+        // Sample across 600 independent days (each has 4-6 normal NPC slots -> ~3000 normal visits)
         for (int trial = 0; trial < 600; trial++)
         {
             var state = new GameState
             {
-                Day = 15, // Quota = 7, gives high normal NPC density per queue
+                Day = 15, // Quota = 7, gives high normal NPC density per day
                 Cash = 200,
                 RngSeed = 10000 + trial * 37,
                 RngStep = 0
             };
-            // Mark story flags completed so daily queue is mostly normal NPCs
+            // Mark story flags completed so daily visitors are mostly normal NPCs
             state.Story.SetFlag("sq1_completed", 1);
             state.Story.SetFlag("sq2_got_radio", 1);
             state.Story.SetFlag("sq3_simin_met", 1);
@@ -707,7 +685,7 @@ public sealed class WarehouseCounterAndCustomerTests
             economy.TryAddItemToWarehouse(state, repo, "thermos", out _);
             economy.TryAddItemToWarehouse(state, repo, "flashlight", out _);
 
-            var queue = scheduler.BuildDailyQueue(state, repo);
+            var queue = DrawFullDay(scheduler, state, repo);
             foreach (var visit in queue)
             {
                 if (visit.Kind == VisitKind.TradeBuyFromShop) buyCount++;
@@ -730,6 +708,23 @@ public sealed class WarehouseCounterAndCustomerTests
         var economy = new EconomySystem();
         var scheduler = new CustomerScheduler(economy);
 
+        static List<CustomerVisit> DrawFullDay(CustomerScheduler sched, GameState st, GameDataRepository data)
+        {
+            int quota = data.Config.GetQuotaForDay(st.Day);
+            st.DayQuota = quota;
+            st.TodayLedger = new DailyLedger { Day = st.Day };
+            st.ResetDailyVisitorTracking();
+            var visits = new List<CustomerVisit>(quota);
+            for (int i = 0; i < quota; i++)
+            {
+                var v = sched.PickNextVisitor(st, data);
+                if (v is null) break;
+                visits.Add(v);
+                st.TodayLedger.CustomersServed++;
+            }
+            return visits;
+        }
+
         // Case 1: Only 2 specific non-collectible items in warehouse (out of 14 tradable items -> ~14.3% uniform baseline)
         string[] stockedIds = ["enamel_mug", "thermos"];
         int warehouseInStockPicks = 0;
@@ -748,14 +743,13 @@ public sealed class WarehouseCounterAndCustomerTests
             state.Story.SetFlag("sq2_got_radio", 1);
             state.Story.SetFlag("sq3_simin_met", 1);
 
-            // Stock 4 of each so projectedStock does not run dry mid-queue
             for (int k = 0; k < 4; k++)
             {
                 economy.TryAddItemToWarehouse(state, repo, "enamel_mug", out _);
                 economy.TryAddItemToWarehouse(state, repo, "thermos", out _);
             }
 
-            var queue = scheduler.BuildDailyQueue(state, repo);
+            var queue = DrawFullDay(scheduler, state, repo);
             foreach (var visit in queue.Where(v => v.Kind == VisitKind.TradeBuyFromShop && v.RequestItemId is not null))
             {
                 warehouseTotalBuys++;
@@ -797,7 +791,7 @@ public sealed class WarehouseCounterAndCustomerTests
             state.Story.SetFlag("sq2_got_radio", 1);
             state.Story.SetFlag("sq3_simin_met", 1);
 
-            var queue = scheduler.BuildDailyQueue(state, repo);
+            var queue = DrawFullDay(scheduler, state, repo);
             var firstBuy = queue.FirstOrDefault(v => v.Kind == VisitKind.TradeBuyFromShop);
             if (firstBuy is not null)
             {
@@ -821,7 +815,7 @@ public sealed class WarehouseCounterAndCustomerTests
         emptyState.Story.SetFlag("sq1_completed", 1);
         emptyState.Story.SetFlag("sq2_got_radio", 1);
         emptyState.Story.SetFlag("sq3_simin_met", 1);
-        var emptyQueue = scheduler.BuildDailyQueue(emptyState, repo);
+        var emptyQueue = DrawFullDay(scheduler, emptyState, repo);
         var emptyBuys = emptyQueue.Where(v => v.Kind == VisitKind.TradeBuyFromShop).ToList();
         Assert.All(emptyBuys, v =>
         {
@@ -926,7 +920,7 @@ public sealed class WarehouseCounterAndCustomerTests
             Height = 2
         };
         int cashBeforeCounter = sessionCounter.State.Cash;
-        var notes1 = new List<string>();
+        var notes1 = new List<SessionNotification>();
         var dlg1 = sessionCounter.Narrative.StartDialogue("sq2_li_deliver_radio", sessionCounter.State, sessionCounter.Data, notes1);
         Assert.NotNull(dlg1);
         Assert.True(dlg1!.Choices[0].IsAvailable);
@@ -940,7 +934,7 @@ public sealed class WarehouseCounterAndCustomerTests
         // 2. Radio sitting in warehouse -> delivery choice removes 2x2 warehouse item and frees all 4 cells
         var sessionWh = CreateEmptyWarehouseSession();
         Assert.True(sessionWh.Economy.TryAddItemToWarehouse(sessionWh.State, sessionWh.Data, "working_radio", out _, 2, 2).Success);
-        var notes2 = new List<string>();
+        var notes2 = new List<SessionNotification>();
         var dlg2 = sessionWh.Narrative.StartDialogue("sq2_li_deliver_radio", sessionWh.State, sessionWh.Data, notes2);
         Assert.NotNull(dlg2);
         Assert.True(dlg2!.Choices[0].IsAvailable);
@@ -957,12 +951,29 @@ public sealed class WarehouseCounterAndCustomerTests
         var session = CreateEmptyWarehouseSession();
         FillEntireWarehouseWith1x1(session, "enamel_mug");
 
-        // 1. Mail attachment when warehouse full + counter empty -> falls back to counter
-        var letter = Assert.Single(session.PressAndMail.GetAvailableMails(session.State, session.Data));
-        string mailItemId = Assert.IsType<string>(letter.AttachedItemId);
-        Assert.True(session.ReadMail(letter.Id, claimAttachment: true).Success);
+        // 1. GivePlayerItem when warehouse full + counter empty -> falls back to counter
+        session.Data.Dialogues["test_give_counter_fallback"] = new DialogueGraphDef
+        {
+            Id = "test_give_counter_fallback",
+            EntryNodeId = "start",
+            Nodes = new Dictionary<string, DialogueNodeDef>
+            {
+                ["start"] = new DialogueNodeDef
+                {
+                    Id = "start",
+                    Speaker = "父亲",
+                    Text = "留了包电子零件。",
+                    OnEnterActions = new List<DialogueActionDef>
+                    {
+                        new DialogueActionDef { Type = DialogueActionType.GivePlayerItem, Target = "radio_parts", Amount = 1 }
+                    }
+                }
+            }
+        };
+        var notes = new List<SessionNotification>();
+        session.Narrative.StartDialogue("test_give_counter_fallback", session.State, session.Data, notes);
         Assert.NotNull(session.State.CounterItem);
-        Assert.Equal(mailItemId, session.State.CounterItem!.ItemId);
+        Assert.Equal("radio_parts", session.State.CounterItem!.ItemId);
 
         // 2. Synthetic GivePlayerItem when BOTH warehouse AND counter are full -> overflows to PendingDeliveryItemIds (never lost!)
         session.Data.Dialogues["test_give_overflow"] = new DialogueGraphDef
@@ -983,7 +994,6 @@ public sealed class WarehouseCounterAndCustomerTests
                 }
             }
         };
-        var notes = new List<string>();
         session.Narrative.StartDialogue("test_give_overflow", session.State, session.Data, notes);
         Assert.Contains("flashlight", session.State.PendingDeliveryItemIds);
         Assert.Equal(1, session.Economy.GetItemCount(session.State, "flashlight"));
@@ -1071,19 +1081,12 @@ public sealed class WarehouseCounterAndCustomerTests
         var teacupLoc = session.Economy.AddItemWithFallback(session.State, data, "memorial_teacup", allowPendingOverflow: true);
         Assert.Equal(ItemPlacementLocation.MemorialVault, teacupLoc);
 
-        // Path C: Mail attachment containing a non-sellable keepsake
-        data.Mails["mail_photo_keepsake"] = new MailDef
-        {
-            Id = "mail_photo_keepsake",
-            Day = 1,
-            Sender = "父亲",
-            Title = "夹在旧账本里的照片",
-            Body = "收好留个念想。",
-            AttachedItemId = "old_family_photo",
-            AttachedQuantity = 1
-        };
-        var mailRes = session.ReadMail("mail_photo_keepsake", claimAttachment: true);
-        Assert.True(mailRes.Success);
+        // Path C: Dialogue GivePlayerItem containing a non-sellable keepsake (IsMemorial=false, SellPrice=0)
+        session.Story.ExecuteActions(
+            new[] { new DialogueActionDef { Type = DialogueActionType.GivePlayerItem, Target = "old_family_photo", Amount = 1 } },
+            session.State,
+            data,
+            new List<SessionNotification>());
 
         // Path D: Commission output producing a non-sellable keepsake (even when warehouse 100% full + counter occupied!)
         data.Items["framed_letter"] = new ItemDef
@@ -1109,7 +1112,7 @@ public sealed class WarehouseCounterAndCustomerTests
             OutputQuantity = 1,
             UnlockedByDefault = true
         };
-        session.State.UnlockedCommissions.Add("comm_frame_letter");
+        session.State.Story.Unlock("comm_frame_letter");
         Assert.True(session.StartCommission("comm_frame_letter").Success);
         var memComm = Assert.Single(session.State.ActiveCommissions);
         session.State.Day = memComm.DueDay;
@@ -1126,8 +1129,8 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.True(session.Economy.HasMemorial(session.State, "framed_letter"));
         Assert.Equal(4, session.Economy.GetMemorialCount(session.State));
 
-        Assert.Equal(30, session.State.WarehouseItems.Count);
-        Assert.Equal(30, session.Economy.GetOccupiedCellCount(session.State));
+        Assert.Equal(48, session.State.WarehouseItems.Count);
+        Assert.Equal(48, session.Economy.GetOccupiedCellCount(session.State));
         Assert.DoesNotContain(session.State.WarehouseItems, w => session.Economy.IsMemorialStorageItem(data, w.ItemId));
         Assert.NotNull(session.State.CounterItem);
         Assert.Equal(originalCounterId, session.State.CounterItem!.InstanceId);
@@ -1213,7 +1216,7 @@ public sealed class WarehouseCounterAndCustomerTests
         var session = CreateEmptyWarehouseSession();
         var state = session.State;
         var data = session.Data;
-        var notes = new List<string>();
+        var notes = new List<SessionNotification>();
 
         // Fill warehouse 30/30 and occupy CounterItem before running SideQuest 1 and narrative actions
         FillEntireWarehouseWith1x1(session, "enamel_mug");
@@ -1245,7 +1248,7 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.Equal(2, state.MemorialItems.Count);
         Assert.True(session.Economy.HasMemorial(state, "memorial_pocket_watch"));
         Assert.True(session.Economy.HasMemorial(state, "memorial_teacup"));
-        Assert.Equal(30, session.Economy.GetOccupiedCellCount(state));
+        Assert.Equal(48, session.Economy.GetOccupiedCellCount(state));
         Assert.Equal("milk_candy", state.CounterItem!.ItemId);
         Assert.Empty(state.PendingDeliveryItemIds);
 
@@ -1317,7 +1320,7 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.False(session.Economy.HasMemorial(state, "keepsake_badge"));
         Assert.Equal(0, session.Economy.GetItemCount(state, "keepsake_badge"));
         Assert.Equal(2, state.MemorialItems.Count); // Original 2 memorials untouched
-        Assert.Equal(30, session.State.WarehouseItems.Count);
+        Assert.Equal(48, session.State.WarehouseItems.Count);
         Assert.Equal("milk_candy", state.CounterItem!.ItemId);
     }
 }

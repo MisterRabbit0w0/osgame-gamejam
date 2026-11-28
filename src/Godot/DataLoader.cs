@@ -42,6 +42,7 @@ public static class DataLoader
             repo.ApplyDirectoryOverlay(normalized);
         }
 
+        repo.EnsureRequiredTablesLoaded("res://data");
         return repo;
     }
 

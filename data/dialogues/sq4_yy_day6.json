@@ -10,7 +10,6 @@
       "text": "下午好！虽然感觉已经到你的关门时间了，我还是想进来看看",
       "onEnterActions": [
         { "type": "SetFlag", "target": "sq4_stage_6", "amount": 1 },
-        { "type": "AdvanceQuest", "target": "sq4", "amount": 6 },
         { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
       ],
       "nextNodeId": "n149"

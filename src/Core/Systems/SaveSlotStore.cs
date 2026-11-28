@@ -17,14 +17,12 @@ public sealed class SaveSlotStore
     };
 
     private readonly string _saveDirectory;
-    private readonly string? _legacySingleSavePath;
     private readonly Func<DateTimeOffset> _utcNow;
 
     public int ManualSlotCount { get; }
 
     public SaveSlotStore(
         string saveDirectory,
-        string? legacySingleSavePath = null,
         int manualSlotCount = DefaultManualSlotCount,
         Func<DateTimeOffset>? utcNowProvider = null)
     {
@@ -38,7 +36,6 @@ public sealed class SaveSlotStore
         }
 
         _saveDirectory = saveDirectory;
-        _legacySingleSavePath = string.IsNullOrWhiteSpace(legacySingleSavePath) ? null : legacySingleSavePath;
         ManualSlotCount = manualSlotCount;
         _utcNow = utcNowProvider ?? (() => DateTimeOffset.UtcNow);
     }
@@ -86,68 +83,8 @@ public sealed class SaveSlotStore
         return Path.Combine(_saveDirectory, fileName);
     }
 
-    public bool MigrateLegacySaveIfNeeded(int totalDays = 20)
-    {
-        if (string.IsNullOrWhiteSpace(_legacySingleSavePath) || !File.Exists(_legacySingleSavePath))
-        {
-            return false;
-        }
-
-        // Only migrate when no multi-slot files exist yet so we never overwrite newer multi-slot data.
-        if (HasAnySlotFileOnDisk())
-        {
-            return false;
-        }
-
-        GameState? legacyState;
-        try
-        {
-            legacyState = SaveManager.LoadFromFile(_legacySingleSavePath);
-        }
-        catch (Exception)
-        {
-            return false;
-        }
-
-        if (legacyState is null || legacyState.Day < 1)
-        {
-            return false;
-        }
-
-        DateTimeOffset savedAtUtc;
-        try
-        {
-            savedAtUtc = new DateTimeOffset(File.GetLastWriteTimeUtc(_legacySingleSavePath), TimeSpan.Zero);
-        }
-        catch (IOException)
-        {
-            savedAtUtc = _utcNow();
-        }
-
-        var firstSlotId = GetManualSlotId(1);
-        WriteEnvelopeAtomic(firstSlotId, 1, isAutoSave: false, legacyState, savedAtUtc, totalDays);
-
-        try
-        {
-            var backupPath = _legacySingleSavePath + ".bak";
-            File.Move(_legacySingleSavePath, backupPath, overwrite: true);
-        }
-        catch (IOException)
-        {
-            // Keep migrated slot even if renaming the legacy file fails.
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // Keep migrated slot even if renaming the legacy file fails.
-        }
-
-        return true;
-    }
-
     public IReadOnlyList<SaveSlotSummary> ListSlots(int totalDays = 20)
     {
-        MigrateLegacySaveIfNeeded(totalDays);
-
         var result = new List<SaveSlotSummary>(ManualSlotCount + 1)
         {
             ReadSlotSummary(AutoSaveSlotId, AutoSaveSlotIndex, isAutoSave: true, totalDays)
@@ -168,7 +105,6 @@ public sealed class SaveSlotStore
             throw new ArgumentException($"Invalid save slot ID '{slotId}'.", nameof(slotId));
         }
 
-        MigrateLegacySaveIfNeeded(totalDays);
         return ReadSlotSummary(slotId, slotIndex, isAutoSave, totalDays);
     }
 
@@ -188,7 +124,6 @@ public sealed class SaveSlotStore
     public SaveSlotSummary SaveAuto(GameState state, int totalDays = 20)
     {
         ArgumentNullException.ThrowIfNull(state);
-        MigrateLegacySaveIfNeeded(totalDays);
         var meta = WriteEnvelopeAtomic(AutoSaveSlotId, AutoSaveSlotIndex, isAutoSave: true, state, _utcNow(), totalDays);
         return new SaveSlotSummary(AutoSaveSlotId, AutoSaveSlotIndex, true, true, false, meta);
     }
@@ -201,7 +136,6 @@ public sealed class SaveSlotStore
             throw new ArgumentOutOfRangeException(nameof(slotIndex), $"Manual slot index must be between 1 and {ManualSlotCount}.");
         }
 
-        MigrateLegacySaveIfNeeded(totalDays);
         var slotId = GetManualSlotId(slotIndex);
         var meta = WriteEnvelopeAtomic(slotId, slotIndex, isAutoSave: false, state, _utcNow(), totalDays);
         return new SaveSlotSummary(slotId, slotIndex, false, true, false, meta);
@@ -224,14 +158,13 @@ public sealed class SaveSlotStore
             throw new ArgumentException($"Invalid save slot ID '{slotId}'.", nameof(slotId));
         }
 
-        MigrateLegacySaveIfNeeded();
         var path = GetSlotFilePath(slotId);
         if (!File.Exists(path))
         {
             return null;
         }
 
-        return TryReadSlotFile(path, slotId, slotIndex, isAutoSave, totalDays: 20, data, out _, out var state)
+        return TryReadSlotFile(path, slotId, slotIndex, isAutoSave, totalDays: 20, data, out _, out var state, out _)
             ? state
             : null;
     }
@@ -251,29 +184,6 @@ public sealed class SaveSlotStore
 
         File.Delete(path);
         return true;
-    }
-
-    private bool HasAnySlotFileOnDisk()
-    {
-        if (!Directory.Exists(_saveDirectory))
-        {
-            return false;
-        }
-
-        if (File.Exists(GetSlotFilePath(AutoSaveSlotId)))
-        {
-            return true;
-        }
-
-        for (int i = 1; i <= ManualSlotCount; i++)
-        {
-            if (File.Exists(GetSlotFilePath(GetManualSlotId(i))))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private SaveSlotMetadata WriteEnvelopeAtomic(
@@ -329,12 +239,12 @@ public sealed class SaveSlotStore
             return new SaveSlotSummary(slotId, slotIndex, isAutoSave, HasSave: false, IsCorrupted: false, Metadata: null);
         }
 
-        if (TryReadSlotFile(path, slotId, slotIndex, isAutoSave, totalDays, data: null, out var metadata, out _))
+        if (TryReadSlotFile(path, slotId, slotIndex, isAutoSave, totalDays, data: null, out var metadata, out _, out var isIncompatibleVersion))
         {
             return new SaveSlotSummary(slotId, slotIndex, isAutoSave, HasSave: true, IsCorrupted: false, Metadata: metadata);
         }
 
-        return new SaveSlotSummary(slotId, slotIndex, isAutoSave, HasSave: true, IsCorrupted: true, Metadata: null);
+        return new SaveSlotSummary(slotId, slotIndex, isAutoSave, HasSave: true, IsCorrupted: true, Metadata: null, IsIncompatibleVersion: isIncompatibleVersion);
     }
 
     private static bool TryReadSlotFile(
@@ -345,10 +255,12 @@ public sealed class SaveSlotStore
         int totalDays,
         GameDataRepository? data,
         out SaveSlotMetadata? metadata,
-        out GameState? state)
+        out GameState? state,
+        out bool isIncompatibleVersion)
     {
         metadata = null;
         state = null;
+        isIncompatibleVersion = false;
 
         string json;
         try
@@ -377,62 +289,55 @@ public sealed class SaveSlotStore
                 return false;
             }
 
-            if (SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "State", out var stateElem))
+            if (!SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "Version", out var versionElem) ||
+                versionElem.ValueKind != JsonValueKind.Number ||
+                !versionElem.TryGetInt32(out int version))
             {
-                int version = SaveSlotFile.CurrentVersion;
-                if (SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "Version", out var versionElem))
-                {
-                    if (versionElem.ValueKind != JsonValueKind.Number || !versionElem.TryGetInt32(out version))
-                    {
-                        return false;
-                    }
-                }
-                if (version < 1 || version > SaveSlotFile.CurrentVersion)
-                {
-                    return false;
-                }
-
-                var parsedState = SaveManager.DeserializeElement(stateElem, data);
-                if (parsedState is null || parsedState.Day < 1 || !Enum.IsDefined(parsedState.Phase))
-                {
-                    return false;
-                }
-
-                SaveSlotMetadata? fileMeta = null;
-                if (SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "Metadata", out var metaElem))
-                {
-                    fileMeta = metaElem.Deserialize<SaveSlotMetadata>(Options);
-                }
-
-                var savedAt = fileMeta is not null && fileMeta.SavedAtUtc != default
-                    ? fileMeta.SavedAtUtc
-                    : GetFileLastWriteUtcSafe(path);
-                int effectiveTotalDays = fileMeta is not null && fileMeta.TotalDays > 0
-                    ? fileMeta.TotalDays
-                    : totalDays;
-
-                // Always derive authoritative summary fields from State so UI matches loaded state even if edited.
-                metadata = SaveSlotMetadata.FromState(slotId, slotIndex, isAutoSave, parsedState, savedAt, effectiveTotalDays);
-                state = parsedState;
-                return true;
+                return false;
             }
 
-            if (SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "Day", out _) &&
-                SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "Phase", out _))
+            if (version != SaveSlotFile.CurrentVersion)
             {
-                var legacyState = SaveManager.DeserializeElement(doc.RootElement, data);
-                if (legacyState is null || legacyState.Day < 1 || !Enum.IsDefined(legacyState.Phase))
-                {
-                    return false;
-                }
-
-                var savedAt = GetFileLastWriteUtcSafe(path);
-                metadata = SaveSlotMetadata.FromState(slotId, slotIndex, isAutoSave, legacyState, savedAt, totalDays);
-                state = legacyState;
-                return true;
+                isIncompatibleVersion = true;
+                return false;
             }
 
-            return false;
+            if (!SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "State", out var stateElem))
+            {
+                return false;
+            }
+
+            var parsedState = SaveManager.DeserializeElement(stateElem, data);
+            if (parsedState is null || parsedState.Day < 1 || !Enum.IsDefined(parsedState.Phase))
+            {
+                return false;
+            }
+
+            SaveSlotMetadata? fileMeta = null;
+            if (SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "Metadata", out var metaElem))
+            {
+                fileMeta = metaElem.Deserialize<SaveSlotMetadata>(Options);
+            }
+
+            var savedAt = fileMeta is not null && fileMeta.SavedAtUtc != default
+                ? fileMeta.SavedAtUtc
+                : GetFileLastWriteUtcSafe(path);
+            int effectiveTotalDays = fileMeta is not null && fileMeta.TotalDays > 0
+                ? fileMeta.TotalDays
+                : totalDays;
+
+            // Always derive authoritative summary fields from State so UI matches loaded state even if edited.
+            metadata = SaveSlotMetadata.FromState(
+                slotId,
+                slotIndex,
+                isAutoSave,
+                parsedState,
+                savedAt,
+                effectiveTotalDays,
+                data,
+                fallbackCustomerName: fileMeta?.CustomerName);
+            state = parsedState;
+            return true;
         }
         catch (JsonException)
         {

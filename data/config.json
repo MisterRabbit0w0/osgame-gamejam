@@ -4,7 +4,7 @@
   "dailyUtilityCost": 25,
   "bankruptcyThreshold": 0,
   "warehouseWidth": 6,
-  "warehouseHeight": 5,
+  "warehouseHeight": 8,
   "normalNpcBuyProbability": 0.5,
   "normalNpcInStockBuyWeight": 24.0,
   "normalNpcOutOfStockBuyWeight": 1.0,
@@ -15,7 +15,8 @@
     "milk_candy": 1,
     "comic_book": 1,
     "cloth_bundle": 1,
-    "wooden_toy": 1
+    "wooden_toy": 1,
+    "radio_parts": 1
   },
   "dailyQuotaBands": [
     { "fromDay": 1, "toDay": 5, "quota": 5 },

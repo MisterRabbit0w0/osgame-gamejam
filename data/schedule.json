@@ -9,8 +9,7 @@
     "time": {
       "minDay": 1,
       "maxDay": 1,
-      "customerSlot": 1,
-      "repeatable": false
+      "customerSlot": 1
     },
     "lock": {
       "forbiddenFlags": ["main_opening_done"]
@@ -24,9 +23,7 @@
     "priority": 90,
     "time": {
       "minDay": 2,
-      "maxDay": 2,
-      "evenDaysOnly": true,
-      "repeatable": false
+      "maxDay": 2
     },
     "lock": {
       "forbiddenFlags": ["sq1_visit_1"]
@@ -38,12 +35,9 @@
     "customerId": "customer_oldman",
     "dialogueId": "sq1_oldman_day4",
     "priority": 90,
-    "inheritFromEvents": ["sq1_oldman_even_visit"],
     "time": {
       "minDay": 4,
       "maxDay": 4,
-      "evenDaysOnly": true,
-      "repeatable": false,
       "minDaysAfterEvent": {
         "sq1_oldman_even_visit": 2
       }
@@ -59,12 +53,9 @@
     "customerId": "customer_oldman",
     "dialogueId": "sq1_oldman_day6",
     "priority": 90,
-    "inheritFromEvents": ["sq1_oldman_visit_2"],
     "time": {
       "minDay": 6,
       "maxDay": 6,
-      "evenDaysOnly": true,
-      "repeatable": false,
       "minDaysAfterEvent": {
         "sq1_oldman_visit_2": 2
       }
@@ -80,12 +71,9 @@
     "customerId": "customer_oldman",
     "dialogueId": "sq1_oldman_day8",
     "priority": 90,
-    "inheritFromEvents": ["sq1_oldman_visit_3"],
     "time": {
       "minDay": 8,
       "maxDay": 8,
-      "evenDaysOnly": true,
-      "repeatable": false,
       "minDaysAfterEvent": {
         "sq1_oldman_visit_3": 2
       }
@@ -101,12 +89,9 @@
     "customerId": "customer_oldman",
     "dialogueId": "sq1_oldman_day10",
     "priority": 92,
-    "inheritFromEvents": ["sq1_oldman_visit_4"],
     "time": {
       "minDay": 10,
       "maxDay": 10,
-      "evenDaysOnly": true,
-      "repeatable": false,
       "minDaysAfterEvent": {
         "sq1_oldman_visit_4": 2
       }
@@ -123,12 +108,10 @@
     "dialogueId": "sq1_son_memorial",
     "priority": 100,
     "urgent": true,
-    "inheritFromEvents": ["sq1_oldman_even_visit", "sq1_oldman_visit_5"],
     "time": {
       "minDay": 12,
       "maxDay": 18,
-      "evenDaysOnly": true,
-      "repeatable": false
+      "evenDaysOnly": true
     },
     "lock": {
       "forbiddenFlags": ["sq1_completed"]
@@ -142,8 +125,7 @@
     "priority": 85,
     "time": {
       "minDay": 3,
-      "maxDay": 8,
-      "repeatable": false
+      "maxDay": 8
     },
     "lock": {
       "forbiddenFlags": ["sq2_met"]
@@ -156,12 +138,10 @@
     "dialogueId": "sq2_li_deliver_radio",
     "priority": 96,
     "urgent": true,
-    "inheritFromEvents": ["sq2_neighbor_intro"],
     "completeOnFlags": ["sq2_got_radio"],
     "time": {
       "minDay": 4,
       "maxDay": 20,
-      "repeatable": false,
       "cooldownDays": 1
     },
     "lock": {
@@ -178,7 +158,6 @@
     "customerId": "customer_neighbor_li",
     "dialogueId": "sq2_li_deliver_radio",
     "priority": 88,
-    "inheritFromEvents": ["sq2_neighbor_intro"],
     "time": {
       "minDay": 5,
       "maxDay": 19,
@@ -196,11 +175,9 @@
     "customerId": "customer_neighbor_li",
     "dialogueId": "sq2_li_recovered",
     "priority": 84,
-    "inheritFromEvents": ["sq2_neighbor_intro", "sq2_neighbor_radio_ready"],
     "time": {
       "minDay": 8,
       "maxDay": 20,
-      "repeatable": false,
       "minDaysAfterFlag": {
         "sq2_got_radio": 2
       }
@@ -225,6 +202,8 @@
     "storyArcId": "sq3",
     "customerId": "npc_male_001",
     "dialogueId": "sq3_simin_shop",
+    "priority": 100,
+    "urgent": true,
     "time": { "daysAfterEvent": { "sq3_simin_first": 0 } },
     "lock": { "requiredFlags": ["sq3_simin_met"], "forbiddenFlags": ["sq3_snacks_open"] }
   },
@@ -262,111 +241,12 @@
     "customerId": "town_uncle_zhang",
     "dialogueId": "main_day9_midgame",
     "priority": 79,
-    "inheritFromEvents": ["main_day1_opening"],
     "time": {
       "minDay": 9,
-      "maxDay": 11,
-      "repeatable": false
+      "maxDay": 11
     },
     "lock": {
       "forbiddenFlags": ["main_midgame_done"]
-    }
-  },
-  {
-    "id": "sq5_reader_chat_day1",
-    "storyArcId": "sq5",
-    "customerId": "customer_reader_chen",
-    "dialogueId": "sq5_chen_paper_chat",
-    "priority": 84,
-    "time": {
-      "minDay": 1,
-      "maxDay": 20,
-      "repeatable": false
-    },
-    "lock": {
-      "requiredTodayTopics": ["city_bus"],
-      "forbiddenFlags": ["sq5_chat_1"]
-    }
-  },
-  {
-    "id": "sq5_reader_chat_coastal",
-    "storyArcId": "sq5",
-    "customerId": "customer_reader_chen",
-    "dialogueId": "sq5_chen_coastal",
-    "priority": 77,
-    "time": {
-      "minDay": 3,
-      "maxDay": 20,
-      "repeatable": false
-    },
-    "lock": {
-      "requiredTodayTopics": ["coastal_factory"],
-      "forbiddenFlags": ["sq5_chat_2"]
-    }
-  },
-  {
-    "id": "sq5_reader_chat_phone",
-    "storyArcId": "sq5",
-    "customerId": "customer_reader_chen",
-    "dialogueId": "sq5_chen_phone",
-    "priority": 77,
-    "time": {
-      "minDay": 7,
-      "maxDay": 20,
-      "repeatable": false
-    },
-    "lock": {
-      "requiredTodayTopics": ["long_distance_phone"],
-      "forbiddenFlags": ["sq5_chat_3"]
-    }
-  },
-  {
-    "id": "sq5_reader_chat_colortv",
-    "storyArcId": "sq5",
-    "customerId": "customer_reader_chen",
-    "dialogueId": "sq5_chen_colortv",
-    "priority": 77,
-    "time": {
-      "minDay": 12,
-      "maxDay": 20,
-      "repeatable": false
-    },
-    "lock": {
-      "requiredTodayTopics": ["color_tv"],
-      "forbiddenFlags": ["sq5_chat_4"]
-    }
-  },
-  {
-    "id": "sq5_reader_chat_highway",
-    "storyArcId": "sq5",
-    "customerId": "customer_reader_chen",
-    "dialogueId": "sq5_chen_highway",
-    "priority": 77,
-    "time": {
-      "minDay": 17,
-      "maxDay": 20,
-      "repeatable": false
-    },
-    "lock": {
-      "requiredTodayTopics": ["highway_news"],
-      "forbiddenFlags": ["sq5_chat_5"]
-    }
-  },
-  {
-    "id": "sq5_reader_chat",
-    "storyArcId": "sq5",
-    "customerId": "customer_reader_chen",
-    "dialogueId": "sq5_chen_paper_chat",
-    "priority": 65,
-    "time": {
-      "minDay": 1,
-      "maxDay": 19,
-      "repeatable": true,
-      "cooldownDays": 5
-    },
-    "lock": {
-      "requiredTodayTopics": ["outside_world"],
-      "forbiddenFlags": ["sq5_chat_1", "sq5_chat_5"]
     }
   },
   {
@@ -377,8 +257,7 @@
     "priority": 83,
     "time": {
       "minDay": 2,
-      "maxDay": 8,
-      "repeatable": false
+      "maxDay": 8
     },
     "lock": {
       "forbiddenFlags": ["sq4_stage_1"]
@@ -390,11 +269,9 @@
     "customerId": "customer_yangyi",
     "dialogueId": "sq4_yy_day2",
     "priority": 83,
-    "inheritFromEvents": ["sq4_yy_stage_1"],
     "time": {
       "minDay": 4,
       "maxDay": 10,
-      "repeatable": false,
       "minDaysAfterEvent": {
         "sq4_yy_stage_1": 2
       }
@@ -411,11 +288,9 @@
     "customerId": "customer_yangyi",
     "dialogueId": "sq4_yy_day3",
     "priority": 83,
-    "inheritFromEvents": ["sq4_yy_stage_2"],
     "time": {
       "minDay": 7,
       "maxDay": 12,
-      "repeatable": false,
       "minDaysAfterEvent": {
         "sq4_yy_stage_2": 2
       }
@@ -432,11 +307,9 @@
     "customerId": "customer_yangyi",
     "dialogueId": "sq4_yy_day4",
     "priority": 84,
-    "inheritFromEvents": ["sq4_yy_stage_3"],
     "time": {
       "minDay": 10,
       "maxDay": 14,
-      "repeatable": false,
       "minDaysAfterEvent": {
         "sq4_yy_stage_3": 2
       }
@@ -453,11 +326,9 @@
     "customerId": "customer_yangyi",
     "dialogueId": "sq4_yy_day5",
     "priority": 85,
-    "inheritFromEvents": ["sq4_yy_stage_4"],
     "time": {
       "minDay": 13,
       "maxDay": 16,
-      "repeatable": false,
       "minDaysAfterEvent": {
         "sq4_yy_stage_4": 2
       }
@@ -475,12 +346,10 @@
     "dialogueId": "sq4_yy_day6",
     "priority": 89,
     "urgent": true,
-    "inheritFromEvents": ["sq4_yy_stage_5", "sq1_oldman_son_farewell"],
     "time": {
       "minDay": 13,
       "maxDay": 19,
       "customerSlot": -1,
-      "repeatable": false,
       "minDaysAfterEvent": {
         "sq4_yy_stage_5": 1
       },
@@ -501,12 +370,10 @@
     "dialogueId": "sq4_yy_day7",
     "priority": 95,
     "urgent": true,
-    "inheritFromEvents": ["sq4_yy_stage_6"],
     "time": {
       "minDay": 20,
       "maxDay": 20,
       "customerSlot": -1,
-      "repeatable": false,
       "minDaysAfterEvent": {
         "sq4_yy_stage_6": 1
       }
@@ -518,18 +385,106 @@
     }
   },
   {
+    "id": "sq5_linan_stage_1",
+    "storyArcId": "sq5",
+    "customerId": "customer_linan",
+    "dialogueId": "sq5_linan_day1",
+    "priority": 82,
+    "time": {
+      "minDay": 3,
+      "maxDay": 9
+    },
+    "lock": {
+      "forbiddenFlags": ["sq5_city_1"]
+    }
+  },
+  {
+    "id": "sq5_linan_stage_2",
+    "storyArcId": "sq5",
+    "customerId": "customer_linan",
+    "dialogueId": "sq5_linan_day2",
+    "priority": 82,
+    "time": {
+      "minDay": 5,
+      "maxDay": 12,
+      "minDaysAfterEvent": {
+        "sq5_linan_stage_1": 2
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq5_linan_stage_1"],
+      "requiredFlags": ["sq5_city_1"],
+      "forbiddenFlags": ["sq5_city_2", "sq5_ended"]
+    }
+  },
+  {
+    "id": "sq5_linan_stage_3",
+    "storyArcId": "sq5",
+    "customerId": "customer_linan",
+    "dialogueId": "sq5_linan_day3",
+    "priority": 82,
+    "time": {
+      "minDay": 7,
+      "maxDay": 14,
+      "minDaysAfterEvent": {
+        "sq5_linan_stage_2": 2
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq5_linan_stage_2"],
+      "requiredFlags": ["sq5_city_2"],
+      "forbiddenFlags": ["sq5_city_3", "sq5_ended"]
+    }
+  },
+  {
+    "id": "sq5_linan_stage_4",
+    "storyArcId": "sq5",
+    "customerId": "customer_linan",
+    "dialogueId": "sq5_linan_day4",
+    "priority": 82,
+    "time": {
+      "minDay": 9,
+      "maxDay": 17,
+      "minDaysAfterEvent": {
+        "sq5_linan_stage_3": 2
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq5_linan_stage_3"],
+      "requiredFlags": ["sq5_city_3"],
+      "forbiddenFlags": ["sq5_city_4", "sq5_ended"]
+    }
+  },
+  {
+    "id": "sq5_linan_stage_5",
+    "storyArcId": "sq5",
+    "customerId": "customer_linan",
+    "dialogueId": "sq5_linan_day5",
+    "priority": 86,
+    "time": {
+      "minDay": 11,
+      "maxDay": 19,
+      "minDaysAfterEvent": {
+        "sq5_linan_stage_4": 2
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq5_linan_stage_4"],
+      "requiredFlags": ["sq5_city_4"],
+      "forbiddenFlags": ["sq5_completed", "sq5_ended"]
+    }
+  },
+  {
     "id": "main_day20_inheritance",
     "storyArcId": "main",
     "customerId": "town_aunt_wang",
     "dialogueId": "main_day20_inheritance",
     "priority": 94,
     "urgent": true,
-    "inheritFromEvents": ["main_day1_opening", "main_day9_midgame"],
     "time": {
       "minDay": 20,
       "maxDay": 20,
-      "customerSlot": 1,
-      "repeatable": false
+      "customerSlot": 1
     },
     "lock": {
       "forbiddenFlags": ["main_day20_done"]

@@ -28,15 +28,7 @@ public sealed class EnginePrimitivesTests
 
     private static void MarkCompleted(StoryState story, string eventId, int day)
     {
-        story.CompletedVisitDay[eventId] = day;
-        story.EventRecords[eventId] = new StoryEventRecord
-        {
-            EventId = eventId,
-            CompletedDay = day,
-            LastTriggeredDay = day,
-            IsCompleted = true,
-            TriggerCount = 1
-        };
+        story.RecordEventVisit(eventId, day, completed: true);
     }
 
     [Fact]
@@ -104,7 +96,7 @@ public sealed class EnginePrimitivesTests
             DialogueId = "test_closing_dlg",
             AtClosing = true,
             Priority = 100,
-            Time = new StoryTimeTriggerDef { Day = 1, Repeatable = false },
+            Time = new StoryTimeTriggerDef { MinDay = 1, MaxDay = 1, Repeatable = false },
             Lock = new StoryPrerequisiteLockDef { ForbiddenFlags = new() { "test_closing_done" } }
         });
 
@@ -112,14 +104,13 @@ public sealed class EnginePrimitivesTests
         session.StartNewGame(1995);
         session.OpenShopForToday();
 
-        // Must NOT appear in daytime queue.
-        Assert.DoesNotContain(session.State.TodayQueue, v => v.ScheduledEventId == "test_closing_evt");
-        int daytimeCount = session.State.TodayQueue.Count;
+        int daytimeCount = session.State.DayQuota;
 
-        // Serve all daytime customers.
+        // Serve all daytime customers — AtClosing must NOT appear during daytime slots.
         for (int i = 0; i < daytimeCount; i++)
         {
             var visit = session.State.CurrentVisit!;
+            Assert.NotEqual("test_closing_evt", visit.ScheduledEventId);
             if (visit.Kind == VisitKind.StoryDialogue)
             {
                 while (session.State.Phase == GamePhase.CustomerServe && session.State.CurrentVisit == visit)
@@ -207,16 +198,33 @@ public sealed class EnginePrimitivesTests
 
         var eco = new EconomySystem();
         var story = new StoryProcessor(eco);
+        var scheduler = new CustomerScheduler(eco, story);
+
+        List<CustomerVisit> DrawDay(GameState st, int quota)
+        {
+            st.DayQuota = quota;
+            st.TodayLedger = new DailyLedger { Day = st.Day };
+            st.ResetDailyVisitorTracking();
+            var visits = new List<CustomerVisit>();
+            for (int i = 0; i < quota; i++)
+            {
+                var v = scheduler.PickNextVisitor(st, repo);
+                if (v is null) break;
+                visits.Add(v);
+                st.TodayLedger.CustomersServed++;
+            }
+            return visits;
+        }
 
         // IsLastChanceToday must return true when DaysAfterEvent is set, making it urgent under maxStoryPerDay crowding.
-        Assert.True(StoryProcessor.IsLastChanceToday(exactEvt.GetEffectiveTimeTrigger(), exactEvt.GetEffectiveLock(), currentDay: 5, repo));
-        Assert.True(story.IsEventUrgent(exactEvt, exactEvt.GetEffectiveTimeTrigger(), exactEvt.GetEffectiveLock(), currentDay: 5, repo));
+        Assert.True(StoryProcessor.IsLastChanceToday(exactEvt.Time, exactEvt.Lock, currentDay: 5, repo));
+        Assert.True(story.IsEventUrgent(exactEvt, exactEvt.Time, exactEvt.Lock, currentDay: 5, repo));
 
         var state = new GameState { Day = 4 };
         MarkCompleted(state.Story, "test_exact_parent", 3);
 
         // Day 4 (3 + 1 != 3 + 2): ineligible
-        Assert.DoesNotContain(story.PlanDailyStoryVisits(state, repo, quota: 6), p => p.Event.Id == "test_exact_child");
+        Assert.DoesNotContain(DrawDay(state, quota: 6), v => v.ScheduledEventId == "test_exact_child");
 
         // Day 5 (3 + 2 == 5): eligible AND survives even when 2 higher-priority urgent visits fill maxStoryPerDay=2
         repo.ScheduledVisits.Add(new ScheduledStoryVisitDef
@@ -227,26 +235,26 @@ public sealed class EnginePrimitivesTests
             DialogueId = "test_exact_dlg",
             Priority = 110,
             Urgent = true,
-            Time = new StoryTimeTriggerDef { Day = 5, Repeatable = false }
+            Time = new StoryTimeTriggerDef { MinDay = 5, MaxDay = 5, Repeatable = false }
         });
         repo.ScheduledVisits.Add(new ScheduledStoryVisitDef
         {
             Id = "test_filler_urgent_2",
             StoryArcId = "main",
-            CustomerId = "customer_reader_chen",
+            CustomerId = "customer_linan",
             DialogueId = "test_exact_dlg",
             Priority = 105,
             Urgent = true,
-            Time = new StoryTimeTriggerDef { Day = 5, Repeatable = false }
+            Time = new StoryTimeTriggerDef { MinDay = 5, MaxDay = 5, Repeatable = false }
         });
 
         state.Day = 5;
-        var day5Planned = story.PlanDailyStoryVisits(state, repo, quota: 6);
-        Assert.Contains(day5Planned, p => p.Event.Id == "test_exact_child");
+        var day5Visits = DrawDay(state, quota: 6);
+        Assert.Contains(day5Visits, v => v.ScheduledEventId == "test_exact_child");
 
         // Day 6 (3 + 3 != 3 + 2): ineligible
         state.Day = 6;
-        Assert.DoesNotContain(story.PlanDailyStoryVisits(state, repo, quota: 6), p => p.Event.Id == "test_exact_child");
+        Assert.DoesNotContain(DrawDay(state, quota: 6), v => v.ScheduledEventId == "test_exact_child");
 
         // Validator catches temporally impossible DaysAfterEvent (parent maxDay=5 + delay=2 = 7 < minDay=10).
         repo.ScheduledVisits.Add(new ScheduledStoryVisitDef
@@ -305,7 +313,7 @@ public sealed class EnginePrimitivesTests
         session.State.CounterItem = null;
         session.State.PendingDeliveryItemIds.Clear();
 
-        var notes = new List<string>();
+        var notes = new List<SessionNotification>();
         var active = session.Narrative.StartDialogue("test_comm_dlg", session.State, repo, notes);
         Assert.NotNull(active);
 
@@ -321,16 +329,16 @@ public sealed class EnginePrimitivesTests
         Assert.False(active.Choices[0].IsAvailable);
         Assert.Contains("14", active.Choices[0].UnavailableReason ?? "");
 
-        // 3. Fill remaining 28 cells (cloth_bundle takes 2x1 at (0,0)..(1,0)), queue pending 2x1 item, give cash
-        for (int y = 0; y < 5; y++)
+        // 3. Fill remaining cells (cloth_bundle takes 2x1 at (0,0)..(1,0)), queue pending 2x1 item, give cash
+        for (int y = 0; y < session.State.WarehouseHeight; y++)
         {
-            for (int x = 0; x < 6; x++)
+            for (int x = 0; x < session.State.WarehouseWidth; x++)
             {
                 if (y == 0 && x < 2) continue;
                 Assert.True(session.Economy.TryAddItemToWarehouse(session.State, repo, "enamel_mug", out _, x, y).Success);
             }
         }
-        session.State.PendingDeliveryItemIds.Add("flashlight"); // 2x1, cannot fit until cloth_bundle is consumed
+        session.State.PendingDeliveryItemIds.Add("comic_book"); // 2x1, cannot fit until cloth_bundle is consumed
         session.State.Cash = 50;
 
         session.Narrative.RefreshChoices(active, session.State, repo);
@@ -343,7 +351,7 @@ public sealed class EnginePrimitivesTests
         Assert.Contains(session.State.ActiveCommissions, c => c.RecipeId == "comm_cloth_shoes" && !c.Claimed);
         Assert.Equal(0, session.Economy.GetItemCount(session.State, "cloth_bundle"));
         Assert.Empty(session.State.PendingDeliveryItemIds);
-        Assert.Contains(session.State.WarehouseItems, w => w.ItemId == "flashlight");
+        Assert.Contains(session.State.WarehouseItems, w => w.ItemId == "comic_book");
     }
 
     [Fact]
@@ -377,9 +385,15 @@ public sealed class EnginePrimitivesTests
             for (int day = 1; day <= 6; day++)
             {
                 session.State.Day = day;
-                var queue = session.Scheduler.BuildDailyQueue(session.State, repo);
-                foreach (var visit in queue)
+                int quota = repo.Config.GetQuotaForDay(day);
+                session.State.DayQuota = quota;
+                session.State.TodayLedger = new DailyLedger { Day = day };
+                session.State.ResetDailyVisitorTracking();
+                for (int slot = 0; slot < quota; slot++)
                 {
+                    var visit = session.Scheduler.PickNextVisitor(session.State, repo);
+                    if (visit is null) break;
+                    session.State.TodayLedger.CustomersServed++;
                     if (visit.Kind is VisitKind.TradeBuyFromShop or VisitKind.TradeSellToShop)
                     {
                         Assert.NotEqual("story_token", visit.RequestItemId);
@@ -412,11 +426,30 @@ public sealed class EnginePrimitivesTests
             DialogueId = "test_day6_urgent_dlg",
             Priority = 110,
             Urgent = true,
-            Time = new StoryTimeTriggerDef { Day = 6, CustomerSlot = 2, Repeatable = false }
+            Time = new StoryTimeTriggerDef { MinDay = 6, MaxDay = 6, CustomerSlot = 2, Repeatable = false }
         });
 
         var eco = new EconomySystem();
         var story = new StoryProcessor(eco);
+        var scheduler = new CustomerScheduler(eco, story);
+
+        List<CustomerVisit> DrawDay(GameState st)
+        {
+            int quota = repo.Config.GetQuotaForDay(st.Day);
+            st.DayQuota = quota;
+            st.TodayLedger = new DailyLedger { Day = st.Day };
+            st.ResetDailyVisitorTracking();
+            var list = new List<CustomerVisit>();
+            for (int i = 0; i < quota; i++)
+            {
+                var v = scheduler.PickNextVisitor(st, repo);
+                if (v is null) break;
+                list.Add(v);
+                st.TodayLedger.CustomersServed++;
+            }
+            return list;
+        }
+
         var state = new GameState { Day = 6, Cash = 200 };
         MarkCompleted(state.Story, "sq1_oldman_even_visit", 2);
         state.Story.SetFlag("sq1_visit_1", 1);
@@ -427,20 +460,20 @@ public sealed class EnginePrimitivesTests
 
         // Day 6 quota = 6 -> maxStoryPerDay = 2. Both test_day6_pinned_urgent and sq2_neighbor_radio_ready are urgent;
         // tightened maxDay=6 on sq1_oldman_visit_3 makes IsLastChanceToday=true so it ALSO schedules on Day 6!
-        var day6Planned = story.PlanDailyStoryVisits(state, repo, quota: repo.Config.GetQuotaForDay(6));
-        Assert.Contains(day6Planned, p => p.Event.Id == "test_day6_pinned_urgent");
-        Assert.Contains(day6Planned, p => p.Event.Id == "sq2_neighbor_radio_ready");
-        Assert.Contains(day6Planned, p => p.Event.Id == "sq1_oldman_visit_3");
+        var day6Visits = DrawDay(state);
+        Assert.Contains(day6Visits, v => v.ScheduledEventId == "test_day6_pinned_urgent");
+        Assert.Contains(day6Visits, v => v.ScheduledEventId == "sq2_neighbor_radio_ready");
+        Assert.Contains(day6Visits, v => v.ScheduledEventId == "sq1_oldman_visit_3");
 
         // Completing visit 3 on Day 6 -> visit 4 on Day 8 -> visit 5 stays reachable on Day 10.
         MarkCompleted(state.Story, "sq1_oldman_visit_3", 6);
         state.Story.SetFlag("sq1_visit_3", 1);
         state.Day = 8;
-        Assert.Contains(story.PlanDailyStoryVisits(state, repo, quota: repo.Config.GetQuotaForDay(8)), p => p.Event.Id == "sq1_oldman_visit_4");
+        Assert.Contains(DrawDay(state), v => v.ScheduledEventId == "sq1_oldman_visit_4");
 
         MarkCompleted(state.Story, "sq1_oldman_visit_4", 8);
         state.Story.SetFlag("sq1_visit_4", 1);
         state.Day = 10;
-        Assert.Contains(story.PlanDailyStoryVisits(state, repo, quota: repo.Config.GetQuotaForDay(10)), p => p.Event.Id == "sq1_oldman_visit_5");
+        Assert.Contains(DrawDay(state), v => v.ScheduledEventId == "sq1_oldman_visit_5");
     }
 }

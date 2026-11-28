@@ -122,24 +122,6 @@ public static class GameDataValidator
             CheckProducedFlags = true
         };
 
-        var extraEntryNodesByDialogue = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        foreach (var evt in repo.ScheduledVisits)
-        {
-            foreach (var route in evt.Routes)
-            {
-                var targetDlg = string.IsNullOrWhiteSpace(route.DialogueId) ? evt.DialogueId : route.DialogueId;
-                if (!string.IsNullOrWhiteSpace(targetDlg) && !string.IsNullOrWhiteSpace(route.EntryNodeId))
-                {
-                    if (!extraEntryNodesByDialogue.TryGetValue(targetDlg, out var set))
-                    {
-                        set = new HashSet<string>(StringComparer.Ordinal);
-                        extraEntryNodesByDialogue[targetDlg] = set;
-                    }
-                    set.Add(route.EntryNodeId);
-                }
-            }
-        }
-
         var visitsById = repo.ScheduledVisits
             .Where(e => !string.IsNullOrWhiteSpace(e.Id))
             .GroupBy(e => e.Id, StringComparer.Ordinal)
@@ -175,29 +157,25 @@ public static class GameDataValidator
             {
                 errors.Add($"Commission '{comm.Id}' references unknown output item '{comm.OutputItemId}'.");
             }
+            if (!comm.UnlockedByDefault && !producedUnlocks.Contains(comm.Id))
+            {
+                errors.Add($"Commission '{comm.Id}' requires unlock '{comm.Id}', which is never unlocked by any dialogue.");
+            }
             ValidateStoryArcRef(comm.StoryArcId, $"Commission '{comm.Id}'", knownArcIds, errors);
-            var commLock = comm.GetEffectiveLock();
-            var commUnlockKey = string.IsNullOrWhiteSpace(commLock.UnlockKey) ? comm.Id : commLock.UnlockKey;
             if (comm.Time is not null)
             {
-                ValidateTimeTrigger(comm.Time, $"Commission '{comm.Id}'", commUnlockKey, commLock.NeedsUnlock, condValidation, errors);
+                ValidateTimeTrigger(comm.Time, $"Commission '{comm.Id}'", condValidation, errors);
             }
-            ValidateLock(commLock, comm.Id, $"Commission '{comm.Id}'", condValidation, errors);
-            if (comm.OnCompleteUnlocks.Any(string.IsNullOrWhiteSpace))
+            if (comm.Lock is not null)
             {
-                errors.Add($"Commission '{comm.Id}' onCompleteUnlocks contains an empty unlock ID.");
+                ValidateLock(comm.Lock, $"Commission '{comm.Id}'", condValidation, errors);
             }
-            ValidateActions(repo, $"Commission '{comm.Id}' onComplete", comm.OnCompleteActions, knownEventIds, errors);
         }
 
         // 2. Mails
         foreach (var mail in repo.Mails.Values)
         {
             var mCtx = $"Mail '{mail.Id}'";
-            if (mail.Day < 1)
-            {
-                errors.Add($"{mCtx} has invalid day {mail.Day} (must be >= 1).");
-            }
             if (!string.IsNullOrWhiteSpace(mail.AttachedItemId))
             {
                 if (!repo.Items.ContainsKey(mail.AttachedItemId))
@@ -210,17 +188,9 @@ public static class GameDataValidator
                 }
             }
             ValidateStoryArcRef(mail.StoryArcId, mCtx, knownArcIds, errors);
-            var mailTime = mail.GetEffectiveTimeTrigger(repo.Config.TotalDays);
-            var mailLock = mail.GetEffectiveLock();
-            var mailUnlockKey = string.IsNullOrWhiteSpace(mailLock.UnlockKey) ? mail.Id : mailLock.UnlockKey;
-            ValidateTimeTrigger(mailTime, mCtx, mailUnlockKey, mailLock.NeedsUnlock, condValidation, errors);
-            ValidateLock(mailLock, mail.Id, mCtx, condValidation, errors);
-            ValidateTemporalConsistency(mCtx, mailTime, mailLock, repo, visitsById, errors);
-            if (mail.OnReadUnlocks.Any(string.IsNullOrWhiteSpace))
-            {
-                errors.Add($"{mCtx} onReadUnlocks contains an empty unlock ID.");
-            }
-            ValidateActions(repo, $"{mCtx} onRead", mail.OnReadActions, knownEventIds, errors);
+            ValidateTimeTrigger(mail.Time, mCtx, condValidation, errors);
+            ValidateLock(mail.Lock, mCtx, condValidation, errors);
+            ValidateTemporalConsistency(mCtx, mail.Time, mail.Lock, repo, visitsById, errors);
         }
 
         // 3. Customers
@@ -252,7 +222,7 @@ public static class GameDataValidator
             }
         }
 
-        // 4. StoryRules (Arcs, RecurringVisits, ItemDirectives, PerspectiveMilestones)
+        // 4. StoryRules (Arcs, ItemDirectives, PerspectiveMilestones)
         ValidateStoryRules(repo, knownArcIds, condValidation, errors);
 
         // 5. Scheduled Story Visits
@@ -267,28 +237,22 @@ public static class GameDataValidator
             {
                 errors.Add($"{ctx} references unknown dialogue '{evt.DialogueId}'.");
             }
-            if (!string.IsNullOrWhiteSpace(evt.RequireInventoryItemId) && !repo.Items.ContainsKey(evt.RequireInventoryItemId))
-            {
-                errors.Add($"{ctx} references unknown inventory item '{evt.RequireInventoryItemId}'.");
-            }
             ValidateStoryArcRef(evt.StoryArcId, ctx, knownArcIds, errors);
 
-            var time = evt.GetEffectiveTimeTrigger();
-            var lockDef = evt.GetEffectiveLock();
-            var evtUnlockKey = string.IsNullOrWhiteSpace(lockDef.UnlockKey) ? evt.Id : lockDef.UnlockKey;
-            ValidateTimeTrigger(time, ctx, evtUnlockKey, lockDef.NeedsUnlock, condValidation, errors);
-            ValidateLock(lockDef, evt.Id, ctx, condValidation, errors);
+            var time = evt.Time;
+            var lockDef = evt.Lock;
+            ValidateTimeTrigger(time, ctx, condValidation, errors);
+            ValidateLock(lockDef, ctx, condValidation, errors);
 
-            // Topic reachability within [minDay, maxDay] (also respecting EvenDaysOnly / OddDaysOnly)
+            // Topic reachability within [minDay, maxDay] (also respecting EvenDaysOnly)
             if (lockDef.RequiredTodayTopics.Count > 0 && repo.Papers.Count > 0)
             {
-                int minDay = time.Day ?? time.MinDay ?? 1;
-                int maxDay = Math.Min(time.Day ?? time.MaxDay ?? repo.Config.TotalDays, repo.Config.TotalDays);
+                int minDay = time.MinDay ?? 1;
+                int maxDay = Math.Min(time.MaxDay ?? repo.Config.TotalDays, repo.Config.TotalDays);
                 bool anyMatchingPaperDay = false;
                 for (int d = minDay; d <= maxDay; d++)
                 {
                     if (time.EvenDaysOnly && d % 2 != 0) continue;
-                    if (time.OddDaysOnly && d % 2 == 0) continue;
                     if (repo.Papers.TryGetValue(d, out var paper) &&
                         lockDef.RequiredTodayTopics.All(t => paper.TopicTags.Contains(t, StringComparer.Ordinal)))
                     {
@@ -302,61 +266,21 @@ public static class GameDataValidator
                 }
             }
 
-            foreach (var parentId in evt.InheritFromEvents)
-            {
-                if (!knownEventIds.Contains(parentId))
-                {
-                    errors.Add($"{ctx} inheritFromEvents references unknown event '{parentId}'.");
-                }
-            }
             foreach (var completeFlag in evt.CompleteOnFlags)
             {
                 ValidateFlagProduced(completeFlag, $"{ctx} completeOnFlags", producedFlags, errors);
             }
 
             ValidateTemporalConsistency(ctx, time, lockDef, repo, visitsById, errors);
-
-            for (int rIdx = 0; rIdx < evt.Routes.Count; rIdx++)
-            {
-                var route = evt.Routes[rIdx];
-                var rCtx = $"{ctx} route #{rIdx + 1}";
-                var targetDialogueId = string.IsNullOrWhiteSpace(route.DialogueId) ? evt.DialogueId : route.DialogueId;
-                if (!repo.Dialogues.TryGetValue(targetDialogueId, out var rGraph))
-                {
-                    errors.Add($"{rCtx} references unknown dialogue '{targetDialogueId}'.");
-                }
-                else if (!string.IsNullOrWhiteSpace(route.EntryNodeId) && !rGraph.Nodes.ContainsKey(route.EntryNodeId))
-                {
-                    errors.Add($"{rCtx} references missing entryNodeId '{route.EntryNodeId}' in dialogue '{targetDialogueId}'.");
-                }
-                if (!string.IsNullOrWhiteSpace(route.Condition))
-                {
-                    errors.AddRange(StoryProcessor.ValidateConditionExpression(route.Condition, rCtx, condValidation));
-                }
-                if (route.Lock is not null)
-                {
-                    ValidateLock(route.Lock, evt.Id, rCtx, condValidation, errors);
-                }
-            }
-
-            if (evt.OnComplete is not null)
-            {
-                if (evt.OnComplete.UnlockIds.Any(string.IsNullOrWhiteSpace))
-                {
-                    errors.Add($"{ctx} onComplete.unlockIds contains an empty unlock ID.");
-                }
-                ValidateActions(repo, $"{ctx} onComplete", evt.OnComplete.Actions, knownEventIds, errors);
-            }
         }
 
-        // 5b. Dependency cycle checks (mails and scheduled events)
-        ValidateMailDependencyCycles(repo, errors);
+        // 5b. Dependency cycle checks (scheduled events)
         ValidateEventDependencyCycles(visitsById, errors);
 
         // 6. Dialogues
         foreach (var graph in repo.Dialogues.Values)
         {
-            ValidateDialogueGraph(graph, repo, knownPortraitKeys, condValidation, extraEntryNodesByDialogue, errors);
+            ValidateDialogueGraph(graph, repo, knownPortraitKeys, condValidation, errors);
         }
 
         // 7. Endings & NarrativeTexts
@@ -373,13 +297,9 @@ public static class GameDataValidator
         foreach (var ep in repo.Endings.GoodEnding.Epilogues)
         {
             var eCtx = $"Ending epilogue '{ep.Id}'";
-            if (!string.IsNullOrWhiteSpace(ep.ConditionFlag))
-            {
-                ValidateFlagProduced(ep.ConditionFlag, eCtx, producedFlags, errors);
-            }
             if (ep.Lock is not null)
             {
-                ValidateLock(ep.Lock, null, eCtx, condValidation, errors);
+                ValidateLock(ep.Lock, eCtx, condValidation, errors);
             }
             for (int bIdx = 0; bIdx < ep.Branches.Count; bIdx++)
             {
@@ -389,13 +309,9 @@ public static class GameDataValidator
                 {
                     errors.Add($"{bCtx} has empty text.");
                 }
-                if (!string.IsNullOrWhiteSpace(branch.ConditionFlag))
-                {
-                    ValidateFlagProduced(branch.ConditionFlag, bCtx, producedFlags, errors);
-                }
                 if (branch.Lock is not null)
                 {
-                    ValidateLock(branch.Lock, null, bCtx, condValidation, errors);
+                    ValidateLock(branch.Lock, bCtx, condValidation, errors);
                 }
             }
         }
@@ -416,8 +332,8 @@ public static class GameDataValidator
         Dictionary<string, ScheduledStoryVisitDef> visitsById,
         List<string> errors)
     {
-        int minDay = time.Day ?? time.MinDay ?? 1;
-        int maxDay = time.Day ?? time.MaxDay ?? repo.Config.TotalDays;
+        int minDay = time.MinDay ?? 1;
+        int maxDay = time.MaxDay ?? repo.Config.TotalDays;
 
         var referencedEvents = new HashSet<string>(lockDef.RequiredCompletedEvents, StringComparer.Ordinal);
         foreach (var evtId in time.MinDaysAfterEvent.Keys) referencedEvents.Add(evtId);
@@ -427,9 +343,9 @@ public static class GameDataValidator
         {
             if (visitsById.TryGetValue(reqEvtId, out var parentEvt))
             {
-                var pTime = parentEvt.GetEffectiveTimeTrigger();
-                int parentMinDay = pTime.Day ?? pTime.MinDay ?? 1;
-                int parentMaxDay = pTime.Day ?? pTime.MaxDay ?? repo.Config.TotalDays;
+                var pTime = parentEvt.Time;
+                int parentMinDay = pTime.MinDay ?? 1;
+                int parentMaxDay = pTime.MaxDay ?? repo.Config.TotalDays;
                 bool hasExactDay = time.DaysAfterEvent.TryGetValue(reqEvtId, out var exactDelay);
                 int minDelay = Math.Max(exactDelay, time.MinDaysAfterEvent.GetValueOrDefault(reqEvtId));
                 if ((long)parentMinDay + minDelay > maxDay ||
@@ -439,41 +355,6 @@ public static class GameDataValidator
                 }
             }
         }
-
-        var referencedMails = new HashSet<string>(lockDef.RequiredDeliveredMails, StringComparer.Ordinal);
-        foreach (var mId in lockDef.RequiredReadMails) referencedMails.Add(mId);
-        foreach (var mId in time.MinDaysAfterMailDelivered.Keys) referencedMails.Add(mId);
-
-        foreach (var reqMailId in referencedMails)
-        {
-            if (repo.Mails.TryGetValue(reqMailId, out var reqMail))
-            {
-                var mTime = reqMail.GetEffectiveTimeTrigger(repo.Config.TotalDays);
-                int mailMinDay = mTime.Day ?? mTime.MinDay ?? reqMail.Day;
-                int minDelay = Math.Max(0, time.MinDaysAfterMailDelivered.GetValueOrDefault(reqMailId, 0));
-                if (mailMinDay + minDelay > maxDay)
-                {
-                    errors.Add($"{ctx} (Days {minDay}..{maxDay}) requires mail '{reqMailId}' (minDay {mailMinDay}) + delay {minDelay}, which is temporally impossible.");
-                }
-            }
-        }
-    }
-
-    private static void ValidateMailDependencyCycles(GameDataRepository repo, List<string> errors)
-    {
-        var graph = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var mail in repo.Mails.Values)
-        {
-            var deps = new HashSet<string>(StringComparer.Ordinal);
-            var time = mail.GetEffectiveTimeTrigger(repo.Config.TotalDays);
-            var lockDef = mail.GetEffectiveLock();
-            foreach (var d in lockDef.RequiredDeliveredMails) deps.Add(d);
-            foreach (var d in lockDef.RequiredReadMails) deps.Add(d);
-            foreach (var d in time.MinDaysAfterMailDelivered.Keys) deps.Add(d);
-            graph[mail.Id] = deps.Where(d => repo.Mails.ContainsKey(d)).ToList();
-        }
-
-        DetectDependencyCycles(graph, "Mail", errors);
     }
 
     private static void ValidateEventDependencyCycles(
@@ -484,8 +365,8 @@ public static class GameDataValidator
         foreach (var (id, evt) in visitsById)
         {
             var deps = new HashSet<string>(StringComparer.Ordinal);
-            var time = evt.GetEffectiveTimeTrigger();
-            var lockDef = evt.GetEffectiveLock();
+            var time = evt.Time;
+            var lockDef = evt.Lock;
             foreach (var d in lockDef.RequiredCompletedEvents) deps.Add(d);
             foreach (var d in time.MinDaysAfterEvent.Keys) deps.Add(d);
             deps.UnionWith(time.DaysAfterEvent.Keys);
@@ -558,43 +439,6 @@ public static class GameDataValidator
             }
         }
 
-        var seenRecurring = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var rec in repo.StoryRules.RecurringVisits)
-        {
-            var ctx = $"StoryRules.RecurringVisit '{rec.Id}'";
-            if (string.IsNullOrWhiteSpace(rec.Id))
-            {
-                errors.Add("StoryRules.RecurringVisits contains an entry with empty id.");
-            }
-            else if (!seenRecurring.Add(rec.Id))
-            {
-                errors.Add($"StoryRules.RecurringVisits contains duplicate id '{rec.Id}'.");
-            }
-
-            if (!repo.Customers.ContainsKey(rec.CustomerId))
-            {
-                errors.Add($"{ctx} references unknown customer '{rec.CustomerId}'.");
-            }
-            if (!string.IsNullOrWhiteSpace(rec.RequestItemId) && !repo.Items.ContainsKey(rec.RequestItemId))
-            {
-                errors.Add($"{ctx} references unknown requestItemId '{rec.RequestItemId}'.");
-            }
-            if (!string.IsNullOrWhiteSpace(rec.OfferItemId) && !repo.Items.ContainsKey(rec.OfferItemId))
-            {
-                errors.Add($"{ctx} references unknown offerItemId '{rec.OfferItemId}'.");
-            }
-            ValidateStoryArcRef(rec.StoryArcId, ctx, knownArcIds, errors);
-            var recUnlockKey = string.IsNullOrWhiteSpace(rec.Lock?.UnlockKey) ? rec.Id : rec.Lock!.UnlockKey;
-            if (rec.Time is not null)
-            {
-                ValidateTimeTrigger(rec.Time, ctx, recUnlockKey, rec.Lock?.NeedsUnlock ?? false, condValidation, errors);
-            }
-            if (rec.Lock is not null)
-            {
-                ValidateLock(rec.Lock, rec.Id, ctx, condValidation, errors);
-            }
-        }
-
         var seenDirectives = new HashSet<string>(StringComparer.Ordinal);
         foreach (var dir in repo.StoryRules.ItemDirectives)
         {
@@ -628,14 +472,43 @@ public static class GameDataValidator
                 }
             }
             ValidateStoryArcRef(dir.StoryArcId, ctx, knownArcIds, errors);
-            var dirUnlockKey = string.IsNullOrWhiteSpace(dir.Lock?.UnlockKey) ? dir.Id : dir.Lock!.UnlockKey;
             if (dir.Time is not null)
             {
-                ValidateTimeTrigger(dir.Time, ctx, dirUnlockKey, dir.Lock?.NeedsUnlock ?? false, condValidation, errors);
+                ValidateTimeTrigger(dir.Time, ctx, condValidation, errors);
             }
             if (dir.Lock is not null)
             {
-                ValidateLock(dir.Lock, dir.Id, ctx, condValidation, errors);
+                ValidateLock(dir.Lock, ctx, condValidation, errors);
+            }
+        }
+
+        for (int i = 0; i < repo.StoryRules.FlagCounterMilestones.Count; i++)
+        {
+            var ms = repo.StoryRules.FlagCounterMilestones[i];
+            var mCtx = $"StoryRules.FlagCounterMilestone #{i + 1}";
+            if (string.IsNullOrWhiteSpace(ms.CounterFlag))
+            {
+                errors.Add($"{mCtx} has empty counterFlag.");
+            }
+            else
+            {
+                ValidateFlagProduced(ms.CounterFlag, mCtx, condValidation.ProducedFlags, errors);
+            }
+            if (ms.Threshold <= 0)
+            {
+                errors.Add($"{mCtx} has non-positive threshold {ms.Threshold}.");
+            }
+            if (string.IsNullOrWhiteSpace(ms.GrantFlag))
+            {
+                errors.Add($"{mCtx} has empty grantFlag.");
+            }
+            else if (ms.GrantFlag.Contains('!') || ms.GrantFlag.Contains('=') || ms.GrantFlag.Contains('<') || ms.GrantFlag.Contains('>'))
+            {
+                errors.Add($"{mCtx} grantFlag '{ms.GrantFlag}' must be a plain flag name without comparison/negation operators.");
+            }
+            if (ms.NeighborHelpBonus < 0)
+            {
+                errors.Add($"{mCtx} has negative neighborHelpBonus {ms.NeighborHelpBonus}.");
             }
         }
 
@@ -647,9 +520,13 @@ public static class GameDataValidator
             {
                 errors.Add($"{pCtx} has negative targetPerspective {pm.TargetPerspective}.");
             }
-            if (pm.Lock is not null)
+            if (string.IsNullOrWhiteSpace(pm.Condition))
             {
-                ValidateLock(pm.Lock, null, pCtx, condValidation, errors);
+                errors.Add($"{pCtx} is missing a condition expression.");
+            }
+            else
+            {
+                errors.AddRange(StoryProcessor.ValidateConditionExpression(pm.Condition, pCtx, condValidation));
             }
         }
     }
@@ -659,23 +536,11 @@ public static class GameDataValidator
         GameDataRepository repo,
         HashSet<string> knownPortraitKeys,
         ConditionValidationContext condValidation,
-        Dictionary<string, HashSet<string>> extraEntryNodesByDialogue,
         List<string> errors)
     {
         if (!graph.Nodes.ContainsKey(graph.EntryNodeId))
         {
             errors.Add($"Dialogue '{graph.Id}' entryNodeId '{graph.EntryNodeId}' does not exist.");
-        }
-
-        for (int i = 0; i < graph.EntryBranches.Count; i++)
-        {
-            var eb = graph.EntryBranches[i];
-            var ebCtx = $"Dialogue '{graph.Id}' entryBranch #{i + 1}";
-            if (string.IsNullOrWhiteSpace(eb.NextNodeId) || !graph.Nodes.ContainsKey(eb.NextNodeId))
-            {
-                errors.Add($"{ebCtx} references missing node '{eb.NextNodeId}'.");
-            }
-            ValidateDialogueBranchConditions(eb, ebCtx, condValidation, errors);
         }
 
         foreach (var (nodeKey, node) in graph.Nodes)
@@ -707,10 +572,13 @@ public static class GameDataValidator
                 {
                     errors.Add($"{brCtx} references missing nextNodeId '{br.NextNodeId}'.");
                 }
-                ValidateDialogueBranchConditions(br, brCtx, condValidation, errors);
+                if (!string.IsNullOrWhiteSpace(br.Condition))
+                {
+                    errors.AddRange(StoryProcessor.ValidateConditionExpression(br.Condition, brCtx, condValidation));
+                }
             }
 
-            ValidateActions(repo, $"Dialogue '{graph.Id}' node '{node.Id}'", node.OnEnterActions, condValidation.KnownEventIds, errors);
+            ValidateActions(repo, $"Dialogue '{graph.Id}' node '{node.Id}'", node.OnEnterActions, errors);
 
             bool hasResourceGatedChoice = false;
             bool hasUnconditionalResourceFreeChoice = false;
@@ -730,53 +598,22 @@ public static class GameDataValidator
                 {
                     errors.Add($"{ctx} references unknown requireItemId '{choice.RequireItemId}'.");
                 }
-                foreach (var flag in choice.RequiredFlags.Concat(choice.ForbiddenFlags))
-                {
-                    ValidateFlagProduced(flag, ctx, condValidation.ProducedFlags, errors);
-                }
-                foreach (var (vk, _) in choice.RequiredVars)
-                {
-                    if (string.IsNullOrWhiteSpace(vk))
-                    {
-                        errors.Add($"{ctx} requireVars contains empty key.");
-                    }
-                }
-                foreach (var evtId in choice.RequiredEvents.Concat(choice.ForbiddenEvents))
-                {
-                    if (!condValidation.KnownEventIds.Contains(evtId) && repo.GetScheduledVisit(evtId) is null)
-                    {
-                        errors.Add($"{ctx} references unknown event '{evtId}'.");
-                    }
-                }
-                foreach (var unlockId in choice.RequiredUnlocked)
-                {
-                    var canonical = repo.GetScheduledVisit(unlockId)?.Id ?? repo.GetMail(unlockId)?.Id ?? unlockId;
-                    if (string.IsNullOrWhiteSpace(unlockId))
-                    {
-                        errors.Add($"{ctx} requireUnlocked contains empty target.");
-                    }
-                    else if (!condValidation.ProducedUnlocks.Contains(unlockId) && !condValidation.ProducedUnlocks.Contains(canonical))
-                    {
-                        errors.Add($"{ctx} requires unlock '{unlockId}', which is never unlocked by any dialogue, event, mail, or commission.");
-                    }
-                }
-                ValidateActions(repo, ctx, choice.Actions, condValidation.KnownEventIds, errors);
+                ValidateActions(repo, ctx, choice.Actions, errors);
 
                 if (IsChoiceResourceGated(choice))
                 {
                     hasResourceGatedChoice = true;
                 }
-                else if (!IsChoiceVisibilityGated(choice))
+                else
                 {
                     hasUnconditionalResourceFreeChoice = true;
                 }
             }
 
             // Soft-lock prevention check: if any choice is resource-gated, ensure there is an unconditional
-            // (or complementary flag-paired) resource-free fallback choice when no node-level fallback next exists.
+            // resource-free fallback choice when no node-level fallback next exists.
             if (hasResourceGatedChoice &&
                 !hasUnconditionalResourceFreeChoice &&
-                !HasComplementaryFreeChoices(node.Choices) &&
                 string.IsNullOrWhiteSpace(node.NextNodeId) &&
                 node.Branches.Count == 0)
             {
@@ -787,25 +624,9 @@ public static class GameDataValidator
         // Reachability & exit-path cycle checks (only when entry exists).
         if (graph.Nodes.ContainsKey(graph.EntryNodeId))
         {
-            var entryIds = new HashSet<string>(StringComparer.Ordinal) { graph.EntryNodeId };
-            foreach (var eb in graph.EntryBranches)
-            {
-                if (!string.IsNullOrWhiteSpace(eb.NextNodeId) && graph.Nodes.ContainsKey(eb.NextNodeId))
-                {
-                    entryIds.Add(eb.NextNodeId);
-                }
-            }
-            if (extraEntryNodesByDialogue.TryGetValue(graph.Id, out var routeEntries))
-            {
-                foreach (var re in routeEntries)
-                {
-                    if (graph.Nodes.ContainsKey(re)) entryIds.Add(re);
-                }
-            }
-
-            var reachable = new HashSet<string>(StringComparer.Ordinal);
-            var bfs = new Queue<string>(entryIds);
-            foreach (var id in entryIds) reachable.Add(id);
+            var reachable = new HashSet<string>(StringComparer.Ordinal) { graph.EntryNodeId };
+            var bfs = new Queue<string>();
+            bfs.Enqueue(graph.EntryNodeId);
 
             while (bfs.Count > 0)
             {
@@ -887,33 +708,9 @@ public static class GameDataValidator
         }
     }
 
-    private static void ValidateDialogueBranchConditions(
-        DialogueBranchDef branch,
-        string ctx,
-        ConditionValidationContext condValidation,
-        List<string> errors)
-    {
-        if (!string.IsNullOrWhiteSpace(branch.Condition))
-        {
-            errors.AddRange(StoryProcessor.ValidateConditionExpression(branch.Condition, ctx, condValidation));
-        }
-        foreach (var flag in branch.RequiredFlags.Concat(branch.ForbiddenFlags))
-        {
-            ValidateFlagProduced(flag, ctx, condValidation.ProducedFlags, errors);
-        }
-        foreach (var (vk, _) in branch.RequiredVars)
-        {
-            if (string.IsNullOrWhiteSpace(vk))
-            {
-                errors.Add($"{ctx} requiredVars contains empty key.");
-            }
-        }
-    }
-
     private static bool IsChoiceResourceGated(DialogueChoiceDef choice)
     {
         if (!string.IsNullOrWhiteSpace(choice.RequireItemId) ||
-            choice.RequireItemCategory.HasValue ||
             (choice.RequireMinCash ?? 0) > 0)
         {
             return true;
@@ -924,56 +721,18 @@ public static class GameDataValidator
             (a.Type == DialogueActionType.AdjustCash && a.Amount < 0));
     }
 
-    private static bool IsChoiceVisibilityGated(DialogueChoiceDef choice) =>
-        choice.RequiredFlags.Count > 0 ||
-        choice.ForbiddenFlags.Count > 0 ||
-        choice.RequiredVars.Count > 0 ||
-        choice.RequiredEvents.Count > 0 ||
-        choice.ForbiddenEvents.Count > 0 ||
-        choice.RequiredUnlocked.Count > 0;
-
-    private static bool HasComplementaryFreeChoices(List<DialogueChoiceDef> choices)
-    {
-        var singleRequiredFlagFree = new HashSet<string>(StringComparer.Ordinal);
-        var singleForbiddenFlagFree = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var ch in choices)
-        {
-            if (IsChoiceResourceGated(ch)) continue;
-            if (ch.RequiredVars.Count > 0 || ch.RequiredEvents.Count > 0 ||
-                ch.ForbiddenEvents.Count > 0 || ch.RequiredUnlocked.Count > 0)
-            {
-                continue;
-            }
-
-            if (ch.RequiredFlags.Count == 1 && ch.ForbiddenFlags.Count == 0)
-            {
-                singleRequiredFlagFree.Add(ch.RequiredFlags[0].Trim());
-            }
-            else if (ch.ForbiddenFlags.Count == 1 && ch.RequiredFlags.Count == 0)
-            {
-                singleForbiddenFlagFree.Add(ch.ForbiddenFlags[0].Trim());
-            }
-        }
-
-        return singleRequiredFlagFree.Overlaps(singleForbiddenFlagFree);
-    }
-
     private static void ValidateTimeTrigger(
         StoryTimeTriggerDef time,
         string ctx,
-        string? effectiveUnlockKey,
-        bool lockAlreadyChecksUnlock,
         ConditionValidationContext condValidation,
         List<string> errors)
     {
         var repo = condValidation.Repo;
         var knownEventIds = condValidation.KnownEventIds;
-        var knownMailIds = condValidation.KnownMailIds;
         var producedFlags = condValidation.ProducedFlags;
 
-        int minDay = time.Day ?? time.MinDay ?? 1;
-        int maxDay = time.Day ?? time.MaxDay ?? repo.Config.TotalDays;
+        int minDay = time.MinDay ?? 1;
+        int maxDay = time.MaxDay ?? repo.Config.TotalDays;
 
         if (minDay < 1)
         {
@@ -983,61 +742,29 @@ public static class GameDataValidator
         {
             errors.Add($"{ctx} has maxDay ({maxDay}) < minDay ({minDay}).");
         }
-        if (time.EvenDaysOnly && time.OddDaysOnly)
+        if (minDay >= 1 && maxDay >= minDay && time.EvenDaysOnly)
         {
-            errors.Add($"{ctx} cannot set both evenDaysOnly and oddDaysOnly.");
-        }
-        else if (minDay >= 1 && maxDay >= minDay && (time.EvenDaysOnly || time.OddDaysOnly))
-        {
-            bool anyParityMatch = false;
+            bool anyEvenDay = false;
             for (int d = minDay; d <= maxDay; d++)
             {
-                if ((time.EvenDaysOnly && d % 2 == 0) || (time.OddDaysOnly && d % 2 != 0))
+                if (d % 2 == 0)
                 {
-                    anyParityMatch = true;
+                    anyEvenDay = true;
                     break;
                 }
             }
-            if (!anyParityMatch)
+            if (!anyEvenDay)
             {
-                errors.Add($"{ctx} day window {minDay}..{maxDay} has no day matching {(time.EvenDaysOnly ? "evenDaysOnly" : "oddDaysOnly")}.");
+                errors.Add($"{ctx} day window {minDay}..{maxDay} has no day matching evenDaysOnly.");
             }
         }
-        if ((time.CooldownDays ?? 0) < 0)
+        if (time.CooldownDays < 0)
         {
             errors.Add($"{ctx} has negative cooldownDays {time.CooldownDays}.");
         }
         if (time.CustomerSlot == 0)
         {
             errors.Add($"{ctx} has customerSlot 0 (use 1-based positive slot or negative from-end index like -1).");
-        }
-        if (time.MinCustomerSlot == 0 || time.MaxCustomerSlot == 0)
-        {
-            errors.Add($"{ctx} has 0 in minCustomerSlot/maxCustomerSlot (must be non-zero).");
-        }
-        if (time.MinCustomerSlot is > 0 && time.MaxCustomerSlot is > 0 && time.MinCustomerSlot > time.MaxCustomerSlot)
-        {
-            errors.Add($"{ctx} has minCustomerSlot ({time.MinCustomerSlot}) > maxCustomerSlot ({time.MaxCustomerSlot}).");
-        }
-        if (time.MinDaysAfterUnlock is < 0)
-        {
-            errors.Add($"{ctx} has negative minDaysAfterUnlock {time.MinDaysAfterUnlock}.");
-        }
-        else if (time.MinDaysAfterUnlock is > 0 && !lockAlreadyChecksUnlock)
-        {
-            var key = effectiveUnlockKey?.Trim();
-            var canonical = string.IsNullOrWhiteSpace(key)
-                ? null
-                : (repo.GetScheduledVisit(key)?.Id ?? repo.GetMail(key)?.Id ?? key);
-            if (string.IsNullOrWhiteSpace(key))
-            {
-                errors.Add($"{ctx} sets minDaysAfterUnlock but has no unlockKey.");
-            }
-            else if (!condValidation.ProducedUnlocks.Contains(key) &&
-                     (canonical is null || !condValidation.ProducedUnlocks.Contains(canonical)))
-            {
-                errors.Add($"{ctx} sets minDaysAfterUnlock for '{key}', which is never unlocked by any dialogue, event, mail, or commission.");
-            }
         }
         foreach (var (field, delays) in new[]
                  {
@@ -1047,7 +774,7 @@ public static class GameDataValidator
         {
             foreach (var (evtId, delay) in delays)
             {
-                if (!knownEventIds.Contains(evtId) && repo.GetScheduledVisit(evtId) is null)
+                if (!knownEventIds.Contains(evtId))
                 {
                     errors.Add($"{ctx} {field} references unknown event '{evtId}'.");
                 }
@@ -1065,89 +792,36 @@ public static class GameDataValidator
             }
             else
             {
-                if (flag.Contains('!') || flag.Contains('=') || flag.Contains('<') || flag.Contains('>'))
-                {
-                    errors.Add($"{ctx} minDaysAfterFlag key '{flag}' must be a plain flag name without comparison/negation operators.");
-                }
-                else
-                {
-                    ValidateFlagProduced(flag, $"{ctx} minDaysAfterFlag", producedFlags, errors);
-                }
+                ValidateFlagProduced(flag, $"{ctx} minDaysAfterFlag", producedFlags, errors);
             }
             if (delay < 0)
             {
                 errors.Add($"{ctx} minDaysAfterFlag for '{flag}' has negative delay {delay}.");
             }
         }
-        foreach (var (mailId, delay) in time.MinDaysAfterMailDelivered)
-        {
-            if (!knownMailIds.Contains(mailId) && repo.GetMail(mailId) is null)
-            {
-                errors.Add($"{ctx} minDaysAfterMailDelivered references unknown mail '{mailId}'.");
-            }
-            if (delay < 0)
-            {
-                errors.Add($"{ctx} minDaysAfterMailDelivered for '{mailId}' has negative delay {delay}.");
-            }
-        }
     }
 
     private static void ValidateLock(
         StoryPrerequisiteLockDef lockDef,
-        string? defaultUnlockKey,
         string ctx,
         ConditionValidationContext condValidation,
         List<string> errors)
     {
         var repo = condValidation.Repo;
-        if (lockDef.NeedsUnlock)
-        {
-            var key = string.IsNullOrWhiteSpace(lockDef.UnlockKey) ? defaultUnlockKey : lockDef.UnlockKey;
-            var canonical = string.IsNullOrWhiteSpace(key)
-                ? null
-                : (repo.GetScheduledVisit(key)?.Id ?? repo.GetMail(key)?.Id ?? key);
-            if (string.IsNullOrWhiteSpace(key))
-            {
-                errors.Add($"{ctx} requires unlock but has no unlockKey.");
-            }
-            else if (!condValidation.ProducedUnlocks.Contains(key) &&
-                     (canonical is null || !condValidation.ProducedUnlocks.Contains(canonical)))
-            {
-                errors.Add($"{ctx} requires unlock '{key}', which is never unlocked by any dialogue, event, mail, or commission.");
-            }
-        }
 
         if (condValidation.CheckProducedFlags)
         {
-            foreach (var flag in lockDef.RequiredFlags.Concat(lockDef.AnyRequiredFlags).Concat(lockDef.ForbiddenFlags))
+            foreach (var flag in lockDef.RequiredFlags.Concat(lockDef.ForbiddenFlags))
             {
                 ValidateFlagProduced(flag, ctx, condValidation.ProducedFlags, errors);
             }
         }
 
-        foreach (var (vk, _) in lockDef.RequiredVars.Concat(lockDef.ForbiddenVars))
+        foreach (var evtId in lockDef.RequiredCompletedEvents)
         {
-            if (string.IsNullOrWhiteSpace(vk))
-            {
-                errors.Add($"{ctx} lock contains empty story var key.");
-            }
-        }
-
-        foreach (var evtId in lockDef.RequiredCompletedEvents
-                     .Concat(lockDef.AnyRequiredCompletedEvents)
-                     .Concat(lockDef.ForbiddenCompletedEvents))
-        {
-            if (!condValidation.KnownEventIds.Contains(evtId) && repo.GetScheduledVisit(evtId) is null)
+            if (!condValidation.KnownEventIds.Contains(evtId))
             {
                 errors.Add($"{ctx} lock references unknown event '{evtId}'.");
-            }
-        }
-
-        foreach (var mailId in lockDef.RequiredReadMails.Concat(lockDef.RequiredDeliveredMails))
-        {
-            if (!condValidation.KnownMailIds.Contains(mailId) && repo.GetMail(mailId) is null)
-            {
-                errors.Add($"{ctx} lock references unknown mail '{mailId}'.");
             }
         }
 
@@ -1163,29 +837,12 @@ public static class GameDataValidator
             }
         }
 
-        foreach (var memId in lockDef.RequiredMemorialIds)
-        {
-            if (!repo.Items.TryGetValue(memId, out var memItem))
-            {
-                errors.Add($"{ctx} lock references unknown memorial item '{memId}'.");
-            }
-            else if (!memItem.IsNonSellableKeepsake)
-            {
-                errors.Add($"{ctx} lock requiredMemorialIds targets non-memorial item '{memId}'.");
-            }
-        }
-
         foreach (var commId in lockDef.ForbiddenActiveCommissions)
         {
             if (!repo.Commissions.ContainsKey(commId))
             {
                 errors.Add($"{ctx} lock references unknown commission '{commId}'.");
             }
-        }
-
-        if (!string.IsNullOrWhiteSpace(lockDef.Condition))
-        {
-            errors.AddRange(StoryProcessor.ValidateConditionExpression(lockDef.Condition, $"{ctx} lock", condValidation));
         }
     }
 
@@ -1231,41 +888,12 @@ public static class GameDataValidator
             {
                 if (!string.IsNullOrWhiteSpace(f)) flags.Add(f);
             }
-            CollectFromActions(comm.OnCompleteActions);
         }
 
-        foreach (var mail in repo.Mails.Values)
+        foreach (var ms in repo.StoryRules.FlagCounterMilestones)
         {
-            CollectFromActions(mail.OnReadActions);
+            if (!string.IsNullOrWhiteSpace(ms.GrantFlag)) flags.Add(ms.GrantFlag);
         }
-
-        foreach (var evt in repo.ScheduledVisits)
-        {
-            if (evt.OnComplete is not null)
-            {
-                CollectFromActions(evt.OnComplete.Actions);
-            }
-        }
-
-        foreach (var ms in repo.NarrativeTexts.CollectorMilestones)
-        {
-            if (!string.IsNullOrWhiteSpace(ms.Flag)) flags.Add(ms.Flag);
-            foreach (var extra in ms.ExtraFlags)
-            {
-                if (!string.IsNullOrWhiteSpace(extra)) flags.Add(extra);
-            }
-        }
-
-        foreach (var rec in repo.StoryRules.RecurringVisits)
-        {
-            if (!string.IsNullOrWhiteSpace(rec.SalesCounterFlag))
-            {
-                flags.Add(rec.SalesCounterFlag);
-            }
-        }
-
-        // Baseline built-in counter flag for SQ4 toy sales even if recurringVisits was customized.
-        flags.Add("sq4_toy_sales");
 
         return flags;
     }
@@ -1274,24 +902,13 @@ public static class GameDataValidator
     {
         var unlocks = new HashSet<string>(StringComparer.Ordinal);
 
-        void AddUnlock(string? id)
-        {
-            if (string.IsNullOrWhiteSpace(id)) return;
-            unlocks.Add(id);
-            var canonical = repo.GetScheduledVisit(id)?.Id ?? repo.GetMail(id)?.Id;
-            if (!string.IsNullOrWhiteSpace(canonical))
-            {
-                unlocks.Add(canonical);
-            }
-        }
-
         void CollectFromActions(IEnumerable<DialogueActionDef> actions)
         {
             foreach (var act in actions)
             {
-                if (act.Type is DialogueActionType.UnlockStory or DialogueActionType.UnlockCommission)
+                if (act.Type == DialogueActionType.UnlockCommission && !string.IsNullOrWhiteSpace(act.Target))
                 {
-                    AddUnlock(act.Target);
+                    unlocks.Add(act.Target);
                 }
             }
         }
@@ -1308,56 +925,30 @@ public static class GameDataValidator
             }
         }
 
-        foreach (var evt in repo.ScheduledVisits)
-        {
-            if (evt.OnComplete is not null)
-            {
-                foreach (var id in evt.OnComplete.UnlockIds)
-                {
-                    AddUnlock(id);
-                }
-                CollectFromActions(evt.OnComplete.Actions);
-            }
-        }
-
-        foreach (var mail in repo.Mails.Values)
-        {
-            foreach (var id in mail.OnReadUnlocks)
-            {
-                AddUnlock(id);
-            }
-            CollectFromActions(mail.OnReadActions);
-        }
-
         foreach (var comm in repo.Commissions.Values)
         {
-            if (comm.UnlockedByDefault)
+            if (comm.UnlockedByDefault && !string.IsNullOrWhiteSpace(comm.Id))
             {
-                AddUnlock(comm.Id);
+                unlocks.Add(comm.Id);
             }
-            foreach (var id in comm.OnCompleteUnlocks)
-            {
-                AddUnlock(id);
-            }
-            CollectFromActions(comm.OnCompleteActions);
         }
 
         return unlocks;
     }
 
-    private static void ValidateFlagProduced(string flagExpr, string ctx, HashSet<string> producedFlags, List<string> errors)
+    private static void ValidateFlagProduced(string flag, string ctx, HashSet<string> producedFlags, List<string> errors)
     {
-        if (string.IsNullOrWhiteSpace(flagExpr)) return;
+        if (string.IsNullOrWhiteSpace(flag)) return;
 
-        var raw = flagExpr.Trim();
-        if (raw.StartsWith('!'))
+        var name = flag.Trim();
+        if (name.Contains('!') || name.Contains('=') || name.Contains('<') || name.Contains('>'))
         {
-            raw = raw[1..].Trim();
+            errors.Add($"{ctx} flag '{name}' must be a plain flag name without comparison/negation operators.");
+            return;
         }
-        string baseName = StoryState.TrySplitComparison(raw, out var parsedName, out _, out _) ? parsedName : raw;
-        if (!string.IsNullOrWhiteSpace(baseName) && !producedFlags.Contains(baseName))
+        if (!producedFlags.Contains(name))
         {
-            errors.Add($"{ctx} references flag '{baseName}' which is never produced by any dialogue, commission, mail, or milestone.");
+            errors.Add($"{ctx} references flag '{name}' which is never produced by any dialogue, commission, mail, or milestone.");
         }
     }
 
@@ -1365,7 +956,6 @@ public static class GameDataValidator
         GameDataRepository repo,
         string context,
         List<DialogueActionDef> actions,
-        HashSet<string> knownEventIds,
         List<string> errors)
     {
         foreach (var act in actions)
@@ -1396,24 +986,9 @@ public static class GameDataValidator
                         errors.Add($"{context} action {act.Type} references unknown commission '{act.Target}'.");
                     }
                     break;
-                case DialogueActionType.CompleteEvent:
-                    if (string.IsNullOrWhiteSpace(act.Target) || !knownEventIds.Contains(act.Target))
-                    {
-                        errors.Add($"{context} action CompleteEvent references unknown event '{act.Target}'.");
-                    }
-                    break;
-                case DialogueActionType.SetStoryVar:
-                    if (string.IsNullOrWhiteSpace(act.Target))
-                    {
-                        errors.Add($"{context} action SetStoryVar has empty target key.");
-                    }
-                    break;
                 case DialogueActionType.SetFlag:
                 case DialogueActionType.ClearFlag:
                 case DialogueActionType.AddFlagCounter:
-                case DialogueActionType.AdvanceQuest:
-                case DialogueActionType.UnlockStory:
-                case DialogueActionType.ClearStoryVar:
                     if (string.IsNullOrWhiteSpace(act.Target))
                     {
                         errors.Add($"{context} action {act.Type} has empty target.");

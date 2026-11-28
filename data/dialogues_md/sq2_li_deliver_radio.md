@@ -13,7 +13,7 @@ entry: start
 ### Choices
 - [按定价把「修好的红灯收音机」推过柜台] -> delivered
   - requireItem: working_radio
-  - do: TakePlayerItem working_radio 1, AdjustCash +95, SetFlag sq2_got_radio 1, AdvanceQuest sq2 2, RecordNeighborHelp 2
+  - do: TakePlayerItem working_radio 1, AdjustCash +95, SetFlag sq2_got_radio 1, RecordNeighborHelp 2
 - [还差零件或赵师傅的工期，修好了第一时间给你留着] -> wait
 
 ## delivered

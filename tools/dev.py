@@ -24,7 +24,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RUNTIME_DIR = REPO_ROOT / "runtime"
-DIALOGUE_TOOL = REPO_ROOT / "tools" / "dialogue_md.py"
+CLI_PROJECT = REPO_ROOT / "tools" / "Shopkeeper.Cli" / "Shopkeeper.Cli.csproj"
 
 
 def log_step(msg: str) -> None:
@@ -188,8 +188,28 @@ def run_cmd(cmd: list[str], env: dict[str, str]) -> int:
     return completed.returncode
 
 
-def step_dialogue_tool(subcmd: str, extra: list[str] | None = None, env: dict[str, str] | None = None) -> int:
-    cmd = [sys.executable, str(DIALOGUE_TOOL), subcmd]
+def step_dialogue_tool(
+    subcmd: str,
+    dotnet_bin: Path | None,
+    extra: list[str] | None = None,
+    env: dict[str, str] | None = None,
+) -> int:
+    if dotnet_bin is None:
+        print(
+            "[ERROR] 'dotnet' SDK (.NET 8) was not found. Install .NET 8 SDK or set DOTNET_BIN.",
+            file=sys.stderr,
+        )
+        return 1
+    cmd = [
+        str(dotnet_bin),
+        "run",
+        "--project",
+        str(CLI_PROJECT),
+        "-v",
+        "quiet",
+        "--",
+        subcmd,
+    ]
     if extra:
         cmd.extend(extra)
     return run_cmd(cmd, env or os.environ.copy())
@@ -329,19 +349,19 @@ def main(argv: list[str] | None = None) -> int:
 
     if cmd_name in ("md", "import"):
         log_step("Importing Markdown dialogues -> JSON...")
-        return step_dialogue_tool("import", getattr(args, "paths", None), env)
+        return step_dialogue_tool("import", dotnet_bin, getattr(args, "paths", None), env)
 
     if cmd_name in ("export-md", "export"):
         log_step("Exporting JSON dialogues -> Markdown...")
-        return step_dialogue_tool("export", env=env)
+        return step_dialogue_tool("export", dotnet_bin, env=env)
 
     if cmd_name == "check":
         log_step("Validating dialogue scripts & cross-table IDs...")
-        return step_dialogue_tool("check", env=env)
+        return step_dialogue_tool("check", dotnet_bin, env=env)
 
     # All remaining commands start by syncing & validating Markdown dialogues -> JSON
     log_step("Syncing & validating Markdown dialogues (data/dialogues_md -> data/dialogues)...")
-    rc = step_dialogue_tool("import", env=env)
+    rc = step_dialogue_tool("import", dotnet_bin, env=env)
     if rc != 0:
         return rc
 
@@ -349,7 +369,7 @@ def main(argv: list[str] | None = None) -> int:
         return step_dotnet_build(env, dotnet_bin)
 
     if cmd_name == "test":
-        rc = step_dialogue_tool("check", env=env)
+        rc = step_dialogue_tool("check", dotnet_bin, env=env)
         if rc != 0:
             return rc
         if dotnet_bin is None:

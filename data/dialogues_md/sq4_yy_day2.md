@@ -7,7 +7,7 @@ entry: n30
 - speaker: 杨易
 - portrait: t4
 - expression: smile
-- enter: SetFlag sq4_stage_2 1, AdvanceQuest sq4 2
+- enter: SetFlag sq4_stage_2 1
 - next: n31
 
 我又来啦

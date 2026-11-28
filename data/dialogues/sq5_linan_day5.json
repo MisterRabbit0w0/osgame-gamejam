@@ -1,0 +1,122 @@
+{
+  "id": "sq5_linan_day5",
+  "entryNodeId": "start",
+  "nodes": {
+    "start": {
+      "id": "start",
+      "speaker": "李南",
+      "portraitKey": "t5",
+      "expression": "smile",
+      "text": "老板，那本书我看完了！",
+      "nextNodeId": "read_fast"
+    },
+    "read_fast": {
+      "id": "read_fast",
+      "speaker": "阿林",
+      "portraitKey": "t5",
+      "expression": "surprised",
+      "text": "你看的很快啊",
+      "nextNodeId": "how_to_go"
+    },
+    "how_to_go": {
+      "id": "how_to_go",
+      "speaker": "李南",
+      "portraitKey": "t5",
+      "expression": "serious",
+      "text": "老板，你知道我能怎么到城里吗？",
+      "nextNodeId": "many_ways"
+    },
+    "many_ways": {
+      "id": "many_ways",
+      "speaker": "阿林",
+      "portraitKey": "t5",
+      "expression": "neutral",
+      "text": "有很多方法。你可以考上城里的大学，也可以去城里工作",
+      "nextNodeId": "can_i_do_it"
+    },
+    "can_i_do_it": {
+      "id": "can_i_do_it",
+      "speaker": "李南",
+      "portraitKey": "t5",
+      "expression": "nervous",
+      "text": "听起来好难！我真的能做到吗？",
+      "nextNodeId": "family_first"
+    },
+    "family_first": {
+      "id": "family_first",
+      "speaker": "李南",
+      "portraitKey": "t5",
+      "expression": "somber",
+      "text": "我看完书去问我爸妈，我们家都没人在城里生活过。我不知道我能不能做第一个",
+      "nextNodeId": "pause"
+    },
+    "pause": {
+      "id": "pause",
+      "speaker": "阿林",
+      "portraitKey": "t5",
+      "expression": "somber",
+      "text": "……",
+      "nextNodeId": "found_something"
+    },
+    "found_something": {
+      "id": "found_something",
+      "speaker": "阿林",
+      "portraitKey": "t5",
+      "expression": "neutral",
+      "text": "你来买魔方的那天，我下班收拾时发现了一个东西",
+      "nextNodeId": "manual_sheet"
+    },
+    "manual_sheet": {
+      "id": "manual_sheet",
+      "speaker": "阿林",
+      "portraitKey": "t5",
+      "expression": "neutral",
+      "text": "是魔方的教程纸。不知道为什么它掉了出来",
+      "nextNodeId": "solved_already"
+    },
+    "solved_already": {
+      "id": "solved_already",
+      "speaker": "阿林",
+      "portraitKey": "t5",
+      "expression": "surprised",
+      "text": "但还没来得及和你说，你就拿着一个还原的魔方过来了",
+      "nextNodeId": "believe_in_you"
+    },
+    "believe_in_you": {
+      "id": "believe_in_you",
+      "speaker": "阿林",
+      "portraitKey": "t5",
+      "expression": "smile",
+      "text": "你很聪明。我相信你一定能去到城市里，见你自己想看见的东西，过你自己想过的生活",
+      "nextNodeId": "go_to_college"
+    },
+    "go_to_college": {
+      "id": "go_to_college",
+      "speaker": "李南",
+      "portraitKey": "t5",
+      "expression": "serious",
+      "text": "那我要去到城里读大学，带一堆东西回来",
+      "nextNodeId": "share_gifts"
+    },
+    "share_gifts": {
+      "id": "share_gifts",
+      "speaker": "李南",
+      "portraitKey": "t5",
+      "expression": "smile",
+      "text": "给每一个小朋友发魔方和百科全书！",
+      "nextNodeId": "wait_here"
+    },
+    "wait_here": {
+      "id": "wait_here",
+      "speaker": "阿林",
+      "portraitKey": "t5",
+      "expression": "smile",
+      "text": "好，我会在这里等你的",
+      "onEnterActions": [
+        { "type": "SetFlag", "target": "sq5_city_4_done", "amount": 1 },
+        { "type": "SetFlag", "target": "sq5_completed", "amount": 1 },
+        { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
+      ]
+    }
+  }
+}

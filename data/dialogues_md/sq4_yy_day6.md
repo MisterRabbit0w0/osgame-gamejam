@@ -7,7 +7,7 @@ entry: n148
 - speaker: 杨易
 - portrait: t4
 - expression: smile
-- enter: SetFlag sq4_stage_6 1, AdvanceQuest sq4 6, RecordNeighborHelp 1
+- enter: SetFlag sq4_stage_6 1, RecordNeighborHelp 1
 - next: n149
 
 下午好！虽然感觉已经到你的关门时间了，我还是想进来看看

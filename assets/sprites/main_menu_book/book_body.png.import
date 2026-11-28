@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bs70hckn54efn"
-path="res://.godot/imported/reader_chen.png-96b79861615d12a043754e4f660a1d60.ctex"
+uid="uid://dluq00nwvuuvy"
+path="res://.godot/imported/book_body.png-e1a0f1f56feb2549029ed581c1942f60.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/characters/reader_chen.png"
-dest_files=["res://.godot/imported/reader_chen.png-96b79861615d12a043754e4f660a1d60.ctex"]
+source_file="res://assets/sprites/main_menu_book/book_body.png"
+dest_files=["res://.godot/imported/book_body.png-e1a0f1f56feb2549029ed581c1942f60.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

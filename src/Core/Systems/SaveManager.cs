@@ -36,85 +36,23 @@ public static class SaveManager
             return null;
         }
 
-        if (state.WarehouseWidth < 2)
-        {
-            state.WarehouseWidth = data is not null
-                ? Math.Max(2, data.Config.WarehouseWidth)
-                : GameConfig.DefaultWarehouseWidth;
-        }
-        if (state.WarehouseHeight < 2)
-        {
-            state.WarehouseHeight = data is not null
-                ? Math.Max(2, data.Config.WarehouseHeight)
-                : GameConfig.DefaultWarehouseHeight;
-        }
-
-        state.WarehouseItems ??= new List<WarehouseItem>();
-        state.PendingDeliveryItemIds ??= new List<string>();
-        state.MemorialItems ??= new List<MemorialItem>();
-
-        var economy = new EconomySystem();
-
-        // Migrate legacy v1/v2/v3 "MemorialIds": [...] array into the dedicated MemorialItems vault.
-        if (TryGetPropertyIgnoreCase(element, "MemorialIds", out var legacyMemElem) &&
-            legacyMemElem.ValueKind == JsonValueKind.Array)
-        {
-            var legacyMemIds = legacyMemElem.Deserialize<List<string>>(Options);
-            if (legacyMemIds is not null)
-            {
-                foreach (var memId in legacyMemIds)
-                {
-                    if (!string.IsNullOrWhiteSpace(memId))
-                    {
-                        economy.AddMemorial(state, memId);
-                    }
-                }
-            }
-        }
-
-        // Migrate legacy saves that stored Dictionary<string, int> Inventory without WarehouseItems.
-        if (!TryGetPropertyIgnoreCase(element, "WarehouseItems", out _) &&
-            TryGetPropertyIgnoreCase(element, "Inventory", out var legacyInvElem) &&
-            legacyInvElem.ValueKind == JsonValueKind.Object)
-        {
-            var legacyInv = legacyInvElem.Deserialize<Dictionary<string, int>>(Options);
-            if (legacyInv is not null && legacyInv.Count > 0)
-            {
-                var expanded = new List<(string ItemId, int Area)>();
-                foreach (var (itemId, qty) in legacyInv)
-                {
-                    if (string.IsNullOrWhiteSpace(itemId) || qty <= 0) continue;
-                    if (economy.IsMemorialStorageItem(data, itemId))
-                    {
-                        economy.AddMemorial(state, itemId);
-                        continue;
-                    }
-                    var (w, h) = economy.GetItemFootprint(data, itemId);
-                    for (int i = 0; i < qty; i++)
-                    {
-                        expanded.Add((itemId, w * h));
-                    }
-                }
-
-                foreach (var entry in expanded
-                             .OrderByDescending(e => e.Area)
-                             .ThenBy(e => e.ItemId, StringComparer.Ordinal))
-                {
-                    if (!economy.TryAddItemToWarehouse(state, data, entry.ItemId, out _).Success)
-                    {
-                        state.PendingDeliveryItemIds.Add(entry.ItemId);
-                    }
-                }
-            }
-        }
-
-        SaveStateMigrator.MigrateBasic(state);
-
         if (data is not null)
         {
-            economy.NormalizeLoadedState(state, data);
+            if (state.WarehouseWidth < 2)
+            {
+                state.WarehouseWidth = Math.Max(2, data.Config.WarehouseWidth);
+            }
+            if (state.WarehouseHeight < 2)
+            {
+                state.WarehouseHeight = Math.Max(2, data.Config.WarehouseHeight);
+            }
         }
 
+        state.EnsureNormalized();
+        if (data is not null && state.CurrentVisit is not null)
+        {
+            state.CurrentVisit.Hydrate(data, state.Day);
+        }
         return state;
     }
 

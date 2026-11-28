@@ -179,7 +179,7 @@ public partial class EndingView : Control
         _leadLabel.AddThemeConstantOverride("line_spacing", 5);
         bodyVBox.AddChild(_leadLabel);
 
-        _bankruptcyNoteLabel = ShopTheme.MakeLabel("", 16, ShopTheme.InkSecondary);
+        _bankruptcyNoteLabel = ShopTheme.MakeLabel("", 16, new Color("E4DACB"));
         _bankruptcyNoteLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _bankruptcyNoteLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _bankruptcyNoteLabel.AddThemeConstantOverride("line_spacing", 5);
@@ -277,8 +277,8 @@ public partial class EndingView : Control
             ShopIconKind.Memorial,
             "留念库",
             fontSize: 14,
-            iconColor: ShopTheme.InkSecondary,
-            textColor: ShopTheme.InkSecondary,
+            iconColor: ShopTheme.StageInkBrass,
+            textColor: ShopTheme.StageInk,
             iconSize: 14f);
         memHeaderRow.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         memInner.AddChild(memHeaderRow);
@@ -431,9 +431,10 @@ public partial class EndingView : Control
         ShopTheme.ClearChildrenImmediate(_epilogueList);
         ShopTheme.ClearChildrenImmediate(_memorialStrip);
 
+        var endingDangerColor = new Color("E06B58");
         AddStatCell(_statsRow, ShopIconKind.Calendar, "经营天数", $"第 {st.Day} 日", ShopTheme.StageInk);
         _statsRow.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 30));
-        AddStatCell(_statsRow, ShopIconKind.Coin, "账面结余", ShopTheme.FormatMoney(st.Cash), st.Cash < 0 ? ShopTheme.DangerInk : ShopTheme.StageInkBrass);
+        AddStatCell(_statsRow, ShopIconKind.Coin, "账面结余", ShopTheme.FormatMoney(st.Cash), st.Cash < 0 ? endingDangerColor : ShopTheme.StageInkBrass);
         _statsRow.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 30));
         AddStatCell(_statsRow, ShopIconKind.Ledger, "累计成交", $"{totalTrades} 笔", ShopTheme.StageInk);
         _statsRow.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 30));
@@ -446,7 +447,7 @@ public partial class EndingView : Control
 
         if (st.Phase == GamePhase.Bankruptcy)
         {
-            _titleLabel.AddThemeColorOverride("font_color", ShopTheme.DangerInk);
+            _titleLabel.AddThemeColorOverride("font_color", endingDangerColor);
             _leadLabel.Visible = !string.IsNullOrWhiteSpace(presentation.LeadParagraph);
             _leadLabel.Text = presentation.LeadParagraph;
             _leadLabel.AddThemeFontSizeOverride("font_size", 18);
@@ -473,7 +474,7 @@ public partial class EndingView : Control
 
             foreach (var line in presentation.Notes)
             {
-                AddParagraph(line, ShopTheme.InkSecondary, ShopTheme.TextSm);
+                AddParagraph(line, new Color("E4DACB"), ShopTheme.TextSm);
             }
             _epilogueCount = presentation.Notes.Count;
 

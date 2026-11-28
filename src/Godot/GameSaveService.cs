@@ -8,28 +8,19 @@ namespace Shopkeeper.GodotUI;
 public sealed class GameSaveService
 {
     public const string SavesUserDir = "user://saves";
-    public const string LegacySaveUserPath = "user://save.json";
 
     private SaveSlotStore? _store;
 
-    public string? OverrideSaveDirectory { get; set; }
-    public string? OverrideLegacySavePath { get; set; }
-    public bool DisableLegacyMigration { get; set; }
+#if DEBUG
+    internal string? OverrideSaveDirectory { get; set; }
+#endif
     public string? ActiveManualSlotId { get; private set; }
 
     public event Action? SlotsChanged;
 
-    public void Initialize(int totalDays = 20)
+    public void Initialize()
     {
         EnsureStore();
-        try
-        {
-            _store!.MigrateLegacySaveIfNeeded(totalDays);
-        }
-        catch (Exception ex)
-        {
-            GD.PushWarning($"Failed to migrate legacy save: {ex.Message}");
-        }
     }
 
     public void ClearActiveManualSlot()
@@ -190,15 +181,14 @@ public sealed class GameSaveService
     {
         if (_store is not null) return;
 
+#if DEBUG
         var saveDir = !string.IsNullOrWhiteSpace(OverrideSaveDirectory)
             ? OverrideSaveDirectory!
             : ProjectSettings.GlobalizePath(SavesUserDir);
-        string? legacyPath = DisableLegacyMigration
-            ? null
-            : (!string.IsNullOrWhiteSpace(OverrideLegacySavePath)
-                ? OverrideLegacySavePath
-                : ProjectSettings.GlobalizePath(LegacySaveUserPath));
+#else
+        var saveDir = ProjectSettings.GlobalizePath(SavesUserDir);
+#endif
 
-        _store = new SaveSlotStore(saveDir, legacyPath);
+        _store = new SaveSlotStore(saveDir);
     }
 }

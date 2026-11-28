@@ -7,7 +7,7 @@ entry: start
 - speaker: 老李
 - portrait: neighbor_li
 - expression: tired
-- enter: SetFlag sq2_met 1, AdvanceQuest sq2 1
+- enter: SetFlag sq2_met 1
 - next: confess
 
 唉……小老板，刚下晚班路过，浑身一股机油和酒气，进来坐会儿不碍你做生意吧？

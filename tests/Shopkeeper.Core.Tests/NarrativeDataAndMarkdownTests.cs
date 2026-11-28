@@ -158,6 +158,10 @@ public sealed class NarrativeDataAndMarkdownTests
             var siminCandidates = DialoguePortraitRules.GetCandidatePortraitKeys("t3", expr, "t3");
             Assert.Equal($"t3_{expr}", siminCandidates[0]);
             Assert.Contains("t3_neutral", siminCandidates);
+
+            var linanCandidates = DialoguePortraitRules.GetCandidatePortraitKeys("t5", expr, "t5");
+            Assert.Equal($"t5_{expr}", linanCandidates[0]);
+            Assert.Contains("t5_neutral", linanCandidates);
         }
 
         // Unknown node metadata key & invalid portrait/expression syntax fail loudly during Markdown parsing
@@ -272,33 +276,30 @@ public sealed class NarrativeDataAndMarkdownTests
             ---
 
             ## intro
-            - speaker: 老陈
-            - portrait: reader_chen
+            - speaker: 李南
+            - portrait: t5
             - expression: curious
-            - enter: SetFlag met_chen 1, AddFlagCounter sq5_chats 1
+            - enter: SetFlag met_linan 1, AddFlagCounter sq4_toy_sales 1
             - next: branch
 
             第一段台词。
             第二段换行台词。
 
             ## branch
-            - speaker: 老陈
-            - portrait: reader_chen
+            - speaker: 李南
+            - portrait: t5
 
             今天带了什么好物件？
 
             ### Choices
             - [拿出收藏品并解锁新委托] -> done
-              - requireFlags: met_chen
-              - forbidFlags: blocked_flag
               - requireItem: comic_book
-              - requireCategory: Collectible
               - requireMinCash: 15
               - do: TakePlayerItem comic_book 1, AdjustCash +30, UnlockCommission comm_fix_radio, GiveMemorial memorial_teacup, ClearFlag temp_flag, SetSonPerspective 2, RecordNeighborHelp 1
             - [改天再聊]
 
             ## done
-            - speaker: 老陈
+            - speaker: 李南
             - expression: smile
 
             太好了！
@@ -312,10 +313,7 @@ public sealed class NarrativeDataAndMarkdownTests
 
         var c0 = graph.Nodes["branch"].Choices[0];
         Assert.Equal("done", c0.NextNodeId);
-        Assert.Equal(["met_chen"], c0.RequiredFlags);
-        Assert.Equal(["blocked_flag"], c0.ForbiddenFlags);
         Assert.Equal("comic_book", c0.RequireItemId);
-        Assert.Equal(ItemCategory.Collectible, c0.RequireItemCategory);
         Assert.Equal(15, c0.RequireMinCash);
         Assert.Equal(7, c0.Actions.Count);
 
@@ -353,7 +351,6 @@ public sealed class NarrativeDataAndMarkdownTests
         session.State.Phase = GamePhase.GoodEnding;
         session.State.Story.SetFlag("sq1_completed", 1);
         session.State.Story.SetFlag("sq4_toy_sales", 4);
-        session.State.Story.SetFlag("sq5_chats", 3);
 
         var goodEnding = session.BuildEndingPresentation();
         Assert.Equal("二十日期满 · 灯火照常", goodEnding.Title);
@@ -362,7 +359,7 @@ public sealed class NarrativeDataAndMarkdownTests
         Assert.Contains("独自发愁", goodEnding.Notes[1]);         // sq2 fallback
         Assert.Contains("给孩子们留几根棒棒糖", goodEnding.Notes[2]);   // sq3 fallback
         Assert.Contains("4 件木头玩具", goodEnding.Notes[3]);     // sq4 placeholder
-        Assert.Contains("聊了 3 回", goodEnding.Notes[4]);        // sq5 placeholder
+        Assert.Contains("还没出过青山镇", goodEnding.Notes[4]);    // sq5 fallback
 
         session.State.Story.SetFlag("sq3_simin_ended", 1);
         Assert.Contains("去别处看看", session.BuildEndingPresentation().Notes[2]);
@@ -373,7 +370,14 @@ public sealed class NarrativeDataAndMarkdownTests
         session.State.Story.SetFlag("sq3_essay_received", 1);
         Assert.Contains("作文比赛", session.BuildEndingPresentation().Notes[2]);
 
-        // Good ending with zero toy sales & zero newspaper chats uses natural fallbackText (no "0 件" / "0 回")
+        session.State.Story.SetFlag("sq5_ended", 1);
+        Assert.Contains("体谅地道别", session.BuildEndingPresentation().Notes[4]);
+        session.State.Story.SetFlag("sq5_city_2", 1);
+        Assert.Contains("彩色魔方", session.BuildEndingPresentation().Notes[4]);
+        session.State.Story.SetFlag("sq5_completed", 1);
+        Assert.Contains("考去城里读大学", session.BuildEndingPresentation().Notes[4]);
+
+        // Good ending with zero toy sales uses natural fallbackText (no "0 件")
         var zeroSession = new GameSession(repo);
         zeroSession.StartNewGame(1995);
         zeroSession.State.Day = 20;
@@ -383,21 +387,16 @@ public sealed class NarrativeDataAndMarkdownTests
         var zeroEnding = zeroSession.BuildEndingPresentation();
         Assert.Equal(5, zeroEnding.Notes.Count);
         Assert.DoesNotContain(zeroEnding.Notes, n => n.Contains("0 件"));
-        Assert.DoesNotContain(zeroEnding.Notes, n => n.Contains("0 回"));
         Assert.Contains("没凑齐合眼的", zeroEnding.Notes[3]);
-        Assert.Contains("夹着《青山镇报》", zeroEnding.Notes[4]);
 
         // Explicitly setting flags to 0 still resolves to fallbackText; setting to 1 switches to counter text
         zeroSession.State.Story.SetFlag("sq4_toy_sales", 0);
-        zeroSession.State.Story.SetFlag("sq5_chats", 0);
         var explicitZeroEnding = zeroSession.BuildEndingPresentation();
-        Assert.DoesNotContain(explicitZeroEnding.Notes, n => n.Contains("0 件") || n.Contains("0 回"));
+        Assert.DoesNotContain(explicitZeroEnding.Notes, n => n.Contains("0 件"));
 
         zeroSession.State.Story.SetFlag("sq4_toy_sales", 1);
-        zeroSession.State.Story.SetFlag("sq5_chats", 1);
         var singleEnding = zeroSession.BuildEndingPresentation();
         Assert.Contains("1 件木头玩具", singleEnding.Notes[3]);
-        Assert.Contains("聊了 1 回", singleEnding.Notes[4]);
 
         // Completed SQ4 + toy sales resolves to completed Yang Yi epilogue
         zeroSession.State.Story.SetFlag("sq4_completed", 1);
@@ -464,11 +463,22 @@ public sealed class NarrativeDataAndMarkdownTests
             for (int day = 1; day <= 4 && (buyVisit is null || sellVisit is null); day++)
             {
                 session.OpenShopForToday();
-                buyVisit ??= session.State.TodayQueue.FirstOrDefault(v => v.Kind == VisitKind.TradeBuyFromShop);
-                sellVisit ??= session.State.TodayQueue.FirstOrDefault(v => v.Kind == VisitKind.TradeSellToShop);
                 while (session.State.Phase == GamePhase.CustomerServe)
                 {
-                    if (session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
+                    var visit = session.State.CurrentVisit;
+                    if (visit is not null)
+                    {
+                        if (buyVisit is null && visit.Kind == VisitKind.TradeBuyFromShop)
+                        {
+                            buyVisit = visit;
+                        }
+                        if (sellVisit is null && visit.Kind == VisitKind.TradeSellToShop)
+                        {
+                            sellVisit = visit;
+                        }
+                    }
+
+                    if (visit?.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
                     {
                         if (session.ActiveDialogue.Choices.Count > 0)
                         {
@@ -508,26 +518,38 @@ public sealed class NarrativeDataAndMarkdownTests
         }
     }
 
-    [Fact]
-    public void CSharpDefaultMirrors_MatchJsonCopyVerbatim()
+    [Theory]
+    [InlineData("story_rules.json")]
+    [InlineData("endings.json")]
+    [InlineData("narrative_texts.json")]
+    public void LoadFromDirectory_FailsFastWhenRequiredJsonFileIsMissing(string missingFile)
     {
-        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
-        var opts = new JsonSerializerOptions { WriteIndented = false };
+        var sourceDir = LocateDataDir();
+        var tempDir = Path.Combine(Path.GetTempPath(), $"shopkeeper_missing_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
 
-        var defaultEndings = new EndingsDef();
-        Assert.Equal(
-            JsonSerializer.Serialize(repo.Endings, opts),
-            JsonSerializer.Serialize(defaultEndings, opts));
+        try
+        {
+            foreach (var file in GameDataRepository.TableFileNames)
+            {
+                if (string.Equals(file, missingFile, StringComparison.OrdinalIgnoreCase)) continue;
+                var src = Path.Combine(sourceDir, file);
+                if (File.Exists(src))
+                {
+                    File.Copy(src, Path.Combine(tempDir, file));
+                }
+            }
 
-        var defaultTexts = new NarrativeTextsDef();
-        Assert.Equal(
-            JsonSerializer.Serialize(repo.NarrativeTexts, opts),
-            JsonSerializer.Serialize(defaultTexts, opts));
-
-        var defaultStoryRules = new StoryRulesDef();
-        Assert.Equal(
-            JsonSerializer.Serialize(repo.StoryRules.Arcs, opts),
-            JsonSerializer.Serialize(defaultStoryRules.Arcs, opts));
+            var ex = Assert.Throws<FileNotFoundException>(() => GameDataRepository.LoadFromDirectory(tempDir));
+            Assert.Contains(missingFile, ex.Message);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 
     private static void AssertGraphsEqual(DialogueGraphDef expected, DialogueGraphDef actual)

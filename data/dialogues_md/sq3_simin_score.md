@@ -76,6 +76,6 @@ entry: start
 - speaker: 余思敏
 - portrait: t3
 - expression: smile
-- enter: SetFlag sq3_candy_sale 1, AdvanceQuest sq3 3
+- enter: SetFlag sq3_candy_sale 1
 
 再见啦！

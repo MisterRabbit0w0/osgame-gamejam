@@ -89,8 +89,7 @@
       "expression": "smile",
       "text": "再见啦！",
       "onEnterActions": [
-        { "type": "SetFlag", "target": "sq3_candy_sale", "amount": 1 },
-        { "type": "AdvanceQuest", "target": "sq3", "amount": 3 }
+        { "type": "SetFlag", "target": "sq3_candy_sale", "amount": 1 }
       ]
     }
   }

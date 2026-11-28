@@ -10,7 +10,6 @@
       "text": "……",
       "onEnterActions": [
         { "type": "SetFlag", "target": "sq4_stage_3", "amount": 1 },
-        { "type": "AdvanceQuest", "target": "sq4", "amount": 3 },
         { "type": "ClearFlag", "target": "sq4_day3_traded", "amount": 1 }
       ],
       "nextNodeId": "n60"

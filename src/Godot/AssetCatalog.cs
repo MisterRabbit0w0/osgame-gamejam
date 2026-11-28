@@ -141,7 +141,8 @@ public static class AssetCatalog
         return texture;
     }
 
-    public static (int Loaded, int Expected) VerifyAllGameAssets(GameDataRepository data)
+#if DEBUG
+    internal static (int Loaded, int Expected) VerifyAllGameAssets(GameDataRepository data)
     {
         int loaded = 0;
         int expected = 0;
@@ -175,8 +176,20 @@ public static class AssetCatalog
             if (GetItemIcon(itemId) is not null) loaded++;
         }
 
+        foreach (var menuArt in new[]
+                 {
+                     "desk", "book_body",
+                     "bookmark_1", "bookmark_2", "bookmark_3",
+                     "book_flip_1", "book_flip_2", "book_flip_3"
+                 })
+        {
+            expected++;
+            if (LoadTexture($"res://assets/sprites/main_menu_book/{menuArt}.png") is not null) loaded++;
+        }
+
         return (loaded, expected);
     }
+#endif
 
     private static Texture2D? TryLoadImageTextureFromDisk(string filePath)
     {

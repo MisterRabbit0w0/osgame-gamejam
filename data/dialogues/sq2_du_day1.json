@@ -1,0 +1,119 @@
+{
+  "id": "sq2_du_day1",
+  "entryNodeId": "start",
+  "nodes": {
+    "start": {
+      "id": "start",
+      "speaker": "男子",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "老板，一瓶白酒",
+      "onEnterActions": [
+        { "type": "SetFlag", "target": "sq2_met", "amount": 1 }
+      ],
+      "choices": [
+        {
+          "text": "拿出一瓶白酒卖给客人",
+          "requireItemId": "baijiu",
+          "nextNodeId": "staring",
+          "actions": [
+            { "type": "TakePlayerItem", "target": "baijiu", "amount": 1 },
+            { "type": "AdjustCash", "target": "", "amount": 22 },
+            { "type": "SetFlag", "target": "sq2_stage_1", "amount": 1 },
+            { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
+          ]
+        },
+        {
+          "text": "抱歉店里今天暂时没有白酒",
+          "nextNodeId": "no_stock"
+        }
+      ]
+    },
+    "no_stock": {
+      "id": "no_stock",
+      "speaker": "阿林",
+      "portraitKey": "t2",
+      "expression": "nervous",
+      "text": "抱歉，店里今天暂时还没有白酒",
+      "nextNodeId": "no_stock_leave"
+    },
+    "no_stock_leave": {
+      "id": "no_stock_leave",
+      "speaker": "男子",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "是吗。那我改天再来看看"
+    },
+    "staring": {
+      "id": "staring",
+      "speaker": "男子",
+      "portraitKey": "t2",
+      "expression": "curious",
+      "text": "你一直在打量我，怎么了？",
+      "nextNodeId": "few_people"
+    },
+    "few_people": {
+      "id": "few_people",
+      "speaker": "阿林",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "你是少数几个和我第一次见面，却没有问“原来的老板到哪里去了”的人",
+      "nextNodeId": "what_happened"
+    },
+    "what_happened": {
+      "id": "what_happened",
+      "speaker": "男子",
+      "portraitKey": "t2",
+      "expression": "curious",
+      "text": "我只知道之前坐在这里的人不是一个年轻人。发生了什么？",
+      "nextNodeId": "father_travel"
+    },
+    "father_travel": {
+      "id": "father_travel",
+      "speaker": "阿林",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "之前这里是我爸，他出去旅游了，把这里交给我管理",
+      "nextNodeId": "not_bad"
+    },
+    "not_bad": {
+      "id": "not_bad",
+      "speaker": "男子",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "是吗，不错。",
+      "nextNodeId": "silence"
+    },
+    "silence": {
+      "id": "silence",
+      "speaker": "阿林",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "……",
+      "nextNodeId": "leaving"
+    },
+    "leaving": {
+      "id": "leaving",
+      "speaker": "男子",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "没有其他事情了吗，那我走了",
+      "nextNodeId": "welcome_again"
+    },
+    "welcome_again": {
+      "id": "welcome_again",
+      "speaker": "阿林",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "欢迎下次再来",
+      "nextNodeId": "inner_thought"
+    },
+    "inner_thought": {
+      "id": "inner_thought",
+      "speaker": "阿林",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "……（我看过很多这样的人，但在这个镇上这种人还真少见）"
+    }
+  }
+}

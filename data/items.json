@@ -26,6 +26,55 @@
     "tags": []
   },
   {
+    "id": "vegetables",
+    "name": "新鲜蔬菜",
+    "category": "Food",
+    "buyPrice": 8,
+    "sellPrice": 15,
+    "gridWidth": 1,
+    "gridHeight": 1,
+    "iconPath": "res://assets/sprites/items/cloth_bundle.png",
+    "description": "纪叔菜田里刚摘下的应季蔬菜，水灵新鲜，街坊做饭常顺手捎上一把。",
+    "tags": ["food", "sidequest_1"]
+  },
+  {
+    "id": "memorial_snow_globe",
+    "name": "雪景球",
+    "category": "Memorial",
+    "buyPrice": 0,
+    "sellPrice": 0,
+    "gridWidth": 1,
+    "gridHeight": 1,
+    "isMemorial": true,
+    "iconPath": "res://assets/sprites/items/memorial_teacup.png",
+    "description": "纪叔年轻时走南闯北带回的纪念品，方寸大小间大雪纷飞。",
+    "tags": ["memorial", "sidequest_1"]
+  },
+  {
+    "id": "baijiu",
+    "name": "白酒",
+    "category": "Food",
+    "buyPrice": 12,
+    "sellPrice": 22,
+    "gridWidth": 1,
+    "gridHeight": 2,
+    "iconPath": "res://assets/sprites/items/thermos.png",
+    "description": "镇上常见的玻璃瓶装粮食白酒，忙完一天有人爱买一瓶回去消遣。",
+    "tags": ["food", "sidequest_2"]
+  },
+  {
+    "id": "novel_book",
+    "name": "小说书",
+    "category": "Collectible",
+    "buyPrice": 12,
+    "sellPrice": 22,
+    "gridWidth": 1,
+    "gridHeight": 1,
+    "iconPath": "res://assets/sprites/items/comic_book.png",
+    "description": "城里书店流转来的长篇小说，人物关系绵密，清醒着读才记得住脉络。",
+    "tags": ["collectible", "sidequest_2"]
+  },
+  {
     "id": "enamel_mug",
     "name": "印字搪瓷缸",
     "category": "Daily",
@@ -133,7 +182,7 @@
     "gridWidth": 2,
     "gridHeight": 2,
     "description": "旋钮松动、只剩沙沙电流声，找老师傅配零件还能修好。",
-    "tags": ["material", "quest_radio"]
+    "tags": ["material"]
   },
   {
     "id": "radio_parts",
@@ -155,7 +204,7 @@
     "gridWidth": 2,
     "gridHeight": 2,
     "description": "波段清晰，夜里能清楚收到省台评书和晚间新闻。",
-    "tags": ["appliance", "quest_radio_fixed"]
+    "tags": ["appliance", "crafted"]
   },
   {
     "id": "cloth_bundle",
@@ -178,30 +227,6 @@
     "gridHeight": 1,
     "description": "镇西林婆婆纳的千层底，轻便跟脚。",
     "tags": ["daily", "crafted"]
-  },
-  {
-    "id": "memorial_pocket_watch",
-    "name": "周老伯的黄铜怀表",
-    "category": "Memorial",
-    "buyPrice": 0,
-    "sellPrice": 0,
-    "gridWidth": 1,
-    "gridHeight": 1,
-    "isMemorial": true,
-    "description": "表盖磨得发亮，老伯生前每次来买糖都要掏出来对对时辰。",
-    "tags": ["memorial", "sidequest_1"]
-  },
-  {
-    "id": "memorial_teacup",
-    "name": "周老伯的青花小杯",
-    "category": "Memorial",
-    "buyPrice": 0,
-    "sellPrice": 0,
-    "gridWidth": 1,
-    "gridHeight": 1,
-    "isMemorial": true,
-    "description": "老伯儿子送来留在柜台后的念想，像老人还在隔日坐着喝茶。",
-    "tags": ["memorial", "sidequest_1"]
   },
   {
     "id": "wooden_toy",

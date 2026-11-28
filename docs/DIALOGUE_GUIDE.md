@@ -52,42 +52,38 @@
 ```markdown
 <!-- 单行 HTML 注释可随时写入策划备注，不会进入游戏 -->
 ---
-id: sq1_oldman_regular
+id: sq1_day2
 entry: start
 ---
 
 ## start
-- speaker: 周老伯
-- portrait: oldman
-- expression: warm
-- enter: AddFlagCounter sq1_oldman_visits 1, SetFlag sq1_visit_1 1
+- speaker: 纪叔
+- portrait: t1_older
+- expression: smile
+- enter: AddFlagCounter sq1_ji_visits 1, SetFlag sq1_stage_2 1
+- next: n05
 
-小老板，双数日我照例来转一圈。（老人摸出磨得发亮的黄铜怀表对了对时辰。）家里翻出本旧小人书想换点零钱，顺道也想买盒甜嘴奶糖。
+小李好，最近生意怎么样？
+
+## n05
+- speaker: 纪叔
+- portrait: t1_older
+- expression: smile
+
+这是我新收的一些菜，如果你觉得成色不错就收下来吧
 
 ### Choices
-- [按固定价收下老伯带来的旧连环画] -> bought
-  - requireMinCash: 14
-  - do: AdjustCash -14, GivePlayerItem comic_book 1, RecordNeighborHelp 1
-- [卖给老伯一盒铁盒奶糖] -> sold
-  - requireItem: milk_candy
-  - do: TakePlayerItem milk_candy 1, AdjustCash +19, RecordNeighborHelp 1
-- [先请老伯拉条凳子歇脚喝茶，下次再换] -> chat_only
-  - do: RecordNeighborHelp 1
+- [按固定价收下纪叔带来的新鲜蔬菜] -> n06
+  - requireMinCash: 8
+  - do: AdjustCash -8, GivePlayerItem vegetables 1, AddFlagCounter sq1_veg_bought 1, RecordNeighborHelp 1
+- [手头周转不便，今天先不收菜了] -> n06
 
-## bought
-- speaker: 周老伯
-- portrait: oldman
+## n06
+- speaker: 纪叔
+- portrait: t1_older
 - expression: smile
-- next: farewell
 
-好孩子，你爸从前收东西也是这么爽快。
-
-## farewell
-- speaker: 阿林
-- portrait: oldman
-- expression: warm
-
-（周老伯笑着揣好零钱，慢悠悠跨出门槛。）
+有一个一直能开下去的店，对这个镇上的居民来说挺幸福的
 ```
 
 ### 3.2 文件头（Frontmatter）
@@ -103,7 +99,7 @@ entry: start
 | 属性键 | 含义 | 说明 |
 | :--- | :--- | :--- |
 | `- speaker:` | 说话人名称 | 填 `阿林` 时姓名牌自动按主角金色高亮；留空或整段正文以全角括号包裹时作为旁白处理 |
-| `- portrait:` | 立绘资源键 | 须以小写字母开头，后接小写字母、数字或下划线，须匹配 `customers.json` 中的基础键（如 `oldman`、`oldman_son`、`neighbor_li`、`t3`、`t4`、`t5`、`town_aunt`、`town_uncle`、`npc_child_001`、`npc_female_001`、`npc_female_002`、`npc_male_001`、`npc_male_002`），或以 `<基础键>_` 开头的形态变体键（如 `neighbor_li_recovered`） |
+| `- portrait:` | 立绘资源键 | 须以小写字母开头，后接小写字母、数字或下划线，须匹配 `customers.json` 中的基础键（如 `t1_older`、`t1_son`、`t2`、`t3`、`t4`、`t5`、`town_aunt`、`town_uncle`、`npc_child_001`、`npc_female_001`、`npc_female_002`、`npc_male_001`、`npc_male_002`），或以 `<基础键>_` 开头的形态变体键 |
 | `- expression:` | 表情标记 | 默认 `neutral`，仅允许规范标准值：`neutral`、`warm`、`smile`、`tired`、`somber`、`grateful`、`hopeful`、`nervous`、`ashamed`、`excited`、`curious`、`serious`、`surprised`（写错会在 `check` / `md` 校验时报错） |
 | `- enter:` | 进节点动作 | 首次进入该节点时立即执行的动作列表，多个动作以英文逗号 `,` 分隔 |
 | `- branch:` | 条件自动跳转 | 可写多行，格式 `<条件表达式> -> <节点ID>`；无选项节点推进时按顺序匹配第一条，否则走 `- next:` |
@@ -111,10 +107,10 @@ entry: start
 
 **立绘差分自动匹配与回退规则**：
 - 游戏会按以下顺序在 `assets/sprites/characters/` 及 `<portrait>/` 子目录中查找贴图（找不到自动回退，不会报缺失图）：
-  1. `<portrait>_<expression>.png`（例如 `t3_nervous.png`、`oldman_son_somber.png`）
-  2. `<portrait>.png` 与 `<portrait>_neutral.png`（同一角色缺失某个表情时优先回退到自身中性立绘，不会误切到其他角色）
-  3. `<顾客基础portraitKey>_<expression>.png`（仅当 `portrait` 为形态变体且未找到变体贴图时，例如 `neighbor_li_smile.png`）
-  4. `<顾客基础portraitKey>.png` 与 `<顾客基础portraitKey>_neutral.png`（例如 `neighbor_li.png`）
+  1. `<portrait>_<expression>.png`（例如 `t3_nervous.png`、`t1_older_smile.png`）
+  2. `<portrait>.png` 与 `<portrait>_neutral.png`（同一角色缺失某个表情时优先回退到自身中性立绘，例如 `t1_son.png`）
+  3. `<顾客基础portraitKey>_<expression>.png`（仅当 `portrait` 为形态变体且未找到变体贴图时，例如 `t2_warm.png`）
+  4. `<顾客基础portraitKey>.png` 与 `<顾客基础portraitKey>_neutral.png`（例如 `t2_neutral.png`）
 - 同一角色在连续节点中仅切换 `expression` 时，立绘会原地换图，不会重复触发角色入场位移动画。
 - 节点属性区如出现未知字段（如把 `expression` 误写为 `expr`），解析器会直接报错，避免元数据误显示为台词正文。
 
@@ -141,12 +137,12 @@ entry: start
 
 | 动作类型 | 语法格式 | 示例 | 效果说明 |
 | :--- | :--- | :--- | :--- |
-| `SetFlag` | `SetFlag <Flag名> [数值=1]` | `SetFlag sq2_got_radio 1` | 设置剧情标记或赋值 |
+| `SetFlag` | `SetFlag <Flag名> [数值=1]` | `SetFlag sq2_completed 1` | 设置剧情标记或赋值 |
 | `ClearFlag` | `ClearFlag <Flag名>` | `ClearFlag temp_flag` | 清除指定剧情标记 |
 | `AddFlagCounter` | `AddFlagCounter <Flag名> <增量>` | `AddFlagCounter sq4_toy_sales 1` | 累加计数型 Flag（可用于结局统计或 `>=N` 判断） |
-| `GivePlayerItem` | `GivePlayerItem <物品ID> [数量=1]` | `GivePlayerItem comic_book 1` | 向玩家货架添加物品并弹出提示 |
-| `TakePlayerItem` | `TakePlayerItem <物品ID> [数量=1]` | `TakePlayerItem working_radio 1` | 从玩家货架扣除物品（自动开启库存校验） |
-| `GiveMemorial` | `GiveMemorial <留念物ID>` | `GiveMemorial memorial_teacup` | 将 `isMemorial: true` 的留念物陈列到店墙与结局栏 |
+| `GivePlayerItem` | `GivePlayerItem <物品ID> [数量=1]` | `GivePlayerItem vegetables 1` | 向玩家货架添加物品并弹出提示 |
+| `TakePlayerItem` | `TakePlayerItem <物品ID> [数量=1]` | `TakePlayerItem baijiu 1` | 从玩家货架扣除物品（自动开启库存校验） |
+| `GiveMemorial` | `GiveMemorial <留念物ID>` | `GiveMemorial memorial_snow_globe` | 将 `isMemorial: true` 的留念物陈列到店墙与结局栏 |
 | `AdjustCash` | `AdjustCash <正负整数>` | `AdjustCash -14` / `AdjustCash +95` | 增减玩家现金并记入当日账本其他往来 |
 | `UnlockCommission` | `UnlockCommission <配方ID>` | `UnlockCommission comm_fix_radio` | 解锁 `unlockedByDefault: false` 的委托配方 |
 | `StartCommission` | `StartCommission <配方ID>` | `StartCommission comm_snack_order` | 在对话中直接发起委托（自动校验并扣除工费与原料，到期后交付成品） |
@@ -166,7 +162,7 @@ entry: start
   - `{memorial_count}`：店墙留念物数量
   - `{neighbor_help_count}`：累计邻里帮衬次数
   - `{son_perspective}`：主角当前心境阶段（`0`～`3`）
-  - `{<任意Flag名>}`：读取任意计数 Flag 的当前整数值（如 `{sq1_oldman_visits}`、`{sq4_toy_sales}`）
+  - `{<任意Flag名>}`：读取任意计数 Flag 的当前整数值（如 `{sq1_veg_bought}`、`{sq4_toy_sales}`）
 - **`data/customers.json`** 中的 `buyGreetingTemplates` / `sellGreetingTemplates` 支持：
   - `{item}`：本次求购或出售的物品名称
   - `{price}`：本次固定售价或收购价数字

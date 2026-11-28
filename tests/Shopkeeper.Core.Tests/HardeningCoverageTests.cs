@@ -97,13 +97,13 @@ public sealed class HardeningCoverageTests
             }
         }
 
-        state.PendingDeliveryItemIds.Add("memorial_pocket_watch");
+        state.PendingDeliveryItemIds.Add("memorial_snow_globe");
         state.PendingDeliveryItemIds.Add("thermos");
 
         var drained = eco.DrainPendingDeliveries(state, repo);
 
         Assert.Empty(drained);
-        Assert.Contains(state.MemorialItems, m => m.ItemId == "memorial_pocket_watch");
+        Assert.Contains(state.MemorialItems, m => m.ItemId == "memorial_snow_globe");
         Assert.Single(state.PendingDeliveryItemIds);
         Assert.Equal("thermos", state.PendingDeliveryItemIds[0]);
     }
@@ -200,16 +200,16 @@ public sealed class HardeningCoverageTests
             Repo = repo,
             KnownEventIds = repo.ScheduledVisits.Select(v => v.Id).ToHashSet(StringComparer.Ordinal),
             KnownMailIds = repo.Mails.Keys.ToHashSet(StringComparer.Ordinal),
-            ProducedFlags = new HashSet<string>(StringComparer.Ordinal) { "sq1_visit_1", "sq1_completed" },
+            ProducedFlags = new HashSet<string>(StringComparer.Ordinal) { "sq1_stage_1", "sq1_completed" },
             ProducedUnlocks = new HashSet<string>(StringComparer.Ordinal),
             KnownPaperTopics = repo.Papers.Values.SelectMany(p => p.TopicTags).ToHashSet(StringComparer.Ordinal),
             CheckProducedFlags = true
         };
 
-        Assert.Empty(StoryProcessor.ValidateConditionExpression("sq1_visit_1 & !sq1_completed", "valid_test", condCtx));
+        Assert.Empty(StoryProcessor.ValidateConditionExpression("sq1_stage_1 & !sq1_completed", "valid_test", condCtx));
         Assert.Empty(StoryProcessor.ValidateConditionExpression("item:wooden_toy>=1", "valid_item", condCtx));
         Assert.NotEmpty(StoryProcessor.ValidateConditionExpression("var:main_opening_stance==profit", "removed_var", condCtx));
-        Assert.NotEmpty(StoryProcessor.ValidateConditionExpression("(sq1_visit_1", "unbalanced_paren", condCtx));
+        Assert.NotEmpty(StoryProcessor.ValidateConditionExpression("(sq1_stage_1", "unbalanced_paren", condCtx));
         Assert.NotEmpty(StoryProcessor.ValidateConditionExpression("nonexistent_flag_xyz", "unknown_flag", condCtx));
         Assert.NotEmpty(StoryProcessor.ValidateConditionExpression("item:nonexistent_item_xyz", "unknown_item", condCtx));
     }
@@ -285,7 +285,7 @@ public sealed class HardeningCoverageTests
         state.Story.ReadMailIds.Add("mail_father_day1");
         state.Story.DeliveredMailDays["mail_father_day1"] = 1;
         state.Story.TodayTopics.Add("city_bus");
-        eco.AddMemorial(state, "memorial_pocket_watch");
+        eco.AddMemorial(state, "memorial_snow_globe");
         Assert.True(eco.TryAddItemToWarehouse(state, repo, "wooden_toy", out _).Success);
 
         // Precedence: ! binds tighter than &, which binds tighter than |
@@ -308,7 +308,7 @@ public sealed class HardeningCoverageTests
         Assert.True(evaluator.Evaluate("day>=7 && cash==150 && perspective>0 && help!=1", state, repo));
         Assert.True(evaluator.Evaluate("sq4_toy_sales>=3 && sq4_toy_sales<=3 && sq4_toy_sales<4", state, repo));
         Assert.True(evaluator.Evaluate("item:wooden_toy && item:wooden_toy>=1 && item:enamel_mug==0", state, repo));
-        Assert.True(evaluator.Evaluate("event:main_day1_opening & unlocked:comm_snack_order & mail_read:mail_father_day1 & mail_delivered:mail_father_day1 & topic:city_bus & memorial:memorial_pocket_watch", state, repo));
+        Assert.True(evaluator.Evaluate("event:main_day1_opening & unlocked:comm_snack_order & mail_read:mail_father_day1 & mail_delivered:mail_father_day1 & topic:city_bus & memorial:memorial_snow_globe", state, repo));
 
         // Structured parse errors fail closed at runtime
         foreach (var bad in new[] { "()", "(a", "a)", "a &&", "day", "day==abc", "var:x==1", "event:", "item:wooden_toy>=abc" })
@@ -478,7 +478,7 @@ public sealed class HardeningCoverageTests
         {
             Id = "high_prio_not_urgent",
             CustomerId = "customer_oldman",
-            DialogueId = "sq1_oldman_regular",
+            DialogueId = "sq1_day2",
             Priority = 150,
             Urgent = false,
             Time = new StoryTimeTriggerDef { MinDay = 5, MaxDay = 10 }
@@ -671,24 +671,28 @@ public sealed class HardeningCoverageTests
         Assert.Equal("cloth_bundle", missingMat.MissingItemId);
         Assert.Equal(1, missingMat.MissingItemQty);
 
-        // 2. ChoiceUnavailableKind structured checks (sq1_oldman_regular on Day 2)
-        session.State.Day = 2;
-        session.State.Cash = 8;
+        // 2. ChoiceUnavailableKind structured checks (sq1_day2 cash gate & sq2_du_day5 multi-item gate)
+        session.State.Day = 3;
+        session.State.Cash = 5;
         var notes = new List<SessionNotification>();
-        var dlg = session.Narrative.StartDialogue("sq1_oldman_regular", session.State, repo, notes);
+        var dlg = session.Narrative.StartDialogue("sq1_day2", session.State, repo, notes);
         Assert.NotNull(dlg);
         while (dlg!.Choices.Count == 0 && session.Narrative.Advance(dlg, session.State, repo, notes)) { }
 
         var cashChoice = dlg.Choices.First(c => c.UnavailableKind == ChoiceUnavailableKind.InsufficientCash);
         Assert.False(cashChoice.IsAvailable);
-        Assert.Equal(14, cashChoice.RequiredMinCash);
-        Assert.Equal(-14, cashChoice.NetCashDelta);
+        Assert.Equal(8, cashChoice.RequiredMinCash);
+        Assert.Equal(-8, cashChoice.NetCashDelta);
 
-        var itemChoice = dlg.Choices.First(c => c.UnavailableKind == ChoiceUnavailableKind.MissingItem);
+        var itemDlg = session.Narrative.StartDialogue("sq2_du_day5", session.State, repo, notes);
+        Assert.NotNull(itemDlg);
+        while (itemDlg!.Choices.Count == 0 && session.Narrative.Advance(itemDlg, session.State, repo, notes)) { }
+
+        var itemChoice = itemDlg.Choices.First(c => c.UnavailableKind == ChoiceUnavailableKind.MissingItem);
         Assert.False(itemChoice.IsAvailable);
-        Assert.False(string.IsNullOrWhiteSpace(itemChoice.RequiredItemId));
+        Assert.Equal("novel_book", itemChoice.RequiredItemId);
         Assert.Equal(1, itemChoice.RequiredItemQty);
-        Assert.True(itemChoice.NetCashDelta > 0);
+        Assert.Equal(44, itemChoice.NetCashDelta);
     }
 
     [Fact]

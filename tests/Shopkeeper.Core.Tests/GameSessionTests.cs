@@ -57,10 +57,12 @@ public sealed class GameSessionTests
         Assert.Contains((2, 2), footprints);
 
         Assert.True(repo.Commissions.ContainsKey("comm_fix_radio"));
+        Assert.True(repo.Commissions.ContainsKey("comm_baijiu_restock"));
+        Assert.True(repo.Commissions.ContainsKey("comm_book_bundle"));
         Assert.True(repo.Commissions.ContainsKey("comm_city_cube"));
         Assert.True(repo.Commissions.ContainsKey("comm_city_book"));
-        Assert.True(repo.Dialogues.ContainsKey("sq1_son_memorial"));
-        Assert.True(repo.Dialogues.ContainsKey("sq2_li_deliver_radio"));
+        Assert.True(repo.Dialogues.ContainsKey("sq1_day6"));
+        Assert.True(repo.Dialogues.ContainsKey("sq2_du_day5"));
         Assert.True(repo.Dialogues.ContainsKey("sq3_simin_first"));
         Assert.True(repo.Dialogues.ContainsKey("sq5_linan_day1"));
     }
@@ -111,11 +113,11 @@ public sealed class GameSessionTests
     public void MemorialItems_CannotBeSold()
     {
         var session = CreateSession();
-        session.Economy.AddMemorial(session.State, "memorial_pocket_watch");
+        session.Economy.AddMemorial(session.State, "memorial_snow_globe");
         session.State.CounterItem = new CounterItem
         {
             InstanceId = session.Economy.NextInstanceId(session.State),
-            ItemId = "memorial_pocket_watch",
+            ItemId = "memorial_snow_globe",
             Width = 1,
             Height = 1
         };
@@ -136,7 +138,7 @@ public sealed class GameSessionTests
             QueueSlot = 1,
             CustomerId = "npc_male_001",
             Kind = VisitKind.TradeBuyFromShop,
-            RequestItemId = "memorial_pocket_watch"
+            RequestItemId = "memorial_snow_globe"
         };
         session.State.CurrentVisit.Hydrate(session.Data, session.State.Day);
         session.State.Phase = GamePhase.CustomerServe;
@@ -205,7 +207,7 @@ public sealed class GameSessionTests
 
         while (session.State.Phase != GamePhase.GoodEnding &&
                session.State.Phase != GamePhase.Bankruptcy &&
-               safetyLoops++ < 600)
+               safetyLoops++ < 2500)
         {
             if (session.State.Phase == GamePhase.MorningBriefing)
             {
@@ -263,8 +265,7 @@ public sealed class GameSessionTests
                 }
                 else if (visit.Kind == VisitKind.TradeBuyFromShop && visit.RequestItemId is not null)
                 {
-                    // Hold working_radio for neighbor Li if sidequest 2 isn't done yet
-                    if (visit.RequestItemId == "working_radio" && !session.State.Story.HasFlag("sq2_got_radio"))
+                    if (visit.RequestItemId == "baijiu" && !session.State.Story.HasFlag("sq2_stage_4"))
                     {
                         session.DeclineCurrentTrade();
                     }
@@ -288,7 +289,7 @@ public sealed class GameSessionTests
         Assert.Equal(20, session.State.Day);
         Assert.True(session.State.Cash >= 0);
         Assert.True(session.State.Story.HasFlag("sq1_completed"));
-        Assert.Contains("memorial_pocket_watch", session.State.MemorialIds);
+        Assert.Contains("memorial_snow_globe", session.State.MemorialIds);
         Assert.True(session.State.Story.HasFlag("sq3_simin_ended") || session.State.Story.HasFlag("sq3_essay_received"));
         Assert.True(session.State.Story.HasFlag("sq5_city_1"));
         var ending = session.BuildEndingPresentation();

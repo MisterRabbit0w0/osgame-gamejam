@@ -1,0 +1,114 @@
+{
+  "id": "sq1_day5",
+  "entryNodeId": "start",
+  "nodes": {
+    "start": {
+      "id": "start",
+      "speaker": "纪叔",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "看到你和镇上的人越来越熟，真让人开心",
+      "onEnterActions": [
+        { "type": "AddFlagCounter", "target": "sq1_ji_visits", "amount": 1 },
+        { "type": "SetFlag", "target": "sq1_stage_5", "amount": 1 },
+        { "type": "SetSonPerspective", "target": "", "amount": 1 }
+      ],
+      "nextNodeId": "n02"
+    },
+    "n02": {
+      "id": "n02",
+      "speaker": "阿林",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "纪叔好！今天也是来送菜的吗",
+      "nextNodeId": "n03"
+    },
+    "n03": {
+      "id": "n03",
+      "speaker": "纪叔",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "猜对喽，刚刚从田里拿的，你看看要不要？",
+      "choices": [
+        {
+          "text": "按固定价收下纪叔带来的新鲜蔬菜",
+          "requireMinCash": 8,
+          "nextNodeId": "n04",
+          "actions": [
+            { "type": "AdjustCash", "target": "", "amount": -8 },
+            { "type": "GivePlayerItem", "target": "vegetables", "amount": 1 },
+            { "type": "AddFlagCounter", "target": "sq1_veg_bought", "amount": 1 },
+            { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
+          ]
+        },
+        {
+          "text": "手头周转不便，今天先不收菜了",
+          "nextNodeId": "n04"
+        }
+      ]
+    },
+    "n04": {
+      "id": "n04",
+      "speaker": "阿林",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "纪叔，你去过别的地方吗？",
+      "nextNodeId": "n05"
+    },
+    "n05": {
+      "id": "n05",
+      "speaker": "纪叔",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "去过，年轻时走南闯北的，到了不少地方",
+      "nextNodeId": "n06"
+    },
+    "n06": {
+      "id": "n06",
+      "speaker": "纪叔",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "到头来，还是这个小镇最适合我",
+      "nextNodeId": "n07"
+    },
+    "n07": {
+      "id": "n07",
+      "speaker": "阿林",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "这是个很让人舒服的小镇",
+      "nextNodeId": "n08"
+    },
+    "n08": {
+      "id": "n08",
+      "speaker": "纪叔",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "听到从外边来的年轻人也这么说，我就知道自己没选错",
+      "nextNodeId": "n09"
+    },
+    "n09": {
+      "id": "n09",
+      "speaker": "纪叔",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "我要回去种菜了，剩下的等闲一点时再聊吧",
+      "nextNodeId": "n10"
+    },
+    "n10": {
+      "id": "n10",
+      "speaker": "纪叔",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "下次来我送你些纪念品，是我年轻时到各种地方去拿到的，摆在店里也作个装饰",
+      "nextNodeId": "n11"
+    },
+    "n11": {
+      "id": "n11",
+      "speaker": "阿林",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "请慢走，欢迎下次再来！"
+    }
+  }
+}

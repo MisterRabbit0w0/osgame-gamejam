@@ -59,7 +59,7 @@ public sealed class StorageLayoutTests
         {
             Inventory = new() { ["thermos"] = 2, ["broken_radio"] = 1 }
         };
-        new EconomySystem().AddMemorial(state, "memorial_pocket_watch");
+        new EconomySystem().AddMemorial(state, "memorial_snow_globe");
         repo.Items["free_keepsake"] = new ItemDef
         {
             Id = "free_keepsake",
@@ -89,9 +89,9 @@ public sealed class StorageLayoutTests
         Assert.Equal(2, thermosEntries.Count);
 
         // Memorials and non-sellable keepsakes are strictly forbidden on the counter.
-        Assert.False(layout.TryMove("memorial:memorial_pocket_watch", new() { Area = "counter", X = 0, Y = 0 }));
+        Assert.False(layout.TryMove("memorial:memorial_snow_globe", new() { Area = "counter", X = 0, Y = 0 }));
         Assert.False(layout.TryMove("keepsake_inst", new() { Area = "counter", X = 0, Y = 0 }));
-        Assert.Equal("cabinet", state.StoragePlacements["memorial:memorial_pocket_watch"].Area);
+        Assert.Equal("cabinet", state.StoragePlacements["memorial:memorial_snow_globe"].Area);
 
         var visit = new CustomerVisit { Kind = VisitKind.TradeBuyFromShop, RequestItemId = "thermos" };
         Assert.Null(layout.GetMatchingCounterSale(visit));
@@ -111,10 +111,10 @@ public sealed class StorageLayoutTests
 
         // Even if a memorial placement were injected onto counter via raw dictionary before Sync, it never blocks or matches sale.
         Assert.True(layout.TryMove(thermosEntries[1].Key, new() { Area = "cabinet", X = 3, Y = 4 }));
-        state.StoragePlacements["memorial:memorial_pocket_watch"] = new() { Area = "counter", X = 9, Y = 0 };
+        state.StoragePlacements["memorial:memorial_snow_globe"] = new() { Area = "counter", X = 9, Y = 0 };
         Assert.Equal(thermosEntries[0].Key, layout.GetMatchingCounterSale(visit)?.Key);
 
-        var keepsakeVisit = new CustomerVisit { Kind = VisitKind.TradeBuyFromShop, RequestItemId = "memorial_pocket_watch" };
+        var keepsakeVisit = new CustomerVisit { Kind = VisitKind.TradeBuyFromShop, RequestItemId = "memorial_snow_globe" };
         Assert.Null(layout.GetMatchingCounterSale(keepsakeVisit));
     }
 
@@ -293,12 +293,11 @@ public sealed class StorageLayoutTests
 
         // 84/84 tradable cells full + memorials granted -> freeing 1 tradable cell restores CanReceive immediately!
         var full = new GameState { Inventory = new() { ["enamel_mug"] = 84 } };
-        new EconomySystem().AddMemorial(full, "memorial_pocket_watch");
-        new EconomySystem().AddMemorial(full, "simin_essay");
+        new EconomySystem().AddMemorial(full, "memorial_snow_globe");
         var fullLayout = new StorageLayout(full, repo.GetItem);
         fullLayout.Sync();
         Assert.False(fullLayout.CanReceive("enamel_mug"));
-        Assert.True(fullLayout.CanReceive("memorial_teacup"));
+        Assert.True(fullLayout.CanReceive("simin_essay"));
 
         full.Inventory["enamel_mug"] = 83;
         fullLayout.Sync();
@@ -348,7 +347,7 @@ public sealed class StorageLayoutTests
         session.State.PendingDeliveryItemIds.Clear();
 
         Assert.True(session.Economy.TryAddItemToWarehouse(session.State, repo, "thermos", out var whThermos, 0, 0).Success);
-        session.Economy.AddMemorial(session.State, "memorial_pocket_watch");
+        session.Economy.AddMemorial(session.State, "memorial_snow_globe");
 
         // 1. MorningBriefing phase -> rejected without moving warehouse item onto counter
         Assert.Equal(ActionErrorCode.NoActiveVisit, session.AcceptCurrentTrade("thermos").ErrorCode);
@@ -385,7 +384,7 @@ public sealed class StorageLayoutTests
         Assert.Equal(ActionErrorCode.CounterItemMismatch, session.AcceptCurrentTrade("thermos").ErrorCode);
         Assert.Equal(ActionErrorCode.ItemNotFound, session.AcceptCurrentTrade("enamel_mug").ErrorCode);
         Assert.Equal(ActionErrorCode.UnknownItem, session.AcceptCurrentTrade("no_such_item").ErrorCode);
-        Assert.Equal(ActionErrorCode.ItemNotTradable, session.AcceptCurrentTrade("memorial_pocket_watch").ErrorCode);
+        Assert.Equal(ActionErrorCode.ItemNotTradable, session.AcceptCurrentTrade("memorial_snow_globe").ErrorCode);
         Assert.Null(session.State.CounterItem);
         Assert.Equal(whThermos!.InstanceId, Assert.Single(session.State.WarehouseItems).InstanceId);
 

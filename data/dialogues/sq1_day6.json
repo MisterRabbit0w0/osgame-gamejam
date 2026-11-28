@@ -1,0 +1,84 @@
+{
+  "id": "sq1_day6",
+  "entryNodeId": "start",
+  "nodes": {
+    "start": {
+      "id": "start",
+      "speaker": "阿林",
+      "portraitKey": "t1_son",
+      "expression": "neutral",
+      "text": "欢迎光临，请问是想买什么东西？",
+      "nextNodeId": "n02"
+    },
+    "n02": {
+      "id": "n02",
+      "speaker": "青年",
+      "portraitKey": "t1_son",
+      "expression": "somber",
+      "text": "请问你是这里的代理店主李先生吗？",
+      "nextNodeId": "n03"
+    },
+    "n03": {
+      "id": "n03",
+      "speaker": "阿林",
+      "portraitKey": "t1_son",
+      "expression": "neutral",
+      "text": "我是。是有什么事情吗",
+      "nextNodeId": "n04"
+    },
+    "n04": {
+      "id": "n04",
+      "speaker": "纪叔之子",
+      "portraitKey": "t1_son",
+      "expression": "somber",
+      "text": "家尊纪仪先生在近日仙逝，他让我将这个纪念品送给你",
+      "nextNodeId": "n05"
+    },
+    "n05": {
+      "id": "n05",
+      "speaker": "旁白",
+      "portraitKey": "t1_son",
+      "expression": "somber",
+      "text": "（一个雪景球，方寸大小间大雪纷飞）",
+      "onEnterActions": [
+        { "type": "GiveMemorial", "target": "memorial_snow_globe", "amount": 1 },
+        { "type": "SetFlag", "target": "sq1_stage_6", "amount": 1 },
+        { "type": "SetFlag", "target": "sq1_completed", "amount": 1 },
+        { "type": "SetSonPerspective", "target": "", "amount": 2 },
+        { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
+      ],
+      "nextNodeId": "n06"
+    },
+    "n06": {
+      "id": "n06",
+      "speaker": "阿林",
+      "portraitKey": "t1_son",
+      "expression": "somber",
+      "text": "……",
+      "nextNodeId": "n07"
+    },
+    "n07": {
+      "id": "n07",
+      "speaker": "阿林",
+      "portraitKey": "t1_son",
+      "expression": "somber",
+      "text": "节哀顺变，谢谢你跑这么一趟了",
+      "nextNodeId": "n08"
+    },
+    "n08": {
+      "id": "n08",
+      "speaker": "纪叔之子",
+      "portraitKey": "t1_son",
+      "expression": "somber",
+      "text": "那我就不多打扰了",
+      "nextNodeId": "n09"
+    },
+    "n09": {
+      "id": "n09",
+      "speaker": "阿林",
+      "portraitKey": "t1_son",
+      "expression": "somber",
+      "text": "……慢走"
+    }
+  }
+}

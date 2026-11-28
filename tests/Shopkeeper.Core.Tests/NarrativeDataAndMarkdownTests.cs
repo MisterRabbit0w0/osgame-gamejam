@@ -114,8 +114,8 @@ public sealed class NarrativeDataAndMarkdownTests
         keepsakeStartRepo.Config.StartingInventory = new Dictionary<string, int>
         {
             ["broken_radio"] = 1,          // fills all 4 cells of 2x2 grid
-            ["memorial_pocket_watch"] = 1, // separate memorial vault (0 cells)
-            ["memorial_teacup"] = 1        // separate memorial vault (0 cells)
+            ["memorial_snow_globe"] = 1,   // separate memorial vault (0 cells)
+            ["simin_essay"] = 1            // separate memorial vault (0 cells)
         };
         Assert.Empty(GameDataValidator.Validate(keepsakeStartRepo));
     }
@@ -124,21 +124,21 @@ public sealed class NarrativeDataAndMarkdownTests
     public void PortraitRulesAndValidator_ValidatePortraitKeysAndExpressions()
     {
         // Candidate fallback chain: exact variant+expression -> variant base -> variant neutral -> customer base+expression -> customer base -> customer neutral
-        var candidates = DialoguePortraitRules.GetCandidatePortraitKeys("neighbor_li_recovered", "Smile", "neighbor_li");
+        var candidates = DialoguePortraitRules.GetCandidatePortraitKeys("t2_sober", "Warm", "t2");
         Assert.Equal(
             new[]
             {
-                "neighbor_li_recovered_smile",
-                "neighbor_li_recovered",
-                "neighbor_li_recovered_neutral",
-                "neighbor_li_smile",
-                "neighbor_li",
-                "neighbor_li_neutral"
+                "t2_sober_warm",
+                "t2_sober",
+                "t2_sober_neutral",
+                "t2_warm",
+                "t2",
+                "t2_neutral"
             },
             candidates);
 
-        var sameBase = DialoguePortraitRules.GetCandidatePortraitKeys("oldman", "tired", "oldman");
-        Assert.Equal(new[] { "oldman_tired", "oldman", "oldman_neutral" }, sameBase);
+        var sameBase = DialoguePortraitRules.GetCandidatePortraitKeys("t1_son", "somber", "t1_son");
+        Assert.Equal(new[] { "t1_son_somber", "t1_son", "t1_son_neutral" }, sameBase);
 
         // t4 supports neutral/empty -> t4_neutral fallback, all 5 expressions, and missing expression fallback
         Assert.Equal(new[] { "t4", "t4_neutral" }, DialoguePortraitRules.GetCandidatePortraitKeys("t4", null, null));
@@ -184,8 +184,8 @@ public sealed class NarrativeDataAndMarkdownTests
             ---
 
             ## start
-            - speaker: 周老伯
-            - portrait: oldman
+            - speaker: 纪叔
+            - portrait: t1_older
             - expression: 微笑
 
             正文
@@ -198,8 +198,8 @@ public sealed class NarrativeDataAndMarkdownTests
             ---
 
             ## start
-            - speaker: 周老伯
-            - portrait: ../oldman
+            - speaker: 纪叔
+            - portrait: ../t1_older
 
             正文
             """;
@@ -225,9 +225,9 @@ public sealed class NarrativeDataAndMarkdownTests
                 ["variant_ok"] = new DialogueNodeDef
                 {
                     Id = "variant_ok",
-                    Speaker = "老李",
-                    PortraitKey = "neighbor_li_recovered",
-                    Expression = "grateful",
+                    Speaker = "杜子隐",
+                    PortraitKey = "t2_sober",
+                    Expression = "warm",
                     Text = "合法形态变体测试"
                 }
             }
@@ -236,7 +236,7 @@ public sealed class NarrativeDataAndMarkdownTests
         var errors = GameDataValidator.Validate(repo);
         Assert.Contains(errors, e => e.Contains("ghost_npc"));
         Assert.Contains(errors, e => e.Contains("smiel"));
-        Assert.DoesNotContain(errors, e => e.Contains("neighbor_li_recovered"));
+        Assert.DoesNotContain(errors, e => e.Contains("t2_sober"));
     }
 
     [Fact]
@@ -295,7 +295,7 @@ public sealed class NarrativeDataAndMarkdownTests
             - [拿出收藏品并解锁新委托] -> done
               - requireItem: comic_book
               - requireMinCash: 15
-              - do: TakePlayerItem comic_book 1, AdjustCash +30, UnlockCommission comm_fix_radio, GiveMemorial memorial_teacup, ClearFlag temp_flag, SetSonPerspective 2, RecordNeighborHelp 1
+              - do: TakePlayerItem comic_book 1, AdjustCash +30, UnlockCommission comm_fix_radio, GiveMemorial memorial_snow_globe, ClearFlag temp_flag, SetSonPerspective 2, RecordNeighborHelp 1
             - [改天再聊]
 
             ## done
@@ -355,11 +355,22 @@ public sealed class NarrativeDataAndMarkdownTests
         var goodEnding = session.BuildEndingPresentation();
         Assert.Equal("二十日期满 · 灯火照常", goodEnding.Title);
         Assert.Equal(5, goodEnding.Notes.Count);
-        Assert.Contains("黄铜怀表与青花小杯", goodEnding.Notes[0]); // sq1 met
-        Assert.Contains("独自发愁", goodEnding.Notes[1]);         // sq2 fallback
+        Assert.Contains("雪景球", goodEnding.Notes[0]);              // sq1 met
+        Assert.Contains("老酒铺关门后", goodEnding.Notes[1]);         // sq2 fallback
         Assert.Contains("给孩子们留几根棒棒糖", goodEnding.Notes[2]);   // sq3 fallback
-        Assert.Contains("4 件木头玩具", goodEnding.Notes[3]);     // sq4 placeholder
-        Assert.Contains("还没出过青山镇", goodEnding.Notes[4]);    // sq5 fallback
+        Assert.Contains("4 件木头玩具", goodEnding.Notes[3]);          // sq4 placeholder
+        Assert.Contains("还没出过青山镇", goodEnding.Notes[4]);         // sq5 fallback
+
+        session.State.Story.SetFlag("sq1_stage_7", 1);
+        session.State.Story.SetFlag("sq1_veg_bought", 5);
+        Assert.Contains("5 份", session.BuildEndingPresentation().Notes[0]);
+
+        session.State.Story.SetFlag("sq2_stage_1", 1);
+        Assert.Contains("红果子树", session.BuildEndingPresentation().Notes[1]);
+        session.State.Story.SetFlag("sq2_stage_4", 1);
+        Assert.Contains("从城里带来的旧书", session.BuildEndingPresentation().Notes[1]);
+        session.State.Story.SetFlag("sq2_completed", 1);
+        Assert.Contains("改喝起了清茶", session.BuildEndingPresentation().Notes[1]);
 
         session.State.Story.SetFlag("sq3_simin_ended", 1);
         Assert.Contains("去别处看看", session.BuildEndingPresentation().Notes[2]);

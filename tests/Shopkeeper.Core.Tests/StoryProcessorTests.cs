@@ -603,31 +603,23 @@ public sealed class StoryProcessorTests
         Assert.Equal(2, declineWithStock.Economy.GetItemCount(declineWithStock.State, "lollipop"));
         Assert.False(declineWithStock.Commissions.IsUnlocked(declineWithStock.State, declineWithStock.Data.GetCommission("comm_snack_order")!, declineWithStock.Data));
 
-        // 4. Regression: Day 4 comm_fix_radio (working_radio delivered Day 6) + Day 5 Simin (sq3_simin_money on Day 6)
-        //    must NOT lock out sq1_oldman_visit_3 on Day 6 or sq1_oldman_visit_5 on Day 10!
+        // 4. Regression: Day 5 Simin (sq3_simin_money on Day 6) + SQ2 baijiu visits on Days 2 & 4
+        //    must NOT lock out sq1_stage_1..sq1_stage_5 across Days 1, 3, 5, 7, 9!
         var day6Session = CreateSession(1995);
         day6Session.State.Cash = 500;
         var sq1Days = new Dictionary<string, int>();
+        var sq2Days = new Dictionary<string, int>();
         var day6Events = new HashSet<string>(StringComparer.Ordinal);
-        bool startedRadioOnDay4 = false;
 
         while (day6Session.State.Day <= 10 && day6Session.State.Phase != GamePhase.Bankruptcy)
         {
             if (day6Session.State.Phase == GamePhase.MorningBriefing)
             {
-                if (day6Session.State.Day == 4)
+                if (day6Session.Economy.GetItemCount(day6Session.State, "baijiu") == 0 &&
+                    day6Session.Commissions.CanStartCommission(day6Session.State, day6Session.Data, "comm_baijiu_restock").Success &&
+                    !day6Session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_baijiu_restock"))
                 {
-                    if (day6Session.Economy.GetItemCount(day6Session.State, "broken_radio") == 0)
-                        Assert.True(day6Session.Economy.TryAddItemToWarehouse(day6Session.State, day6Session.Data, "broken_radio", out _).Success);
-                    if (day6Session.Economy.GetItemCount(day6Session.State, "radio_parts") == 0)
-                        Assert.True(day6Session.Economy.TryAddItemToWarehouse(day6Session.State, day6Session.Data, "radio_parts", out _).Success);
-                    Assert.True(day6Session.StartCommission("comm_fix_radio").Success);
-                    startedRadioOnDay4 = true;
-                }
-                if (day6Session.State.Day == 6)
-                {
-                    Assert.Equal(1, day6Session.Economy.GetItemCount(day6Session.State, "working_radio"));
-                    Assert.Equal(2, day6Session.Economy.GetItemCount(day6Session.State, "lollipop"));
+                    Assert.True(day6Session.StartCommission("comm_baijiu_restock").Success);
                 }
                 day6Session.OpenShopForToday();
             }
@@ -636,9 +628,13 @@ public sealed class StoryProcessorTests
                 var v = day6Session.State.CurrentVisit!;
                 if (v.ScheduledEventId is not null)
                 {
-                    if (v.ScheduledEventId.StartsWith("sq1_oldman_", StringComparison.Ordinal))
+                    if (v.ScheduledEventId.StartsWith("sq1_stage_", StringComparison.Ordinal))
                     {
                         sq1Days[v.ScheduledEventId] = day6Session.State.Day;
+                    }
+                    if (v.ScheduledEventId.StartsWith("sq2_du_stage_", StringComparison.Ordinal))
+                    {
+                        sq2Days[v.ScheduledEventId] = day6Session.State.Day;
                     }
                     if (day6Session.State.Day == 6)
                     {
@@ -664,25 +660,21 @@ public sealed class StoryProcessorTests
             }
             else if (day6Session.State.Phase == GamePhase.ClosingSettlement)
             {
-                if (day6Session.State.Day == 6)
-                {
-                    Assert.Contains("sq1_oldman_visit_3", day6Events);
-                    Assert.Contains("sq2_neighbor_radio_ready", day6Events);
-                    Assert.Contains("sq3_simin_money", day6Events);
-                }
                 if (day6Session.State.Day == 10) break;
                 day6Session.ProceedFromSettlement();
             }
         }
 
-        Assert.True(startedRadioOnDay4);
-        Assert.Equal(2, sq1Days["sq1_oldman_even_visit"]);
-        Assert.Equal(4, sq1Days["sq1_oldman_visit_2"]);
-        Assert.Equal(6, sq1Days["sq1_oldman_visit_3"]);
-        Assert.Equal(8, sq1Days["sq1_oldman_visit_4"]);
-        Assert.Equal(10, sq1Days["sq1_oldman_visit_5"]);
-        Assert.True(day6Session.State.Story.HasFlag("sq1_visit_5"));
-        Assert.True(day6Session.State.Story.HasFlag("sq2_got_radio"));
+        Assert.Equal(1, sq1Days["sq1_stage_1"]);
+        Assert.Equal(3, sq1Days["sq1_stage_2"]);
+        Assert.Equal(5, sq1Days["sq1_stage_3"]);
+        Assert.Equal(7, sq1Days["sq1_stage_4"]);
+        Assert.Equal(9, sq1Days["sq1_stage_5"]);
+        Assert.Equal(2, sq2Days["sq2_du_stage_1"]);
+        Assert.Equal(4, sq2Days["sq2_du_stage_2"]);
+        Assert.Contains("sq3_simin_money", day6Events);
+        Assert.True(day6Session.State.Story.HasFlag("sq1_stage_5"));
+        Assert.True(day6Session.State.Story.HasFlag("sq2_stage_2"));
         Assert.True(day6Session.State.Story.HasFlag("sq3_candy_gift"));
     }
 
@@ -690,7 +682,7 @@ public sealed class StoryProcessorTests
     public void SilentRouterNode_AndRouterCycleGuard_ExecuteSafelyWithoutInfiniteLoop()
     {
         var session = CreateSession(1995);
-        session.State.Story.SetFlag("sq1_visit_1", 1, 2);
+        session.State.Story.SetFlag("sq1_stage_1", 1, 1);
         session.Data.Dialogues["silent_router_test"] = new DialogueGraphDef
         {
             Id = "silent_router_test",
@@ -701,11 +693,11 @@ public sealed class StoryProcessorTests
                 {
                     Id = "router",
                     Text = "",
-                    Branches = new() { new DialogueBranchDef { Condition = "sq1_visit_1", NextNodeId = "routed" } },
+                    Branches = new() { new DialogueBranchDef { Condition = "sq1_stage_1", NextNodeId = "routed" } },
                     NextNodeId = "fallback"
                 },
-                ["routed"] = new() { Id = "routed", Speaker = "周老伯", Text = "自动路由成功。" },
-                ["fallback"] = new() { Id = "fallback", Speaker = "周老伯", Text = "兜底节点。" }
+                ["routed"] = new() { Id = "routed", Speaker = "纪叔", Text = "自动路由成功。" },
+                ["fallback"] = new() { Id = "fallback", Speaker = "纪叔", Text = "兜底节点。" }
             }
         };
 
@@ -842,18 +834,20 @@ public sealed class StoryProcessorTests
         var session = new GameSession(repo);
         session.StartNewGame(1995);
         session.State.Day = 12; // quota = 6, maxStoryPerDay = 2
-        session.State.Story.SetFlag("sq2_met", 1, 3);
+        session.State.Story.RecordEventVisit("sq1_stage_5", 9, completed: true);
+        session.State.Story.SetFlag("sq1_stage_5", 1, 9);
+        session.State.Story.RecordEventVisit("sq2_du_stage_2", 6, completed: true);
+        session.State.Story.SetFlag("sq2_stage_2", 1, 6);
         session.State.Story.SetFlag("sq3_candy_gift", 1, 9);
         session.State.Story.RecordEventVisit("sq3_simin_money", 9, completed: true);
-        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, session.Data, "working_radio", out _).Success);
 
         session.OpenShopForToday();
         session.State.Story.TodayTopics.Add("color_tv");
 
         var day12Visits = CollectDayVisitsPassively(session);
 
-        Assert.Contains(day12Visits, v => v.ScheduledEventId == "sq1_oldman_son_farewell");
-        Assert.Contains(day12Visits, v => v.ScheduledEventId == "sq2_neighbor_radio_ready");
+        Assert.Contains(day12Visits, v => v.ScheduledEventId == "sq1_stage_6");
+        Assert.Contains(day12Visits, v => v.ScheduledEventId == "sq2_du_stage_3"); // maxDay=12 -> last chance today!
         Assert.Contains(day12Visits, v => v.ScheduledEventId == "test_colortv_last_chance");
         Assert.DoesNotContain(day12Visits, v => v.ScheduledEventId == "sq3_simin_score");
     }
@@ -900,37 +894,42 @@ public sealed class StoryProcessorTests
         bool staysOpen = session.Narrative.SelectChoice(active, 2, session.State, session.Data, notes);
         Assert.False(staysOpen);
 
-        // 2. SQ2 sq2_neighbor_radio_ready uses CompleteOnFlags -> declining 'wait' does NOT permanently burn it!
+        // 2. SQ2 sq2_du_stage_1 uses CompleteOnFlags -> declining 'no_stock' does NOT permanently burn it!
         var sq2Session = CreateSession(1995);
         sq2Session.State.Cash = 200;
-        sq2Session.State.Day = 7;
-        sq2Session.State.Story.SetFlag("sq2_met", 1, 3);
-        Assert.True(sq2Session.Economy.TryAddItemToWarehouse(sq2Session.State, sq2Session.Data, "working_radio", out _).Success);
+        sq2Session.State.Day = 2;
 
         sq2Session.OpenShopForToday();
 
         while (sq2Session.State.Phase == GamePhase.CustomerServe &&
-               sq2Session.State.CurrentVisit?.ScheduledEventId != "sq2_neighbor_radio_ready")
+               sq2Session.State.CurrentVisit?.ScheduledEventId != "sq2_du_stage_1")
         {
             StepPassivelyOnce(sq2Session);
         }
 
-        Assert.Equal("sq2_neighbor_radio_ready", sq2Session.State.CurrentVisit?.ScheduledEventId);
+        Assert.Equal("sq2_du_stage_1", sq2Session.State.CurrentVisit?.ScheduledEventId);
+        var duVisit = sq2Session.State.CurrentVisit;
 
-        // Player clicks choice 1 ("wait", declining to deliver right now)
+        // Player clicks choice 1 ("no_stock", declining to sell right now)
         sq2Session.SelectDialogueChoice(1);
-        sq2Session.AdvanceDialogue();
-        Assert.False(sq2Session.State.Story.HasFlag("sq2_got_radio"));
-        Assert.False(sq2Session.State.Story.HasCompletedEvent("sq2_neighbor_radio_ready"));
+        int duGuard = 0;
+        while (ReferenceEquals(sq2Session.State.CurrentVisit, duVisit) &&
+               sq2Session.ActiveDialogue is not null &&
+               duGuard++ < 10)
+        {
+            sq2Session.AdvanceDialogue();
+        }
+        Assert.False(sq2Session.State.Story.HasFlag("sq2_stage_1"));
+        Assert.False(sq2Session.State.Story.HasCompletedEvent("sq2_du_stage_1"));
 
         FinishDayPassively(sq2Session);
         sq2Session.ProceedFromSettlement();
 
-        // Day 8 (after 1-day cooldown): sq2_neighbor_radio_ready is STILL available so player isn't soft-locked!
-        Assert.Equal(8, sq2Session.State.Day);
+        // Day 3 (after 1-day cooldown): sq2_du_stage_1 is STILL available so player isn't soft-locked!
+        Assert.Equal(3, sq2Session.State.Day);
         sq2Session.OpenShopForToday();
-        var day8Visits = CollectDayVisitsPassively(sq2Session);
-        Assert.Contains(day8Visits, v => v.ScheduledEventId == "sq2_neighbor_radio_ready");
+        var day3Visits = CollectDayVisitsPassively(sq2Session);
+        Assert.Contains(day3Visits, v => v.ScheduledEventId == "sq2_du_stage_1");
     }
 
     [Fact]
@@ -968,7 +967,7 @@ public sealed class StoryProcessorTests
             session.State.Day = 6;
             session.State.Cash = 240;
             session.State.Story.ReadMailIds.Add("mail_father_day1");
-            session.State.Story.RecordEventVisit("sq2_neighbor_intro", 3, completed: true);
+            session.State.Story.RecordEventVisit("sq2_du_stage_1", 2, completed: true);
             store.SaveManual(2, session.State);
 
             var rawV5 = File.ReadAllText(store.GetSlotFilePath("slot_2"));
@@ -980,7 +979,7 @@ public sealed class StoryProcessorTests
             var roundTripped = store.LoadSlot("slot_2");
             Assert.NotNull(roundTripped);
             Assert.Contains("mail_father_day1", roundTripped!.Story.ReadMailIds);
-            Assert.True(roundTripped.Story.HasCompletedEvent("sq2_neighbor_intro"));
+            Assert.True(roundTripped.Story.HasCompletedEvent("sq2_du_stage_1"));
 
             // 3. Version 5 save paused mid-dialogue on a node with OnEnterActions resumes without re-executing OnEnter.
             repo.Dialogues["v5_onenter_resume_dlg"] = new DialogueGraphDef
@@ -1020,7 +1019,7 @@ public sealed class StoryProcessorTests
                 {
                     VisitId = "d6_v1",
                     QueueSlot = 1,
-                    ScheduledEventId = "sq2_neighbor_intro",
+                    ScheduledEventId = "sq2_du_stage_1",
                     CustomerId = "town_aunt_wang",
                     Kind = VisitKind.StoryDialogue,
                     DialogueId = "v5_onenter_resume_dlg"
@@ -1035,7 +1034,7 @@ public sealed class StoryProcessorTests
             var midSession = new GameSession(repo);
             midSession.LoadState(loadedMid!);
             Assert.Equal("reward_node", midSession.ActiveDialogue?.CurrentNode.Id);
-            Assert.Equal("sq2_neighbor_intro", midSession.State.CurrentVisit?.ScheduledEventId);
+            Assert.Equal("sq2_du_stage_1", midSession.State.CurrentVisit?.ScheduledEventId);
             Assert.Equal("王婶", midSession.State.CurrentVisit?.DisplayName);
             Assert.Equal(275, midSession.State.Cash);
             Assert.Equal(1, midSession.State.Story.GetFlag("v5_resume_counter"));
@@ -1200,7 +1199,8 @@ public sealed class StoryProcessorTests
             Assert.Contains(repo.StoryRules.Arcs, a => a.Id == "sq1");
             Assert.Contains(repo.StoryRules.Arcs, a => a.Id == "sq6");
             Assert.Equal(baseDirectiveCount + 1, repo.StoryRules.ItemDirectives.Count);
-            Assert.Contains(repo.StoryRules.ItemDirectives, d => d.Id == "sq2_broken_radio_supply");
+            Assert.Contains(repo.StoryRules.ItemDirectives, d => d.Id == "craft_broken_radio_supply");
+            Assert.Contains(repo.StoryRules.ItemDirectives, d => d.Id == "sq2_baijiu_supply");
             Assert.Contains(repo.StoryRules.ItemDirectives, d => d.Id == "sq4_wooden_toy_supply");
             Assert.Contains(repo.StoryRules.ItemDirectives, d => d.Id == "sq6_lamp_boost");
         }
@@ -1374,7 +1374,7 @@ public sealed class StoryProcessorTests
         {
             Id = "parity_evt",
             CustomerId = "customer_oldman",
-            DialogueId = "sq1_oldman_regular",
+            DialogueId = "sq1_day2",
             Priority = 70,
             Time = new StoryTimeTriggerDef { MinDay = 10, MaxDay = 11, EvenDaysOnly = true }
         };
@@ -1388,7 +1388,7 @@ public sealed class StoryProcessorTests
         // 2. Queue saturation: 5 urgent non-pinned stories on a quota=5 day still reserve >=1 ordinary trade slot
         var satRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
         satRepo.ScheduledVisits.Clear();
-        string[] customers = ["town_aunt_wang", "town_uncle_zhang", "customer_oldman", "customer_neighbor_li", "customer_simin"];
+        string[] customers = ["town_aunt_wang", "town_uncle_zhang", "customer_oldman", "customer_du_ziyin", "customer_simin"];
         for (int i = 0; i < 5; i++)
         {
             satRepo.ScheduledVisits.Add(new ScheduledStoryVisitDef
@@ -1579,8 +1579,10 @@ public sealed class StoryProcessorTests
         var day12Session = new GameSession(paperRepo);
         day12Session.StartNewGame(1995);
         day12Session.State.Day = 12;
-        day12Session.State.Story.SetFlag("sq2_met", 1, 3);
-        Assert.True(day12Session.Economy.TryAddItemToWarehouse(day12Session.State, day12Session.Data, "working_radio", out _).Success);
+        day12Session.State.Story.RecordEventVisit("sq1_stage_5", 9, completed: true);
+        day12Session.State.Story.SetFlag("sq1_stage_5", 1, 9);
+        day12Session.State.Story.RecordEventVisit("sq2_du_stage_2", 6, completed: true);
+        day12Session.State.Story.SetFlag("sq2_stage_2", 1, 6);
         day12Session.OpenShopForToday();
 
         Assert.Equal(6, day12Session.State.DayQuota);
@@ -1588,8 +1590,8 @@ public sealed class StoryProcessorTests
         var day12Visits = CollectDayVisitsPassively(day12Session);
         Assert.Equal(6, day12Visits.Count);
         Assert.Equal(new[] { 1, 2, 3, 4, 5, 6 }, day12Visits.Select(v => v.QueueSlot).ToArray());
-        Assert.Contains(day12Visits, v => v.ScheduledEventId == "sq1_oldman_son_farewell");
-        Assert.Contains(day12Visits, v => v.ScheduledEventId == "sq2_neighbor_radio_ready");
+        Assert.Contains(day12Visits, v => v.ScheduledEventId == "sq1_stage_6");
+        Assert.Contains(day12Visits, v => v.ScheduledEventId == "sq2_du_stage_3");
         Assert.Contains(day12Visits, v => v.ScheduledEventId == "test_day12_colortv_visit");
         Assert.Contains(day12Visits, v => v.Kind is VisitKind.TradeSellToShop or VisitKind.TradeBuyFromShop);
     }
@@ -1680,7 +1682,7 @@ public sealed class StoryProcessorTests
                 Id = "same_day_non_urgent_cap_blocked",
                 StoryArcId = "same_day_arc",
                 CustomerId = "customer_oldman",
-                DialogueId = "sq1_oldman_regular",
+                DialogueId = "sq1_day2",
                 Priority = 60,
                 Urgent = false,
                 Time = new StoryTimeTriggerDef { MinDay = 5, MaxDay = 10 }, // non-urgent -> blocked once storyCount >= 2!
@@ -1720,27 +1722,26 @@ public sealed class StoryProcessorTests
     }
 
     [Fact]
-    public void Sq2Epilogue_RequiresTwoDaysAfterRadioDelivery()
+    public void Sq2Stage5_RequiresFourDaysAfterStage4BookGift()
     {
         var session = CreateSession(1995);
-        var epilogueEvt = session.Data.GetScheduledVisit("sq2_neighbor_epilogue");
-        Assert.NotNull(epilogueEvt);
+        var stage5Evt = session.Data.GetScheduledVisit("sq2_du_stage_5");
+        Assert.NotNull(stage5Evt);
 
-        // Simulate delivering working_radio on Day 8
-        session.State.Story.SetFlag("sq2_met", 1, 3);
-        session.State.Story.SetFlag("sq2_got_radio", 1, 8);
+        // Simulate completing Stage 4 (city book slipped into bag) on Day 10
+        session.State.Story.RecordEventVisit("sq2_du_stage_4", 10, completed: true);
+        session.State.Story.SetFlag("sq2_stage_4", 1, 10);
 
-        // Day 8 (0 days elapsed) -> not eligible
-        session.State.Day = 8;
-        Assert.False(session.Story.IsEventEligible(epilogueEvt!, session.State, session.Data));
+        // Days 10..13 (0..3 days elapsed) -> not eligible (requires 4 days!)
+        for (int day = 10; day <= 13; day++)
+        {
+            session.State.Day = day;
+            Assert.False(session.Story.IsEventEligible(stage5Evt!, session.State, session.Data));
+        }
 
-        // Day 9 (1 day elapsed) -> STILL not eligible (requires 2 days!)
-        session.State.Day = 9;
-        Assert.False(session.Story.IsEventEligible(epilogueEvt!, session.State, session.Data));
-
-        // Day 10 (2 days elapsed) -> eligible!
-        session.State.Day = 10;
-        Assert.True(session.Story.IsEventEligible(epilogueEvt!, session.State, session.Data));
+        // Day 14 (4 days elapsed) -> eligible!
+        session.State.Day = 14;
+        Assert.True(session.Story.IsEventEligible(stage5Evt!, session.State, session.Data));
     }
 
     [Fact]
@@ -2017,7 +2018,7 @@ public sealed class StoryProcessorTests
             {
                 MinDay = 2,
                 MaxDay = 10,
-                MinDaysAfterFlag = new() { ["sq2_got_radio>=1"] = 1 }
+                MinDaysAfterFlag = new() { ["sq2_completed>=1"] = 1 }
             }
         });
         repo.Commissions["orphan_locked_comm"] = new CommissionRecipeDef
@@ -2033,7 +2034,7 @@ public sealed class StoryProcessorTests
         };
 
         var errors = GameDataValidator.Validate(repo);
-        Assert.Contains(errors, e => e.Contains("sq2_got_radio>=1") && e.Contains("plain flag name"));
+        Assert.Contains(errors, e => e.Contains("sq2_completed>=1") && e.Contains("plain flag name"));
         Assert.Contains(errors, e => e.Contains("orphan_locked_comm") && e.Contains("never unlocked"));
     }
 
@@ -2059,7 +2060,7 @@ public sealed class StoryProcessorTests
             while (session.State.Phase == GamePhase.CustomerServe &&
                    ReferenceEquals(session.State.CurrentVisit, visit) &&
                    session.ActiveDialogue is not null &&
-                   guard++ < 30)
+                   guard++ < 200)
             {
                 if (session.ActiveDialogue.Choices.Count > 0)
                 {
@@ -2292,9 +2293,6 @@ public sealed class StoryProcessorTests
                                             case DialogueActionType.AddFlagCounter when a.Target == "sq4_toy_sales":
                                                 score += 1000;
                                                 break;
-                                            case DialogueActionType.SetFlag when a.Target == "sq2_got_radio":
-                                                score += 900;
-                                                break;
                                             case DialogueActionType.GiveMemorial:
                                                 score += 500;
                                                 break;
@@ -2328,15 +2326,10 @@ public sealed class StoryProcessorTests
                         }
                         var (w, h) = session.Economy.GetItemFootprint(session.Data, visit.OfferItemId);
                         bool hasSpace = session.Economy.TryFindFreeSlot(session.State, w, h, out _, out _);
-                        bool needSq2 = (visit.OfferItemId is "broken_radio" or "radio_parts") &&
-                                       !session.State.Story.HasFlag("sq2_got_radio") &&
-                                       session.Economy.GetItemCount(session.State, visit.OfferItemId) == 0 &&
-                                       session.Economy.GetItemCount(session.State, "working_radio") == 0 &&
-                                       !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_fix_radio");
                         bool needSq4 = visit.OfferItemId == "wooden_toy" &&
                                        !session.State.Story.HasFlag("sq4_stage_5") &&
                                        session.Economy.GetItemCount(session.State, "wooden_toy") == 0;
-                        int buffer = needSq2 ? 15 : (needSq4 ? 20 : 30);
+                        int buffer = needSq4 ? 20 : 30;
                         if (session.State.CounterItem is null &&
                             hasSpace &&
                             session.State.Cash - visit.FixedPrice >= buffer &&
@@ -2351,13 +2344,10 @@ public sealed class StoryProcessorTests
                     }
                     else if (visit.Kind == VisitKind.TradeBuyFromShop && visit.RequestItemId is not null)
                     {
-                        bool reserveSq2 = !session.State.Story.HasFlag("sq2_got_radio") &&
-                                          visit.RequestItemId is "working_radio" or "broken_radio" or "radio_parts" &&
-                                          session.Economy.GetItemCount(session.State, visit.RequestItemId) <= 1;
                         bool reserveSq4 = !session.State.Story.HasFlag("sq4_stage_5") &&
                                           visit.RequestItemId == "wooden_toy" &&
                                           session.Economy.GetItemCount(session.State, "wooden_toy") <= 1;
-                        if (reserveSq2 || reserveSq4 || !TryStageAndSellItem(session, visit.RequestItemId))
+                        if (reserveSq4 || !TryStageAndSellItem(session, visit.RequestItemId))
                         {
                             session.DeclineCurrentTrade();
                         }
@@ -2404,7 +2394,7 @@ public sealed class StoryProcessorTests
     public void Sq4YangYi_LateSq1Completion_Day16AndDay18_StillCompletesStages6And7WithoutDeadlock(int sq1Day)
     {
         var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
-        var sq1Son = repo.GetScheduledVisit("sq1_oldman_son_farewell");
+        var sq1Son = repo.GetScheduledVisit("sq1_stage_6");
         Assert.NotNull(sq1Son);
         Assert.Equal(18, sq1Son!.Time!.MaxDay);
 
@@ -2729,12 +2719,13 @@ public sealed class StoryProcessorTests
     public void Sq4YangYi_500SeedNaturalWoodenToySupply_100PercentReachFiveSalesAndNeverStealSq2Pity()
     {
         var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
-        int idxSq2Broken = repo.StoryRules.ItemDirectives.FindIndex(d => d.Id == "sq2_broken_radio_supply");
-        int idxSq2Parts = repo.StoryRules.ItemDirectives.FindIndex(d => d.Id == "sq2_radio_parts_supply");
+        int idxCraftBroken = repo.StoryRules.ItemDirectives.FindIndex(d => d.Id == "craft_broken_radio_supply");
+        int idxCraftParts = repo.StoryRules.ItemDirectives.FindIndex(d => d.Id == "craft_radio_parts_supply");
         int idxSq4Supply = repo.StoryRules.ItemDirectives.FindIndex(d => d.Id == "sq4_wooden_toy_supply");
         int idxSq4Protect = repo.StoryRules.ItemDirectives.FindIndex(d => d.Id == "sq4_protect_wooden_toy");
-        Assert.True(idxSq2Broken >= 0 && idxSq2Parts >= 0 && idxSq4Supply > idxSq2Parts && idxSq4Protect > idxSq2Parts,
-            "SQ4 wooden_toy directives must come AFTER SQ2 broken_radio/radio_parts directives.");
+        int idxSq2Baijiu = repo.StoryRules.ItemDirectives.FindIndex(d => d.Id == "sq2_baijiu_supply");
+        Assert.True(idxCraftBroken >= 0 && idxCraftParts >= 0 && idxSq4Supply > idxCraftParts && idxSq4Protect > idxCraftParts && idxSq2Baijiu > idxSq4Supply,
+            "SQ4 wooden_toy directives must stay ordered between radio crafting and SQ2 baijiu directives with disjoint pity days.");
 
         var failedSeeds = new List<string>();
         for (int seed = 1900; seed < 2400; seed++)
@@ -3071,5 +3062,228 @@ public sealed class StoryProcessorTests
         var stage4DoneDirs = session.Story.GetActiveItemDirectives(session.State, session.Data);
         Assert.DoesNotContain(stage4DoneDirs, d => d.Id == "sq5_encyclopedia_supply");
         Assert.DoesNotContain(stage4DoneDirs, d => d.Id == "sq5_protect_encyclopedia");
+    }
+
+    [Fact]
+    public void Sq1JiShu_SevenStages_TutorialPlaceholderVegetablesSnowGlobeAndSonGarden_WorkEndToEnd()
+    {
+        var session = CreateSession(1995);
+        session.State.Cash = 800;
+
+        var sq1Days = new Dictionary<string, int>(StringComparer.Ordinal);
+        string? day1Slot1Event = null;
+        string? day1Slot2Event = null;
+        string? day1TutorialText = null;
+
+        for (int day = 1; day <= 20; day++)
+        {
+            Assert.Equal(day, session.State.Day);
+            session.OpenShopForToday();
+
+            string? lastVisitId = null;
+            while (session.State.Phase == GamePhase.CustomerServe)
+            {
+                var visit = session.State.CurrentVisit!;
+                var evtId = visit.ScheduledEventId ?? string.Empty;
+                if (lastVisitId != visit.VisitId)
+                {
+                    lastVisitId = visit.VisitId;
+                    if (day == 1 && visit.QueueSlot == 1) day1Slot1Event = evtId;
+                    if (day == 1 && visit.QueueSlot == 2)
+                    {
+                        day1Slot2Event = evtId;
+                        day1TutorialText = session.ActiveDialogue?.CurrentNode.Text;
+                    }
+                    if (evtId.StartsWith("sq1_stage_", StringComparison.Ordinal))
+                    {
+                        Assert.False(sq1Days.ContainsKey(evtId), $"Stage '{evtId}' triggered twice.");
+                        sq1Days[evtId] = day;
+                    }
+                }
+
+                if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
+                {
+                    if (session.ActiveDialogue.Choices.Count > 0)
+                    {
+                        var first = session.ActiveDialogue.Choices.First(c => c.IsAvailable);
+                        session.SelectDialogueChoice(first.Index);
+                    }
+                    else
+                    {
+                        session.AdvanceDialogue();
+                    }
+                }
+                else
+                {
+                    session.DeclineCurrentTrade();
+                }
+            }
+
+            if (session.State.Phase == GamePhase.ClosingSettlement)
+            {
+                session.ProceedFromSettlement();
+            }
+        }
+
+        Assert.Equal("main_day1_opening", day1Slot1Event);
+        Assert.Equal("sq1_stage_1", day1Slot2Event);
+        Assert.Equal("《新手教程，之后补上》", day1TutorialText);
+
+        Assert.Equal(1, sq1Days["sq1_stage_1"]);
+        Assert.Equal(3, sq1Days["sq1_stage_2"]);
+        Assert.Equal(5, sq1Days["sq1_stage_3"]);
+        Assert.Equal(7, sq1Days["sq1_stage_4"]);
+        Assert.Equal(9, sq1Days["sq1_stage_5"]);
+        Assert.Equal(11, sq1Days["sq1_stage_6"]);
+        Assert.Equal(13, sq1Days["sq1_stage_7"]);
+
+        Assert.True(session.State.Story.HasFlag("sq1_completed"));
+        Assert.True(session.State.Story.HasFlag("sq1_stage_7"));
+        Assert.Equal(5, session.State.Story.GetFlag("sq1_veg_bought"));
+        Assert.Contains("memorial_snow_globe", session.State.MemorialIds);
+        Assert.Equal(5, session.Economy.GetItemCount(session.State, "vegetables"));
+
+        var ending = session.BuildEndingPresentation();
+        Assert.Contains("5 份", ending.Notes[0]);
+        Assert.Contains("雪景球", ending.Notes[0]);
+    }
+
+    [Fact]
+    public void Sq2DuZiyin_FiveStages_CrossArcTimeline_RetryIntroSkip_AndTwoBooksCompletion_WorkEndToEnd()
+    {
+        var session = CreateSession(1995);
+        session.State.Cash = 800;
+
+        // Verify retry-safe intro branching on sq2_du_day3 when out of baijiu first, then stocked on retry
+        var retryNotes = new List<SessionNotification>();
+        var retryState = new GameState { Day = 8, Cash = 200 };
+        var firstTry = session.Narrative.StartDialogue("sq2_du_day3", retryState, session.Data, retryNotes);
+        Assert.NotNull(firstTry);
+        Assert.Equal("start", firstTry!.CurrentNode.Id);
+        while (firstTry.Choices.Count == 0)
+        {
+            Assert.True(session.Narrative.Advance(firstTry, retryState, session.Data, retryNotes));
+        }
+        Assert.Equal("other_shop_closed", firstTry.CurrentNode.Id);
+        Assert.True(retryState.Story.HasFlag("sq2_day3_intro_seen"));
+        Assert.False(firstTry.Choices[0].IsAvailable);
+        Assert.True(session.Narrative.SelectChoice(firstTry, 1, retryState, session.Data, retryNotes));
+        while (session.Narrative.Advance(firstTry, retryState, session.Data, retryNotes)) { }
+        Assert.False(retryState.Story.HasFlag("sq2_stage_3"));
+
+        // Second attempt with baijiu in stock branches from start directly to retry_order and plays post-order empty_feeling story
+        Assert.True(session.Economy.TryAddItemToWarehouse(retryState, session.Data, "baijiu", out _).Success);
+        var secondTry = session.Narrative.StartDialogue("sq2_du_day3", retryState, session.Data, retryNotes);
+        Assert.NotNull(secondTry);
+        Assert.Equal("start", secondTry!.CurrentNode.Id);
+        Assert.True(session.Narrative.Advance(secondTry, retryState, session.Data, retryNotes));
+        Assert.Equal("retry_order", secondTry.CurrentNode.Id);
+        Assert.True(secondTry.Choices[0].IsAvailable);
+        Assert.True(session.Narrative.SelectChoice(secondTry, 0, retryState, session.Data, retryNotes));
+        Assert.Equal("empty_feeling", secondTry.CurrentNode.Id);
+        Assert.True(retryState.Story.HasFlag("sq2_stage_3"));
+
+        // Verify sq2_du_day5 requires 2 novel_book copies (1 copy is insufficient -> MissingItem qty 2)
+        var oneBookState = new GameState { Day = 15, Cash = 200 };
+        Assert.True(session.Economy.TryAddItemToWarehouse(oneBookState, session.Data, "novel_book", out _).Success);
+        var oneBookDlg = session.Narrative.StartDialogue("sq2_du_day5", oneBookState, session.Data, retryNotes);
+        Assert.NotNull(oneBookDlg);
+        while (oneBookDlg!.Choices.Count == 0)
+        {
+            Assert.True(session.Narrative.Advance(oneBookDlg, oneBookState, session.Data, retryNotes));
+        }
+        Assert.False(oneBookDlg.Choices[0].IsAvailable);
+        Assert.Equal(ChoiceUnavailableKind.MissingItem, oneBookDlg.Choices[0].UnavailableKind);
+        Assert.Equal(2, oneBookDlg.Choices[0].RequiredItemQty);
+
+        // Full 20-day progression: verify Day 2 & Day 4 precede SQ1 Stage 4 (Day 7), commissions lock cleanly, and Stage 5 completes
+        var sq2Days = new Dictionary<string, int>(StringComparer.Ordinal);
+        int sq1Stage4Day = -1;
+
+        for (int day = 1; day <= 20; day++)
+        {
+            if (!session.State.Story.HasFlag("sq2_stage_4") &&
+                session.Economy.GetItemCount(session.State, "baijiu") == 0 &&
+                !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_baijiu_restock") &&
+                session.Commissions.CanStartCommission(session.State, session.Data, "comm_baijiu_restock").Success)
+            {
+                Assert.True(session.StartCommission("comm_baijiu_restock").Success);
+            }
+            if (session.State.Story.HasFlag("sq2_stage_4") &&
+                !session.State.Story.HasFlag("sq2_completed") &&
+                session.Economy.GetItemCount(session.State, "novel_book") < 2 &&
+                !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_book_bundle") &&
+                session.Commissions.CanStartCommission(session.State, session.Data, "comm_book_bundle").Success)
+            {
+                Assert.True(session.StartCommission("comm_book_bundle").Success);
+            }
+
+            session.OpenShopForToday();
+
+            string? lastVisitId = null;
+            while (session.State.Phase == GamePhase.CustomerServe)
+            {
+                var visit = session.State.CurrentVisit!;
+                var evtId = visit.ScheduledEventId ?? string.Empty;
+                if (lastVisitId != visit.VisitId)
+                {
+                    lastVisitId = visit.VisitId;
+                    if (evtId == "sq1_stage_4") sq1Stage4Day = day;
+                    if (evtId.StartsWith("sq2_du_stage_", StringComparison.Ordinal))
+                    {
+                        sq2Days[evtId] = day;
+                    }
+                }
+
+                if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
+                {
+                    if (session.ActiveDialogue.Choices.Count > 0)
+                    {
+                        var first = session.ActiveDialogue.Choices.First(c => c.IsAvailable);
+                        session.SelectDialogueChoice(first.Index);
+                    }
+                    else
+                    {
+                        session.AdvanceDialogue();
+                    }
+
+                    if (!session.State.Story.HasFlag("sq2_stage_4") &&
+                        session.Economy.GetItemCount(session.State, "baijiu") == 0 &&
+                        !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_baijiu_restock") &&
+                        session.Commissions.CanStartCommission(session.State, session.Data, "comm_baijiu_restock").Success)
+                    {
+                        Assert.True(session.StartCommission("comm_baijiu_restock").Success);
+                    }
+                    if (session.State.Story.HasFlag("sq2_stage_4") &&
+                        !session.State.Story.HasFlag("sq2_completed") &&
+                        session.Economy.GetItemCount(session.State, "novel_book") < 2 &&
+                        !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_book_bundle") &&
+                        session.Commissions.CanStartCommission(session.State, session.Data, "comm_book_bundle").Success)
+                    {
+                        Assert.True(session.StartCommission("comm_book_bundle").Success);
+                    }
+                }
+                else
+                {
+                    session.DeclineCurrentTrade();
+                }
+            }
+
+            if (session.State.Phase == GamePhase.ClosingSettlement)
+            {
+                session.ProceedFromSettlement();
+            }
+        }
+
+        Assert.Equal(2, sq2Days["sq2_du_stage_1"]);
+        Assert.Equal(4, sq2Days["sq2_du_stage_2"]);
+        Assert.Equal(7, sq1Stage4Day);
+        Assert.True(sq2Days["sq2_du_stage_3"] > sq1Stage4Day);
+        Assert.True(sq2Days["sq2_du_stage_5"] - sq2Days["sq2_du_stage_4"] >= 4);
+
+        Assert.True(session.State.Story.HasFlag("sq2_completed"));
+        Assert.False(session.Commissions.IsUnlocked(session.State, session.Data.GetCommission("comm_baijiu_restock")!, session.Data));
+        Assert.False(session.Commissions.IsUnlocked(session.State, session.Data.GetCommission("comm_book_bundle")!, session.Data));
+        Assert.Contains("改喝起了清茶", session.BuildEndingPresentation().Notes[1]);
     }
 }

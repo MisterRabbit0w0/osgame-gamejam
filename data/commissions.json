@@ -60,6 +60,39 @@
     "unlockedByDefault": true
   },
   {
+    "id": "comm_baijiu_restock",
+    "storyArcId": "sq2",
+    "title": "向酒坊供货员补进两瓶白酒",
+    "craftsmanName": "镇东酒坊供货员",
+    "description": "向镇东酒坊订两瓶粮食白酒，明早开门前送到。",
+    "inputs": [],
+    "fee": 18,
+    "leadDays": 1,
+    "outputItemId": "baijiu",
+    "outputQuantity": 2,
+    "unlockedByDefault": true,
+    "lock": {
+      "requiredFlags": ["sq2_met"],
+      "forbiddenFlags": ["sq2_stage_4", "sq2_completed"]
+    }
+  },
+  {
+    "id": "comm_book_bundle",
+    "storyArcId": "sq2",
+    "title": "托县城书店捎两本小说书",
+    "craftsmanName": "县城书店供货员",
+    "description": "托跑县城的供货员捎带两本长篇小说书，明早开门前送到。",
+    "inputs": [],
+    "fee": 18,
+    "leadDays": 1,
+    "outputItemId": "novel_book",
+    "outputQuantity": 2,
+    "unlockedByDefault": false,
+    "lock": {
+      "forbiddenFlags": ["sq2_completed"]
+    }
+  },
+  {
     "id": "comm_city_cube",
     "storyArcId": "sq5",
     "title": "托班车捎带城里魔方",

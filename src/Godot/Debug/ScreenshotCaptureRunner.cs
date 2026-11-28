@@ -62,7 +62,7 @@ internal sealed class ScreenshotCaptureRunner
             QueueSlot = 1,
             CustomerId = "customer_oldman",
             Kind = VisitKind.StoryDialogue,
-            DialogueId = "sq1_oldman_regular"
+            DialogueId = "sq1_day2"
         };
         sampleSlot1.CurrentVisit.Hydrate(Session.Data, sampleSlot1.Day);
         SaveService.SaveManual(1, sampleSlot1, Session.Data.Config.TotalDays);
@@ -70,8 +70,8 @@ internal sealed class ScreenshotCaptureRunner
         var sampleSlot3 = new GameState { Day = 14, Cash = 342, Phase = GamePhase.ClosingSettlement };
         Session.Economy.TryAddItemToWarehouse(sampleSlot3, Session.Data, "working_radio", out _);
         Session.Economy.TryAddItemToWarehouse(sampleSlot3, Session.Data, "cloth_shoes", out _);
-        Session.Economy.AddMemorial(sampleSlot3, "memorial_pocket_watch");
-        Session.Economy.AddMemorial(sampleSlot3, "memorial_teacup");
+        Session.Economy.AddMemorial(sampleSlot3, "memorial_snow_globe");
+        Session.Economy.AddMemorial(sampleSlot3, "simin_essay");
         SaveService.SaveManual(3, sampleSlot3, Session.Data.Config.TotalDays);
 
         _ctx.ShowTitle();
@@ -233,10 +233,10 @@ internal sealed class ScreenshotCaptureRunner
         Session.State.Day = 20;
         Session.State.Cash = 328;
         Session.State.Phase = GamePhase.GoodEnding;
-        Session.Economy.AddMemorial(Session.State, "memorial_pocket_watch");
-        Session.Economy.AddMemorial(Session.State, "memorial_teacup");
+        Session.Economy.AddMemorial(Session.State, "memorial_snow_globe");
+        Session.Economy.AddMemorial(Session.State, "simin_essay");
         Session.State.Story.SetFlag("sq1_completed", 1);
-        Session.State.Story.SetFlag("sq2_got_radio", 1);
+        Session.State.Story.SetFlag("sq2_completed", 1);
         Session.State.Story.SetFlag("sq3_essay_received", 1);
         Session.State.Story.SetFlag("sq4_toy_sales", 4);
         Session.State.Story.SetFlag("sq4_completed", 1);
@@ -283,8 +283,8 @@ internal sealed class ScreenshotCaptureRunner
         Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "enamel_mug", out _);
         Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "rubiks_cube", out _);
         Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "encyclopedia", out _);
-        Session.Economy.AddMemorial(Session.State, "memorial_pocket_watch");
-        Session.Economy.AddMemorial(Session.State, "memorial_teacup");
+        Session.Economy.AddMemorial(Session.State, "memorial_snow_globe");
+        Session.Economy.AddMemorial(Session.State, "simin_essay");
         Session.State.ActiveCommissions.Add(new ActiveCommission { InstanceId = "c1", RecipeId = "comm_cloth_shoes", StartDay = 1, DueDay = 2 });
         Session.State.Phase = GamePhase.CustomerServe;
         Session.State.DayQuota = 3;

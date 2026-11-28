@@ -71,7 +71,7 @@ public sealed class SaveSlotStoreTests
             Width = 1,
             Height = 1
         };
-        new EconomySystem().AddMemorial(state, "memorial_pocket_watch");
+        new EconomySystem().AddMemorial(state, "memorial_snow_globe");
         if (phase == GamePhase.CustomerServe && !string.IsNullOrWhiteSpace(customerName))
         {
             state.DayQuota = 2;
@@ -83,7 +83,7 @@ public sealed class SaveSlotStoreTests
                 CustomerId = "customer_oldman",
                 DisplayName = customerName,
                 Kind = VisitKind.StoryDialogue,
-                DialogueId = "sq1_oldman_regular"
+                DialogueId = "sq1_day2"
             };
         }
         return state;
@@ -187,7 +187,7 @@ public sealed class SaveSlotStoreTests
             Assert.NotNull(loaded1);
             Assert.Equal(5, loaded1!.Day);
             Assert.Equal(215, loaded1.Cash);
-            Assert.Equal("周老伯", loaded1.CurrentVisit?.DisplayName);
+            Assert.Equal("纪叔", loaded1.CurrentVisit?.DisplayName);
             Assert.Equal(6, loaded1.WarehouseWidth);
             Assert.Equal(5, loaded1.WarehouseHeight);
             Assert.Equal(2, loaded1.WarehouseItems.Count);
@@ -371,7 +371,7 @@ public sealed class SaveSlotStoreTests
             Assert.Equal(5, SaveSlotFile.CurrentVersion);
             var store = new SaveSlotStore(Path.Combine(root, "v5_saves"));
             var v5State = MakeState(day: 14, cash: 275, phase: GamePhase.MorningBriefing);
-            new EconomySystem().AddMemorial(v5State, "memorial_teacup");
+            new EconomySystem().AddMemorial(v5State, "simin_essay");
             var summary = store.SaveManual(1, v5State);
 
             Assert.Equal(3, summary.Metadata!.StockCount);    // 2 warehouse + 1 counter (excludes 2 memorials)
@@ -386,8 +386,8 @@ public sealed class SaveSlotStoreTests
             var reloadedV5 = store.LoadSlot("slot_1", repo);
             Assert.NotNull(reloadedV5);
             Assert.Equal(2, reloadedV5!.MemorialItems.Count);
-            Assert.Contains(reloadedV5.MemorialItems, m => m.ItemId == "memorial_pocket_watch" && m.AcquiredDay == 14);
-            Assert.Contains(reloadedV5.MemorialItems, m => m.ItemId == "memorial_teacup" && m.AcquiredDay == 14);
+            Assert.Contains(reloadedV5.MemorialItems, m => m.ItemId == "memorial_snow_globe" && m.AcquiredDay == 14);
+            Assert.Contains(reloadedV5.MemorialItems, m => m.ItemId == "simin_essay" && m.AcquiredDay == 14);
             Assert.Equal(3, reloadedV5.TotalOwnedItemCount);
             AssertNoGridOverlapsOrOutOfBounds(reloadedV5, repo);
         }

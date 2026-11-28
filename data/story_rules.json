@@ -7,13 +7,13 @@
     },
     {
       "id": "sq1",
-      "title": "支线一 · 隔日登门的老人",
-      "description": "周老伯逢双数日来铺子喝茶闲谈，离世后儿子送来怀表与青花小杯留念。"
+      "title": "支线一 · 种菜的老人",
+      "description": "纪叔隔天挑着老伴菜田里的新鲜蔬菜登门闲谈，离世后儿子送来雪景球留念并接手打理菜田。"
     },
     {
       "id": "sq2",
-      "title": "支线二 · 酗酒倾诉的邻居",
-      "description": "帮机械厂老李修好红灯收音机，让他每晚听评书戒掉晚酒。"
+      "title": "支线二 · 买酒与读书的常客",
+      "description": "常来买白酒消遣的杜子隐收到阿林顺手塞进袋子里的旧书后慢慢戒掉晚酒，改喝清茶并重返小铺买书。"
     },
     {
       "id": "sq3",
@@ -33,11 +33,11 @@
   ],
   "itemDirectives": [
     {
-      "id": "sq2_broken_radio_supply",
-      "storyArcId": "sq2",
+      "id": "craft_broken_radio_supply",
+      "storyArcId": "main",
       "itemId": "broken_radio",
       "lock": {
-        "forbiddenFlags": ["sq2_got_radio"],
+        "forbiddenFlags": ["crafted_working_radio"],
         "forbidInventoryItems": [
           { "itemId": "broken_radio", "quantity": 1 },
           { "itemId": "working_radio", "quantity": 1 }
@@ -51,11 +51,11 @@
       "protectFromOrdinaryBuyers": true
     },
     {
-      "id": "sq2_radio_parts_supply",
-      "storyArcId": "sq2",
+      "id": "craft_radio_parts_supply",
+      "storyArcId": "main",
       "itemId": "radio_parts",
       "lock": {
-        "forbiddenFlags": ["sq2_got_radio"],
+        "forbiddenFlags": ["crafted_working_radio"],
         "requireInventoryItems": [
           { "itemId": "broken_radio", "quantity": 1 }
         ],
@@ -68,25 +68,7 @@
       "boostMinDay": 3,
       "boostMaxDay": 14,
       "boostChance": 0.45,
-      "pityDays": [6, 9, 12, 15],
-      "protectFromOrdinaryBuyers": true
-    },
-    {
-      "id": "sq2_protect_broken_radio",
-      "storyArcId": "sq2",
-      "itemId": "broken_radio",
-      "lock": {
-        "forbiddenFlags": ["sq2_got_radio"]
-      },
-      "protectFromOrdinaryBuyers": true
-    },
-    {
-      "id": "sq2_protect_radio_parts",
-      "storyArcId": "sq2",
-      "itemId": "radio_parts",
-      "lock": {
-        "forbiddenFlags": ["sq2_got_radio"]
-      },
+      "pityDays": [8, 13],
       "protectFromOrdinaryBuyers": true
     },
     {
@@ -111,6 +93,59 @@
       "itemId": "wooden_toy",
       "lock": {
         "forbiddenFlags": ["sq4_stage_5"]
+      },
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq2_baijiu_supply",
+      "storyArcId": "sq2",
+      "itemId": "baijiu",
+      "lock": {
+        "forbiddenFlags": ["sq2_stage_4", "sq2_completed"],
+        "forbidInventoryItems": [
+          { "itemId": "baijiu", "quantity": 1 }
+        ],
+        "forbiddenActiveCommissions": ["comm_baijiu_restock"]
+      },
+      "boostMinDay": 2,
+      "boostMaxDay": 14,
+      "boostChance": 0.5,
+      "pityDays": [2, 5, 8],
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq2_protect_baijiu",
+      "storyArcId": "sq2",
+      "itemId": "baijiu",
+      "lock": {
+        "forbiddenFlags": ["sq2_stage_4", "sq2_completed"]
+      },
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq2_novel_book_supply",
+      "storyArcId": "sq2",
+      "itemId": "novel_book",
+      "lock": {
+        "requiredFlags": ["sq2_stage_4"],
+        "forbiddenFlags": ["sq2_completed"],
+        "forbidInventoryItems": [
+          { "itemId": "novel_book", "quantity": 2 }
+        ],
+        "forbiddenActiveCommissions": ["comm_book_bundle"]
+      },
+      "boostMinDay": 10,
+      "boostMaxDay": 19,
+      "boostChance": 0.55,
+      "pityDays": [11, 15, 17],
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq2_protect_novel_book",
+      "storyArcId": "sq2",
+      "itemId": "novel_book",
+      "lock": {
+        "forbiddenFlags": ["sq2_completed"]
       },
       "protectFromOrdinaryBuyers": true
     },

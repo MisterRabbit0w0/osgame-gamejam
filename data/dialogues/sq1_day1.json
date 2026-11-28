@@ -1,0 +1,17 @@
+{
+  "id": "sq1_day1",
+  "entryNodeId": "start",
+  "nodes": {
+    "start": {
+      "id": "start",
+      "speaker": "纪叔",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "《新手教程，之后补上》",
+      "onEnterActions": [
+        { "type": "AddFlagCounter", "target": "sq1_ji_visits", "amount": 1 },
+        { "type": "SetFlag", "target": "sq1_stage_1", "amount": 1 }
+      ]
+    }
+  }
+}

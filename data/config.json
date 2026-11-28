@@ -6,7 +6,7 @@
   "warehouseWidth": 6,
   "warehouseHeight": 8,
   "normalNpcBuyProbability": 0.5,
-  "normalNpcInStockBuyWeight": 24.0,
+  "normalNpcInStockBuyWeight": 34.0,
   "normalNpcOutOfStockBuyWeight": 1.0,
   "normalNpcPreferredItemMultiplier": 1.5,
   "startingInventory": {
@@ -16,7 +16,8 @@
     "comic_book": 1,
     "cloth_bundle": 1,
     "wooden_toy": 1,
-    "radio_parts": 1
+    "radio_parts": 1,
+    "baijiu": 1
   },
   "dailyQuotaBands": [
     { "fromDay": 1, "toDay": 5, "quota": 5 },

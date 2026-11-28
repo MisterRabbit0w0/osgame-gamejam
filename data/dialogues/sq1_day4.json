@@ -1,0 +1,129 @@
+{
+  "id": "sq1_day4",
+  "entryNodeId": "start",
+  "nodes": {
+    "start": {
+      "id": "start",
+      "speaker": "纪叔",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "小李，我又来了",
+      "onEnterActions": [
+        { "type": "AddFlagCounter", "target": "sq1_ji_visits", "amount": 1 },
+        { "type": "SetFlag", "target": "sq1_stage_4", "amount": 1 }
+      ],
+      "nextNodeId": "n02"
+    },
+    "n02": {
+      "id": "n02",
+      "speaker": "阿林",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "您好！",
+      "nextNodeId": "n03"
+    },
+    "n03": {
+      "id": "n03",
+      "speaker": "纪叔",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "我又收了点菜，你看看能收下吗",
+      "choices": [
+        {
+          "text": "按固定价收下纪叔带来的新鲜蔬菜",
+          "requireMinCash": 8,
+          "nextNodeId": "n04",
+          "actions": [
+            { "type": "AdjustCash", "target": "", "amount": -8 },
+            { "type": "GivePlayerItem", "target": "vegetables", "amount": 1 },
+            { "type": "AddFlagCounter", "target": "sq1_veg_bought", "amount": 1 },
+            { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
+          ]
+        },
+        {
+          "text": "手头周转不便，今天先不收菜了",
+          "nextNodeId": "n04"
+        }
+      ]
+    },
+    "n04": {
+      "id": "n04",
+      "speaker": "阿林",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "纪叔，你认识杜子隐吗？",
+      "nextNodeId": "n05"
+    },
+    "n05": {
+      "id": "n05",
+      "speaker": "纪叔",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "认识，这个小伙子人还不错，就是太爱喝酒了些",
+      "nextNodeId": "n06"
+    },
+    "n06": {
+      "id": "n06",
+      "speaker": "阿林",
+      "portraitKey": "t1_older",
+      "expression": "serious",
+      "text": "他已经来这里买了两次酒了，两次之间只隔了一天",
+      "nextNodeId": "n07"
+    },
+    "n07": {
+      "id": "n07",
+      "speaker": "阿林",
+      "portraitKey": "t1_older",
+      "expression": "serious",
+      "text": "我感觉这有点超脱小饮怡情的范畴了",
+      "nextNodeId": "n08"
+    },
+    "n08": {
+      "id": "n08",
+      "speaker": "纪叔",
+      "portraitKey": "t1_older",
+      "expression": "somber",
+      "text": "我和他也不太熟，没办法劝劝他",
+      "nextNodeId": "n09"
+    },
+    "n09": {
+      "id": "n09",
+      "speaker": "纪叔",
+      "portraitKey": "t1_older",
+      "expression": "serious",
+      "text": "但要我说，你下次卖酒给他时，可以让他试试新东西",
+      "nextNodeId": "n10"
+    },
+    "n10": {
+      "id": "n10",
+      "speaker": "阿林",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "我懂了，他需要一些新东西把他从酒里吸引走",
+      "nextNodeId": "n11"
+    },
+    "n11": {
+      "id": "n11",
+      "speaker": "纪叔",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "聪明！我喜欢和你这样的年轻人打交道",
+      "nextNodeId": "n12"
+    },
+    "n12": {
+      "id": "n12",
+      "speaker": "纪叔",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "我先走了，田里还有事等着我打理",
+      "nextNodeId": "n13"
+    },
+    "n13": {
+      "id": "n13",
+      "speaker": "阿林",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "您慢走"
+    }
+  }
+}

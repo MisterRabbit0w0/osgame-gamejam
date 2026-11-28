@@ -405,28 +405,37 @@ public sealed class EnginePrimitivesTests
     }
 
     [Fact]
-    public void Day6_TwoUrgentEvents_DoNotDropSq1OldmanVisit3_KeepingVisit5Reachable()
+    public void Day7_TwoUrgentEvents_DoNotDropSq1LastChanceStage3_KeepingStage5Reachable()
     {
         var repo = LoadRepo();
-        repo.Dialogues["test_day6_urgent_dlg"] = new DialogueGraphDef
+        repo.Dialogues["test_day7_urgent_dlg"] = new DialogueGraphDef
         {
-            Id = "test_day6_urgent_dlg",
+            Id = "test_day7_urgent_dlg",
             EntryNodeId = "start",
             Nodes = new Dictionary<string, DialogueNodeDef>(StringComparer.Ordinal)
             {
                 ["start"] = new() { Id = "start", Speaker = "张叔", PortraitKey = "town_uncle", Text = "紧急事件占位。" }
             }
         };
-        // Simulate a pinned urgent Day 6 event (like SQ3 Day 6 follow-up) alongside sq2_neighbor_radio_ready.
         repo.ScheduledVisits.Add(new ScheduledStoryVisitDef
         {
-            Id = "test_day6_pinned_urgent",
+            Id = "test_day7_pinned_urgent",
             StoryArcId = "sq3",
             CustomerId = "town_uncle_zhang",
-            DialogueId = "test_day6_urgent_dlg",
+            DialogueId = "test_day7_urgent_dlg",
             Priority = 110,
             Urgent = true,
-            Time = new StoryTimeTriggerDef { MinDay = 6, MaxDay = 6, CustomerSlot = 2, Repeatable = false }
+            Time = new StoryTimeTriggerDef { MinDay = 7, MaxDay = 7, CustomerSlot = 2, Repeatable = false }
+        });
+        repo.ScheduledVisits.Add(new ScheduledStoryVisitDef
+        {
+            Id = "test_day7_unpinned_urgent",
+            StoryArcId = "main",
+            CustomerId = "town_aunt_wang",
+            DialogueId = "test_day7_urgent_dlg",
+            Priority = 105,
+            Urgent = true,
+            Time = new StoryTimeTriggerDef { MinDay = 7, MaxDay = 7, Repeatable = false }
         });
 
         var eco = new EconomySystem();
@@ -450,30 +459,28 @@ public sealed class EnginePrimitivesTests
             return list;
         }
 
-        var state = new GameState { Day = 6, Cash = 200 };
-        MarkCompleted(state.Story, "sq1_oldman_even_visit", 2);
-        state.Story.SetFlag("sq1_visit_1", 1);
-        MarkCompleted(state.Story, "sq1_oldman_visit_2", 4);
-        state.Story.SetFlag("sq1_visit_2", 1);
-        state.Story.SetFlag("sq2_met", 1);
-        Assert.True(eco.TryAddItemToWarehouse(state, repo, "working_radio", out _).Success);
+        var state = new GameState { Day = 7, Cash = 200 };
+        MarkCompleted(state.Story, "sq1_stage_1", 1);
+        state.Story.SetFlag("sq1_stage_1", 1);
+        MarkCompleted(state.Story, "sq1_stage_2", 5);
+        state.Story.SetFlag("sq1_stage_2", 1);
 
-        // Day 6 quota = 6 -> maxStoryPerDay = 2. Both test_day6_pinned_urgent and sq2_neighbor_radio_ready are urgent;
-        // tightened maxDay=6 on sq1_oldman_visit_3 makes IsLastChanceToday=true so it ALSO schedules on Day 6!
-        var day6Visits = DrawDay(state);
-        Assert.Contains(day6Visits, v => v.ScheduledEventId == "test_day6_pinned_urgent");
-        Assert.Contains(day6Visits, v => v.ScheduledEventId == "sq2_neighbor_radio_ready");
-        Assert.Contains(day6Visits, v => v.ScheduledEventId == "sq1_oldman_visit_3");
+        // Day 7 quota = 6 -> maxStoryPerDay = 2. Both test_day7_* events are urgent;
+        // maxDay=7 on sq1_stage_3 makes IsLastChanceToday=true so it ALSO schedules on Day 7!
+        var day7Visits = DrawDay(state);
+        Assert.Contains(day7Visits, v => v.ScheduledEventId == "test_day7_pinned_urgent");
+        Assert.Contains(day7Visits, v => v.ScheduledEventId == "test_day7_unpinned_urgent");
+        Assert.Contains(day7Visits, v => v.ScheduledEventId == "sq1_stage_3");
 
-        // Completing visit 3 on Day 6 -> visit 4 on Day 8 -> visit 5 stays reachable on Day 10.
-        MarkCompleted(state.Story, "sq1_oldman_visit_3", 6);
-        state.Story.SetFlag("sq1_visit_3", 1);
-        state.Day = 8;
-        Assert.Contains(DrawDay(state), v => v.ScheduledEventId == "sq1_oldman_visit_4");
+        // Completing stage 3 on Day 7 -> stage 4 on Day 9 -> stage 5 stays reachable on Day 11.
+        MarkCompleted(state.Story, "sq1_stage_3", 7);
+        state.Story.SetFlag("sq1_stage_3", 1);
+        state.Day = 9;
+        Assert.Contains(DrawDay(state), v => v.ScheduledEventId == "sq1_stage_4");
 
-        MarkCompleted(state.Story, "sq1_oldman_visit_4", 8);
-        state.Story.SetFlag("sq1_visit_4", 1);
-        state.Day = 10;
-        Assert.Contains(DrawDay(state), v => v.ScheduledEventId == "sq1_oldman_visit_5");
+        MarkCompleted(state.Story, "sq1_stage_4", 9);
+        state.Story.SetFlag("sq1_stage_4", 1);
+        state.Day = 11;
+        Assert.Contains(DrawDay(state), v => v.ScheduledEventId == "sq1_stage_5");
     }
 }

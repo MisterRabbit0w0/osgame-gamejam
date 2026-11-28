@@ -98,10 +98,10 @@ public sealed class SimulationAndEdgeCaseTests
             Assert.True(report.FinalCash >= 50,
                 $"Seed {seed}: expected cash >= ¥50 at Day 20, got ¥{report.FinalCash}");
 
-            // SideQuest 1: Oldman & son memorials
+            // SideQuest 1: Ji Shu & son snow globe memorial + garden follow-up
             Assert.True(report.Sq1Completed, $"Seed {seed}: SQ1 not completed");
-            // SideQuest 2: Craft & deliver working_radio to neighbor Li
-            Assert.True(report.Sq2Completed, $"Seed {seed}: SQ2 (working_radio) not completed");
+            // SideQuest 2: Du Ziyin 4 baijiu visits + city book + 2 novel_book purchase
+            Assert.True(report.Sq2Completed, $"Seed {seed}: SQ2 (Du Ziyin) not completed");
             // SideQuest 3: stocked candy for Simin and followed through on her visits.
             Assert.True(report.Sq3Resolved && report.Sq3Helped, $"Seed {seed}: SQ3 not helped");
             // SideQuest 4: Yang Yi toy sales & 7-stage completion
@@ -296,12 +296,26 @@ public sealed class SimulationAndEdgeCaseTests
     public void NarrativeRunner_CommissionMidDialogueRefreshesChoicesAndPreventsNegativeCashSpend()
     {
         var session = CreateSession(1995);
-        // Set cash to 20: enough for Oldman's ¥14 comic_book buy, and enough for comm_cloth_shoes (¥14),
-        // but NOT both (20 - 14 = 6 < 14).
-        session.State.Cash = 20;
-        session.State.Day = 2; // Even day -> Oldman visits
+        // Set cash to 18: enough for Ji Shu's ¥8 vegetables buy, and enough for comm_cloth_shoes (¥14),
+        // but NOT both (18 - 14 = 4 < 8).
+        session.State.Cash = 18;
+        session.State.Day = 3;
+        session.State.Story.RecordEventVisit("sq1_stage_1", 1, completed: true);
+        session.State.Story.SetFlag("sq1_stage_1", 1, 1);
 
         session.OpenShopForToday();
+        while (session.State.Phase == GamePhase.CustomerServe &&
+               session.State.CurrentVisit?.ScheduledEventId != "sq1_stage_2")
+        {
+            if (session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue)
+            {
+                StepDialogue(session, PlayStrategy.Passive);
+            }
+            else
+            {
+                session.DeclineCurrentTrade();
+            }
+        }
         Assert.Equal("customer_oldman", session.State.CurrentVisit?.CustomerId);
         Assert.NotNull(session.ActiveDialogue);
 
@@ -318,17 +332,17 @@ public sealed class SimulationAndEdgeCaseTests
         Assert.NotNull(buyChoiceBefore);
         Assert.True(buyChoiceBefore!.IsAvailable);
 
-        // Start a commission while the dialogue is open, dropping cash from 20 to 6
+        // Start a commission while the dialogue is open, dropping cash from 18 to 4
         var commRes = session.StartCommission("comm_cloth_shoes");
         Assert.True(commRes.Success);
-        Assert.Equal(6, session.State.Cash);
+        Assert.Equal(4, session.State.Cash);
 
         // The cash-spending choice must now be unavailable, and attempting to click it must NOT drop cash negative
         var buyChoiceAfter = session.ActiveDialogue.Choices[buyChoiceBefore.Index];
         Assert.False(buyChoiceAfter.IsAvailable);
 
         session.SelectDialogueChoice(buyChoiceBefore.Index);
-        Assert.Equal(6, session.State.Cash);
+        Assert.Equal(4, session.State.Cash);
         Assert.NotNull(session.ActiveDialogue);
     }
 
@@ -546,7 +560,7 @@ public sealed class SimulationAndEdgeCaseTests
         int safetyLoops = 0;
         while (session.State.Phase != GamePhase.GoodEnding &&
                session.State.Phase != GamePhase.Bankruptcy &&
-               safetyLoops++ < 1500)
+               safetyLoops++ < 3000)
         {
             if (session.State.Phase == GamePhase.MorningBriefing)
             {
@@ -613,8 +627,8 @@ public sealed class SimulationAndEdgeCaseTests
             Phase: session.State.Phase,
             FinalCash: session.State.Cash,
             SonPerspective: session.State.Story.SonPerspective,
-            Sq1Completed: session.State.Story.HasFlag("sq1_completed"),
-            Sq2Completed: session.State.Story.HasFlag("sq2_got_radio"),
+            Sq1Completed: session.State.Story.HasFlag("sq1_completed") && session.State.Story.HasFlag("sq1_stage_7"),
+            Sq2Completed: session.State.Story.HasFlag("sq2_completed"),
             Sq3Resolved: session.State.Story.HasFlag("sq3_simin_ended") || session.State.Story.HasFlag("sq3_essay_received"),
             Sq3Helped: session.State.Story.HasFlag("sq3_candy_gift"),
             Sq4SalesCount: salesCount,
@@ -631,6 +645,32 @@ public sealed class SimulationAndEdgeCaseTests
 
     private static void TryStartSq5QuestCommissions(GameSession session)
     {
+        if (!session.State.Story.HasFlag("sq2_stage_4") &&
+            !session.State.Story.HasFlag("sq2_completed") &&
+            session.Economy.GetItemCount(session.State, "baijiu") == 0 &&
+            !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_baijiu_restock") &&
+            session.Commissions.CanStartCommission(session.State, session.Data, "comm_baijiu_restock").Success)
+        {
+            var fee = session.Data.Commissions["comm_baijiu_restock"].Fee;
+            if (session.State.Cash - fee >= 25)
+            {
+                session.StartCommission("comm_baijiu_restock");
+            }
+        }
+
+        if (session.State.Story.HasFlag("sq2_stage_4") &&
+            !session.State.Story.HasFlag("sq2_completed") &&
+            session.Economy.GetItemCount(session.State, "novel_book") < 2 &&
+            !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_book_bundle") &&
+            session.Commissions.CanStartCommission(session.State, session.Data, "comm_book_bundle").Success)
+        {
+            var fee = session.Data.Commissions["comm_book_bundle"].Fee;
+            if (session.State.Cash - fee >= 25)
+            {
+                session.StartCommission("comm_book_bundle");
+            }
+        }
+
         if (session.Economy.GetItemCount(session.State, "rubiks_cube") == 0 &&
             !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_city_cube") &&
             session.Commissions.CanStartCommission(session.State, session.Data, "comm_city_cube").Success)
@@ -663,18 +703,18 @@ public sealed class SimulationAndEdgeCaseTests
             TryStartSq5QuestCommissions(session);
         }
 
-        // Priority 1: Craft working_radio whenever ingredients are ready (great profit AND needed for SQ2!)
+        // Priority 1: Craft working_radio whenever ingredients are ready (great +¥43 profit!)
         if (session.Commissions.CanStartCommission(session.State, session.Data, "comm_fix_radio").Success)
         {
             var fee = session.Data.Commissions["comm_fix_radio"].Fee;
-            int radioBuffer = strategy == PlayStrategy.NeighborHelpful ? 25 : feeBuffer;
+            int radioBuffer = strategy == PlayStrategy.NeighborHelpful ? 35 : feeBuffer;
             if (session.State.Cash - fee >= radioBuffer)
             {
                 session.StartCommission("comm_fix_radio");
             }
         }
 
-        // Priority 2: Craft cloth_shoes (high margin +¥36 in 1 day)
+        // Priority 2: Craft cloth_shoes (high margin +¥30 in 1 day)
         if (session.Commissions.CanStartCommission(session.State, session.Data, "comm_cloth_shoes").Success)
         {
             var fee = session.Data.Commissions["comm_cloth_shoes"].Fee;
@@ -684,15 +724,8 @@ public sealed class SimulationAndEdgeCaseTests
             }
         }
 
-        // Priority 3: Refurbish spare radio_parts into flashlight (only if SQ2 doesn't need radio_parts)
-        bool holdRadioParts = strategy == PlayStrategy.NeighborHelpful &&
-                              !session.State.Story.HasFlag("sq2_got_radio") &&
-                              session.Economy.GetItemCount(session.State, "working_radio") == 0 &&
-                              !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_fix_radio") &&
-                              session.Economy.GetItemCount(session.State, "radio_parts") <= 1;
-
-        if (!holdRadioParts &&
-            strategy == PlayStrategy.ProfitFocused &&
+        // Priority 3: Refurbish spare radio_parts into flashlight
+        if (strategy == PlayStrategy.ProfitFocused &&
             session.Commissions.CanStartCommission(session.State, session.Data, "comm_refurb_lamp").Success)
         {
             var fee = session.Data.Commissions["comm_refurb_lamp"].Fee;
@@ -729,19 +762,19 @@ public sealed class SimulationAndEdgeCaseTests
                 }
             }
 
-            bool sq2NeedsBrokenRadio = strategy == PlayStrategy.NeighborHelpful &&
-                                       visit.OfferItemId == "broken_radio" &&
-                                       !session.State.Story.HasFlag("sq2_got_radio") &&
-                                       session.Economy.GetItemCount(session.State, "broken_radio") == 0 &&
-                                       session.Economy.GetItemCount(session.State, "working_radio") == 0 &&
-                                       !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_fix_radio");
+            bool sq2NeedsBaijiu = strategy == PlayStrategy.NeighborHelpful &&
+                                  visit.OfferItemId == "baijiu" &&
+                                  !session.State.Story.HasFlag("sq2_stage_4") &&
+                                  !session.State.Story.HasFlag("sq2_completed") &&
+                                  session.Economy.GetItemCount(session.State, "baijiu") == 0 &&
+                                  !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_baijiu_restock");
 
-            bool sq2NeedsRadioParts = strategy == PlayStrategy.NeighborHelpful &&
-                                      visit.OfferItemId == "radio_parts" &&
-                                      !session.State.Story.HasFlag("sq2_got_radio") &&
-                                      session.Economy.GetItemCount(session.State, "radio_parts") == 0 &&
-                                      session.Economy.GetItemCount(session.State, "working_radio") == 0 &&
-                                      !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_fix_radio");
+            bool sq2NeedsBook = strategy == PlayStrategy.NeighborHelpful &&
+                                visit.OfferItemId == "novel_book" &&
+                                session.State.Story.HasFlag("sq2_stage_4") &&
+                                !session.State.Story.HasFlag("sq2_completed") &&
+                                session.Economy.GetItemCount(session.State, "novel_book") < 2 &&
+                                !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_book_bundle");
 
             bool sq5NeedsCube = strategy == PlayStrategy.NeighborHelpful &&
                                 visit.OfferItemId == "rubiks_cube" &&
@@ -759,7 +792,7 @@ public sealed class SimulationAndEdgeCaseTests
                                 session.Economy.GetItemCount(session.State, "encyclopedia") == 0 &&
                                 !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_city_book");
 
-            bool needsQuestItem = sq2NeedsBrokenRadio || sq2NeedsRadioParts || sq5NeedsCube || sq5NeedsBook;
+            bool needsQuestItem = sq2NeedsBaijiu || sq2NeedsBook || sq5NeedsCube || sq5NeedsBook;
 
             // Avoid buying non-quest ordinary stock on Days 19-20 that won't turn over before closing.
             if (strategy == PlayStrategy.NeighborHelpful &&
@@ -819,11 +852,11 @@ public sealed class SimulationAndEdgeCaseTests
         }
         else if (visit.Kind == VisitKind.TradeBuyFromShop && visit.RequestItemId is not null)
         {
-            // Neighbor-helpful holds working_radio/parts for Neighbor Li and cube/encyclopedia for Li Nan until delivered
-            bool reserveForLi = strategy == PlayStrategy.NeighborHelpful &&
-                                !session.State.Story.HasFlag("sq2_got_radio") &&
-                                visit.RequestItemId is "working_radio" or "broken_radio" or "radio_parts" &&
-                                session.Economy.GetItemCount(session.State, visit.RequestItemId) <= 1;
+            // Neighbor-helpful holds baijiu/novel_book for Du Ziyin and cube/encyclopedia for Li Nan until delivered
+            bool reserveForDu = strategy == PlayStrategy.NeighborHelpful &&
+                                !session.State.Story.HasFlag("sq2_completed") &&
+                                ((visit.RequestItemId == "baijiu" && !session.State.Story.HasFlag("sq2_stage_4") && session.Economy.GetItemCount(session.State, "baijiu") <= 2) ||
+                                 (visit.RequestItemId == "novel_book" && session.Economy.GetItemCount(session.State, "novel_book") <= 2));
 
             bool reserveForLiNan = strategy == PlayStrategy.NeighborHelpful &&
                                    !session.State.Story.HasFlag("sq5_ended") &&
@@ -831,7 +864,7 @@ public sealed class SimulationAndEdgeCaseTests
                                     (visit.RequestItemId == "encyclopedia" && !session.State.Story.HasFlag("sq5_city_4"))) &&
                                    session.Economy.GetItemCount(session.State, visit.RequestItemId) <= 1;
 
-            if (reserveForLi || reserveForLiNan)
+            if (reserveForDu || reserveForLiNan)
             {
                 session.DeclineCurrentTrade();
             }
@@ -884,8 +917,9 @@ public sealed class SimulationAndEdgeCaseTests
                 .Where(w =>
                 {
                     if (strategy == PlayStrategy.NeighborHelpful &&
-                        !session.State.Story.HasFlag("sq2_got_radio") &&
-                        w.ItemId is "broken_radio" or "radio_parts" or "working_radio")
+                        !session.State.Story.HasFlag("sq2_completed") &&
+                        ((w.ItemId == "baijiu" && !session.State.Story.HasFlag("sq2_stage_4")) ||
+                         w.ItemId == "novel_book"))
                     {
                         return false;
                     }
@@ -980,8 +1014,11 @@ public sealed class SimulationAndEdgeCaseTests
             {
                 switch (act.Type)
                 {
-                    case DialogueActionType.SetFlag when act.Target == "sq2_got_radio":
+                    case DialogueActionType.SetFlag when act.Target == "sq2_completed":
                         score += 1000;
+                        break;
+                    case DialogueActionType.SetFlag when act.Target.StartsWith("sq2_stage_", StringComparison.Ordinal):
+                        score += 800;
                         break;
                     case DialogueActionType.GiveMemorial:
                         score += 500;

@@ -1,0 +1,261 @@
+{
+  "id": "sq2_du_day2",
+  "entryNodeId": "start",
+  "nodes": {
+    "start": {
+      "id": "start",
+      "speaker": "男子",
+      "portraitKey": "t2",
+      "expression": "curious",
+      "text": "你居然还在这里",
+      "branches": [
+        {
+          "condition": "sq2_day2_intro_seen",
+          "nextNodeId": "retry_order"
+        }
+      ],
+      "nextNodeId": "covering_shift"
+    },
+    "covering_shift": {
+      "id": "covering_shift",
+      "speaker": "阿林",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "我应该说过我是来代班的",
+      "nextNodeId": "city_person"
+    },
+    "city_person": {
+      "id": "city_person",
+      "speaker": "男子",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "像你这种在城市里生活的人不应该想尽方法回到城里吗？",
+      "nextNodeId": "good_relationship"
+    },
+    "good_relationship": {
+      "id": "good_relationship",
+      "speaker": "阿林",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "我和我爸的关系很好，而且城里的生活没有太多吸引我的地方",
+      "nextNodeId": "surname_li"
+    },
+    "surname_li": {
+      "id": "surname_li",
+      "speaker": "男子",
+      "portraitKey": "t2",
+      "expression": "curious",
+      "text": "说到你父亲，你是不是姓李",
+      "nextNodeId": "confirm_li"
+    },
+    "confirm_li": {
+      "id": "confirm_li",
+      "speaker": "阿林",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "对",
+      "nextNodeId": "father_rumors"
+    },
+    "father_rumors": {
+      "id": "father_rumors",
+      "speaker": "男子",
+      "portraitKey": "t2",
+      "expression": "curious",
+      "text": "你知道这里有一些关于他的传闻吗？例如他有一次和别人打赌在河里游了五个来回？",
+      "nextNodeId": "never_told"
+    },
+    "never_told": {
+      "id": "never_told",
+      "speaker": "阿林",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "他从没和我说过这些",
+      "nextNodeId": "bizarre_rumors"
+    },
+    "bizarre_rumors": {
+      "id": "bizarre_rumors",
+      "speaker": "男子",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "还有一些我都觉得比较离奇的，不太像现实里能发生的事情",
+      "nextNodeId": "spread_stories"
+    },
+    "spread_stories": {
+      "id": "spread_stories",
+      "speaker": "阿林",
+      "portraitKey": "t2",
+      "expression": "nervous",
+      "text": "他或许自己散播了一些事迹，只是觉得这样很有意思……",
+      "nextNodeId": "pause_before_order"
+    },
+    "pause_before_order": {
+      "id": "pause_before_order",
+      "speaker": "男子",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "……",
+      "nextNodeId": "order_baijiu"
+    },
+    "order_baijiu": {
+      "id": "order_baijiu",
+      "speaker": "男子",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "来一瓶白酒吧",
+      "onEnterActions": [
+        { "type": "SetFlag", "target": "sq2_day2_intro_seen", "amount": 1 }
+      ],
+      "choices": [
+        {
+          "text": "拿出一瓶白酒卖给客人",
+          "requireItemId": "baijiu",
+          "nextNodeId": "ask_name",
+          "actions": [
+            { "type": "TakePlayerItem", "target": "baijiu", "amount": 1 },
+            { "type": "AdjustCash", "target": "", "amount": 22 },
+            { "type": "SetFlag", "target": "sq2_stage_2", "amount": 1 },
+            { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
+          ]
+        },
+        {
+          "text": "抱歉店里的白酒今天还没补上",
+          "nextNodeId": "no_stock"
+        }
+      ]
+    },
+    "retry_order": {
+      "id": "retry_order",
+      "speaker": "男子",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "老板，今天店里有白酒了吗？来一瓶吧",
+      "choices": [
+        {
+          "text": "拿出一瓶白酒卖给客人",
+          "requireItemId": "baijiu",
+          "nextNodeId": "ask_name",
+          "actions": [
+            { "type": "TakePlayerItem", "target": "baijiu", "amount": 1 },
+            { "type": "AdjustCash", "target": "", "amount": 22 },
+            { "type": "SetFlag", "target": "sq2_stage_2", "amount": 1 },
+            { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
+          ]
+        },
+        {
+          "text": "抱歉店里的白酒今天还没补上",
+          "nextNodeId": "no_stock"
+        }
+      ]
+    },
+    "no_stock": {
+      "id": "no_stock",
+      "speaker": "阿林",
+      "portraitKey": "t2",
+      "expression": "nervous",
+      "text": "抱歉，店里的白酒还没补上",
+      "nextNodeId": "no_stock_leave"
+    },
+    "no_stock_leave": {
+      "id": "no_stock_leave",
+      "speaker": "男子",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "没关系，我过两天再来"
+    },
+    "ask_name": {
+      "id": "ask_name",
+      "speaker": "阿林",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "能告诉我你的名字吗",
+      "nextNodeId": "why_ask"
+    },
+    "why_ask": {
+      "id": "why_ask",
+      "speaker": "男子",
+      "portraitKey": "t2",
+      "expression": "curious",
+      "text": "为什么要问这个？",
+      "nextNodeId": "for_ledger"
+    },
+    "for_ledger": {
+      "id": "for_ledger",
+      "speaker": "阿林",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "没什么，作为回头客，让我知道你的名字会对记账有帮助",
+      "nextNodeId": "reveal_name"
+    },
+    "reveal_name": {
+      "id": "reveal_name",
+      "speaker": "杜子隐",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "杜子隐",
+      "nextNodeId": "like_drinking"
+    },
+    "like_drinking": {
+      "id": "like_drinking",
+      "speaker": "阿林",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "好的，杜先生，我记下了。你喜欢喝酒吗？",
+      "nextNodeId": "no_other_pastime"
+    },
+    "no_other_pastime": {
+      "id": "no_other_pastime",
+      "speaker": "杜子隐",
+      "portraitKey": "t2",
+      "expression": "somber",
+      "text": "谈不上喜欢，只不过我没有其他消遣方式了",
+      "nextNodeId": "after_busy_day"
+    },
+    "after_busy_day": {
+      "id": "after_busy_day",
+      "speaker": "杜子隐",
+      "portraitKey": "t2",
+      "expression": "somber",
+      "text": "在我忙碌完一天之后，想要好好放松一下时",
+      "nextNodeId": "just_that"
+    },
+    "just_that": {
+      "id": "just_that",
+      "speaker": "杜子隐",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "我选择的方式是喝酒。仅此而已。为什么突然提起这个？",
+      "nextNodeId": "two_days_one_bottle"
+    },
+    "two_days_one_bottle": {
+      "id": "two_days_one_bottle",
+      "speaker": "阿林",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "没什么。我只是觉得不是所有人都能两天喝下一瓶白酒",
+      "nextNodeId": "know_my_body"
+    },
+    "know_my_body": {
+      "id": "know_my_body",
+      "speaker": "杜子隐",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "我知道自己的身体是什么样的。你不用担心",
+      "nextNodeId": "leaving"
+    },
+    "leaving": {
+      "id": "leaving",
+      "speaker": "杜子隐",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "如果没其他事，我就先走了",
+      "nextNodeId": "welcome_again"
+    },
+    "welcome_again": {
+      "id": "welcome_again",
+      "speaker": "阿林",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "欢迎下次再来"
+    }
+  }
+}

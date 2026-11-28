@@ -53,6 +53,18 @@ internal sealed class SmokeTestRunner
         var (assetsLoaded, assetsExpected) = AssetCatalog.VerifyAllGameAssets(Session.Data);
         if (!_ctx.AssertCheck(assetsLoaded == assetsExpected, $"Asset count {assetsLoaded}/{assetsExpected}")) return;
 
+        foreach (var expression in new[] { "neutral", "serious", "smile", "somber" })
+        {
+            var (t1Tex, t1Key) = AssetCatalog.GetCharacterPortraitWithKey("t1_older", expression, "t1_older");
+            if (!_ctx.AssertCheck(t1Tex is not null && t1Key == $"t1_older_{expression}", $"Ji Shu portrait: {expression}")) return;
+        }
+        var (sonTex, sonKey) = AssetCatalog.GetCharacterPortraitWithKey("t1_son", "somber", "t1_son");
+        if (!_ctx.AssertCheck(sonTex is not null && sonKey == "t1_son", $"Ji Shu son fallback resolution (got '{sonKey}')")) return;
+        foreach (var expression in new[] { "ashamed", "curious", "nervous", "neutral", "somber", "warm" })
+        {
+            var (t2Tex, t2Key) = AssetCatalog.GetCharacterPortraitWithKey("t2", expression, "t2");
+            if (!_ctx.AssertCheck(t2Tex is not null && t2Key == $"t2_{expression}", $"Du Ziyin portrait: {expression}")) return;
+        }
         foreach (var expression in new[] { "neutral", "smile", "nervous", "somber", "serious", "surprised" })
         {
             var (texture, key) = AssetCatalog.GetCharacterPortraitWithKey("t3", expression);
@@ -61,10 +73,6 @@ internal sealed class SmokeTestRunner
             var (linanTex, linanKey) = AssetCatalog.GetCharacterPortraitWithKey("t5", expression);
             if (!_ctx.AssertCheck(linanTex is not null && linanKey == $"t5_{expression}", $"Li Nan portrait: {expression}")) return;
         }
-        var (liRecTex, liRecKey) = AssetCatalog.GetCharacterPortraitWithKey("neighbor_li_recovered", "smile", "neighbor_li");
-        if (!_ctx.AssertCheck(liRecTex is not null && !string.IsNullOrEmpty(liRecKey), $"Fallback resolution for neighbor_li_recovered (got '{liRecKey}')")) return;
-        var (oldmanSmileTex, oldmanSmileKey) = AssetCatalog.GetCharacterPortraitWithKey("oldman", "smile", "oldman");
-        if (!_ctx.AssertCheck(oldmanSmileTex is not null && !string.IsNullOrEmpty(oldmanSmileKey), $"Fallback resolution for oldman_smile (got '{oldmanSmileKey}')")) return;
 
         // Verify Simplified Chinese glyph coverage & theme helpers
         if (!_ctx.AssertCheck(ShopTheme.FontRegular.HasChar('稳'), "FontRegular has glyph '稳'")) return;
@@ -248,8 +256,8 @@ internal sealed class SmokeTestRunner
                 ["locked_choices"] = new()
                 {
                     Id = "locked_choices",
-                    Speaker = "周老伯",
-                    PortraitKey = "oldman",
+                    Speaker = "纪叔",
+                    PortraitKey = "t1_older",
                     Text = "如果所有选项都不满足条件，也不能卡死。",
                     Choices = new List<DialogueChoiceDef>
                     {
@@ -582,10 +590,10 @@ internal sealed class SmokeTestRunner
         Session.State.Day = 20;
         Session.State.Cash = 328;
         Session.State.Phase = GamePhase.GoodEnding;
-        Session.Economy.AddMemorial(Session.State, "memorial_pocket_watch");
-        Session.Economy.AddMemorial(Session.State, "memorial_teacup");
+        Session.Economy.AddMemorial(Session.State, "memorial_snow_globe");
+        Session.Economy.AddMemorial(Session.State, "simin_essay");
         Session.State.Story.SetFlag("sq1_completed", 1);
-        Session.State.Story.SetFlag("sq2_got_radio", 1);
+        Session.State.Story.SetFlag("sq2_completed", 1);
         Session.State.Story.SetFlag("sq3_essay_received", 1);
         Session.State.Story.SetFlag("sq4_toy_sales", 4);
         Session.State.Story.SetFlag("sq4_completed", 1);

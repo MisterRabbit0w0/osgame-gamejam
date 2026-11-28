@@ -16,175 +16,235 @@
     }
   },
   {
-    "id": "sq1_oldman_even_visit",
+    "id": "sq1_stage_1",
     "storyArcId": "sq1",
     "customerId": "customer_oldman",
-    "dialogueId": "sq1_oldman_regular",
-    "priority": 90,
-    "time": {
-      "minDay": 2,
-      "maxDay": 2
-    },
-    "lock": {
-      "forbiddenFlags": ["sq1_visit_1"]
-    }
-  },
-  {
-    "id": "sq1_oldman_visit_2",
-    "storyArcId": "sq1",
-    "customerId": "customer_oldman",
-    "dialogueId": "sq1_oldman_day4",
-    "priority": 90,
-    "time": {
-      "minDay": 4,
-      "maxDay": 4,
-      "minDaysAfterEvent": {
-        "sq1_oldman_even_visit": 2
-      }
-    },
-    "lock": {
-      "requiredFlags": ["sq1_visit_1"],
-      "forbiddenFlags": ["sq1_visit_2"]
-    }
-  },
-  {
-    "id": "sq1_oldman_visit_3",
-    "storyArcId": "sq1",
-    "customerId": "customer_oldman",
-    "dialogueId": "sq1_oldman_day6",
-    "priority": 90,
-    "time": {
-      "minDay": 6,
-      "maxDay": 6,
-      "minDaysAfterEvent": {
-        "sq1_oldman_visit_2": 2
-      }
-    },
-    "lock": {
-      "requiredFlags": ["sq1_visit_2"],
-      "forbiddenFlags": ["sq1_visit_3"]
-    }
-  },
-  {
-    "id": "sq1_oldman_visit_4",
-    "storyArcId": "sq1",
-    "customerId": "customer_oldman",
-    "dialogueId": "sq1_oldman_day8",
-    "priority": 90,
-    "time": {
-      "minDay": 8,
-      "maxDay": 8,
-      "minDaysAfterEvent": {
-        "sq1_oldman_visit_3": 2
-      }
-    },
-    "lock": {
-      "requiredFlags": ["sq1_visit_3"],
-      "forbiddenFlags": ["sq1_visit_4"]
-    }
-  },
-  {
-    "id": "sq1_oldman_visit_5",
-    "storyArcId": "sq1",
-    "customerId": "customer_oldman",
-    "dialogueId": "sq1_oldman_day10",
-    "priority": 92,
-    "time": {
-      "minDay": 10,
-      "maxDay": 10,
-      "minDaysAfterEvent": {
-        "sq1_oldman_visit_4": 2
-      }
-    },
-    "lock": {
-      "requiredFlags": ["sq1_visit_4"],
-      "forbiddenFlags": ["sq1_visit_5"]
-    }
-  },
-  {
-    "id": "sq1_oldman_son_farewell",
-    "storyArcId": "sq1",
-    "customerId": "customer_oldman_son",
-    "dialogueId": "sq1_son_memorial",
-    "priority": 100,
+    "dialogueId": "sq1_day1",
+    "priority": 80,
     "urgent": true,
     "time": {
-      "minDay": 12,
-      "maxDay": 18,
-      "evenDaysOnly": true
+      "minDay": 1,
+      "maxDay": 1
     },
     "lock": {
+      "forbiddenFlags": ["sq1_stage_1"]
+    }
+  },
+  {
+    "id": "sq1_stage_2",
+    "storyArcId": "sq1",
+    "customerId": "customer_oldman",
+    "dialogueId": "sq1_day2",
+    "priority": 94,
+    "time": {
+      "minDay": 3,
+      "maxDay": 5,
+      "minDaysAfterEvent": {
+        "sq1_stage_1": 2
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq1_stage_1"],
+      "requiredFlags": ["sq1_stage_1"],
+      "forbiddenFlags": ["sq1_stage_2"]
+    }
+  },
+  {
+    "id": "sq1_stage_3",
+    "storyArcId": "sq1",
+    "customerId": "customer_oldman",
+    "dialogueId": "sq1_day3",
+    "priority": 94,
+    "time": {
+      "minDay": 5,
+      "maxDay": 7,
+      "minDaysAfterEvent": {
+        "sq1_stage_2": 2
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq1_stage_2"],
+      "requiredFlags": ["sq1_stage_2"],
+      "forbiddenFlags": ["sq1_stage_3"]
+    }
+  },
+  {
+    "id": "sq1_stage_4",
+    "storyArcId": "sq1",
+    "customerId": "customer_oldman",
+    "dialogueId": "sq1_day4",
+    "priority": 94,
+    "time": {
+      "minDay": 7,
+      "maxDay": 9,
+      "minDaysAfterEvent": {
+        "sq1_stage_3": 2
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq1_stage_3"],
+      "requiredFlags": ["sq1_stage_3"],
+      "forbiddenFlags": ["sq1_stage_4"]
+    }
+  },
+  {
+    "id": "sq1_stage_5",
+    "storyArcId": "sq1",
+    "customerId": "customer_oldman",
+    "dialogueId": "sq1_day5",
+    "priority": 94,
+    "time": {
+      "minDay": 9,
+      "maxDay": 11,
+      "minDaysAfterEvent": {
+        "sq1_stage_4": 2
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq1_stage_4"],
+      "requiredFlags": ["sq1_stage_4"],
+      "forbiddenFlags": ["sq1_stage_5"]
+    }
+  },
+  {
+    "id": "sq1_stage_6",
+    "storyArcId": "sq1",
+    "customerId": "customer_oldman_son",
+    "dialogueId": "sq1_day6",
+    "priority": 98,
+    "urgent": true,
+    "time": {
+      "minDay": 11,
+      "maxDay": 18,
+      "minDaysAfterEvent": {
+        "sq1_stage_5": 2
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq1_stage_5"],
+      "requiredFlags": ["sq1_stage_5"],
       "forbiddenFlags": ["sq1_completed"]
     }
   },
   {
-    "id": "sq2_neighbor_intro",
-    "storyArcId": "sq2",
-    "customerId": "customer_neighbor_li",
-    "dialogueId": "sq2_li_intro",
-    "priority": 85,
-    "time": {
-      "minDay": 3,
-      "maxDay": 8
-    },
-    "lock": {
-      "forbiddenFlags": ["sq2_met"]
-    }
-  },
-  {
-    "id": "sq2_neighbor_radio_ready",
-    "storyArcId": "sq2",
-    "customerId": "customer_neighbor_li",
-    "dialogueId": "sq2_li_deliver_radio",
-    "priority": 96,
+    "id": "sq1_stage_7",
+    "storyArcId": "sq1",
+    "customerId": "customer_oldman_son",
+    "dialogueId": "sq1_day7",
+    "priority": 91,
     "urgent": true,
-    "completeOnFlags": ["sq2_got_radio"],
     "time": {
-      "minDay": 4,
+      "minDay": 13,
       "maxDay": 20,
-      "cooldownDays": 1
-    },
-    "lock": {
-      "requiredFlags": ["sq2_met"],
-      "forbiddenFlags": ["sq2_got_radio"],
-      "requireInventoryItems": [
-        { "itemId": "working_radio", "quantity": 1 }
-      ]
-    }
-  },
-  {
-    "id": "sq2_neighbor_radio_check",
-    "storyArcId": "sq2",
-    "customerId": "customer_neighbor_li",
-    "dialogueId": "sq2_li_deliver_radio",
-    "priority": 88,
-    "time": {
-      "minDay": 5,
-      "maxDay": 19,
-      "repeatable": true,
-      "cooldownDays": 3
-    },
-    "lock": {
-      "requiredFlags": ["sq2_met"],
-      "forbiddenFlags": ["sq2_got_radio"]
-    }
-  },
-  {
-    "id": "sq2_neighbor_epilogue",
-    "storyArcId": "sq2",
-    "customerId": "customer_neighbor_li",
-    "dialogueId": "sq2_li_recovered",
-    "priority": 84,
-    "time": {
-      "minDay": 8,
-      "maxDay": 20,
-      "minDaysAfterFlag": {
-        "sq2_got_radio": 2
+      "minDaysAfterEvent": {
+        "sq1_stage_6": 2
       }
     },
     "lock": {
-      "requiredFlags": ["sq2_got_radio"],
-      "forbiddenFlags": ["sq2_epilogue_seen"]
+      "requiredCompletedEvents": ["sq1_stage_6"],
+      "requiredFlags": ["sq1_completed"],
+      "forbiddenFlags": ["sq1_stage_7"]
+    }
+  },
+  {
+    "id": "sq2_du_stage_1",
+    "storyArcId": "sq2",
+    "customerId": "customer_du_ziyin",
+    "dialogueId": "sq2_du_day1",
+    "priority": 93,
+    "completeOnFlags": ["sq2_stage_1"],
+    "time": {
+      "minDay": 2,
+      "maxDay": 6,
+      "cooldownDays": 1
+    },
+    "lock": {
+      "forbiddenFlags": ["sq2_stage_1"]
+    }
+  },
+  {
+    "id": "sq2_du_stage_2",
+    "storyArcId": "sq2",
+    "customerId": "customer_du_ziyin",
+    "dialogueId": "sq2_du_day2",
+    "priority": 93,
+    "completeOnFlags": ["sq2_stage_2"],
+    "time": {
+      "minDay": 4,
+      "maxDay": 9,
+      "cooldownDays": 1,
+      "minDaysAfterEvent": {
+        "sq2_du_stage_1": 2
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq2_du_stage_1"],
+      "requiredFlags": ["sq2_stage_1"],
+      "forbiddenFlags": ["sq2_stage_2"]
+    }
+  },
+  {
+    "id": "sq2_du_stage_3",
+    "storyArcId": "sq2",
+    "customerId": "customer_du_ziyin",
+    "dialogueId": "sq2_du_day3",
+    "priority": 88,
+    "completeOnFlags": ["sq2_stage_3"],
+    "time": {
+      "minDay": 8,
+      "maxDay": 12,
+      "cooldownDays": 1,
+      "minDaysAfterEvent": {
+        "sq2_du_stage_2": 2
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq2_du_stage_2"],
+      "requiredFlags": ["sq2_stage_2"],
+      "forbiddenFlags": ["sq2_stage_3"]
+    }
+  },
+  {
+    "id": "sq2_du_stage_4",
+    "storyArcId": "sq2",
+    "customerId": "customer_du_ziyin",
+    "dialogueId": "sq2_du_day4",
+    "priority": 90,
+    "completeOnFlags": ["sq2_stage_4"],
+    "time": {
+      "minDay": 10,
+      "maxDay": 15,
+      "cooldownDays": 1,
+      "minDaysAfterEvent": {
+        "sq2_du_stage_3": 2
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq2_du_stage_3"],
+      "requiredFlags": ["sq2_stage_3"],
+      "forbiddenFlags": ["sq2_stage_4"]
+    }
+  },
+  {
+    "id": "sq2_du_stage_5",
+    "storyArcId": "sq2",
+    "customerId": "customer_du_ziyin",
+    "dialogueId": "sq2_du_day5",
+    "priority": 94,
+    "urgent": true,
+    "completeOnFlags": ["sq2_completed"],
+    "time": {
+      "minDay": 14,
+      "maxDay": 20,
+      "cooldownDays": 1,
+      "minDaysAfterEvent": {
+        "sq2_du_stage_4": 4
+      }
+    },
+    "lock": {
+      "requiredCompletedEvents": ["sq2_du_stage_4"],
+      "requiredFlags": ["sq2_stage_4"],
+      "forbiddenFlags": ["sq2_completed"]
     }
   },
   {

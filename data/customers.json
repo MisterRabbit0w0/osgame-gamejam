@@ -1,27 +1,27 @@
 [
   {
     "id": "customer_oldman",
-    "name": "周老伯",
-    "roleTitle": "隔日登门的老人",
+    "name": "纪叔",
+    "roleTitle": "种菜的老人",
     "isStoryCharacter": true,
-    "portraitKey": "oldman",
-    "defaultGreeting": "小老板，双数日我又来转转啦。"
+    "portraitKey": "t1_older",
+    "defaultGreeting": "小李好，今天生意怎么样？"
   },
   {
     "id": "customer_oldman_son",
-    "name": "周大哥",
-    "roleTitle": "周老伯的儿子",
+    "name": "纪叔之子",
+    "roleTitle": "纪仪的儿子",
     "isStoryCharacter": true,
-    "portraitKey": "oldman_son",
-    "defaultGreeting": "小老板，我替我父亲来道个别。"
+    "portraitKey": "t1_son",
+    "defaultGreeting": "老板，这是田里新采的蔬菜，你看看品相好不好？"
   },
   {
-    "id": "customer_neighbor_li",
-    "name": "老李",
-    "roleTitle": "机械厂下班的邻居",
+    "id": "customer_du_ziyin",
+    "name": "杜子隐",
+    "roleTitle": "买酒的常客",
     "isStoryCharacter": true,
-    "portraitKey": "neighbor_li",
-    "defaultGreeting": "唉，下班又喝了两口，进来坐会儿不碍事吧？"
+    "portraitKey": "t2",
+    "defaultGreeting": "老板，一瓶白酒。"
   },
   {
     "id": "customer_simin",
@@ -83,8 +83,8 @@
     "roleTitle": "镇小学教师",
     "isStoryCharacter": false,
     "portraitKey": "npc_female_001",
-    "sellPoolItemIds": ["wooden_toy", "encyclopedia", "rubiks_cube", "stamp_album", "comic_book", "enamel_mug", "kerosene_lamp", "cloth_bundle"],
-    "buyPoolItemIds": ["thermos", "enamel_mug", "malted_milk", "cloth_shoes", "flashlight"],
+    "sellPoolItemIds": ["wooden_toy", "encyclopedia", "novel_book", "rubiks_cube", "stamp_album", "comic_book", "enamel_mug", "kerosene_lamp", "cloth_bundle"],
+    "buyPoolItemIds": ["vegetables", "novel_book", "thermos", "enamel_mug", "malted_milk", "cloth_shoes", "flashlight"],
     "buyGreetingTemplates": [
       "阿林，铺子里还有「{item}」吗？照定价 ¥{price} 帮我拿一件。"
     ],
@@ -98,8 +98,8 @@
     "roleTitle": "巷口主妇",
     "isStoryCharacter": false,
     "portraitKey": "npc_female_002",
-    "sellPoolItemIds": ["cloth_bundle", "enamel_mug", "kerosene_lamp", "malted_milk", "milk_candy"],
-    "buyPoolItemIds": ["enamel_mug", "thermos", "cloth_shoes", "milk_candy", "malted_milk"],
+    "sellPoolItemIds": ["baijiu", "cloth_bundle", "enamel_mug", "kerosene_lamp", "malted_milk", "milk_candy"],
+    "buyPoolItemIds": ["vegetables", "enamel_mug", "thermos", "cloth_shoes", "milk_candy", "malted_milk"],
     "buyGreetingTemplates": [
       "阿林，店里有「{item}」吧？照老价钱 ¥{price} 给我捎一件。"
     ],
@@ -113,7 +113,7 @@
     "roleTitle": "厂里技术员",
     "isStoryCharacter": false,
     "portraitKey": "npc_male_001",
-    "sellPoolItemIds": ["broken_radio", "radio_parts", "wooden_toy", "encyclopedia", "flashlight", "thermos", "stamp_album"],
+    "sellPoolItemIds": ["broken_radio", "radio_parts", "wooden_toy", "encyclopedia", "novel_book", "flashlight", "thermos", "stamp_album"],
     "buyPoolItemIds": ["working_radio", "flashlight", "thermos", "kerosene_lamp", "enamel_mug"],
     "buyGreetingTemplates": [
       "小老板，店里有「{item}」吗？按规矩 ¥{price} 我带一件走。"
@@ -128,8 +128,8 @@
     "roleTitle": "码头搬运工",
     "isStoryCharacter": false,
     "portraitKey": "npc_male_002",
-    "sellPoolItemIds": ["flashlight", "broken_radio", "radio_parts", "wooden_toy", "tin_frog", "kerosene_lamp"],
-    "buyPoolItemIds": ["flashlight", "cloth_shoes", "thermos", "milk_candy", "working_radio"],
+    "sellPoolItemIds": ["baijiu", "flashlight", "broken_radio", "radio_parts", "wooden_toy", "tin_frog", "kerosene_lamp"],
+    "buyPoolItemIds": ["vegetables", "baijiu", "flashlight", "cloth_shoes", "thermos", "milk_candy", "working_radio"],
     "buyGreetingTemplates": [
       "老板，店里还有「{item}」没？我照 ¥{price} 拿一件走。"
     ],

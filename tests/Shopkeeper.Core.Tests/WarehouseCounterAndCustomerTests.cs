@@ -679,7 +679,9 @@ public sealed class WarehouseCounterAndCustomerTests
             };
             // Mark story flags completed so daily visitors are mostly normal NPCs
             state.Story.SetFlag("sq1_completed", 1);
-            state.Story.SetFlag("sq2_got_radio", 1);
+            state.Story.SetFlag("sq1_stage_7", 1);
+            state.Story.SetFlag("sq2_stage_4", 1);
+            state.Story.SetFlag("sq2_completed", 1);
             state.Story.SetFlag("sq3_simin_met", 1);
             economy.TryAddItemToWarehouse(state, repo, "enamel_mug", out _);
             economy.TryAddItemToWarehouse(state, repo, "thermos", out _);
@@ -740,7 +742,9 @@ public sealed class WarehouseCounterAndCustomerTests
                 RngStep = 0
             };
             state.Story.SetFlag("sq1_completed", 1);
-            state.Story.SetFlag("sq2_got_radio", 1);
+            state.Story.SetFlag("sq1_stage_7", 1);
+            state.Story.SetFlag("sq2_stage_4", 1);
+            state.Story.SetFlag("sq2_completed", 1);
             state.Story.SetFlag("sq3_simin_met", 1);
 
             for (int k = 0; k < 4; k++)
@@ -788,7 +792,9 @@ public sealed class WarehouseCounterAndCustomerTests
                 }
             };
             state.Story.SetFlag("sq1_completed", 1);
-            state.Story.SetFlag("sq2_got_radio", 1);
+            state.Story.SetFlag("sq1_stage_7", 1);
+            state.Story.SetFlag("sq2_stage_4", 1);
+            state.Story.SetFlag("sq2_completed", 1);
             state.Story.SetFlag("sq3_simin_met", 1);
 
             var queue = DrawFullDay(scheduler, state, repo);
@@ -813,7 +819,9 @@ public sealed class WarehouseCounterAndCustomerTests
         // Case 3: Completely empty stock (warehouse + counter empty) still generates valid buy visits safely
         var emptyState = new GameState { Day = 15, Cash = 200, RngSeed = 4242 };
         emptyState.Story.SetFlag("sq1_completed", 1);
-        emptyState.Story.SetFlag("sq2_got_radio", 1);
+        emptyState.Story.SetFlag("sq1_stage_7", 1);
+        emptyState.Story.SetFlag("sq2_stage_4", 1);
+        emptyState.Story.SetFlag("sq2_completed", 1);
         emptyState.Story.SetFlag("sq3_simin_met", 1);
         var emptyQueue = DrawFullDay(scheduler, emptyState, repo);
         var emptyBuys = emptyQueue.Where(v => v.Kind == VisitKind.TradeBuyFromShop).ToList();
@@ -908,41 +916,41 @@ public sealed class WarehouseCounterAndCustomerTests
     }
 
     [Fact]
-    public void Narrative_NeighborLiRadioDelivery_WorksWhenRadioIsOnCounterOrInWarehouse()
+    public void Narrative_DuZiyinLiquorDelivery_WorksWhenBaijiuIsOnCounterOrInWarehouse()
     {
-        // 1. Radio sitting ONLY on the counter -> delivery choice is available and consumes counter item
+        // 1. Baijiu sitting ONLY on the counter -> delivery choice is available and consumes counter item
         var sessionCounter = CreateEmptyWarehouseSession();
         sessionCounter.State.CounterItem = new CounterItem
         {
             InstanceId = sessionCounter.Economy.NextInstanceId(sessionCounter.State),
-            ItemId = "working_radio",
-            Width = 2,
+            ItemId = "baijiu",
+            Width = 1,
             Height = 2
         };
         int cashBeforeCounter = sessionCounter.State.Cash;
         var notes1 = new List<SessionNotification>();
-        var dlg1 = sessionCounter.Narrative.StartDialogue("sq2_li_deliver_radio", sessionCounter.State, sessionCounter.Data, notes1);
+        var dlg1 = sessionCounter.Narrative.StartDialogue("sq2_du_day1", sessionCounter.State, sessionCounter.Data, notes1);
         Assert.NotNull(dlg1);
         Assert.True(dlg1!.Choices[0].IsAvailable);
 
         sessionCounter.Narrative.SelectChoice(dlg1, 0, sessionCounter.State, sessionCounter.Data, notes1);
         Assert.Null(sessionCounter.State.CounterItem);
-        Assert.Equal(0, sessionCounter.Economy.GetItemCount(sessionCounter.State, "working_radio"));
-        Assert.Equal(cashBeforeCounter + 95, sessionCounter.State.Cash);
-        Assert.True(sessionCounter.State.Story.HasFlag("sq2_got_radio"));
+        Assert.Equal(0, sessionCounter.Economy.GetItemCount(sessionCounter.State, "baijiu"));
+        Assert.Equal(cashBeforeCounter + 22, sessionCounter.State.Cash);
+        Assert.True(sessionCounter.State.Story.HasFlag("sq2_stage_1"));
 
-        // 2. Radio sitting in warehouse -> delivery choice removes 2x2 warehouse item and frees all 4 cells
+        // 2. Baijiu sitting in warehouse -> delivery choice removes 1x2 warehouse item and frees both cells
         var sessionWh = CreateEmptyWarehouseSession();
-        Assert.True(sessionWh.Economy.TryAddItemToWarehouse(sessionWh.State, sessionWh.Data, "working_radio", out _, 2, 2).Success);
+        Assert.True(sessionWh.Economy.TryAddItemToWarehouse(sessionWh.State, sessionWh.Data, "baijiu", out _, 2, 2).Success);
         var notes2 = new List<SessionNotification>();
-        var dlg2 = sessionWh.Narrative.StartDialogue("sq2_li_deliver_radio", sessionWh.State, sessionWh.Data, notes2);
+        var dlg2 = sessionWh.Narrative.StartDialogue("sq2_du_day1", sessionWh.State, sessionWh.Data, notes2);
         Assert.NotNull(dlg2);
         Assert.True(dlg2!.Choices[0].IsAvailable);
 
         sessionWh.Narrative.SelectChoice(dlg2, 0, sessionWh.State, sessionWh.Data, notes2);
         Assert.Empty(sessionWh.State.WarehouseItems);
         Assert.Equal(0, sessionWh.Economy.GetOccupiedCellCount(sessionWh.State));
-        Assert.True(sessionWh.State.Story.HasFlag("sq2_got_radio"));
+        Assert.True(sessionWh.State.Story.HasFlag("sq2_stage_1"));
     }
 
     [Fact]
@@ -998,11 +1006,11 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.Contains("flashlight", session.State.PendingDeliveryItemIds);
         Assert.Equal(1, session.Economy.GetItemCount(session.State, "flashlight"));
 
-        // 3. Old Man's Son memorial dialogue adds both memorials cleanly even when warehouse & counter are full
-        var memDlg = session.Narrative.StartDialogue("sq1_son_memorial", session.State, session.Data, notes);
+        // 3. Ji Shu's Son memorial dialogue adds snow globe memorial cleanly even when warehouse & counter are full
+        var memDlg = session.Narrative.StartDialogue("sq1_day6", session.State, session.Data, notes);
         Assert.NotNull(memDlg);
         int guard = 0;
-        while (memDlg is not null && guard++ < 10)
+        while (memDlg is not null && guard++ < 15)
         {
             if (memDlg.Choices.Count > 0)
             {
@@ -1013,8 +1021,7 @@ public sealed class WarehouseCounterAndCustomerTests
                 if (!session.Narrative.Advance(memDlg, session.State, session.Data, notes)) break;
             }
         }
-        Assert.Contains("memorial_pocket_watch", session.State.MemorialIds);
-        Assert.Contains("memorial_teacup", session.State.MemorialIds);
+        Assert.Contains("memorial_snow_globe", session.State.MemorialIds);
         Assert.True(session.State.Story.HasFlag("sq1_completed"));
 
         // 4. Simin's missing-stock branch can finish without moving inventory.
@@ -1041,7 +1048,7 @@ public sealed class WarehouseCounterAndCustomerTests
         // Verify IsNonSellableKeepsake predicate cleanly separates keepsakes from all tradable items
         foreach (var item in data.Items.Values)
         {
-            bool expectedKeepsake = item.Id is "memorial_pocket_watch" or "memorial_teacup" or "simin_essay";
+            bool expectedKeepsake = item.Id is "memorial_snow_globe" or "simin_essay";
             Assert.Equal(expectedKeepsake, item.IsNonSellableKeepsake);
             Assert.Equal(expectedKeepsake, session.Economy.IsMemorialStorageItem(item));
         }
@@ -1060,7 +1067,7 @@ public sealed class WarehouseCounterAndCustomerTests
         };
         Assert.True(data.Items["old_family_photo"].IsNonSellableKeepsake);
 
-        // Fill the 6x5 warehouse to 100% (30/30 cells) AND occupy CounterItem
+        // Fill the 6x8 warehouse to 100% (48/48 cells) AND occupy CounterItem
         FillEntireWarehouseWith1x1(session, "enamel_mug");
         session.State.CounterItem = new CounterItem
         {
@@ -1074,12 +1081,12 @@ public sealed class WarehouseCounterAndCustomerTests
         int sellValueBefore = session.Economy.GetInventorySellValue(session.State, data);
 
         // Path A: GameSession.AddMemorialItem
-        var addWatch = session.AddMemorialItem("memorial_pocket_watch");
-        Assert.True(addWatch.Success);
+        var addGlobe = session.AddMemorialItem("memorial_snow_globe");
+        Assert.True(addGlobe.Success);
 
         // Path B: EconomySystem.AddItemWithFallback
-        var teacupLoc = session.Economy.AddItemWithFallback(session.State, data, "memorial_teacup", allowPendingOverflow: true);
-        Assert.Equal(ItemPlacementLocation.MemorialVault, teacupLoc);
+        var essayLoc = session.Economy.AddItemWithFallback(session.State, data, "simin_essay", allowPendingOverflow: true);
+        Assert.Equal(ItemPlacementLocation.MemorialVault, essayLoc);
 
         // Path C: Dialogue GivePlayerItem containing a non-sellable keepsake (IsMemorial=false, SellPrice=0)
         session.Story.ExecuteActions(
@@ -1123,8 +1130,8 @@ public sealed class WarehouseCounterAndCustomerTests
         // Strict invariants: all 4 keepsakes stored in MemorialItems, 0 warehouse cells consumed, Counter untouched, Pending empty
         Assert.Equal(4, session.GetMemorialItems().Count);
         Assert.Equal(4, session.GetMemorialItemDefs().Count);
-        Assert.True(session.Economy.HasMemorial(session.State, "memorial_pocket_watch"));
-        Assert.True(session.Economy.HasMemorial(session.State, "memorial_teacup"));
+        Assert.True(session.Economy.HasMemorial(session.State, "memorial_snow_globe"));
+        Assert.True(session.Economy.HasMemorial(session.State, "simin_essay"));
         Assert.True(session.Economy.HasMemorial(session.State, "old_family_photo"));
         Assert.True(session.Economy.HasMemorial(session.State, "framed_letter"));
         Assert.Equal(4, session.Economy.GetMemorialCount(session.State));
@@ -1139,15 +1146,15 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.Equal(stockCountBefore, session.State.TotalOwnedItemCount);
         Assert.Equal(sellValueBefore, session.Economy.GetInventorySellValue(session.State, data));
         Assert.DoesNotContain(session.Economy.GetAllSellableStock(session.State, data), i => i.IsNonSellableKeepsake);
-        Assert.False(session.Economy.GetStockCountsByItemId(session.State).ContainsKey("memorial_pocket_watch"));
+        Assert.False(session.Economy.GetStockCountsByItemId(session.State).ContainsKey("memorial_snow_globe"));
 
         // Path E: startingInventory containing a memorial routes directly to MemorialItems on StartNewGame
         var startRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
-        startRepo.Config.StartingInventory["memorial_pocket_watch"] = 1;
+        startRepo.Config.StartingInventory["memorial_snow_globe"] = 1;
         var startSession = new GameSession(startRepo);
         startSession.StartNewGame(1995);
-        Assert.True(startSession.Economy.HasMemorial(startSession.State, "memorial_pocket_watch"));
-        Assert.DoesNotContain(startSession.State.WarehouseItems, w => w.ItemId == "memorial_pocket_watch");
+        Assert.True(startSession.Economy.HasMemorial(startSession.State, "memorial_snow_globe"));
+        Assert.DoesNotContain(startSession.State.WarehouseItems, w => w.ItemId == "memorial_snow_globe");
         Assert.Null(startSession.State.CounterItem);
     }
 
@@ -1158,18 +1165,18 @@ public sealed class WarehouseCounterAndCustomerTests
         var state = session.State;
         var data = session.Data;
 
-        // Warehouse is completely empty (30 free cells), yet placing a memorial into grid MUST be rejected
-        Assert.False(session.Economy.CanPlaceItemInWarehouse(state, data, "memorial_pocket_watch", 0, 0));
-        Assert.False(session.Economy.TryFindFreeSlotForItem(state, data, "memorial_pocket_watch", out _, out _));
+        // Warehouse is completely empty, yet placing a memorial into grid MUST be rejected
+        Assert.False(session.Economy.CanPlaceItemInWarehouse(state, data, "memorial_snow_globe", 0, 0));
+        Assert.False(session.Economy.TryFindFreeSlotForItem(state, data, "memorial_snow_globe", out _, out _));
 
-        var addWhRes = session.Economy.TryAddItemToWarehouse(state, data, "memorial_pocket_watch", out var placed, 0, 0);
+        var addWhRes = session.Economy.TryAddItemToWarehouse(state, data, "memorial_snow_globe", out var placed, 0, 0);
         Assert.False(addWhRes.Success);
         Assert.Equal(ActionErrorCode.ItemNotTradable, addWhRes.ErrorCode);
         Assert.Null(placed);
         Assert.Empty(state.WarehouseItems);
 
         // Buying a memorial onto the counter MUST be rejected
-        var buyRes = session.Economy.BuyFromCustomer(state, data, "memorial_pocket_watch");
+        var buyRes = session.Economy.BuyFromCustomer(state, data, "memorial_snow_globe");
         Assert.False(buyRes.Success);
         Assert.Equal(ActionErrorCode.ItemNotTradable, buyRes.ErrorCode);
         Assert.Null(state.CounterItem);
@@ -1185,7 +1192,7 @@ public sealed class WarehouseCounterAndCustomerTests
         state.WarehouseItems.Add(new WarehouseItem
         {
             InstanceId = "corrupt_wh",
-            ItemId = "memorial_pocket_watch",
+            ItemId = "memorial_snow_globe",
             X = 0,
             Y = 0,
             Width = 1,
@@ -1200,7 +1207,7 @@ public sealed class WarehouseCounterAndCustomerTests
         state.CounterItem = new CounterItem
         {
             InstanceId = "corrupt_cnt",
-            ItemId = "memorial_teacup",
+            ItemId = "simin_essay",
             Width = 1,
             Height = 1
         };
@@ -1218,7 +1225,7 @@ public sealed class WarehouseCounterAndCustomerTests
         var data = session.Data;
         var notes = new List<SessionNotification>();
 
-        // Fill warehouse 30/30 and occupy CounterItem before running SideQuest 1 and narrative actions
+        // Fill warehouse 48/48 and occupy CounterItem before running SideQuest 1 and narrative actions
         FillEntireWarehouseWith1x1(session, "enamel_mug");
         state.CounterItem = new CounterItem
         {
@@ -1228,11 +1235,11 @@ public sealed class WarehouseCounterAndCustomerTests
             Height = 1
         };
 
-        // 1. Run SideQuest 1 (sq1_son_memorial) -> awards both memorials into separate vault
-        var sq1 = session.Narrative.StartDialogue("sq1_son_memorial", state, data, notes);
+        // 1. Run SideQuest 1 (sq1_day6) -> awards snow globe memorial into separate vault
+        var sq1 = session.Narrative.StartDialogue("sq1_day6", state, data, notes);
         Assert.NotNull(sq1);
         int guard = 0;
-        while (sq1 is not null && guard++ < 10)
+        while (sq1 is not null && guard++ < 15)
         {
             if (sq1.Choices.Count > 0)
             {
@@ -1245,9 +1252,8 @@ public sealed class WarehouseCounterAndCustomerTests
         }
 
         Assert.True(state.Story.HasFlag("sq1_completed"));
-        Assert.Equal(2, state.MemorialItems.Count);
-        Assert.True(session.Economy.HasMemorial(state, "memorial_pocket_watch"));
-        Assert.True(session.Economy.HasMemorial(state, "memorial_teacup"));
+        Assert.Single(state.MemorialItems);
+        Assert.True(session.Economy.HasMemorial(state, "memorial_snow_globe"));
         Assert.Equal(48, session.Economy.GetOccupiedCellCount(state));
         Assert.Equal("milk_candy", state.CounterItem!.ItemId);
         Assert.Empty(state.PendingDeliveryItemIds);
@@ -1319,7 +1325,7 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.True(state.Story.HasFlag("badge_handed_over"));
         Assert.False(session.Economy.HasMemorial(state, "keepsake_badge"));
         Assert.Equal(0, session.Economy.GetItemCount(state, "keepsake_badge"));
-        Assert.Equal(2, state.MemorialItems.Count); // Original 2 memorials untouched
+        Assert.Single(state.MemorialItems); // Original snow globe memorial untouched
         Assert.Equal(48, session.State.WarehouseItems.Count);
         Assert.Equal("milk_candy", state.CounterItem!.ItemId);
     }

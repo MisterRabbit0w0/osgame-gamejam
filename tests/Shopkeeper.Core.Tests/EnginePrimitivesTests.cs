@@ -241,7 +241,7 @@ public sealed class EnginePrimitivesTests
         {
             Id = "test_filler_urgent_2",
             StoryArcId = "main",
-            CustomerId = "customer_reader_chen",
+            CustomerId = "customer_linan",
             DialogueId = "test_exact_dlg",
             Priority = 105,
             Urgent = true,

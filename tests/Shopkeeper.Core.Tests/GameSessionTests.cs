@@ -57,10 +57,12 @@ public sealed class GameSessionTests
         Assert.Contains((2, 2), footprints);
 
         Assert.True(repo.Commissions.ContainsKey("comm_fix_radio"));
+        Assert.True(repo.Commissions.ContainsKey("comm_city_cube"));
+        Assert.True(repo.Commissions.ContainsKey("comm_city_book"));
         Assert.True(repo.Dialogues.ContainsKey("sq1_son_memorial"));
         Assert.True(repo.Dialogues.ContainsKey("sq2_li_deliver_radio"));
         Assert.True(repo.Dialogues.ContainsKey("sq3_simin_first"));
-        Assert.True(repo.Dialogues.ContainsKey("sq5_chen_paper_chat"));
+        Assert.True(repo.Dialogues.ContainsKey("sq5_linan_day1"));
     }
 
     [Fact]
@@ -147,11 +149,13 @@ public sealed class GameSessionTests
     }
 
     [Fact]
-    public void PressAndMailAndSq5_AreTemporarilyDisabled_AndRadioPartsStartsInInventory()
+    public void PressAndMail_AreTemporarilyDisabled_AndRadioPartsStartsInInventory()
     {
         var session = CreateSession();
 
         Assert.Equal(1, session.Economy.GetItemCount(session.State, "radio_parts"));
+        Assert.False(session.Data.Customers.ContainsKey("customer_reader_chen"));
+        Assert.True(session.Data.Customers.ContainsKey("customer_linan"));
         Assert.Empty(session.State.Story.DeliveredMailDays);
         Assert.Empty(session.PressAndMail.GetAvailableMails(session.State, session.Data));
 
@@ -189,6 +193,7 @@ public sealed class GameSessionTests
             }
         }
         Assert.DoesNotContain("customer_reader_chen", visitedCustomerIds);
+        Assert.DoesNotContain("customer_linan", visitedCustomerIds);
         Assert.Contains("main_day1_opening", visitedEventIds);
     }
 
@@ -285,10 +290,10 @@ public sealed class GameSessionTests
         Assert.True(session.State.Story.HasFlag("sq1_completed"));
         Assert.Contains("memorial_pocket_watch", session.State.MemorialIds);
         Assert.True(session.State.Story.HasFlag("sq3_simin_ended") || session.State.Story.HasFlag("sq3_essay_received"));
-        Assert.Equal(0, session.State.Story.GetFlag("sq5_chats"));
+        Assert.True(session.State.Story.HasFlag("sq5_city_1"));
         var ending = session.BuildEndingPresentation();
         Assert.Equal("二十日期满 · 灯火照常", ending.Title);
-        Assert.Equal(4, ending.Notes.Count);
+        Assert.Equal(5, ending.Notes.Count);
 
         // Verify JSON save/load roundtrip preserves exact grid state and counter
         var json = SaveManager.Serialize(session.State);

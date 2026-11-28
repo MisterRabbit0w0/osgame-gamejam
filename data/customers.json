@@ -39,12 +39,12 @@
     "defaultGreeting": "上午好，今天店里收到木头玩具或者有意思的小物件了吗？"
   },
   {
-    "id": "customer_reader_chen",
-    "name": "老陈",
-    "roleTitle": "爱看报的镇民",
+    "id": "customer_linan",
+    "name": "李南",
+    "roleTitle": "镇上学生",
     "isStoryCharacter": true,
-    "portraitKey": "reader_chen",
-    "defaultGreeting": "小老板，今天的《青山镇报》你翻了没？"
+    "portraitKey": "t5",
+    "defaultGreeting": "老板好！店里有什么来自城里的东西吗？"
   },
   {
     "id": "town_aunt_wang",
@@ -68,7 +68,7 @@
     "roleTitle": "邻街小学生",
     "isStoryCharacter": false,
     "portraitKey": "npc_child_001",
-    "sellPoolItemIds": ["wooden_toy", "comic_book", "tin_frog", "milk_candy", "stamp_album", "enamel_mug"],
+    "sellPoolItemIds": ["wooden_toy", "rubiks_cube", "comic_book", "tin_frog", "milk_candy", "stamp_album", "enamel_mug"],
     "buyPoolItemIds": ["milk_candy", "comic_book", "tin_frog", "enamel_mug", "flashlight"],
     "buyGreetingTemplates": [
       "小哥哥，店里有「{item}」吗？我攒够零花钱 ¥{price} 来买啦。"
@@ -83,7 +83,7 @@
     "roleTitle": "镇小学教师",
     "isStoryCharacter": false,
     "portraitKey": "npc_female_001",
-    "sellPoolItemIds": ["wooden_toy", "stamp_album", "comic_book", "enamel_mug", "kerosene_lamp", "cloth_bundle"],
+    "sellPoolItemIds": ["wooden_toy", "encyclopedia", "rubiks_cube", "stamp_album", "comic_book", "enamel_mug", "kerosene_lamp", "cloth_bundle"],
     "buyPoolItemIds": ["thermos", "enamel_mug", "malted_milk", "cloth_shoes", "flashlight"],
     "buyGreetingTemplates": [
       "阿林，铺子里还有「{item}」吗？照定价 ¥{price} 帮我拿一件。"
@@ -113,7 +113,7 @@
     "roleTitle": "厂里技术员",
     "isStoryCharacter": false,
     "portraitKey": "npc_male_001",
-    "sellPoolItemIds": ["broken_radio", "radio_parts", "wooden_toy", "flashlight", "thermos", "stamp_album"],
+    "sellPoolItemIds": ["broken_radio", "radio_parts", "wooden_toy", "encyclopedia", "flashlight", "thermos", "stamp_album"],
     "buyPoolItemIds": ["working_radio", "flashlight", "thermos", "kerosene_lamp", "enamel_mug"],
     "buyGreetingTemplates": [
       "小老板，店里有「{item}」吗？按规矩 ¥{price} 我带一件走。"

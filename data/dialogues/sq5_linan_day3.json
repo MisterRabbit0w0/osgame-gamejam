@@ -1,0 +1,82 @@
+{
+  "id": "sq5_linan_day3",
+  "entryNodeId": "start",
+  "nodes": {
+    "start": {
+      "id": "start",
+      "speaker": "李南",
+      "portraitKey": "t5",
+      "expression": "smile",
+      "text": "老板好！",
+      "nextNodeId": "solved_cube"
+    },
+    "solved_cube": {
+      "id": "solved_cube",
+      "speaker": "阿林",
+      "portraitKey": "t5",
+      "expression": "surprised",
+      "text": "看你手里，你已经把魔方拼好了？",
+      "nextNodeId": "like_toy"
+    },
+    "like_toy": {
+      "id": "like_toy",
+      "speaker": "李南",
+      "portraitKey": "t5",
+      "expression": "smile",
+      "text": "对！我喜欢这个玩具！",
+      "nextNodeId": "ask_book"
+    },
+    "ask_book": {
+      "id": "ask_book",
+      "speaker": "李南",
+      "portraitKey": "t5",
+      "expression": "neutral",
+      "text": "老板，你这里有城里的书吗？",
+      "nextNodeId": "why_book"
+    },
+    "why_book": {
+      "id": "why_book",
+      "speaker": "阿林",
+      "portraitKey": "t5",
+      "expression": "neutral",
+      "text": "为什么突然想看书了？",
+      "nextNodeId": "not_only_cube"
+    },
+    "not_only_cube": {
+      "id": "not_only_cube",
+      "speaker": "李南",
+      "portraitKey": "t5",
+      "expression": "serious",
+      "text": "魔方确实很好玩，但城里人也不是一直在玩魔方吧？",
+      "nextNodeId": "know_city_life"
+    },
+    "know_city_life": {
+      "id": "know_city_life",
+      "speaker": "李南",
+      "portraitKey": "t5",
+      "expression": "smile",
+      "text": "我想多了解一下城里的生活！",
+      "nextNodeId": "wait_days"
+    },
+    "wait_days": {
+      "id": "wait_days",
+      "speaker": "阿林",
+      "portraitKey": "t5",
+      "expression": "neutral",
+      "text": "懂了，但我现在这里没有。你能等几天吗？",
+      "nextNodeId": "promise_wait"
+    },
+    "promise_wait": {
+      "id": "promise_wait",
+      "speaker": "李南",
+      "portraitKey": "t5",
+      "expression": "smile",
+      "text": "好！麻烦你了！",
+      "onEnterActions": [
+        { "type": "SetFlag", "target": "sq5_city_2_done", "amount": 1 },
+        { "type": "SetFlag", "target": "sq5_city_3", "amount": 1 },
+        { "type": "UnlockCommission", "target": "comm_city_book", "amount": 1 }
+      ]
+    }
+  }
+}

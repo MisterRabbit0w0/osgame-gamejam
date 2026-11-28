@@ -16,7 +16,7 @@
 | **剧情弧与常驻/保底规则** | `data/story_rules.json` | 声明各主支线弧（`arcs`）、常驻特殊访客（`recurringVisits`）、任务物品出现/保护指令（`itemDirectives`）与主角心境里程碑 |
 | **顾客信息与日常寒暄** | `data/customers.json` | 角色姓名、身份、立绘 Key、常客问候语，以及普通顾客买卖台词模板 |
 | **结局与支线后日谈** | `data/endings.json` | 破产结局、20 天期满主段落、`sq1`～`sq5` 各支线结局判词 |
-| **打烊手记与里程碑提示** | `data/narrative_texts.json` | 主角 0～3 阶段每晚打烊手记、阿明收藏里程碑提示、默认寒暄与兜底镇报 |
+| **打烊手记与默认寒暄** | `data/narrative_texts.json` | 主角 0～3 阶段每晚打烊手记、默认买卖寒暄与兜底镇报 |
 | **每日《青山镇报》** | `data/papers.json` | 第 1～20 日头条、副标题、正文与解锁的闲聊话题 `topicTags` |
 | **来信与附件** | `data/mails.json` | 每日信件标题、寄件人、正文（支持 `\n` 换行）与随信附赠物品 |
 | **物品名称与描述** | `data/items.json` | 店内商品与留念物的名称、平涂图标路径（`iconPath`）、进售价、物品说明，以及 `storyTradeOnly: true`（仅剧情交付、排除出普通买卖池） |
@@ -60,7 +60,7 @@ entry: start
 - speaker: 周老伯
 - portrait: oldman
 - expression: warm
-- enter: AddFlagCounter sq1_oldman_visits 1, SetFlag sq1_visit_1 1, AdvanceQuest sq1 1
+- enter: AddFlagCounter sq1_oldman_visits 1, SetFlag sq1_visit_1 1
 
 小老板，双数日我照例来转一圈。（老人摸出磨得发亮的黄铜怀表对了对时辰。）家里翻出本旧小人书想换点零钱，顺道也想买盒甜嘴奶糖。
 
@@ -94,8 +94,7 @@ entry: start
 
 位于文件顶部 `---` 之间：
 - `id`（必填）：对话唯一 ID，需与文件名 `<id>.md` 及 `schedule.json` 中的 `dialogueId` 一致。
-- `entry`（选填，默认 `start`）：进入对话时的起始节点 ID。
-- `route`（选填，可写多行）：条件入口路由 `<条件表达式> -> <节点ID>`（如 `route: var:route_key==alt -> alt_entry`），命中第一条时直接从对应节点进入。
+- `entry`（选填，默认 `start`）：进入对话时的起始节点 ID；若需按剧情 Flag 分流起始段落，可在 `start` 节点上配置 `- branch: <条件表达式> -> <节点ID>`。
 
 ### 3.3 节点定义 (`## <节点ID>`)
 
@@ -104,7 +103,7 @@ entry: start
 | 属性键 | 含义 | 说明 |
 | :--- | :--- | :--- |
 | `- speaker:` | 说话人名称 | 填 `阿林` 时姓名牌自动按主角金色高亮；留空或整段正文以全角括号包裹时作为旁白处理 |
-| `- portrait:` | 立绘资源键 | 须以小写字母开头，后接小写字母、数字或下划线，须匹配 `customers.json` 中的基础键（如 `oldman`、`neighbor_li`、`t3`、`reader_chen`、`collector`、`oldman_son`、`town_aunt`、`town_uncle`、`npc_child_001`、`npc_female_001`、`npc_female_002`、`npc_male_001`、`npc_male_002`），或以 `<基础键>_` 开头的形态变体键（如 `neighbor_li_recovered`） |
+| `- portrait:` | 立绘资源键 | 须以小写字母开头，后接小写字母、数字或下划线，须匹配 `customers.json` 中的基础键（如 `oldman`、`oldman_son`、`neighbor_li`、`t3`、`t4`、`t5`、`town_aunt`、`town_uncle`、`npc_child_001`、`npc_female_001`、`npc_female_002`、`npc_male_001`、`npc_male_002`），或以 `<基础键>_` 开头的形态变体键（如 `neighbor_li_recovered`） |
 | `- expression:` | 表情标记 | 默认 `neutral`，仅允许规范标准值：`neutral`、`warm`、`smile`、`tired`、`somber`、`grateful`、`hopeful`、`nervous`、`ashamed`、`excited`、`curious`、`serious`、`surprised`（写错会在 `check` / `md` 校验时报错） |
 | `- enter:` | 进节点动作 | 首次进入该节点时立即执行的动作列表，多个动作以英文逗号 `,` 分隔 |
 | `- branch:` | 条件自动跳转 | 可写多行，格式 `<条件表达式> -> <节点ID>`；无选项节点推进时按顺序匹配第一条，否则走 `- next:` |
@@ -130,18 +129,11 @@ entry: start
 - **直接结束接待的选项**：`- [选项显示文本]`（省略 `-> 目标节点ID`）
 - **选项文本提示**：无需在选项文字末尾手写 `（花 ¥14）`——UI 会自动根据 `AdjustCash` 金额与 `StartCommission` 工费在选项右侧生成 `+¥19` / `-¥14` 金额标签，并在缺钱、缺原料或委托不可发起时自动置灰且标注原因（如 `需现金 ¥14`、`无现货`）。
 
-每个选项下方缩进两个空格可配置前置条件与执行动作：
+每个选项下方缩进两个空格可配置前置条件与执行动作（按剧情 Flag 分流请使用节点级的 `- branch: <条件表达式> -> <节点ID>`）：
 
 | 缩进属性键 | 示例 | 作用 |
 | :--- | :--- | :--- |
-| `requireFlags` | `requireFlags: sq2_met, collector_sales_count>=3` | 必须满足全部 Flag 才显示该选项（支持 `>=`、`<=`、`==`、`!=`、`>`、`<`、`!`） |
-| `forbidFlags` | `forbidFlags: sq2_got_radio` | 任一 Flag 已激活时隐藏该选项 |
-| `requireVars` | `requireVars: route_key=alt` | 要求继承/全局剧情变量等于指定值才显示 |
-| `requireEvents` | `requireEvents: sq3_simin_first` | 要求前置排程事件已完成才显示 |
-| `forbidEvents` | `forbidEvents: sq3_simin_score` | 任一事件已完成时隐藏 |
-| `requireUnlocked` | `requireUnlocked: secret_clue` | 要求指定解锁键已解锁才显示 |
 | `requireItem` | `requireItem: working_radio` | 要求库存持有该物品；不足时选项显示但置灰不可点 |
-| `requireCategory` | `requireCategory: Collectible` | 要求库存中有对应类别的可售现货（`Daily` / `Food` / `Appliance` / `Collectible` / `Material` / `Memorial` / `Misc`） |
 | `requireMinCash` | `requireMinCash: 14` | 最低现金门槛（若 `do:` 中含负向 `AdjustCash`，系统也会自动校验不低于支出额） |
 | `do` | `do: TakePlayerItem milk_candy 1, AdjustCash +19` | 选中该项后按顺序执行的动作列表，逗号分隔 |
 
@@ -151,18 +143,13 @@ entry: start
 | :--- | :--- | :--- | :--- |
 | `SetFlag` | `SetFlag <Flag名> [数值=1]` | `SetFlag sq2_got_radio 1` | 设置剧情标记或赋值 |
 | `ClearFlag` | `ClearFlag <Flag名>` | `ClearFlag temp_flag` | 清除指定剧情标记 |
-| `AddFlagCounter` | `AddFlagCounter <Flag名> <增量>` | `AddFlagCounter sq5_chats 1` | 累加计数型 Flag（可用于结局统计或 `>=N` 判断） |
+| `AddFlagCounter` | `AddFlagCounter <Flag名> <增量>` | `AddFlagCounter sq4_toy_sales 1` | 累加计数型 Flag（可用于结局统计或 `>=N` 判断） |
 | `GivePlayerItem` | `GivePlayerItem <物品ID> [数量=1]` | `GivePlayerItem comic_book 1` | 向玩家货架添加物品并弹出提示 |
 | `TakePlayerItem` | `TakePlayerItem <物品ID> [数量=1]` | `TakePlayerItem working_radio 1` | 从玩家货架扣除物品（自动开启库存校验） |
 | `GiveMemorial` | `GiveMemorial <留念物ID>` | `GiveMemorial memorial_teacup` | 将 `isMemorial: true` 的留念物陈列到店墙与结局栏 |
 | `AdjustCash` | `AdjustCash <正负整数>` | `AdjustCash -14` / `AdjustCash +95` | 增减玩家现金并记入当日账本其他往来 |
 | `UnlockCommission` | `UnlockCommission <配方ID>` | `UnlockCommission comm_fix_radio` | 解锁 `unlockedByDefault: false` 的委托配方 |
 | `StartCommission` | `StartCommission <配方ID>` | `StartCommission comm_snack_order` | 在对话中直接发起委托（自动校验并扣除工费与原料，到期后交付成品） |
-| `UnlockStory` | `UnlockStory <事件或信件ID>` | `UnlockStory secret_clue` | 解锁带 `requiresUnlock: true` 的剧情事件、信件、委托或自定义解锁键 |
-| `SetStoryVar` | `SetStoryVar <键> <值>` | `SetStoryVar route_key alt` | 写入可跨天继承的字符串分支状态（支持 `var:键==值` 判断与 `{var:键}` 模板插值） |
-| `ClearStoryVar` | `ClearStoryVar <键>` | `ClearStoryVar temp_route` | 清除指定剧情变量 |
-| `CompleteEvent` | `CompleteEvent <事件ID>` | `CompleteEvent sq3_simin_first` | 直接标记指定排程事件已完成 |
-| `AdvanceQuest` | `AdvanceQuest <支线ID> <阶段号>` | `AdvanceQuest sq2 2` | 更新支线进度阶段记录 |
 | `SetSonPerspective` | `SetSonPerspective <0~3>` | `SetSonPerspective 2` | 提升主角心境阶段（只升不降，影响每晚打烊手记） |
 | `RecordNeighborHelp` | `RecordNeighborHelp [次数=1]` | `RecordNeighborHelp 2` | 增加邻里帮衬计数（累积后自动推动主角心境成长） |
 
@@ -179,7 +166,7 @@ entry: start
   - `{memorial_count}`：店墙留念物数量
   - `{neighbor_help_count}`：累计邻里帮衬次数
   - `{son_perspective}`：主角当前心境阶段（`0`～`3`）
-  - `{<任意Flag名>}`：读取任意计数 Flag 的当前整数值（如 `{collector_sales_count}`、`{sq5_chats}`）
+  - `{<任意Flag名>}`：读取任意计数 Flag 的当前整数值（如 `{sq1_oldman_visits}`、`{sq4_toy_sales}`）
 - **`data/customers.json`** 中的 `buyGreetingTemplates` / `sellGreetingTemplates` 支持：
   - `{item}`：本次求购或出售的物品名称
   - `{price}`：本次固定售价或收购价数字

@@ -238,8 +238,8 @@ public sealed class StoryProcessorTests
             new ScheduledStoryVisitDef
             {
                 Id = "slot_last",
-                CustomerId = "customer_reader_chen",
-                DialogueId = "sq5_chen_paper_chat",
+                CustomerId = "customer_linan",
+                DialogueId = "sq5_linan_day1",
                 Priority = 80,
                 Time = new StoryTimeTriggerDef { MinDay = 5, MaxDay = 5, CustomerSlot = -1 }
             }
@@ -737,7 +737,7 @@ public sealed class StoryProcessorTests
     }
 
     [Fact]
-    public void Full20DayPlaythrough_KeepsPressMailAndSq5DisabledCleanly()
+    public void Full20DayPlaythrough_KeepsPressAndMailDisabledWhileSq5TriggersCleanly()
     {
         var session = CreateSession(2026);
         int guard = 0;
@@ -759,7 +759,6 @@ public sealed class StoryProcessorTests
             else if (session.State.Phase == GamePhase.CustomerServe)
             {
                 var visit = session.State.CurrentVisit!;
-                Assert.NotEqual("sq5", visit.StoryArcId);
                 Assert.NotEqual("customer_reader_chen", visit.CustomerId);
                 if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
                 {
@@ -814,7 +813,7 @@ public sealed class StoryProcessorTests
         }
 
         Assert.Equal(GamePhase.GoodEnding, session.State.Phase);
-        Assert.Equal(0, session.State.Story.GetFlag("sq5_chats"));
+        Assert.True(session.State.Story.HasFlag("sq5_city_1"));
         Assert.Empty(session.State.Story.DeliveredMailDays);
     }
 
@@ -822,11 +821,20 @@ public sealed class StoryProcessorTests
     public void TopicExpiryUrgency_PreventsLastChanceTopicEventFromBeingSqueezedOutOnDay12()
     {
         var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        repo.Dialogues["test_colortv_dlg"] = new DialogueGraphDef
+        {
+            Id = "test_colortv_dlg",
+            EntryNodeId = "start",
+            Nodes = new Dictionary<string, DialogueNodeDef>(StringComparer.Ordinal)
+            {
+                ["start"] = new() { Id = "start", Speaker = "张叔", PortraitKey = "town_uncle", Text = "百货大楼运来彩电了。" }
+            }
+        };
         repo.ScheduledVisits.Add(new ScheduledStoryVisitDef
         {
             Id = "test_colortv_last_chance",
-            CustomerId = "customer_reader_chen",
-            DialogueId = "sq5_chen_colortv",
+            CustomerId = "town_uncle_zhang",
+            DialogueId = "test_colortv_dlg",
             Priority = 77,
             Time = new StoryTimeTriggerDef { MinDay = 12, MaxDay = 20 },
             Lock = new StoryPrerequisiteLockDef { RequiredTodayTopics = new() { "color_tv" } }
@@ -1450,32 +1458,72 @@ public sealed class StoryProcessorTests
     public void MidDayTopicUnlock_SchedulesEligibleVisitOnNextSlotWithoutMutatingCurrentVisit()
     {
         var paperRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        paperRepo.Dialogues["test_topic_chat_1"] = new DialogueGraphDef
+        {
+            Id = "test_topic_chat_1",
+            EntryNodeId = "start",
+            Nodes = new Dictionary<string, DialogueNodeDef>(StringComparer.Ordinal)
+            {
+                ["start"] = new()
+                {
+                    Id = "start",
+                    Speaker = "张叔",
+                    PortraitKey = "town_uncle",
+                    Text = "听说班车加开了。",
+                    OnEnterActions = new()
+                    {
+                        new DialogueActionDef { Type = DialogueActionType.AddFlagCounter, Target = "test_topic_chats", Amount = 1 },
+                        new DialogueActionDef { Type = DialogueActionType.SetFlag, Target = "test_topic_chat_1_done", Amount = 1 }
+                    }
+                }
+            }
+        };
+        paperRepo.Dialogues["test_topic_chat_4"] = new DialogueGraphDef
+        {
+            Id = "test_topic_chat_4",
+            EntryNodeId = "start",
+            Nodes = new Dictionary<string, DialogueNodeDef>(StringComparer.Ordinal)
+            {
+                ["start"] = new()
+                {
+                    Id = "start",
+                    Speaker = "张叔",
+                    PortraitKey = "town_uncle",
+                    Text = "县城来彩电了。",
+                    OnEnterActions = new()
+                    {
+                        new DialogueActionDef { Type = DialogueActionType.AddFlagCounter, Target = "test_topic_chats", Amount = 1 },
+                        new DialogueActionDef { Type = DialogueActionType.SetFlag, Target = "test_topic_chat_4_done", Amount = 1 }
+                    }
+                }
+            }
+        };
         paperRepo.ScheduledVisits.AddRange(new[]
         {
             new ScheduledStoryVisitDef
             {
                 Id = "test_day1_topic_visit",
-                CustomerId = "customer_reader_chen",
-                DialogueId = "sq5_chen_paper_chat",
+                CustomerId = "town_uncle_zhang",
+                DialogueId = "test_topic_chat_1",
                 Priority = 84,
                 Time = new StoryTimeTriggerDef { MinDay = 1, MaxDay = 20 },
                 Lock = new StoryPrerequisiteLockDef
                 {
                     RequiredTodayTopics = new() { "city_bus" },
-                    ForbiddenFlags = new() { "sq5_chat_1" }
+                    ForbiddenFlags = new() { "test_topic_chat_1_done" }
                 }
             },
             new ScheduledStoryVisitDef
             {
                 Id = "test_day12_colortv_visit",
-                CustomerId = "customer_reader_chen",
-                DialogueId = "sq5_chen_colortv",
+                CustomerId = "town_uncle_zhang",
+                DialogueId = "test_topic_chat_4",
                 Priority = 77,
                 Time = new StoryTimeTriggerDef { MinDay = 12, MaxDay = 20 },
                 Lock = new StoryPrerequisiteLockDef
                 {
                     RequiredTodayTopics = new() { "color_tv" },
-                    ForbiddenFlags = new() { "sq5_chat_4" }
+                    ForbiddenFlags = new() { "test_topic_chat_4_done" }
                 }
             }
         });
@@ -1506,8 +1554,8 @@ public sealed class StoryProcessorTests
         FinishDayPassively(session);
         Assert.Equal(GamePhase.ClosingSettlement, session.State.Phase);
         Assert.Equal(5, session.State.TodayLedger.CustomersServed);
-        Assert.True(session.State.Story.HasFlag("sq5_chat_1"));
-        Assert.Equal(1, session.State.Story.GetFlag("sq5_chats"));
+        Assert.True(session.State.Story.HasFlag("test_topic_chat_1_done"));
+        Assert.Equal(1, session.State.Story.GetFlag("test_topic_chats"));
 
         // 2. Unlocking topic on the VERY LAST customer cannot mutate current visit or grow DayQuota.
         var lateSession = new GameSession(paperRepo);
@@ -1525,7 +1573,7 @@ public sealed class StoryProcessorTests
         Assert.Same(lastVisitBefore, lateSession.State.CurrentVisit);
         StepPassivelyOnce(lateSession);
         Assert.Equal(GamePhase.ClosingSettlement, lateSession.State.Phase);
-        Assert.False(lateSession.State.Story.HasFlag("sq5_chat_1"));
+        Assert.False(lateSession.State.Story.HasFlag("test_topic_chat_1_done"));
 
         // 3. Day 12: mid-day last-chance 'color_tv' topic still preserves ordinary trade slots.
         var day12Session = new GameSession(paperRepo);
@@ -2754,5 +2802,274 @@ public sealed class StoryProcessorTests
 
         Assert.True(failedSeeds.Count == 0,
             $"{failedSeeds.Count}/500 seeds failed to reach 5/5 wooden_toy sales: {string.Join(", ", failedSeeds.Take(15))}");
+    }
+
+    [Fact]
+    public void Sq5LiNan_FiveStages_CommissionsCashAndCompletion_WorkEndToEnd()
+    {
+        var session = CreateSession(1995);
+        session.State.Cash = 800;
+
+        var cubeRecipe = session.Data.GetCommission("comm_city_cube")!;
+        var bookRecipe = session.Data.GetCommission("comm_city_book")!;
+        Assert.False(session.Commissions.IsUnlocked(session.State, cubeRecipe, session.Data));
+        Assert.False(session.Commissions.IsUnlocked(session.State, bookRecipe, session.Data));
+
+        var stageDays = new Dictionary<string, int>(StringComparer.Ordinal);
+        bool verifiedCubeSaleDelta = false;
+        bool verifiedBookGiftZeroDelta = false;
+        int helpBeforeStage2 = 0;
+        int helpBeforeStage4 = 0;
+
+        for (int day = 1; day <= 20; day++)
+        {
+            Assert.Equal(day, session.State.Day);
+            if (session.Commissions.CanStartCommission(session.State, session.Data, "comm_city_cube").Success &&
+                session.Economy.GetItemCount(session.State, "rubiks_cube") == 0 &&
+                !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_city_cube"))
+            {
+                int cashBeforeComm = session.State.Cash;
+                Assert.True(session.StartCommission("comm_city_cube").Success);
+                Assert.Equal(cashBeforeComm - 10, session.State.Cash);
+            }
+            if (session.Commissions.CanStartCommission(session.State, session.Data, "comm_city_book").Success &&
+                session.Economy.GetItemCount(session.State, "encyclopedia") == 0 &&
+                !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_city_book"))
+            {
+                int cashBeforeComm = session.State.Cash;
+                Assert.True(session.StartCommission("comm_city_book").Success);
+                Assert.Equal(cashBeforeComm - 14, session.State.Cash);
+            }
+
+            session.OpenShopForToday();
+
+            string? lastVisitId = null;
+            while (session.State.Phase == GamePhase.CustomerServe)
+            {
+                var visit = session.State.CurrentVisit!;
+                var evtId = visit.ScheduledEventId ?? string.Empty;
+                if (lastVisitId != visit.VisitId)
+                {
+                    lastVisitId = visit.VisitId;
+                    if (evtId.StartsWith("sq5_linan_stage_", StringComparison.Ordinal))
+                    {
+                        Assert.False(stageDays.ContainsKey(evtId), $"Stage '{evtId}' triggered twice.");
+                        stageDays[evtId] = day;
+                        Assert.Equal("customer_linan", visit.CustomerId);
+                    }
+                }
+
+                if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
+                {
+                    var dlg = session.ActiveDialogue;
+                    if (dlg.Choices.Count > 0)
+                    {
+                        if (evtId == "sq5_linan_stage_2" && dlg.Choices.Any(c => c.Definition.RequireItemId == "rubiks_cube"))
+                        {
+                            Assert.Equal(1, session.Economy.GetItemCount(session.State, "rubiks_cube"));
+                            Assert.True(dlg.Choices[0].IsAvailable);
+                            int cashBefore = session.State.Cash;
+                            helpBeforeStage2 = session.State.Story.NeighborHelpCount;
+                            session.SelectDialogueChoice(0);
+                            Assert.Equal(cashBefore + 12, session.State.Cash);
+                            Assert.Equal(0, session.Economy.GetItemCount(session.State, "rubiks_cube"));
+                            Assert.Equal(helpBeforeStage2 + 1, session.State.Story.NeighborHelpCount);
+                            verifiedCubeSaleDelta = true;
+                        }
+                        else if (evtId == "sq5_linan_stage_4" && dlg.Choices.Any(c => c.Definition.RequireItemId == "encyclopedia"))
+                        {
+                            Assert.Equal(1, session.Economy.GetItemCount(session.State, "encyclopedia"));
+                            Assert.True(dlg.Choices[0].IsAvailable);
+                            int cashBefore = session.State.Cash;
+                            helpBeforeStage4 = session.State.Story.NeighborHelpCount;
+                            session.SelectDialogueChoice(0);
+                            Assert.Equal(cashBefore, session.State.Cash);
+                            Assert.Equal(0, session.Economy.GetItemCount(session.State, "encyclopedia"));
+                            Assert.Equal(helpBeforeStage4 + 1, session.State.Story.NeighborHelpCount);
+                            verifiedBookGiftZeroDelta = true;
+                        }
+                        else
+                        {
+                            var first = dlg.Choices.First(c => c.IsAvailable);
+                            session.SelectDialogueChoice(first.Index);
+                        }
+                    }
+                    else
+                    {
+                        session.AdvanceDialogue();
+                    }
+                }
+                else
+                {
+                    session.DeclineCurrentTrade();
+                }
+            }
+
+            if (session.State.Phase == GamePhase.ClosingSettlement)
+            {
+                session.ProceedFromSettlement();
+            }
+        }
+
+        for (int s = 1; s <= 5; s++)
+        {
+            Assert.True(stageDays.ContainsKey($"sq5_linan_stage_{s}"), $"Expected sq5_linan_stage_{s} to trigger.");
+        }
+        for (int s = 2; s <= 5; s++)
+        {
+            Assert.True(stageDays[$"sq5_linan_stage_{s}"] - stageDays[$"sq5_linan_stage_{s - 1}"] >= 2);
+        }
+
+        Assert.True(verifiedCubeSaleDelta);
+        Assert.True(verifiedBookGiftZeroDelta);
+        Assert.True(session.State.Story.HasFlag("sq5_city_1"));
+        Assert.True(session.State.Story.HasFlag("sq5_city_1_done"));
+        Assert.True(session.State.Story.HasFlag("sq5_city_2"));
+        Assert.True(session.State.Story.HasFlag("sq5_city_2_done"));
+        Assert.True(session.State.Story.HasFlag("sq5_city_3"));
+        Assert.True(session.State.Story.HasFlag("sq5_city_3_done"));
+        Assert.True(session.State.Story.HasFlag("sq5_city_4"));
+        Assert.True(session.State.Story.HasFlag("sq5_city_4_done"));
+        Assert.True(session.State.Story.HasFlag("sq5_completed"));
+        Assert.False(session.State.Story.HasFlag("sq5_ended"));
+
+        // Both quest commissions permanently lock once their target stages are completed.
+        Assert.False(session.Commissions.IsUnlocked(session.State, cubeRecipe, session.Data));
+        Assert.False(session.Commissions.IsUnlocked(session.State, bookRecipe, session.Data));
+
+        var ending = session.BuildEndingPresentation();
+        Assert.Equal(5, ending.Notes.Count);
+        Assert.Contains("考去城里读大学", ending.Notes[4]);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void Sq5LiNan_EarlyTerminationOnNoChoice_LocksRemainingStagesAndCommissions(int declineStage)
+    {
+        var session = CreateSession(1995);
+        session.State.Cash = 800;
+        var triggeredSq5Stages = new List<string>();
+
+        for (int day = 1; day <= 20; day++)
+        {
+            if (declineStage == 4 &&
+                session.Commissions.CanStartCommission(session.State, session.Data, "comm_city_cube").Success &&
+                session.Economy.GetItemCount(session.State, "rubiks_cube") == 0 &&
+                !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_city_cube"))
+            {
+                Assert.True(session.StartCommission("comm_city_cube").Success);
+            }
+
+            session.OpenShopForToday();
+
+            string? lastVisitId = null;
+            while (session.State.Phase == GamePhase.CustomerServe)
+            {
+                var visit = session.State.CurrentVisit!;
+                var evtId = visit.ScheduledEventId ?? string.Empty;
+                if (lastVisitId != visit.VisitId)
+                {
+                    lastVisitId = visit.VisitId;
+                    if (evtId.StartsWith("sq5_linan_stage_", StringComparison.Ordinal))
+                    {
+                        triggeredSq5Stages.Add(evtId);
+                    }
+                }
+
+                if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
+                {
+                    var dlg = session.ActiveDialogue;
+                    if (dlg.Choices.Count > 0)
+                    {
+                        if ((declineStage == 2 && evtId == "sq5_linan_stage_2") ||
+                            (declineStage == 4 && evtId == "sq5_linan_stage_4"))
+                        {
+                            // Without the required item, choice 0 is unavailable and fallback 'no' choice is last.
+                            Assert.False(dlg.Choices[0].IsAvailable);
+                            session.SelectDialogueChoice(dlg.Choices.Last(c => c.IsAvailable).Index);
+                        }
+                        else
+                        {
+                            session.SelectDialogueChoice(dlg.Choices.First(c => c.IsAvailable).Index);
+                        }
+                    }
+                    else
+                    {
+                        session.AdvanceDialogue();
+                    }
+                }
+                else
+                {
+                    session.DeclineCurrentTrade();
+                }
+            }
+
+            if (session.State.Phase == GamePhase.ClosingSettlement)
+            {
+                session.ProceedFromSettlement();
+            }
+        }
+
+        Assert.True(session.State.Story.HasFlag("sq5_ended"));
+        Assert.False(session.State.Story.HasFlag("sq5_completed"));
+        Assert.False(session.Commissions.IsUnlocked(session.State, session.Data.GetCommission("comm_city_cube")!, session.Data));
+        Assert.False(session.Commissions.IsUnlocked(session.State, session.Data.GetCommission("comm_city_book")!, session.Data));
+
+        var ending = session.BuildEndingPresentation();
+        Assert.Equal(5, ending.Notes.Count);
+        if (declineStage == 2)
+        {
+            Assert.Equal(new[] { "sq5_linan_stage_1", "sq5_linan_stage_2" }, triggeredSq5Stages);
+            Assert.False(session.State.Story.HasFlag("sq5_city_2"));
+            Assert.Contains("体谅地道别", ending.Notes[4]);
+        }
+        else
+        {
+            Assert.Equal(new[] { "sq5_linan_stage_1", "sq5_linan_stage_2", "sq5_linan_stage_3", "sq5_linan_stage_4" }, triggeredSq5Stages);
+            Assert.True(session.State.Story.HasFlag("sq5_city_2"));
+            Assert.False(session.State.Story.HasFlag("sq5_city_4"));
+            Assert.Contains("彩色魔方", ending.Notes[4]);
+        }
+    }
+
+    [Fact]
+    public void Sq5LiNan_ItemDirectives_ProtectAndSupplyQuestItemsDuringActiveStagesOnly()
+    {
+        var session = CreateSession(1995);
+        session.State.Day = 5;
+
+        // Before sq5_city_1: protection is active, supply boost is inactive.
+        var initialDirs = session.Story.GetActiveItemDirectives(session.State, session.Data);
+        Assert.Contains(initialDirs, d => d.Id == "sq5_protect_rubiks_cube" && d.ProtectFromOrdinaryBuyers);
+        Assert.Contains(initialDirs, d => d.Id == "sq5_protect_encyclopedia" && d.ProtectFromOrdinaryBuyers);
+        Assert.DoesNotContain(initialDirs, d => d.Id == "sq5_rubiks_cube_supply");
+        Assert.DoesNotContain(initialDirs, d => d.Id == "sq5_encyclopedia_supply");
+
+        // During sq5_city_1 without cube or active commission: supply boost + pity is active.
+        session.State.Story.SetFlag("sq5_city_1", 1, 3);
+        var stage1Dirs = session.Story.GetActiveItemDirectives(session.State, session.Data);
+        Assert.Contains(stage1Dirs, d => d.Id == "sq5_rubiks_cube_supply");
+
+        // Once cube is in inventory, supply directive deactivates while protection remains active.
+        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, session.Data, "rubiks_cube", out _).Success);
+        var withCubeDirs = session.Story.GetActiveItemDirectives(session.State, session.Data);
+        Assert.DoesNotContain(withCubeDirs, d => d.Id == "sq5_rubiks_cube_supply");
+        Assert.Contains(withCubeDirs, d => d.Id == "sq5_protect_rubiks_cube");
+
+        // Once sq5_city_2 and sq5_city_3 are set, cube protection ends and encyclopedia supply activates.
+        session.State.Story.SetFlag("sq5_city_2", 1, 5);
+        session.State.Story.SetFlag("sq5_city_3", 1, 7);
+        session.State.Day = 9;
+        var stage3Dirs = session.Story.GetActiveItemDirectives(session.State, session.Data);
+        Assert.DoesNotContain(stage3Dirs, d => d.Id == "sq5_protect_rubiks_cube");
+        Assert.Contains(stage3Dirs, d => d.Id == "sq5_encyclopedia_supply");
+        Assert.Contains(stage3Dirs, d => d.Id == "sq5_protect_encyclopedia");
+
+        // Ending or completing SQ5 releases encyclopedia protection too.
+        session.State.Story.SetFlag("sq5_city_4", 1, 9);
+        var stage4DoneDirs = session.Story.GetActiveItemDirectives(session.State, session.Data);
+        Assert.DoesNotContain(stage4DoneDirs, d => d.Id == "sq5_encyclopedia_supply");
+        Assert.DoesNotContain(stage4DoneDirs, d => d.Id == "sq5_protect_encyclopedia");
     }
 }

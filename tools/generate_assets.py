@@ -24,6 +24,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -165,7 +166,7 @@ def build_asset_specs() -> List[AssetSpec]:
             )
         )
 
-    # Items (17) matching data/items.json id
+    # Items (19) matching data/items.json id
     items = [
         (
             "enamel_mug",
@@ -234,6 +235,14 @@ def build_asset_specs() -> List[AssetSpec]:
         (
             "wooden_toy",
             "A charming nostalgic 1990s Chinese hand-carved wooden toy (a small painted warm-oak wooden bird/horse figurine with smooth rounded edges and simple red-and-blue folk accents).",
+        ),
+        (
+            "rubiks_cube",
+            "A classic nostalgic 1990s colorful 3x3 plastic Rubik's cube puzzle toy shown at a neat isometric three-quarter angle, bright flat retro red, blue, yellow, green, orange, and white square tiles separated by clean dark plastic grooves (no text, no logo, no letters).",
+        ),
+        (
+            "encyclopedia",
+            "A thick nostalgic 1990s hardcover illustrated encyclopedia volume closed and angled slightly to show its sturdy navy-and-burgundy cloth spine with gold decorative bands, thick cream page block, and a purely pictorial vintage globe and stars emblem on the front cover (strictly NO text, NO title banner, NO Chinese characters, NO letters, NO numbers).",
         ),
     ]
     for name, desc in items:
@@ -308,10 +317,226 @@ def call_gemini_image(
     raise RuntimeError(f"No image data returned by {model}: {json.dumps(raw)[:300]}")
 
 
-def save_as_png(image_bytes: bytes, dest: Path, target_size: Tuple[int, int]) -> Tuple[int, int]:
+def remove_solid_background_rgba(img: "Image.Image", tol_flood: float = 40.0, tol_edge: float = 105.0) -> "Image.Image":
+    """Flood-fill remove exterior uniform cream background and unmix anti-aliased outline edges."""
+    rgba = img.convert("RGBA")
+    w, h = rgba.size
+    px = rgba.load()
+
+    # If corners are already transparent, preserve existing alpha
+    if px[0, 0][3] == 0 and px[w - 1, 0][3] == 0 and px[0, h - 1][3] == 0 and px[w - 1, h - 1][3] == 0:
+        return rgba
+
+    patch = min(8, w // 8, h // 8)
+    samples_r, samples_g, samples_b = [], [], []
+    for cx0, cy0 in ((0, 0), (w - patch, 0), (0, h - patch), (w - patch, h - patch)):
+        for y in range(cy0, cy0 + patch):
+            for x in range(cx0, cx0 + patch):
+                r, g, b, _ = px[x, y]
+                samples_r.append(r)
+                samples_g.append(g)
+                samples_b.append(b)
+    samples_r.sort()
+    samples_g.sort()
+    samples_b.sort()
+    mid = len(samples_r) // 2
+    bg_r, bg_g, bg_b = float(samples_r[mid]), float(samples_g[mid]), float(samples_b[mid])
+
+    def color_dist(x: int, y: int) -> float:
+        r, g, b, _ = px[x, y]
+        dr, dg, db = r - bg_r, g - bg_g, b - bg_b
+        return (dr * dr + dg * dg + db * db) ** 0.5
+
+    def is_bg_like(x: int, y: int) -> bool:
+        if color_dist(x, y) <= tol_flood:
+            return True
+        r, g, b, _ = px[x, y]
+        # Catch JPEG/diffusion bright ringing overshoot outside dark outlines
+        return (r + g + b) >= (bg_r + bg_g + bg_b - 42.0) and (max(r, g, b) - min(r, g, b)) <= 45
+
+    exterior = bytearray(w * h)
+    q: deque[Tuple[int, int]] = deque()
+
+    def try_seed(x: int, y: int) -> None:
+        idx = y * w + x
+        if not exterior[idx] and is_bg_like(x, y):
+            exterior[idx] = 1
+            q.append((x, y))
+
+    for x in range(w):
+        try_seed(x, 0)
+        try_seed(x, h - 1)
+    for y in range(h):
+        try_seed(0, y)
+        try_seed(w - 1, y)
+
+    while q:
+        cx, cy = q.popleft()
+        for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
+            if 0 <= nx < w and 0 <= ny < h:
+                nidx = ny * w + nx
+                if not exterior[nidx] and is_bg_like(nx, ny):
+                    exterior[nidx] = 1
+                    q.append((nx, ny))
+
+    # Decontaminate 2px boundary band adjacent to exterior flood region
+    edge_candidates: List[Tuple[int, int]] = []
+    for y in range(h):
+        row_off = y * w
+        for x in range(w):
+            if exterior[row_off + x]:
+                continue
+            near_ext = False
+            for dy in range(-2, 3):
+                ny = y + dy
+                if 0 <= ny < h:
+                    nrow = ny * w
+                    for dx in range(-2, 3):
+                        nx = x + dx
+                        if 0 <= nx < w and exterior[nrow + nx]:
+                            near_ext = True
+                            break
+                if near_ext:
+                    break
+            if near_ext:
+                edge_candidates.append((x, y))
+
+    for y in range(h):
+        row_off = y * w
+        for x in range(w):
+            if exterior[row_off + x]:
+                px[x, y] = (0, 0, 0, 0)
+
+    span = max(1.0, tol_edge - tol_flood)
+    for x, y in edge_candidates:
+        d = color_dist(x, y)
+        if d < tol_edge:
+            alpha_f = max(0.0, min(1.0, (d - tol_flood) / span))
+            a_byte = int(round(alpha_f * 255.0))
+            if a_byte <= 3:
+                px[x, y] = (0, 0, 0, 0)
+            else:
+                r, g, b, _ = px[x, y]
+                inv = 1.0 - alpha_f
+                denom = max(alpha_f, 0.08)
+                ur = int(round(max(0.0, min(float(r), (r - inv * bg_r) / denom))))
+                ug = int(round(max(0.0, min(float(g), (g - inv * bg_g) / denom))))
+                ub = int(round(max(0.0, min(float(b), (b - inv * bg_b) / denom))))
+                px[x, y] = (ur, ug, ub, a_byte)
+
+    return rgba
+
+
+def defringe_dark_outline_rgba(img: "Image.Image") -> "Image.Image":
+    """Remove any residual light cream fringe pixels along the 1px outer silhouette border."""
+    rgba = img.convert("RGBA")
+    w, h = rgba.size
+    px = rgba.load()
+    updates: List[Tuple[int, int, Tuple[int, int, int, int]]] = []
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            touches_zero = False
+            dark_neighbors: List[Tuple[int, int, int]] = []
+            for dy in (-1, 0, 1):
+                ny = y + dy
+                if 0 <= ny < h:
+                    for dx in (-1, 0, 1):
+                        if dx == 0 and dy == 0:
+                            continue
+                        nx = x + dx
+                        if 0 <= nx < w:
+                            nr, ng, nb, na = px[nx, ny]
+                            if na == 0:
+                                touches_zero = True
+                            elif na >= 180 and (nr + ng + nb) < 360:
+                                dark_neighbors.append((nr, ng, nb))
+            if touches_zero and (r + g + b) > 360:
+                if not dark_neighbors:
+                    updates.append((x, y, (0, 0, 0, 0)))
+                else:
+                    mr = sum(c[0] for c in dark_neighbors) // len(dark_neighbors)
+                    mg = sum(c[1] for c in dark_neighbors) // len(dark_neighbors)
+                    mb = sum(c[2] for c in dark_neighbors) // len(dark_neighbors)
+                    # Estimate true outline coverage against cream (~251,242,225)
+                    bg_sum = 718.0
+                    fg_sum = float(mr + mg + mb)
+                    cur_sum = float(r + g + b)
+                    cov = max(0.0, min(1.0, (bg_sum - cur_sum) / max(1.0, bg_sum - fg_sum)))
+                    new_a = int(round((a / 255.0) * cov * 255.0))
+                    if new_a <= 8:
+                        updates.append((x, y, (0, 0, 0, 0)))
+                    else:
+                        updates.append((x, y, (mr, mg, mb, new_a)))
+    for x, y, val in updates:
+        px[x, y] = val
+    return rgba
+
+
+def resize_rgba_premultiplied(img: "Image.Image", target_size: Tuple[int, int]) -> "Image.Image":
+    """Downsample RGBA image using premultiplied alpha to avoid color fringes."""
+    rgba = img.convert("RGBA")
+    if rgba.size == target_size:
+        return rgba
+    r, g, b, a = rgba.split()
+    a_lut_cache = [i / 255.0 for i in range(256)]
+    r_bytes, g_bytes, b_bytes, a_bytes = r.tobytes(), g.tobytes(), b.tobytes(), a.tobytes()
+    pr = bytes(int(round(rv * a_lut_cache[av])) for rv, av in zip(r_bytes, a_bytes))
+    pg = bytes(int(round(gv * a_lut_cache[av])) for gv, av in zip(g_bytes, a_bytes))
+    pb = bytes(int(round(bv * a_lut_cache[av])) for bv, av in zip(b_bytes, a_bytes))
+
+    premult = Image.merge(
+        "RGBA",
+        (
+            Image.frombytes("L", rgba.size, pr),
+            Image.frombytes("L", rgba.size, pg),
+            Image.frombytes("L", rgba.size, pb),
+            a,
+        ),
+    ).resize(target_size, Image.Resampling.LANCZOS)
+
+    sr, sg, sb, sa = premult.split()
+    sr_b, sg_b, sb_b, sa_b = sr.tobytes(), sg.tobytes(), sb.tobytes(), sa.tobytes()
+    out_r = bytearray(len(sa_b))
+    out_g = bytearray(len(sa_b))
+    out_b = bytearray(len(sa_b))
+    out_a = bytearray(len(sa_b))
+    for i, av in enumerate(sa_b):
+        if av <= 3:
+            continue
+        scale = 255.0 / av
+        out_r[i] = min(255, int(round(sr_b[i] * scale)))
+        out_g[i] = min(255, int(round(sg_b[i] * scale)))
+        out_b[i] = min(255, int(round(sb_b[i] * scale)))
+        out_a[i] = av
+
+    return Image.merge(
+        "RGBA",
+        (
+            Image.frombytes("L", target_size, bytes(out_r)),
+            Image.frombytes("L", target_size, bytes(out_g)),
+            Image.frombytes("L", target_size, bytes(out_b)),
+            Image.frombytes("L", target_size, bytes(out_a)),
+        ),
+    )
+
+
+def save_as_png(
+    image_bytes: bytes,
+    dest: Path,
+    target_size: Tuple[int, int],
+    transparent_bg: bool = False,
+) -> Tuple[int, int]:
     dest.parent.mkdir(parents=True, exist_ok=True)
     if Image is not None:
         with Image.open(io.BytesIO(image_bytes)) as img:
+            if transparent_bg:
+                cutout = remove_solid_background_rgba(img)
+                out = defringe_dark_outline_rgba(resize_rgba_premultiplied(cutout, target_size))
+                out.save(dest, format="PNG", optimize=True)
+                return out.size
             if img.mode not in ("RGB", "RGBA"):
                 img = img.convert("RGB")
             if img.size != target_size:
@@ -364,7 +589,12 @@ def generate_one(
                     spec.prompt,
                     spec.aspect_ratio,
                 )
-                w, h = save_as_png(img_bytes, dest, spec.target_size)
+                w, h = save_as_png(
+                    img_bytes,
+                    dest,
+                    spec.target_size,
+                    transparent_bg=(spec.category == "items"),
+                )
                 # Verify PNG magic bytes
                 header = dest.read_bytes()[:8]
                 if header != b"\x89PNG\r\n\x1a\n":

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bs70hckn54efn"
-path="res://.godot/imported/reader_chen.png-96b79861615d12a043754e4f660a1d60.ctex"
+uid="uid://cbotjm04yo051"
+path="res://.godot/imported/rubiks_cube.png-522adc0c6e6432bf09bd9b836b01319a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/characters/reader_chen.png"
-dest_files=["res://.godot/imported/reader_chen.png-96b79861615d12a043754e4f660a1d60.ctex"]
+source_file="res://assets/sprites/items/rubiks_cube.png"
+dest_files=["res://.godot/imported/rubiks_cube.png-522adc0c6e6432bf09bd9b836b01319a.ctex"]
 
 [params]
 

@@ -54,7 +54,7 @@ public sealed class SimulationAndEdgeCaseTests
         bool Sq3Helped,
         int Sq4SalesCount,
         bool Sq4MilestoneReached,
-        int Sq5ChatCount,
+        bool Sq5Completed,
         EndingPresentation Ending,
         int MinCash,
         int MaxCash,
@@ -108,11 +108,11 @@ public sealed class SimulationAndEdgeCaseTests
             Assert.True(report.Sq4SalesCount >= 3,
                 $"Seed {seed}: SQ4 wooden_toy sales expected >= 3, got {report.Sq4SalesCount}");
             Assert.True(report.Sq4MilestoneReached, $"Seed {seed}: SQ4 milestone/completion not reached");
-            // SideQuest 5 is temporarily disabled along with newspapers & mailbox
-            Assert.Equal(0, report.Sq5ChatCount);
+            // SideQuest 5: Li Nan 5-stage city items & promise completion
+            Assert.True(report.Sq5Completed, $"Seed {seed}: SQ5 (Li Nan) not completed");
             Assert.Equal(3, report.SonPerspective);
             Assert.Equal("二十日期满 · 灯火照常", report.Ending.Title);
-            Assert.Equal(4, report.Ending.Notes.Count);
+            Assert.Equal(5, report.Ending.Notes.Count);
         }
 
         LogStrategySummary("Strategy B (Neighbor-helpful)", reports);
@@ -575,6 +575,10 @@ public sealed class SimulationAndEdgeCaseTests
                 if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
                 {
                     StepDialogue(session, strategy);
+                    if (strategy == PlayStrategy.NeighborHelpful && session.State.Phase == GamePhase.CustomerServe)
+                    {
+                        TryStartSq5QuestCommissions(session);
+                    }
                 }
                 else if (strategy == PlayStrategy.Passive)
                 {
@@ -583,6 +587,10 @@ public sealed class SimulationAndEdgeCaseTests
                 else
                 {
                     HandleTradeVisit(session, visit, strategy);
+                    if (strategy == PlayStrategy.NeighborHelpful && session.State.Phase == GamePhase.CustomerServe)
+                    {
+                        TryStartSq5QuestCommissions(session);
+                    }
                 }
             }
             else if (session.State.Phase == GamePhase.ClosingSettlement)
@@ -611,7 +619,7 @@ public sealed class SimulationAndEdgeCaseTests
             Sq3Helped: session.State.Story.HasFlag("sq3_candy_gift"),
             Sq4SalesCount: salesCount,
             Sq4MilestoneReached: session.State.Story.HasFlag("sq4_completed") || session.State.Story.HasFlag("sq4_milestone_3") || salesCount >= 3,
-            Sq5ChatCount: session.State.Story.GetFlag("sq5_chats"),
+            Sq5Completed: session.State.Story.HasFlag("sq5_completed"),
             Ending: session.BuildEndingPresentation(),
             MinCash: minCash,
             MaxCash: maxCash,
@@ -621,9 +629,39 @@ public sealed class SimulationAndEdgeCaseTests
             Day20Cash: day20Cash);
     }
 
+    private static void TryStartSq5QuestCommissions(GameSession session)
+    {
+        if (session.Economy.GetItemCount(session.State, "rubiks_cube") == 0 &&
+            !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_city_cube") &&
+            session.Commissions.CanStartCommission(session.State, session.Data, "comm_city_cube").Success)
+        {
+            var fee = session.Data.Commissions["comm_city_cube"].Fee;
+            if (session.State.Cash - fee >= 25)
+            {
+                session.StartCommission("comm_city_cube");
+            }
+        }
+
+        if (session.Economy.GetItemCount(session.State, "encyclopedia") == 0 &&
+            !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_city_book") &&
+            session.Commissions.CanStartCommission(session.State, session.Data, "comm_city_book").Success)
+        {
+            var fee = session.Data.Commissions["comm_city_book"].Fee;
+            if (session.State.Cash - fee >= 25)
+            {
+                session.StartCommission("comm_city_book");
+            }
+        }
+    }
+
     private static void HandleMorningCommissions(GameSession session, PlayStrategy strategy)
     {
         int feeBuffer = strategy == PlayStrategy.CarefulBudget ? 85 : 40;
+
+        if (strategy == PlayStrategy.NeighborHelpful)
+        {
+            TryStartSq5QuestCommissions(session);
+        }
 
         // Priority 1: Craft working_radio whenever ingredients are ready (great profit AND needed for SQ2!)
         if (session.Commissions.CanStartCommission(session.State, session.Data, "comm_fix_radio").Success)
@@ -705,10 +743,28 @@ public sealed class SimulationAndEdgeCaseTests
                                       session.Economy.GetItemCount(session.State, "working_radio") == 0 &&
                                       !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_fix_radio");
 
+            bool sq5NeedsCube = strategy == PlayStrategy.NeighborHelpful &&
+                                visit.OfferItemId == "rubiks_cube" &&
+                                session.State.Story.HasFlag("sq5_city_1") &&
+                                !session.State.Story.HasFlag("sq5_city_2") &&
+                                !session.State.Story.HasFlag("sq5_ended") &&
+                                session.Economy.GetItemCount(session.State, "rubiks_cube") == 0 &&
+                                !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_city_cube");
+
+            bool sq5NeedsBook = strategy == PlayStrategy.NeighborHelpful &&
+                                visit.OfferItemId == "encyclopedia" &&
+                                session.State.Story.HasFlag("sq5_city_3") &&
+                                !session.State.Story.HasFlag("sq5_city_4") &&
+                                !session.State.Story.HasFlag("sq5_ended") &&
+                                session.Economy.GetItemCount(session.State, "encyclopedia") == 0 &&
+                                !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_city_book");
+
+            bool needsQuestItem = sq2NeedsBrokenRadio || sq2NeedsRadioParts || sq5NeedsCube || sq5NeedsBook;
+
             // Avoid buying non-quest ordinary stock on Days 19-20 that won't turn over before closing.
             if (strategy == PlayStrategy.NeighborHelpful &&
                 session.State.Day >= 19 &&
-                !(sq2NeedsBrokenRadio || sq2NeedsRadioParts))
+                !needsQuestItem)
             {
                 session.DeclineCurrentTrade();
                 return;
@@ -717,14 +773,14 @@ public sealed class SimulationAndEdgeCaseTests
             var (w, h) = session.Economy.GetItemFootprint(session.Data, visit.OfferItemId);
             bool hasSpace = session.Economy.TryFindFreeSlot(session.State, w, h, out _, out _);
 
-            // If we critically need a quest part for SQ2 and warehouse is full, discard the lowest-value non-quest item to make room
-            if (!hasSpace && (sq2NeedsBrokenRadio || sq2NeedsRadioParts))
+            // If we critically need a quest part and warehouse is full, discard the lowest-value non-quest item to make room
+            if (!hasSpace && needsQuestItem)
             {
                 hasSpace = TryMakeSpaceByDiscardingLowValue(session, w, h, strategy);
             }
 
             // Also ensure counter is empty before buying
-            if (session.State.CounterItem is not null && (sq2NeedsBrokenRadio || sq2NeedsRadioParts))
+            if (session.State.CounterItem is not null && needsQuestItem)
             {
                 if (!session.TryStoreCounterItemInWarehouse().Success)
                 {
@@ -739,7 +795,7 @@ public sealed class SimulationAndEdgeCaseTests
             int buffer = strategy switch
             {
                 PlayStrategy.CarefulBudget => 70,
-                PlayStrategy.NeighborHelpful when sq2NeedsBrokenRadio || sq2NeedsRadioParts => 15,
+                PlayStrategy.NeighborHelpful when needsQuestItem => 15,
                 PlayStrategy.NeighborHelpful => 30,
                 _ => 35
             };
@@ -763,13 +819,19 @@ public sealed class SimulationAndEdgeCaseTests
         }
         else if (visit.Kind == VisitKind.TradeBuyFromShop && visit.RequestItemId is not null)
         {
-            // Neighbor-helpful holds working_radio and parts for Neighbor Li until SQ2 is delivered
+            // Neighbor-helpful holds working_radio/parts for Neighbor Li and cube/encyclopedia for Li Nan until delivered
             bool reserveForLi = strategy == PlayStrategy.NeighborHelpful &&
                                 !session.State.Story.HasFlag("sq2_got_radio") &&
                                 visit.RequestItemId is "working_radio" or "broken_radio" or "radio_parts" &&
                                 session.Economy.GetItemCount(session.State, visit.RequestItemId) <= 1;
 
-            if (reserveForLi)
+            bool reserveForLiNan = strategy == PlayStrategy.NeighborHelpful &&
+                                   !session.State.Story.HasFlag("sq5_ended") &&
+                                   ((visit.RequestItemId == "rubiks_cube" && !session.State.Story.HasFlag("sq5_city_2")) ||
+                                    (visit.RequestItemId == "encyclopedia" && !session.State.Story.HasFlag("sq5_city_4"))) &&
+                                   session.Economy.GetItemCount(session.State, visit.RequestItemId) <= 1;
+
+            if (reserveForLi || reserveForLiNan)
             {
                 session.DeclineCurrentTrade();
             }
@@ -824,6 +886,13 @@ public sealed class SimulationAndEdgeCaseTests
                     if (strategy == PlayStrategy.NeighborHelpful &&
                         !session.State.Story.HasFlag("sq2_got_radio") &&
                         w.ItemId is "broken_radio" or "radio_parts" or "working_radio")
+                    {
+                        return false;
+                    }
+                    if (strategy == PlayStrategy.NeighborHelpful &&
+                        !session.State.Story.HasFlag("sq5_ended") &&
+                        ((w.ItemId == "rubiks_cube" && !session.State.Story.HasFlag("sq5_city_2")) ||
+                         (w.ItemId == "encyclopedia" && !session.State.Story.HasFlag("sq5_city_4"))))
                     {
                         return false;
                     }
@@ -1033,7 +1102,7 @@ public sealed class SimulationAndEdgeCaseTests
                           $"SQ2={reports.Count(r => r.Sq2Completed)}/{reports.Count}, " +
                           $"SQ3_helped={reports.Count(r => r.Sq3Helped)}/{reports.Count}, " +
                           $"SQ4_avg={reports.Average(r => r.Sq4SalesCount):F1} (milestone={reports.Count(r => r.Sq4MilestoneReached)}/{reports.Count}), " +
-                          $"SQ5_avg={reports.Average(r => r.Sq5ChatCount):F1}");
+                          $"SQ5={reports.Count(r => r.Sq5Completed)}/{reports.Count}");
     }
 
     private sealed class TestWarehouseSearchActivity : IAfterHoursActivity

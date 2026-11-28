@@ -240,6 +240,7 @@ internal sealed class ScreenshotCaptureRunner
         Session.State.Story.SetFlag("sq3_essay_received", 1);
         Session.State.Story.SetFlag("sq4_toy_sales", 4);
         Session.State.Story.SetFlag("sq4_completed", 1);
+        Session.State.Story.SetFlag("sq5_completed", 1);
         EndingView.ShowEnding(Session);
         _ctx.RefreshSaveEntryPoints();
         await _ctx.WaitFrames(2);
@@ -280,6 +281,8 @@ internal sealed class ScreenshotCaptureRunner
         Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "working_radio", out _);
         Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "radio_parts", out _);
         Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "enamel_mug", out _);
+        Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "rubiks_cube", out _);
+        Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "encyclopedia", out _);
         Session.Economy.AddMemorial(Session.State, "memorial_pocket_watch");
         Session.Economy.AddMemorial(Session.State, "memorial_teacup");
         Session.State.ActiveCommissions.Add(new ActiveCommission { InstanceId = "c1", RecipeId = "comm_cloth_shoes", StartDay = 1, DueDay = 2 });
@@ -312,6 +315,22 @@ internal sealed class ScreenshotCaptureRunner
         Session.LoadState(Session.State);
         await _ctx.WaitFrames(2);
         SaveScreenshot(outDir, "20_pure_narration_avg.png");
+
+        if (Session.Data.Dialogues.ContainsKey("sq5_linan_day1"))
+        {
+            Session.State.CurrentVisit = new CustomerVisit
+            {
+                VisitId = "cap_linan",
+                QueueSlot = 3,
+                CustomerId = "customer_linan",
+                Kind = VisitKind.StoryDialogue,
+                DialogueId = "sq5_linan_day1"
+            };
+            Session.State.ActiveDialogueNodeId = null;
+            Session.LoadState(Session.State);
+            await _ctx.WaitFrames(2);
+            SaveScreenshot(outDir, "21_sq5_linan_avg.png");
+        }
 
         GD.Print($"[Capture] Saved screenshots to {outDir}");
         _ctx.CleanupTempRunSaveDir();

@@ -57,6 +57,9 @@ internal sealed class SmokeTestRunner
         {
             var (texture, key) = AssetCatalog.GetCharacterPortraitWithKey("t3", expression);
             if (!_ctx.AssertCheck(texture is not null && key == $"t3_{expression}", $"Simin portrait: {expression}")) return;
+
+            var (linanTex, linanKey) = AssetCatalog.GetCharacterPortraitWithKey("t5", expression);
+            if (!_ctx.AssertCheck(linanTex is not null && linanKey == $"t5_{expression}", $"Li Nan portrait: {expression}")) return;
         }
         var (liRecTex, liRecKey) = AssetCatalog.GetCharacterPortraitWithKey("neighbor_li_recovered", "smile", "neighbor_li");
         if (!_ctx.AssertCheck(liRecTex is not null && !string.IsNullOrEmpty(liRecKey), $"Fallback resolution for neighbor_li_recovered (got '{liRecKey}')")) return;
@@ -304,10 +307,14 @@ internal sealed class SmokeTestRunner
 
         var comicDef = Session.Data.GetItem("comic_book");
         var flashDef = Session.Data.GetItem("flashlight");
+        var cubeDef = Session.Data.GetItem("rubiks_cube");
+        var bookDef = Session.Data.GetItem("encyclopedia");
         if (!_ctx.AssertCheck(
                 comicDef is not null && comicDef.GridWidth == 2 && comicDef.GridHeight == 1 &&
-                flashDef is not null && flashDef.GridWidth == 1 && flashDef.GridHeight == 2,
-                $"Item footprints configured accurately (comic_book={comicDef?.GridWidth}x{comicDef?.GridHeight}, flashlight={flashDef?.GridWidth}x{flashDef?.GridHeight})")) return false;
+                flashDef is not null && flashDef.GridWidth == 1 && flashDef.GridHeight == 2 &&
+                cubeDef is not null && cubeDef.GridWidth == 1 && cubeDef.GridHeight == 1 &&
+                bookDef is not null && bookDef.GridWidth == 2 && bookDef.GridHeight == 1,
+                $"Item footprints configured accurately (comic_book={comicDef?.GridWidth}x{comicDef?.GridHeight}, flashlight={flashDef?.GridWidth}x{flashDef?.GridHeight}, rubiks_cube={cubeDef?.GridWidth}x{cubeDef?.GridHeight}, encyclopedia={bookDef?.GridWidth}x{bookDef?.GridHeight})")) return false;
 
         var thermosEntry = cabinet.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "thermos");
         var mugEntry = cabinet.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "enamel_mug");
@@ -582,6 +589,7 @@ internal sealed class SmokeTestRunner
         Session.State.Story.SetFlag("sq3_essay_received", 1);
         Session.State.Story.SetFlag("sq4_toy_sales", 4);
         Session.State.Story.SetFlag("sq4_completed", 1);
+        Session.State.Story.SetFlag("sq5_completed", 1);
         ShopView.Visible = false;
         TitleView.Visible = false;
         EndingView.Visible = true;

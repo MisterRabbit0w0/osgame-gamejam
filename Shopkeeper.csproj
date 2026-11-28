@@ -10,10 +10,13 @@
   <ItemGroup>
     <Compile Remove="src/Core/**" />
     <Compile Remove="tests/**" />
+    <Compile Remove="src/Godot/Debug/**" Condition="'$(Configuration)' == 'Release' Or '$(Configuration)' == 'ExportRelease'" />
     <EmbeddedResource Remove="src/Core/**" />
     <EmbeddedResource Remove="tests/**" />
+    <EmbeddedResource Remove="src/Godot/Debug/**" Condition="'$(Configuration)' == 'Release' Or '$(Configuration)' == 'ExportRelease'" />
     <None Remove="src/Core/**" />
     <None Remove="tests/**" />
+    <None Remove="src/Godot/Debug/**" Condition="'$(Configuration)' == 'Release' Or '$(Configuration)' == 'ExportRelease'" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="src\Core\Shopkeeper.Core.csproj" />

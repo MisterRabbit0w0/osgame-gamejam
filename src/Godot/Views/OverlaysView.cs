@@ -53,9 +53,11 @@ public partial class OverlaysView : Control
     public OverlayMode CurrentMode => _mode;
     public bool IsOpen => Visible && _mode != OverlayMode.None;
     public Func<bool>? IsBlockedByTopModal { get; set; }
-    public WarehouseGridControl? OverlayWarehouseGrid => _overlayGrid;
-    public CounterSlotControl? OverlayCounterSlot => _overlayCounter;
-    public TrashBinControl? OverlayTrashBin => _overlayTrash;
+#if DEBUG
+    internal WarehouseGridControl? OverlayWarehouseGrid => _overlayGrid;
+    internal CounterSlotControl? OverlayCounterSlot => _overlayCounter;
+    internal TrashBinControl? OverlayTrashBin => _overlayTrash;
+#endif
 
     public void Bind(GameSession session, DialogueHistory? history = null)
     {
@@ -970,7 +972,7 @@ public partial class OverlaysView : Control
             // Right: Dispatch CTA
             var btn = ShopIcons.CreateActionButton(
                 ShopIconKind.Commission,
-                check.Success ? $"派发 -¥{recipe.Fee}" : ShopTheme.CompactCommissionReason(check.Message),
+                check.Success ? $"派发 -¥{recipe.Fee}" : ShopTheme.CompactCommissionReason(check.UnavailableKind),
                 $"StartCommissionButton_{recipe.Id}",
                 stamp: true,
                 padH: 12,

@@ -1,4 +1,5 @@
 using Godot;
+using Shopkeeper.Core.Systems;
 
 namespace Shopkeeper.GodotUI;
 
@@ -618,31 +619,15 @@ public static class ShopTheme
     public static string FormatOutflow(int amount) =>
         amount > 0 ? $"-¥{amount}" : "¥0";
 
-    public static string CompactCommissionReason(string raw)
+    public static string CompactCommissionReason(CommissionUnavailableKind kind) => kind switch
     {
-        if (string.IsNullOrWhiteSpace(raw)) return "不可用";
-        if (raw.Contains("资金不足", StringComparison.Ordinal) || raw.Contains("现金不足", StringComparison.Ordinal))
-        {
-            return "资金不足";
-        }
-        if (raw.Contains("缺少", StringComparison.Ordinal) || raw.Contains("原料", StringComparison.Ordinal))
-        {
-            return "缺原料";
-        }
-        if (raw.Contains("进行中", StringComparison.Ordinal))
-        {
-            return "进行中";
-        }
-        if (raw.Contains("尚未解锁", StringComparison.Ordinal))
-        {
-            return "未解锁";
-        }
-        if (raw.Contains("仓库", StringComparison.Ordinal) || raw.Contains("空间不足", StringComparison.Ordinal) || raw.Contains("已满", StringComparison.Ordinal))
-        {
-            return "仓库已满";
-        }
-        return raw.Length > 8 ? raw[..8] : raw;
-    }
+        CommissionUnavailableKind.InsufficientCash => "资金不足",
+        CommissionUnavailableKind.MissingMaterial => "缺原料",
+        CommissionUnavailableKind.AlreadyActive => "进行中",
+        CommissionUnavailableKind.Locked => "未解锁",
+        CommissionUnavailableKind.WarehouseFull => "仓库已满",
+        _ => "不可用"
+    };
 
     public static string NormalizeQuotes(string text)
     {

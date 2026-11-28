@@ -141,7 +141,8 @@ public static class AssetCatalog
         return texture;
     }
 
-    public static (int Loaded, int Expected) VerifyAllGameAssets(GameDataRepository data)
+#if DEBUG
+    internal static (int Loaded, int Expected) VerifyAllGameAssets(GameDataRepository data)
     {
         int loaded = 0;
         int expected = 0;
@@ -177,6 +178,7 @@ public static class AssetCatalog
 
         return (loaded, expected);
     }
+#endif
 
     private static Texture2D? TryLoadImageTextureFromDisk(string filePath)
     {

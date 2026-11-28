@@ -194,15 +194,24 @@ public sealed class StoryProcessorTests
     [Fact]
     public void CustomerSlotTrigger_SupportsDayNCustomerK_LastSlot_AndConflictShift()
     {
-        // Day 1 with paper read: Aunt Wang (customerSlot: 1) MUST still be Customer #1 ahead of Reader Chen!
-        var day1Session = CreateSession(1995);
-        day1Session.ReadTodayPaper();
+        // Day 1 with higher-priority unpinned event: Aunt Wang (customerSlot: 1) MUST still be Customer #1!
+        var day1Repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        day1Repo.ScheduledVisits.Add(new ScheduledStoryVisitDef
+        {
+            Id = "unpinned_day1_high",
+            CustomerId = "town_uncle_zhang",
+            DialogueId = "main_day9_midgame",
+            Priority = 99,
+            Time = new StoryTimeTriggerDef { MinDay = 1, MaxDay = 1 }
+        });
+        var day1Session = new GameSession(day1Repo);
+        day1Session.StartNewGame(1995);
         day1Session.OpenShopForToday();
 
         Assert.Equal("main_day1_opening", day1Session.State.CurrentVisit?.ScheduledEventId);
         Assert.Equal(1, day1Session.State.CurrentVisit?.QueueSlot);
         StepPassivelyOnce(day1Session);
-        Assert.Equal("sq5_reader_chat_day1", day1Session.State.CurrentVisit?.ScheduledEventId);
+        Assert.Equal("unpinned_day1_high", day1Session.State.CurrentVisit?.ScheduledEventId);
         Assert.Equal(2, day1Session.State.CurrentVisit?.QueueSlot);
 
         // Synthetic custom events targeting Slot #3, Last Slot (-1), and colliding on Slot #3
@@ -393,11 +402,9 @@ public sealed class StoryProcessorTests
         Assert.DoesNotContain(day3Visits, v => v.ScheduledEventId == "sq7_part2");
         session.ProceedFromSettlement();
 
-        // Day 4 (2 days after -> sq7_mail arrives & sq7_part2 triggers in Slot #2 routing to promised_entry!)
+        // Day 4 (2 days after -> sq7_part2 triggers in Slot #2 routing to promised_entry while mail delivery stays disabled!)
         Assert.Equal(4, session.State.Day);
-        var day4Mails = session.PressAndMail.GetAvailableMails(session.State, session.Data);
-        Assert.Contains(day4Mails, m => m.Id == "sq7_mail");
-        Assert.True(session.ReadMail("sq7_mail").Success);
+        Assert.Empty(session.PressAndMail.GetAvailableMails(session.State, session.Data));
 
         session.OpenShopForToday();
         Assert.NotEqual("sq7_part2", session.State.CurrentVisit?.ScheduledEventId);
@@ -449,10 +456,10 @@ public sealed class StoryProcessorTests
         Assert.True(unreadSession.Narrative.Advance(unreadDlg!, unreadSession.State, unreadSession.Data, unreadNotes));
         Assert.Equal("unread_fallback", unreadDlg.CurrentNode.Id);
 
-        // 2. Read mail_father_day1 -> branches to after_read
+        // 2. Recorded ReadMailIds on StoryState -> branches to after_read
         var readSession = CreateSession(1995);
         readSession.Data.Dialogues["test_mail_read_branch"] = DialogueMarkdown.Parse(mailBranchMd);
-        Assert.True(readSession.ReadMail("mail_father_day1").Success);
+        readSession.Story.OnMailRead(readSession.Data.GetMail("mail_father_day1")!, readSession.State);
         var readNotes = new List<SessionNotification>();
         var readDlg = readSession.Narrative.StartDialogue("test_mail_read_branch", readSession.State, readSession.Data, readNotes);
         Assert.NotNull(readDlg);
@@ -730,7 +737,7 @@ public sealed class StoryProcessorTests
     }
 
     [Fact]
-    public void Full20DayDailyPaperPlaythrough_TriggersAllFiveReaderChenChatsWithoutSqueezeLoss()
+    public void Full20DayPlaythrough_KeepsPressMailAndSq5DisabledCleanly()
     {
         var session = CreateSession(2026);
         int guard = 0;
@@ -745,11 +752,15 @@ public sealed class StoryProcessorTests
                     session.TryStoreCounterItemInWarehouse();
                 }
                 session.ReadTodayPaper();
+                Assert.Empty(session.State.Story.TodayTopics);
+                Assert.Empty(session.State.Story.DeliveredMailDays);
                 session.OpenShopForToday();
             }
             else if (session.State.Phase == GamePhase.CustomerServe)
             {
                 var visit = session.State.CurrentVisit!;
+                Assert.NotEqual("sq5", visit.StoryArcId);
+                Assert.NotEqual("customer_reader_chen", visit.CustomerId);
                 if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
                 {
                     if (session.ActiveDialogue.Choices.Count > 0)
@@ -803,33 +814,39 @@ public sealed class StoryProcessorTests
         }
 
         Assert.Equal(GamePhase.GoodEnding, session.State.Phase);
-        Assert.Equal(5, session.State.Story.GetFlag("sq5_chats"));
-        Assert.True(session.State.Story.HasFlag("sq5_chat_4")); // Day 12 color_tv no longer squeezed out!
+        Assert.Equal(0, session.State.Story.GetFlag("sq5_chats"));
+        Assert.Empty(session.State.Story.DeliveredMailDays);
     }
 
     [Fact]
-    public void TopicExpiryUrgency_PreventsSq5ColorTvFromBeingSqueezedOutOnDay12()
+    public void TopicExpiryUrgency_PreventsLastChanceTopicEventFromBeingSqueezedOutOnDay12()
     {
-        var session = CreateSession(1995);
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        repo.ScheduledVisits.Add(new ScheduledStoryVisitDef
+        {
+            Id = "test_colortv_last_chance",
+            CustomerId = "customer_reader_chen",
+            DialogueId = "sq5_chen_colortv",
+            Priority = 77,
+            Time = new StoryTimeTriggerDef { MinDay = 12, MaxDay = 20 },
+            Lock = new StoryPrerequisiteLockDef { RequiredTodayTopics = new() { "color_tv" } }
+        });
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
         session.State.Day = 12; // quota = 6, maxStoryPerDay = 2
         session.State.Story.SetFlag("sq2_met", 1, 3);
         session.State.Story.SetFlag("sq3_candy_gift", 1, 9);
         session.State.Story.RecordEventVisit("sq3_simin_money", 9, completed: true);
         Assert.True(session.Economy.TryAddItemToWarehouse(session.State, session.Data, "working_radio", out _).Success);
 
-        // Read Day 12 paper (unlocks 'color_tv', which ONLY exists on Day 12!)
-        session.ReadTodayPaper();
         session.OpenShopForToday();
+        session.State.Story.TodayTopics.Add("color_tv");
 
         var day12Visits = CollectDayVisitsPassively(session);
 
-        // Day 12 has: sq1_oldman_son_farewell (urgent), sq2_neighbor_radio_ready (urgent),
-        // sq3_simin_score (non-urgent), AND sq5_reader_chat_colortv (today-only topic -> last chance!).
-        // Reader Chen MUST NOT be squeezed out by the non-urgent cap!
         Assert.Contains(day12Visits, v => v.ScheduledEventId == "sq1_oldman_son_farewell");
         Assert.Contains(day12Visits, v => v.ScheduledEventId == "sq2_neighbor_radio_ready");
-        Assert.Contains(day12Visits, v => v.ScheduledEventId == "sq5_reader_chat_colortv");
-        // Non-urgent sq3_simin_score gracefully defers to preserve trade slots.
+        Assert.Contains(day12Visits, v => v.ScheduledEventId == "test_colortv_last_chance");
         Assert.DoesNotContain(day12Visits, v => v.ScheduledEventId == "sq3_simin_score");
     }
 
@@ -1221,27 +1238,20 @@ public sealed class StoryProcessorTests
     }
 
     [Fact]
-    public void MailDeliveryDay_ComputesAccurateDisplayDayOnLateUnlock()
+    public void MailDeliveryDay_ComputesAccurateDisplayDayFromRecordedStateWhileAutoDeliveryIsDisabled()
     {
         var session = CreateSession(1995);
+        var yyMail = session.Data.GetMail("mail_yy_toy_thanks_day10")!;
 
-        // First wooden_toy sale on Day 15 (before sq4_stage_5) -> mail_yy_toy_thanks_day10 displays Day 15 (not Day 10)
         session.State.Day = 15;
         session.State.Story.AddFlag("sq4_toy_sales", 1, 15);
-        session.Story.SyncDeliveredMails(session.State, session.Data);
-        var day15Mails = session.PressAndMail.GetAvailableMails(session.State, session.Data);
-        var yyMail = Assert.Single(day15Mails, m => m.Id == "mail_yy_toy_thanks_day10");
-        Assert.Equal(15, session.PressAndMail.GetMailDisplayDay(session.State, yyMail));
+        Assert.Equal(0, session.Story.SyncDeliveredMails(session.State, session.Data));
+        Assert.Empty(session.PressAndMail.GetAvailableMails(session.State, session.Data));
 
-        // sq2_got_radio set on Day 15 -> mail_sq2_li_thanks_day14 waits 1 day -> unavailable Day 15, delivered Day 16
-        session.State.Story.SetFlag("sq2_got_radio", 1, 15);
-        session.Story.SyncDeliveredMails(session.State, session.Data);
-        Assert.DoesNotContain(session.PressAndMail.GetAvailableMails(session.State, session.Data), m => m.Id == "mail_sq2_li_thanks_day14");
-        session.State.Day = 16;
-        session.Story.SyncDeliveredMails(session.State, session.Data);
-        var day16Mails = session.PressAndMail.GetAvailableMails(session.State, session.Data);
-        var liMail = Assert.Single(day16Mails, m => m.Id == "mail_sq2_li_thanks_day14");
-        Assert.Equal(16, session.PressAndMail.GetMailDisplayDay(session.State, liMail));
+        // Fallback display day uses mail.Time.MinDay when undelivered, and exact stamped day when recorded.
+        Assert.Equal(10, session.PressAndMail.GetMailDisplayDay(session.State, yyMail));
+        session.Story.OnMailRead(yyMail, session.State);
+        Assert.Equal(15, session.PressAndMail.GetMailDisplayDay(session.State, yyMail));
     }
 
     [Fact]
@@ -1437,10 +1447,40 @@ public sealed class StoryProcessorTests
     }
 
     [Fact]
-    public void MidDayPaperRead_SchedulesReaderChenOnNextSlotWithoutMutatingCurrentVisit()
+    public void MidDayTopicUnlock_SchedulesEligibleVisitOnNextSlotWithoutMutatingCurrentVisit()
     {
-        // 1. Day 1: open shop WITHOUT reading newspaper, then read newspaper during CustomerServe (on Customer #1).
         var paperRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        paperRepo.ScheduledVisits.AddRange(new[]
+        {
+            new ScheduledStoryVisitDef
+            {
+                Id = "test_day1_topic_visit",
+                CustomerId = "customer_reader_chen",
+                DialogueId = "sq5_chen_paper_chat",
+                Priority = 84,
+                Time = new StoryTimeTriggerDef { MinDay = 1, MaxDay = 20 },
+                Lock = new StoryPrerequisiteLockDef
+                {
+                    RequiredTodayTopics = new() { "city_bus" },
+                    ForbiddenFlags = new() { "sq5_chat_1" }
+                }
+            },
+            new ScheduledStoryVisitDef
+            {
+                Id = "test_day12_colortv_visit",
+                CustomerId = "customer_reader_chen",
+                DialogueId = "sq5_chen_colortv",
+                Priority = 77,
+                Time = new StoryTimeTriggerDef { MinDay = 12, MaxDay = 20 },
+                Lock = new StoryPrerequisiteLockDef
+                {
+                    RequiredTodayTopics = new() { "color_tv" },
+                    ForbiddenFlags = new() { "sq5_chat_4" }
+                }
+            }
+        });
+
+        // 1. ReadTodayPaper itself is a safe no-op while disabled; explicit TodayTopics unlock schedules on next slot.
         var session = new GameSession(paperRepo);
         session.StartNewGame(1995);
         session.OpenShopForToday();
@@ -1451,26 +1491,25 @@ public sealed class StoryProcessorTests
 
         var activeNodeBefore = session.ActiveDialogue?.CurrentNode.Id;
         session.ReadTodayPaper();
+        Assert.Empty(session.State.Story.TodayTopics);
+        session.State.Story.TodayTopics.Add("city_bus");
 
-        // Reading paper mid-visit does not disturb current visitor or dialogue node.
         Assert.Equal(5, session.State.DayQuota);
         Assert.Equal(0, session.State.TodayLedger.CustomersServed);
         Assert.Equal("main_day1_opening", session.State.CurrentVisit?.ScheduledEventId);
         Assert.Equal(activeNodeBefore, session.ActiveDialogue?.CurrentNode.Id);
 
-        // Finish Slot #1 -> on-demand PickNextVisitor immediately selects Reader Chen for Slot #2!
         StepPassivelyOnce(session);
-        Assert.Equal("sq5_reader_chat_day1", session.State.CurrentVisit?.ScheduledEventId);
+        Assert.Equal("test_day1_topic_visit", session.State.CurrentVisit?.ScheduledEventId);
         Assert.Equal(2, session.State.CurrentVisit?.QueueSlot);
 
-        // Advance through the rest of Day 1 and verify Reader Chen's dialogue actually triggers and completes.
         FinishDayPassively(session);
         Assert.Equal(GamePhase.ClosingSettlement, session.State.Phase);
         Assert.Equal(5, session.State.TodayLedger.CustomersServed);
         Assert.True(session.State.Story.HasFlag("sq5_chat_1"));
         Assert.Equal(1, session.State.Story.GetFlag("sq5_chats"));
 
-        // 2. Reading paper on the VERY LAST customer cannot mutate current visit or grow DayQuota.
+        // 2. Unlocking topic on the VERY LAST customer cannot mutate current visit or grow DayQuota.
         var lateSession = new GameSession(paperRepo);
         lateSession.StartNewGame(1995);
         lateSession.OpenShopForToday();
@@ -1481,30 +1520,29 @@ public sealed class StoryProcessorTests
         }
         Assert.Equal(lateSession.State.DayQuota - 1, lateSession.State.TodayLedger.CustomersServed);
         var lastVisitBefore = lateSession.State.CurrentVisit!;
-        lateSession.ReadTodayPaper();
+        lateSession.State.Story.TodayTopics.Add("city_bus");
         Assert.Equal(5, lateSession.State.DayQuota);
         Assert.Same(lastVisitBefore, lateSession.State.CurrentVisit);
         StepPassivelyOnce(lateSession);
         Assert.Equal(GamePhase.ClosingSettlement, lateSession.State.Phase);
         Assert.False(lateSession.State.Story.HasFlag("sq5_chat_1"));
 
-        // 3. Day 12: mid-day paper read unlocks last-chance 'color_tv' even when 2 stories are already served,
-        //    while still preserving ordinary trade slots.
+        // 3. Day 12: mid-day last-chance 'color_tv' topic still preserves ordinary trade slots.
         var day12Session = new GameSession(paperRepo);
         day12Session.StartNewGame(1995);
-        day12Session.State.Day = 12; // quota = 6, maxStoryPerDay = 2, maxUrgentNonPinned = 5
+        day12Session.State.Day = 12;
         day12Session.State.Story.SetFlag("sq2_met", 1, 3);
         Assert.True(day12Session.Economy.TryAddItemToWarehouse(day12Session.State, day12Session.Data, "working_radio", out _).Success);
         day12Session.OpenShopForToday();
 
         Assert.Equal(6, day12Session.State.DayQuota);
-        day12Session.ReadTodayPaper();
+        day12Session.State.Story.TodayTopics.Add("color_tv");
         var day12Visits = CollectDayVisitsPassively(day12Session);
         Assert.Equal(6, day12Visits.Count);
         Assert.Equal(new[] { 1, 2, 3, 4, 5, 6 }, day12Visits.Select(v => v.QueueSlot).ToArray());
         Assert.Contains(day12Visits, v => v.ScheduledEventId == "sq1_oldman_son_farewell");
         Assert.Contains(day12Visits, v => v.ScheduledEventId == "sq2_neighbor_radio_ready");
-        Assert.Contains(day12Visits, v => v.ScheduledEventId == "sq5_reader_chat_colortv");
+        Assert.Contains(day12Visits, v => v.ScheduledEventId == "test_day12_colortv_visit");
         Assert.Contains(day12Visits, v => v.Kind is VisitKind.TradeSellToShop or VisitKind.TradeBuyFromShop);
     }
 
@@ -1826,9 +1864,9 @@ public sealed class StoryProcessorTests
         npcSession.State.Day = 5;
         npcSession.OpenShopForToday();
 
-        // Read paper during Slot #1 -> unlocks Slot #5 story for ordinary NPC npc_male_001.
+        // Unlock topic during Slot #1 -> unlocks Slot #5 story for ordinary NPC npc_male_001.
         // On-demand PickNextVisitor reserves npc_male_001 away from Slots #2..#4 and spawns the story on Slot #5!
-        npcSession.ReadTodayPaper();
+        npcSession.State.Story.TodayTopics.Add(day5Topic);
         var npcDayVisits = CollectDayVisitsPassively(npcSession);
         Assert.Equal(5, npcDayVisits.Count);
         Assert.Equal("npc_male_001_story", npcDayVisits[4].ScheduledEventId);
@@ -1867,7 +1905,7 @@ public sealed class StoryProcessorTests
         pitySession.State.Day = 4; // broken_radio pity day
         pitySession.OpenShopForToday();
 
-        pitySession.ReadTodayPaper();
+        pitySession.State.Story.TodayTopics.Add(day4Topic);
         var pityDayVisits = CollectDayVisitsPassively(pitySession);
         Assert.Equal(new[] { 1, 2, 3, 4, 5 }, pityDayVisits.Select(v => v.QueueSlot).ToArray());
         Assert.Equal("pity_pin_slot4", pityDayVisits[3].ScheduledEventId);
@@ -1907,7 +1945,7 @@ public sealed class StoryProcessorTests
             StepPassivelyOnce(competeSession);
         }
         var currentBefore = competeSession.State.CurrentVisit!;
-        competeSession.ReadTodayPaper();
+        competeSession.State.Story.TodayTopics.Add(day5Topic);
         Assert.Equal(5, competeSession.State.DayQuota);
         Assert.Same(currentBefore, competeSession.State.CurrentVisit);
         StepPassivelyOnce(competeSession); // finish Slot #4 -> Slot #5 picks pinned_high!
@@ -2625,49 +2663,18 @@ public sealed class StoryProcessorTests
     }
 
     [Fact]
-    public void Sq4YangYi_Mails_RespectStage5AndStage6TimelineGuards()
+    public void Sq4YangYi_Mails_StayDisabledAcrossStage5AndStage6Timeline()
     {
-        // 1. mail_yy_toy_thanks_day10 arrives on Day 10 when sq4_toy_sales >= 1 and !sq4_stage_5, and persists after Stage 5
         var normal = CreateSession(1995);
         normal.State.Day = 10;
         normal.State.Story.AddFlag("sq4_toy_sales", 1, 2);
-        normal.Story.SyncDeliveredMails(normal.State, normal.Data);
-        Assert.Contains(normal.PressAndMail.GetAvailableMails(normal.State, normal.Data), m => m.Id == "mail_yy_toy_thanks_day10");
-        normal.State.Day = 13;
-        normal.State.Story.SetFlag("sq4_stage_5", 1, 13);
-        normal.Story.SyncDeliveredMails(normal.State, normal.Data);
-        Assert.Contains(normal.PressAndMail.GetAvailableMails(normal.State, normal.Data), m => m.Id == "mail_yy_toy_thanks_day10");
+        Assert.Equal(0, normal.Story.SyncDeliveredMails(normal.State, normal.Data));
+        Assert.Empty(normal.PressAndMail.GetAvailableMails(normal.State, normal.Data));
 
-        // 2. If first wooden_toy sale occurs at Stage 5 (sq4_stage_5 already set), mail_yy_toy_thanks_day10 MUST NOT fire stale
-        var lateFirstSale = CreateSession(1995);
-        lateFirstSale.State.Day = 13;
-        lateFirstSale.State.Story.SetFlag("sq4_stage_5", 1, 13);
-        lateFirstSale.State.Story.AddFlag("sq4_toy_sales", 1, 13);
-        lateFirstSale.Story.SyncDeliveredMails(lateFirstSale.State, lateFirstSale.Data);
-        Assert.DoesNotContain(lateFirstSale.PressAndMail.GetAvailableMails(lateFirstSale.State, lateFirstSale.Data), m => m.Id == "mail_yy_toy_thanks_day10");
-
-        // 3. mail_yy_painting_day17 waits for sq4_stage_6 (+1 day) so it never clashes with Stage 6 pastries
-        var painting = CreateSession(1995);
-        painting.State.Day = 17;
-        painting.State.Story.SetFlag("sq4_stage_5", 1, 13);
-        painting.Story.SyncDeliveredMails(painting.State, painting.Data);
-        Assert.DoesNotContain(painting.PressAndMail.GetAvailableMails(painting.State, painting.Data), m => m.Id == "mail_yy_painting_day17");
-
-        painting.State.Story.SetFlag("sq4_stage_6", 1, 14);
-        painting.Story.SyncDeliveredMails(painting.State, painting.Data);
-        var day17Mail = Assert.Single(painting.PressAndMail.GetAvailableMails(painting.State, painting.Data), m => m.Id == "mail_yy_painting_day17");
-        Assert.Equal(17, painting.PressAndMail.GetMailDisplayDay(painting.State, day17Mail));
-
-        // 4. Late Stage 6 on Day 17 -> mail_yy_painting_day17 waits for Day 18
-        var lateStage6 = CreateSession(1995);
-        lateStage6.State.Day = 17;
-        lateStage6.State.Story.SetFlag("sq4_stage_6", 1, 17);
-        lateStage6.Story.SyncDeliveredMails(lateStage6.State, lateStage6.Data);
-        Assert.DoesNotContain(lateStage6.PressAndMail.GetAvailableMails(lateStage6.State, lateStage6.Data), m => m.Id == "mail_yy_painting_day17");
-        lateStage6.State.Day = 18;
-        lateStage6.Story.SyncDeliveredMails(lateStage6.State, lateStage6.Data);
-        var day18Mail = Assert.Single(lateStage6.PressAndMail.GetAvailableMails(lateStage6.State, lateStage6.Data), m => m.Id == "mail_yy_painting_day17");
-        Assert.Equal(18, lateStage6.PressAndMail.GetMailDisplayDay(lateStage6.State, day18Mail));
+        normal.State.Day = 18;
+        normal.State.Story.SetFlag("sq4_stage_6", 1, 17);
+        Assert.Equal(0, normal.Story.SyncDeliveredMails(normal.State, normal.Data));
+        Assert.Empty(normal.PressAndMail.GetAvailableMails(normal.State, normal.Data));
     }
 
     [Fact]

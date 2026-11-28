@@ -176,6 +176,17 @@ public static class AssetCatalog
             if (GetItemIcon(itemId) is not null) loaded++;
         }
 
+        foreach (var menuArt in new[]
+                 {
+                     "desk", "book_body",
+                     "bookmark_1", "bookmark_2", "bookmark_3",
+                     "book_flip_1", "book_flip_2", "book_flip_3"
+                 })
+        {
+            expected++;
+            if (LoadTexture($"res://assets/sprites/main_menu_book/{menuArt}.png") is not null) loaded++;
+        }
+
         return (loaded, expected);
     }
 #endif

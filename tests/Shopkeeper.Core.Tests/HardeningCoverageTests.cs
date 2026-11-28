@@ -47,17 +47,18 @@ public sealed class HardeningCoverageTests
         session.State.CounterItem = null;
         session.State.PendingDeliveryItemIds.Clear();
 
-        // Fill 28 of 30 cells, leaving exactly 2x1 free at (4,4)..(5,4).
-        for (int y = 0; y < 5; y++)
+        // Fill 46 of 48 cells, leaving exactly 1x2 free at (5,6)..(5,7).
+        int h = session.State.WarehouseHeight;
+        for (int y = 0; y < h; y++)
         {
-            for (int x = 0; x < 6; x++)
+            for (int x = 0; x < session.State.WarehouseWidth; x++)
             {
-                if (y == 4 && x >= 4) continue;
+                if (x == 5 && y >= h - 2) continue;
                 Assert.True(session.Economy.TryAddItemToWarehouse(session.State, session.Data, "enamel_mug", out _, x, y).Success);
             }
         }
 
-        // Queue a 2x2 item (cannot fit) and a 2x1 item (fits in 2x1 gap).
+        // Queue a 2x2 item (cannot fit) and a 1x2 item (fits in 1x2 vertical gap).
         session.State.PendingDeliveryItemIds.Add("working_radio");
         session.State.PendingDeliveryItemIds.Add("flashlight");
 
@@ -69,7 +70,7 @@ public sealed class HardeningCoverageTests
         Assert.Equal(1, drained);
         Assert.Single(session.State.PendingDeliveryItemIds);
         Assert.Equal("working_radio", session.State.PendingDeliveryItemIds[0]);
-        Assert.Contains(session.State.WarehouseItems, w => w.ItemId == "flashlight" && w.X == 4 && w.Y == 4);
+        Assert.Contains(session.State.WarehouseItems, w => w.ItemId == "flashlight" && w.X == 5 && w.Y == h - 2);
         Assert.Single(notifications);
         Assert.Equal(SessionNotificationKind.Info, notifications[0].Kind);
         Assert.Contains("手电筒", notifications[0].Text);
@@ -162,14 +163,13 @@ public sealed class HardeningCoverageTests
             Body = "测试内容。"
         };
 
-        // Prereq flag not set yet -> unavailable
+        // Mail delivery is temporarily disabled -> IsMailAvailable stays false and GetAvailableMails stays empty
         Assert.False(story.IsMailAvailable(testMail, state, repo));
-
-        // Flag set on Day 4, MinDaysAfterFlag = 1, Day = 5 -> available
         state.Story.SetFlag("test_prereq_flag", 1, 4);
-        Assert.True(story.IsMailAvailable(testMail, state, repo));
+        Assert.False(story.IsMailAvailable(testMail, state, repo));
+        Assert.Empty(story.GetAvailableMails(state, repo));
 
-        // First read records ReadMailIds and DeliveredMailDays
+        // OnMailRead still records ReadMailIds and DeliveredMailDays idempotently on StoryState
         story.OnMailRead(testMail, state);
         Assert.Contains("test_hardening_mail", state.Story.ReadMailIds);
         Assert.Equal(5, state.Story.DeliveredMailDays["test_hardening_mail"]);
@@ -177,13 +177,6 @@ public sealed class HardeningCoverageTests
         // Second read is idempotent
         story.OnMailRead(testMail, state);
         Assert.Single(state.Story.ReadMailIds, id => id == "test_hardening_mail");
-
-        // DeliveredMailDays <= state.Day makes IsMailAvailable return true directly
-        state.Story.DeliveredMailDays["future_cached_mail"] = 5;
-        Assert.True(story.IsMailAvailable(
-            new MailDef { Id = "future_cached_mail", Time = new StoryTimeTriggerDef { MinDay = 99 } },
-            state,
-            repo));
     }
 
     [Fact]
@@ -268,9 +261,10 @@ public sealed class HardeningCoverageTests
         Assert.False(story.EvaluateConditionExpression("mail_delivered:mail_father_day1", state, repo));
         Assert.Empty(state.Story.DeliveredMailDays);
 
-        // Once SyncDeliveredMails stamps Day 5, pure lookups observe the delivered mail immediately.
-        story.SyncDeliveredMails(state, repo);
-        Assert.Equal(5, state.Story.DeliveredMailDays["mail_father_day1"]);
+        // SyncDeliveredMails is disabled and leaves DeliveredMailDays untouched; explicit state stamp is observed purely.
+        Assert.Equal(0, story.SyncDeliveredMails(state, repo));
+        Assert.Empty(state.Story.DeliveredMailDays);
+        state.Story.DeliveredMailDays["mail_father_day1"] = 5;
         Assert.True(story.EvaluateConditionExpression("mail_delivered:mail_father_day1", state, repo));
     }
 
@@ -449,14 +443,12 @@ public sealed class HardeningCoverageTests
 
         session.SelectDialogueChoice(0);
 
-        // Single mutation must evaluate milestone FIRST, grant order_test_milestone_granted,
-        // and immediately deliver mail_depends_on_milestone in the exact same CommitMutation!
+        // Single mutation evaluates milestone and emits structured notifications while keeping mail delivery disabled.
         Assert.True(session.State.Story.HasFlag("order_test_milestone_granted"));
-        Assert.True(session.State.Story.DeliveredMailDays.ContainsKey("mail_depends_on_milestone"));
-        int milestoneIdx = receivedNotes.FindIndex(n => n.Kind == SessionNotificationKind.Milestone && n.Text == "里程碑达成！");
-        int mailIdx = receivedNotes.FindIndex(n => n.Kind == SessionNotificationKind.MailDelivered && n.Text.Contains("里程碑回信"));
-        Assert.True(milestoneIdx >= 0 && mailIdx > milestoneIdx, "Milestone notification must precede MailDelivered notification.");
-        Assert.Contains(receivedChanges, c => c.HasFlag(SessionChangeKind.PressAndMail) && c.HasFlag(SessionChangeKind.Notifications));
+        Assert.Empty(session.State.Story.DeliveredMailDays);
+        Assert.Contains(receivedNotes, n => n.Kind == SessionNotificationKind.Milestone && n.Text == "里程碑达成！");
+        Assert.DoesNotContain(receivedNotes, n => n.Kind == SessionNotificationKind.MailDelivered);
+        Assert.Contains(receivedChanges, c => c.HasFlag(SessionChangeKind.Notifications));
     }
 
     [Fact]
@@ -469,8 +461,7 @@ public sealed class HardeningCoverageTests
 
         Assert.Empty(state.Story.DeliveredMailDays);
         var available = story.GetAvailableMails(state, repo);
-        Assert.Contains(available, m => m.Id == "mail_father_day1");
-        Assert.Contains(available, m => m.Id == "mail_father_day5");
+        Assert.Empty(available);
 
         // Pure read query MUST NOT mutate DeliveredMailDays!
         Assert.Empty(state.Story.DeliveredMailDays);

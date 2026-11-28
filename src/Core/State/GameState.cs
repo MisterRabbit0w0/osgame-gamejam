@@ -20,6 +20,24 @@ public sealed class GameState
     public int Day { get; set; } = 1;
     public GamePhase Phase { get; set; } = GamePhase.Title;
     public int Cash { get; set; }
+    public Dictionary<string, StoragePlacement> StoragePlacements { get; set; } = new(StringComparer.Ordinal);
+
+    [JsonIgnore]
+    public LegacyStockView Inventory
+    {
+        get => new(this);
+        set
+        {
+            var stock = new LegacyStockView(this);
+            stock.Clear();
+            if (value is null) return;
+            foreach (var (id, count) in value)
+            {
+                stock[id] = count;
+            }
+        }
+    }
+
     public int WarehouseWidth { get; set; } = GameConfig.DefaultWarehouseWidth;
     public int WarehouseHeight { get; set; } = GameConfig.DefaultWarehouseHeight;
     public List<WarehouseItem> WarehouseItems { get; set; } = new();
@@ -77,6 +95,19 @@ public sealed class GameState
 
     public void EnsureNormalized()
     {
+        var normalizedPlacements = new Dictionary<string, StoragePlacement>(StringComparer.Ordinal);
+        if (StoragePlacements is not null)
+        {
+            foreach (var (key, placement) in StoragePlacements)
+            {
+                if (!string.IsNullOrWhiteSpace(key) && placement is not null)
+                {
+                    normalizedPlacements[key] = placement;
+                }
+            }
+        }
+        StoragePlacements = normalizedPlacements;
+
         if (WarehouseWidth < 2) WarehouseWidth = GameConfig.DefaultWarehouseWidth;
         if (WarehouseHeight < 2) WarehouseHeight = GameConfig.DefaultWarehouseHeight;
         WarehouseItems ??= new List<WarehouseItem>();

@@ -175,44 +175,15 @@ public sealed class StoryProcessor
         GameDataRepository data,
         List<SessionNotification>? notifications = null)
     {
-        int deliveryDay = Math.Max(1, state.Day);
-        int delivered = 0;
-        foreach (var mail in data.Mails.Values.OrderBy(m => m.Id, StringComparer.Ordinal))
-        {
-            if (state.Story.DeliveredMailDays.ContainsKey(mail.Id))
-            {
-                continue;
-            }
-
-            if (EvaluateMailEligibility(mail, state))
-            {
-                state.Story.DeliveredMailDays[mail.Id] = deliveryDay;
-                delivered++;
-                notifications?.Add(new SessionNotification(
-                    SessionNotificationKind.MailDelivered,
-                    $"收到来信「{mail.Title}」"));
-            }
-        }
-        return delivered;
+        // Press & mailbox system is temporarily disabled.
+        return 0;
     }
 
-    public bool IsMailAvailable(MailDef mail, GameState state, GameDataRepository data)
-    {
-        if (state.Story.DeliveredMailDays.TryGetValue(mail.Id, out var deliveredDay) && deliveredDay <= state.Day)
-        {
-            return true;
-        }
-        return EvaluateMailEligibility(mail, state);
-    }
+    public bool IsMailAvailable(MailDef mail, GameState state, GameDataRepository data) =>
+        false;
 
-    public List<MailDef> GetAvailableMails(GameState state, GameDataRepository data)
-    {
-        return data.Mails.Values
-            .Where(m => IsMailAvailable(m, state, data))
-            .OrderByDescending(m => GetMailDisplayDay(m, state))
-            .ThenBy(m => m.Id, StringComparer.Ordinal)
-            .ToList();
-    }
+    public List<MailDef> GetAvailableMails(GameState state, GameDataRepository data) =>
+        new();
 
     public int GetMailDisplayDay(MailDef mail, GameState state)
     {

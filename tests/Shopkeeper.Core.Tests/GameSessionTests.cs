@@ -38,7 +38,8 @@ public sealed class GameSessionTests
 
         Assert.Equal(20, repo.Config.TotalDays);
         Assert.Equal(6, repo.Config.WarehouseWidth);
-        Assert.Equal(5, repo.Config.WarehouseHeight);
+        Assert.Equal(8, repo.Config.WarehouseHeight);
+        Assert.Equal(1, repo.Config.StartingInventory["radio_parts"]);
         Assert.Equal(0.5, repo.Config.NormalNpcBuyProbability, precision: 6);
         Assert.True(repo.Config.NormalNpcInStockBuyWeight > repo.Config.NormalNpcOutOfStockBuyWeight);
 
@@ -146,11 +147,23 @@ public sealed class GameSessionTests
     }
 
     [Fact]
-    public void ReadingDay1Paper_UnlocksOutsideWorldTopicAndReaderChen()
+    public void PressAndMailAndSq5_AreTemporarilyDisabled_AndRadioPartsStartsInInventory()
     {
         var session = CreateSession();
-        session.ReadTodayPaper();
-        Assert.Contains("outside_world", session.State.Story.TodayTopics);
+
+        Assert.Equal(1, session.Economy.GetItemCount(session.State, "radio_parts"));
+        Assert.Empty(session.State.Story.DeliveredMailDays);
+        Assert.Empty(session.PressAndMail.GetAvailableMails(session.State, session.Data));
+
+        var paper = session.ReadTodayPaper();
+        Assert.Empty(paper.TopicTags);
+        Assert.Empty(session.State.Story.TodayTopics);
+        Assert.Empty(session.State.Story.ReadPaperDays);
+
+        var mailRes = session.ReadMail("mail_father_day1");
+        Assert.False(mailRes.Success);
+        Assert.Equal(ActionErrorCode.MailNotArrived, mailRes.ErrorCode);
+        Assert.Equal(1, session.Economy.GetItemCount(session.State, "radio_parts"));
 
         session.OpenShopForToday();
         var visitedEventIds = new List<string?>();
@@ -175,26 +188,8 @@ public sealed class GameSessionTests
                 session.DeclineCurrentTrade();
             }
         }
-        Assert.Contains("customer_reader_chen", visitedCustomerIds);
+        Assert.DoesNotContain("customer_reader_chen", visitedCustomerIds);
         Assert.Contains("main_day1_opening", visitedEventIds);
-    }
-
-    [Fact]
-    public void ReadingLetterCanLeaveAttachmentForAnExplicitClaim()
-    {
-        var session = CreateSession();
-        var letter = Assert.Single(session.PressAndMail.GetAvailableMails(session.State, session.Data));
-        string itemId = Assert.IsType<string>(letter.AttachedItemId);
-        int before = session.Economy.GetItemCount(session.State, itemId);
-
-        Assert.True(session.ReadMail(letter.Id, claimAttachment: false).Success);
-        Assert.Contains(letter.Id, session.State.Story.ReadMailIds);
-        Assert.DoesNotContain(letter.Id, session.State.Story.ClaimedMailAttachments);
-        Assert.Equal(before, session.Economy.GetItemCount(session.State, itemId));
-
-        Assert.True(session.ReadMail(letter.Id).Success);
-        Assert.True(session.ReadMail(letter.Id).Success);
-        Assert.Equal(before + letter.AttachedQuantity, session.Economy.GetItemCount(session.State, itemId));
     }
 
     [Fact]
@@ -211,15 +206,6 @@ public sealed class GameSessionTests
             {
                 StoreCounterItemIfPossible(session);
                 ClaimAnyReadyCommissions(session);
-
-                session.ReadTodayPaper();
-                foreach (var mail in session.PressAndMail.GetAvailableMails(session.State, session.Data))
-                {
-                    if (!session.State.Story.ReadMailIds.Contains(mail.Id))
-                    {
-                        session.ReadMail(mail.Id);
-                    }
-                }
 
                 // Craft radio if possible for SideQuest 2, or cloth shoes for profit
                 if (session.Commissions.CanStartCommission(session.State, session.Data, "comm_fix_radio").Success)
@@ -299,10 +285,10 @@ public sealed class GameSessionTests
         Assert.True(session.State.Story.HasFlag("sq1_completed"));
         Assert.Contains("memorial_pocket_watch", session.State.MemorialIds);
         Assert.True(session.State.Story.HasFlag("sq3_simin_ended") || session.State.Story.HasFlag("sq3_essay_received"));
-        Assert.True(session.State.Story.GetFlag("sq5_chats") >= 1);
+        Assert.Equal(0, session.State.Story.GetFlag("sq5_chats"));
         var ending = session.BuildEndingPresentation();
         Assert.Equal("二十日期满 · 灯火照常", ending.Title);
-        Assert.Equal(5, ending.Notes.Count);
+        Assert.Equal(4, ending.Notes.Count);
 
         // Verify JSON save/load roundtrip preserves exact grid state and counter
         var json = SaveManager.Serialize(session.State);

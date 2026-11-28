@@ -161,44 +161,17 @@ public sealed class GameSession
 
     public DailyPaperDef ReadTodayPaper(bool notify = true)
     {
-        var paper = PressAndMail.ReadTodayPaper(State, Data);
-        var notes = new List<SessionNotification>();
-        if (notify)
-        {
-            notes.Add(new SessionNotification(SessionNotificationKind.Info, $"已翻阅今日《青山镇报》：{paper.Headline}"));
-        }
-        CommitMutation(notes, changes: SessionChangeKind.PressAndMail);
-        return paper;
+        // Newspaper reading and daily topic unlocks are temporarily disabled.
+        return PressAndMail.ReadTodayPaper(State, Data);
     }
 
     public ActionResult ReadMail(string mailId, bool claimAttachment = true)
     {
-        var result = PressAndMail.ReadMail(State, Data, mailId, claimAttachment, out var attachmentLocation);
+        var result = PressAndMail.ReadMail(State, Data, mailId, claimAttachment, out _);
         if (!result.Success)
         {
             RaiseNotification(new SessionNotification(SessionNotificationKind.Warning, result.Message));
-            return result;
         }
-
-        var notes = new List<SessionNotification>();
-        if (claimAttachment)
-        {
-            var kind = attachmentLocation switch
-            {
-                ItemPlacementLocation.MemorialVault => SessionNotificationKind.MemorialAcquired,
-                ItemPlacementLocation.Warehouse or ItemPlacementLocation.Counter or ItemPlacementLocation.PendingDelivery =>
-                    SessionNotificationKind.ItemAcquired,
-                _ => SessionNotificationKind.Info
-            };
-            notes.Add(new SessionNotification(kind, result.Message));
-        }
-
-        var changes = SessionChangeKind.PressAndMail;
-        if (attachmentLocation != ItemPlacementLocation.None)
-        {
-            changes |= SessionChangeKind.Inventory;
-        }
-        CommitMutation(notes, changes: changes);
         return result;
     }
 
@@ -328,6 +301,10 @@ public sealed class GameSession
         var result = Economy.DiscardWarehouseItem(State, instanceId);
         if (result.Success)
         {
+            if (existing is not null)
+            {
+                State.StoragePlacements?.Remove(existing.InstanceId);
+            }
             var notes = new List<SessionNotification>();
             if (!string.IsNullOrEmpty(itemName))
             {
@@ -351,6 +328,10 @@ public sealed class GameSession
         var result = Economy.DiscardCounterItem(State);
         if (result.Success)
         {
+            if (existing is not null)
+            {
+                State.StoragePlacements?.Remove(existing.InstanceId);
+            }
             var notes = new List<SessionNotification>();
             if (!string.IsNullOrEmpty(itemName))
             {
@@ -450,11 +431,17 @@ public sealed class GameSession
             return new ActionResult(false, "当前顾客并非来购买物品。", ActionErrorCode.InvalidVisitKind);
         }
 
+        var soldInstanceId = State.CounterItem?.InstanceId;
         var result = Economy.SellCounterItem(State, Data, expectedItemId: visit.RequestItemId);
         if (!result.Success)
         {
             RaiseNotification(new SessionNotification(SessionNotificationKind.Warning, result.Message));
             return result;
+        }
+
+        if (!string.IsNullOrWhiteSpace(soldInstanceId))
+        {
+            State.StoragePlacements?.Remove(soldInstanceId);
         }
 
         var notes = new List<SessionNotification>
@@ -467,6 +454,140 @@ public sealed class GameSession
             drainPending: true,
             changes: SessionChangeKind.Economy | SessionChangeKind.Inventory | SessionChangeKind.Customer | SessionChangeKind.Phase | SessionChangeKind.Dialogue);
         return result;
+    }
+
+    public ActionResult AcceptCurrentTrade(string selectedItemId)
+    {
+        if (State.Phase != GamePhase.CustomerServe || State.CurrentVisit is null)
+        {
+            return new ActionResult(false, "当前没有待接待的顾客。", ActionErrorCode.NoActiveVisit);
+        }
+
+        var visit = State.CurrentVisit;
+        if (visit.Kind != VisitKind.TradeBuyFromShop || string.IsNullOrWhiteSpace(visit.RequestItemId))
+        {
+            return new ActionResult(false, "当前顾客并非来购买物品。", ActionErrorCode.InvalidVisitKind);
+        }
+
+        if (string.IsNullOrWhiteSpace(selectedItemId))
+        {
+            return new ActionResult(false, "物品编号为空。", ActionErrorCode.UnknownItem);
+        }
+
+        var itemDef = Data.GetItem(selectedItemId);
+        if (itemDef is null)
+        {
+            return new ActionResult(false, $"未知物品：{selectedItemId}", ActionErrorCode.UnknownItem);
+        }
+
+        if (Economy.IsMemorialStorageItem(itemDef))
+        {
+            var keepsakeErr = new ActionResult(false, $"「{itemDef.Name}」是留念物，不能出售。", ActionErrorCode.ItemNotTradable);
+            RaiseNotification(new SessionNotification(SessionNotificationKind.Warning, keepsakeErr.Message));
+            return keepsakeErr;
+        }
+
+        if (!string.Equals(selectedItemId, visit.RequestItemId, StringComparison.Ordinal))
+        {
+            var mismatchErr = new ActionResult(false, "柜台物品不符。", ActionErrorCode.CounterItemMismatch);
+            RaiseNotification(new SessionNotification(SessionNotificationKind.Warning, mismatchErr.Message));
+            return mismatchErr;
+        }
+
+        if (State.CounterItem is not null &&
+            !string.Equals(State.CounterItem.ItemId, selectedItemId, StringComparison.Ordinal))
+        {
+            var occupiedErr = new ActionResult(false, "柜台物品不符。", ActionErrorCode.CounterItemMismatch);
+            RaiseNotification(new SessionNotification(SessionNotificationKind.Warning, occupiedErr.Message));
+            return occupiedErr;
+        }
+
+        var snapshotWarehouse = State.WarehouseItems
+            .Select(w => new WarehouseItem
+            {
+                InstanceId = w.InstanceId,
+                ItemId = w.ItemId,
+                X = w.X,
+                Y = w.Y,
+                Width = w.Width,
+                Height = w.Height
+            })
+            .ToList();
+        var snapshotCounter = State.CounterItem is null
+            ? null
+            : new CounterItem
+            {
+                InstanceId = State.CounterItem.InstanceId,
+                ItemId = State.CounterItem.ItemId,
+                Width = State.CounterItem.Width,
+                Height = State.CounterItem.Height
+            };
+        var snapshotPending = new List<string>(State.PendingDeliveryItemIds);
+        int snapshotSerial = State.NextItemSerial;
+        var snapshotPlacements = State.StoragePlacements?
+            .Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && kv.Value is not null)
+            .ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.Ordinal)
+            ?? new Dictionary<string, StoragePlacement>(StringComparer.Ordinal);
+
+        void RollbackStaging()
+        {
+            State.WarehouseItems = snapshotWarehouse;
+            State.CounterItem = snapshotCounter;
+            State.PendingDeliveryItemIds = snapshotPending;
+            State.NextItemSerial = snapshotSerial;
+            State.StoragePlacements = snapshotPlacements;
+        }
+
+        if (State.CounterItem is null)
+        {
+            var warehouseMatch = State.WarehouseItems.FirstOrDefault(w =>
+                    string.Equals(w.ItemId, selectedItemId, StringComparison.Ordinal) &&
+                    State.StoragePlacements is not null &&
+                    State.StoragePlacements.TryGetValue(w.InstanceId, out var place) &&
+                    place is not null &&
+                    place.Area == "counter")
+                ?? State.WarehouseItems.FirstOrDefault(w =>
+                    string.Equals(w.ItemId, selectedItemId, StringComparison.Ordinal));
+
+            if (warehouseMatch is not null)
+            {
+                var moved = Economy.MoveWarehouseToCounter(State, warehouseMatch.InstanceId, Data);
+                if (!moved.Success)
+                {
+                    RollbackStaging();
+                    RaiseNotification(new SessionNotification(SessionNotificationKind.Warning, moved.Message));
+                    return moved;
+                }
+            }
+            else
+            {
+                int pendingIdx = State.PendingDeliveryItemIds.FindLastIndex(
+                    id => string.Equals(id, selectedItemId, StringComparison.Ordinal));
+                if (pendingIdx < 0)
+                {
+                    var missingErr = new ActionResult(false, "库存中没有所需物品。", ActionErrorCode.ItemNotFound);
+                    RaiseNotification(new SessionNotification(SessionNotificationKind.Warning, missingErr.Message));
+                    return missingErr;
+                }
+
+                var (width, height) = Economy.GetItemFootprint(Data, selectedItemId);
+                State.PendingDeliveryItemIds.RemoveAt(pendingIdx);
+                State.CounterItem = new CounterItem
+                {
+                    InstanceId = Economy.NextInstanceId(State),
+                    ItemId = selectedItemId,
+                    Width = width,
+                    Height = height
+                };
+            }
+        }
+
+        var tradeResult = AcceptCurrentTrade();
+        if (!tradeResult.Success)
+        {
+            RollbackStaging();
+        }
+        return tradeResult;
     }
 
     public ActionResult AcceptCurrentTrade()

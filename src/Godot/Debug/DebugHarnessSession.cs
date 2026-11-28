@@ -12,6 +12,7 @@ internal sealed class DebugHarnessSession
     private string? _tempRunSaveDir;
 
     public bool SuppressAutoSave { get; private set; }
+    public bool HoldMorningForChecks { get; set; }
 
     private DebugHarnessSession(bool isSmokeTest, string? captureDir, string tempRunSaveDir)
     {
@@ -112,6 +113,7 @@ internal sealed class DebugHarnessContext
     public Action RefreshSaveEntryPoints { get; }
     public Action OpenInGameSettings { get; }
     public Action<SaveLoadMode> OpenInGameSaveLoad { get; }
+    public Action<bool> SetHoldMorningForChecks { get; }
     public Action CleanupTempRunSaveDir { get; }
 
     public DebugHarnessContext(
@@ -130,6 +132,7 @@ internal sealed class DebugHarnessContext
         Action refreshSaveEntryPoints,
         Action openInGameSettings,
         Action<SaveLoadMode> openInGameSaveLoad,
+        Action<bool> setHoldMorningForChecks,
         Action cleanupTempRunSaveDir)
     {
         Host = host;
@@ -147,6 +150,7 @@ internal sealed class DebugHarnessContext
         RefreshSaveEntryPoints = refreshSaveEntryPoints;
         OpenInGameSettings = openInGameSettings;
         OpenInGameSaveLoad = openInGameSaveLoad;
+        SetHoldMorningForChecks = setHoldMorningForChecks;
         CleanupTempRunSaveDir = cleanupTempRunSaveDir;
     }
 
@@ -171,44 +175,11 @@ internal sealed class DebugHarnessContext
         return true;
     }
 
-    public void PushMouseDrag(Vector2 from, Vector2 to)
-    {
-        var viewport = Host.GetViewport();
-        viewport.PushInput(new InputEventMouseMotion { Position = from, GlobalPosition = from }, true);
-        viewport.PushInput(new InputEventMouseButton
-        {
-            Position = from,
-            GlobalPosition = from,
-            ButtonIndex = MouseButton.Left,
-            Pressed = true
-        }, true);
-
-        const int steps = 5;
-        for (int i = 1; i <= steps; i++)
-        {
-            var p = from.Lerp(to, i / (float)steps);
-            viewport.PushInput(new InputEventMouseMotion
-            {
-                Position = p,
-                GlobalPosition = p,
-                ButtonMask = MouseButtonMask.Left
-            }, true);
-        }
-
-        viewport.PushInput(new InputEventMouseButton
-        {
-            Position = to,
-            GlobalPosition = to,
-            ButtonIndex = MouseButton.Left,
-            Pressed = false
-        }, true);
-    }
-
     public void PushKeyPress(Key key)
     {
         var viewport = Host.GetViewport();
-        viewport.PushInput(new InputEventKey { Keycode = key, Pressed = true });
-        viewport.PushInput(new InputEventKey { Keycode = key, Pressed = false });
+        viewport.PushInput(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
+        viewport.PushInput(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
     }
 
     public void PushMouseClick(Vector2 pos, MouseButton button)

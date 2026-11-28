@@ -24,13 +24,34 @@ public sealed class SaveSlotMetadata
         bool isAutoSave,
         GameState state,
         DateTimeOffset savedAtUtc,
-        int totalDays = 20)
+        int totalDays = 20,
+        GameDataRepository? data = null,
+        string? fallbackCustomerName = null)
     {
         var visit = state.Phase == GamePhase.CustomerServe ? state.CurrentVisit : null;
-        int customerCount = state.Phase == GamePhase.CustomerServe ? state.TodayQueue.Count : 0;
-        int customerIndex = customerCount > 0
-            ? Math.Clamp(state.CurrentCustomerIndex + 1, 1, customerCount)
+        int customerCount = state.Phase == GamePhase.CustomerServe
+            ? (state.DayQuota > 0 ? state.DayQuota : (visit is not null ? Math.Max(1, visit.QueueSlot) : 0))
             : 0;
+        int customerIndex = customerCount > 0 && visit is not null
+            ? Math.Clamp(visit.QueueSlot > 0 ? visit.QueueSlot : state.TodayLedger.CustomersServed + 1, 1, customerCount)
+            : 0;
+
+        string? customerName = null;
+        if (visit is not null)
+        {
+            if (data is not null && data.GetCustomer(visit.CustomerId) is { } cust && !string.IsNullOrWhiteSpace(cust.Name))
+            {
+                customerName = cust.Name;
+            }
+            else if (!string.IsNullOrWhiteSpace(visit.DisplayName))
+            {
+                customerName = visit.DisplayName;
+            }
+            else if (!string.IsNullOrWhiteSpace(fallbackCustomerName))
+            {
+                customerName = fallbackCustomerName;
+            }
+        }
 
         return new SaveSlotMetadata
         {
@@ -46,14 +67,14 @@ public sealed class SaveSlotMetadata
             MemorialCount = state.MemorialItems.Count,
             CustomerIndex = customerIndex,
             CustomerCount = customerCount,
-            CustomerName = string.IsNullOrWhiteSpace(visit?.DisplayName) ? null : visit.DisplayName
+            CustomerName = customerName
         };
     }
 }
 
 public sealed class SaveSlotFile
 {
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     public int Version { get; set; } = CurrentVersion;
     public SaveSlotMetadata Metadata { get; set; } = new();
@@ -66,7 +87,8 @@ public sealed record SaveSlotSummary(
     bool IsAutoSave,
     bool HasSave,
     bool IsCorrupted,
-    SaveSlotMetadata? Metadata)
+    SaveSlotMetadata? Metadata,
+    bool IsIncompatibleVersion = false)
 {
     public bool IsUsable => HasSave && !IsCorrupted && Metadata is not null;
 }

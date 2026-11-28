@@ -64,10 +64,6 @@ public static partial class DialogueMarkdown
                                 graph.EntryNodeId = val;
                             }
                             break;
-                        case "route":
-                        case "entrybranch":
-                            graph.EntryBranches.Add(ParseBranch(val, idx + 1));
-                            break;
                         default:
                             throw new FormatException($"Line {idx + 1}: Unknown frontmatter key '{key}'.");
                     }
@@ -234,10 +230,6 @@ public static partial class DialogueMarkdown
         sb.AppendLine("---");
         sb.AppendLine($"id: {graph.Id}");
         sb.AppendLine($"entry: {graph.EntryNodeId}");
-        foreach (var route in graph.EntryBranches)
-        {
-            sb.AppendLine($"route: {FormatBranch(route)}");
-        }
         sb.AppendLine("---");
 
         foreach (var node in graph.Nodes.Values)
@@ -290,37 +282,9 @@ public static partial class DialogueMarkdown
                         sb.AppendLine($"- [{choice.Text}]");
                     }
 
-                    if (choice.RequiredFlags.Count > 0)
-                    {
-                        sb.AppendLine($"  - requireFlags: {string.Join(", ", choice.RequiredFlags)}");
-                    }
-                    if (choice.ForbiddenFlags.Count > 0)
-                    {
-                        sb.AppendLine($"  - forbidFlags: {string.Join(", ", choice.ForbiddenFlags)}");
-                    }
-                    if (choice.RequiredVars.Count > 0)
-                    {
-                        sb.AppendLine($"  - requireVars: {string.Join(", ", choice.RequiredVars.Select(kv => $"{kv.Key}={kv.Value}"))}");
-                    }
-                    if (choice.RequiredEvents.Count > 0)
-                    {
-                        sb.AppendLine($"  - requireEvents: {string.Join(", ", choice.RequiredEvents)}");
-                    }
-                    if (choice.ForbiddenEvents.Count > 0)
-                    {
-                        sb.AppendLine($"  - forbidEvents: {string.Join(", ", choice.ForbiddenEvents)}");
-                    }
-                    if (choice.RequiredUnlocked.Count > 0)
-                    {
-                        sb.AppendLine($"  - requireUnlocked: {string.Join(", ", choice.RequiredUnlocked)}");
-                    }
                     if (!string.IsNullOrWhiteSpace(choice.RequireItemId))
                     {
                         sb.AppendLine($"  - requireItem: {choice.RequireItemId}");
-                    }
-                    if (choice.RequireItemCategory.HasValue)
-                    {
-                        sb.AppendLine($"  - requireCategory: {choice.RequireItemCategory.Value}");
                     }
                     if (choice.RequireMinCash.HasValue)
                     {
@@ -353,24 +317,7 @@ public static partial class DialogueMarkdown
 
     private static string FormatBranch(DialogueBranchDef branch)
     {
-        var parts = new List<string>();
-        if (!string.IsNullOrWhiteSpace(branch.Condition))
-        {
-            parts.Add(branch.Condition.Trim());
-        }
-        foreach (var flag in branch.RequiredFlags)
-        {
-            parts.Add(flag);
-        }
-        foreach (var flag in branch.ForbiddenFlags)
-        {
-            parts.Add($"!{flag}");
-        }
-        foreach (var (k, v) in branch.RequiredVars)
-        {
-            parts.Add($"var:{k}=={v}");
-        }
-        var cond = parts.Count > 0 ? string.Join(" & ", parts) : "true";
+        var cond = !string.IsNullOrWhiteSpace(branch.Condition) ? branch.Condition.Trim() : "true";
         return $"{cond} -> {branch.NextNodeId}";
     }
 
@@ -420,43 +367,9 @@ public static partial class DialogueMarkdown
     {
         switch (rawKey.ToLowerInvariant())
         {
-            case "requireflags":
-                choice.RequiredFlags.AddRange(SplitCsv(value));
-                break;
-            case "forbidflags":
-                choice.ForbiddenFlags.AddRange(SplitCsv(value));
-                break;
-            case "requirevars":
-                foreach (var entry in SplitCsv(value))
-                {
-                    int eq = entry.IndexOf('=');
-                    if (eq <= 0)
-                    {
-                        throw new FormatException($"Line {lineNo}: Invalid requireVars entry '{entry}'. Expected 'key=value'.");
-                    }
-                    choice.RequiredVars[entry[..eq].Trim()] = entry[(eq + 1)..].Trim();
-                }
-                break;
-            case "requireevents":
-                choice.RequiredEvents.AddRange(SplitCsv(value));
-                break;
-            case "forbidevents":
-                choice.ForbiddenEvents.AddRange(SplitCsv(value));
-                break;
-            case "requireunlocked":
-                choice.RequiredUnlocked.AddRange(SplitCsv(value));
-                break;
             case "requireitem":
             case "requireitemid":
                 choice.RequireItemId = string.IsNullOrWhiteSpace(value) ? null : value;
-                break;
-            case "requirecategory":
-            case "requireitemcategory":
-                if (!Enum.TryParse<ItemCategory>(value, ignoreCase: true, out var cat))
-                {
-                    throw new FormatException($"Line {lineNo}: Unknown ItemCategory '{value}'.");
-                }
-                choice.RequireItemCategory = cat;
                 break;
             case "requiremincash":
                 if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var minCash))
@@ -511,28 +424,6 @@ public static partial class DialogueMarkdown
                     throw new FormatException($"Line {lineNo}: Unexpected tokens in action '{part}'.");
                 }
             }
-            else if (actionType == DialogueActionType.SetStoryVar)
-            {
-                if (tokens.Length == 2 && tokens[1].Contains('='))
-                {
-                    int eq = tokens[1].IndexOf('=');
-                    var key = tokens[1][..eq].Trim();
-                    var val = tokens[1][(eq + 1)..].Trim();
-                    if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(val))
-                    {
-                        throw new FormatException($"Line {lineNo}: Action '{part}' expects 'SetStoryVar <Key> <Value>' or 'SetStoryVar <Key>=<Value>'.");
-                    }
-                    actions.Add(new DialogueActionDef { Type = actionType, Target = key, Amount = 1, Value = val });
-                }
-                else if (tokens.Length == 3)
-                {
-                    actions.Add(new DialogueActionDef { Type = actionType, Target = tokens[1], Amount = 1, Value = tokens[2] });
-                }
-                else
-                {
-                    throw new FormatException($"Line {lineNo}: Action '{part}' expects 'SetStoryVar <Key> <Value>'.");
-                }
-            }
             else
             {
                 if (tokens.Length < 2 || tokens.Length > 3)
@@ -562,14 +453,10 @@ public static partial class DialogueMarkdown
             DialogueActionType.AdjustCash => act.Amount > 0 ? $"AdjustCash +{act.Amount}" : $"AdjustCash {act.Amount}",
             DialogueActionType.SetSonPerspective => $"SetSonPerspective {act.Amount}",
             DialogueActionType.RecordNeighborHelp => $"RecordNeighborHelp {act.Amount}",
-            DialogueActionType.SetStoryVar => $"SetStoryVar {act.Target} {act.Value ?? act.Amount.ToString(CultureInfo.InvariantCulture)}",
             DialogueActionType.ClearFlag
                 or DialogueActionType.GiveMemorial
                 or DialogueActionType.UnlockCommission
-                or DialogueActionType.StartCommission
-                or DialogueActionType.UnlockStory
-                or DialogueActionType.ClearStoryVar
-                or DialogueActionType.CompleteEvent =>
+                or DialogueActionType.StartCommission =>
                 act.Amount == 1 ? $"{act.Type} {act.Target}" : $"{act.Type} {act.Target} {act.Amount}",
             _ => $"{act.Type} {act.Target} {act.Amount}"
         };

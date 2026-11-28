@@ -732,22 +732,6 @@ public sealed class EconomySystem
         return state.MemorialItems.Count(m => string.Equals(m.ItemId, itemId, StringComparison.Ordinal));
     }
 
-    public List<ItemDef> GetSellableItemsInCategory(GameState state, GameDataRepository data, ItemCategory category)
-    {
-        var list = new List<ItemDef>();
-        var counts = GetStockCountsByItemId(state, includeCounter: true, includePending: false);
-        foreach (var (itemId, qty) in counts.OrderBy(kv => kv.Key, StringComparer.Ordinal))
-        {
-            if (qty <= 0) continue;
-            var def = data.GetItem(itemId);
-            if (def is not null && !IsMemorialStorageItem(def) && def.Category == category)
-            {
-                list.Add(def);
-            }
-        }
-        return list;
-    }
-
     public List<ItemDef> GetAllSellableStock(GameState state, GameDataRepository data)
     {
         var list = new List<ItemDef>();
@@ -833,8 +817,7 @@ public sealed class EconomySystem
     public ActionResult SellCounterItem(
         GameState state,
         GameDataRepository data,
-        string? expectedItemId = null,
-        ItemCategory? expectedCategory = null)
+        string? expectedItemId = null)
     {
         var counter = state.CounterItem;
         if (counter is null)
@@ -854,11 +837,6 @@ public sealed class EconomySystem
 
         if (!string.IsNullOrWhiteSpace(expectedItemId) &&
             !string.Equals(item.Id, expectedItemId, StringComparison.Ordinal))
-        {
-            return new ActionResult(false, "物品不符。", ActionErrorCode.CounterItemMismatch);
-        }
-
-        if (expectedCategory.HasValue && item.Category != expectedCategory.Value)
         {
             return new ActionResult(false, "物品不符。", ActionErrorCode.CounterItemMismatch);
         }
@@ -884,160 +862,6 @@ public sealed class EconomySystem
         state.TodayLedger.EndingCash = state.Cash;
         state.LedgerHistory.Add(state.TodayLedger);
         return state.Cash < data.Config.BankruptcyThreshold;
-    }
-
-    public void NormalizeLoadedState(GameState state, GameDataRepository data)
-    {
-        if (state.WarehouseWidth < 2)
-        {
-            state.WarehouseWidth = Math.Max(2, data.Config.WarehouseWidth);
-        }
-        if (state.WarehouseHeight < 2)
-        {
-            state.WarehouseHeight = Math.Max(2, data.Config.WarehouseHeight);
-        }
-
-        state.WarehouseItems ??= new List<WarehouseItem>();
-        state.PendingDeliveryItemIds ??= new List<string>();
-        state.MemorialItems ??= new List<MemorialItem>();
-
-        int maxSerial = Math.Max(0, state.NextItemSerial - 1);
-        void TrackSerial(string? id)
-        {
-            if (!string.IsNullOrEmpty(id) &&
-                id.StartsWith("item_", StringComparison.Ordinal) &&
-                int.TryParse(id.AsSpan(5), out int num) &&
-                num > maxSerial)
-            {
-                maxSerial = num;
-            }
-        }
-
-        if (state.CounterItem is not null)
-        {
-            TrackSerial(state.CounterItem.InstanceId);
-        }
-        foreach (var w in state.WarehouseItems)
-        {
-            TrackSerial(w.InstanceId);
-        }
-        foreach (var m in state.MemorialItems)
-        {
-            TrackSerial(m.InstanceId);
-        }
-        state.NextItemSerial = Math.Max(1, maxSerial + 1);
-
-        var seenIds = new HashSet<string>(StringComparer.Ordinal);
-
-        // 1. Normalize existing separate memorial vault entries (deduplicating by ItemId).
-        var normalizedMemorials = new List<MemorialItem>();
-        var seenMemorialItemIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var mem in state.MemorialItems)
-        {
-            if (string.IsNullOrWhiteSpace(mem.ItemId)) continue;
-            if (!seenMemorialItemIds.Add(mem.ItemId)) continue;
-
-            if (string.IsNullOrWhiteSpace(mem.InstanceId) || !seenIds.Add(mem.InstanceId))
-            {
-                mem.InstanceId = NextInstanceId(state);
-                seenIds.Add(mem.InstanceId);
-            }
-            if (mem.AcquiredDay < 1)
-            {
-                mem.AcquiredDay = Math.Max(1, state.Day);
-            }
-            normalizedMemorials.Add(mem);
-        }
-        state.MemorialItems = normalizedMemorials;
-
-        // 2. Migrate any non-sellable keepsake/memorial item off the counter into the separate memorial vault.
-        if (state.CounterItem is not null)
-        {
-            if (IsMemorialStorageItem(data, state.CounterItem.ItemId))
-            {
-                AddMemorial(state, state.CounterItem.ItemId);
-                state.CounterItem = null;
-            }
-            else
-            {
-                var (cw, ch) = GetItemFootprint(data, state.CounterItem.ItemId);
-                state.CounterItem.Width = cw;
-                state.CounterItem.Height = ch;
-                if (string.IsNullOrWhiteSpace(state.CounterItem.InstanceId) || !seenIds.Add(state.CounterItem.InstanceId))
-                {
-                    state.CounterItem.InstanceId = NextInstanceId(state);
-                    seenIds.Add(state.CounterItem.InstanceId);
-                }
-            }
-        }
-
-        // 3. Migrate any non-sellable keepsake/memorial items out of WarehouseItems & repack collisions.
-        var existing = state.WarehouseItems;
-        var valid = new List<WarehouseItem>();
-        var needsRepack = new List<WarehouseItem>();
-
-        foreach (var item in existing)
-        {
-            if (string.IsNullOrWhiteSpace(item.ItemId)) continue;
-
-            if (IsMemorialStorageItem(data, item.ItemId))
-            {
-                AddMemorial(state, item.ItemId);
-                continue;
-            }
-
-            var (w, h) = GetItemFootprint(data, item.ItemId);
-            item.Width = w;
-            item.Height = h;
-
-            if (string.IsNullOrWhiteSpace(item.InstanceId) || !seenIds.Add(item.InstanceId))
-            {
-                item.InstanceId = NextInstanceId(state);
-                seenIds.Add(item.InstanceId);
-            }
-
-            bool fits = IsInBounds(state, item.X, item.Y, item.Width, item.Height) &&
-                        !valid.Any(v => RectanglesOverlap(item.X, item.Y, item.Width, item.Height, v.X, v.Y, v.Width, v.Height));
-            if (fits)
-            {
-                valid.Add(item);
-            }
-            else
-            {
-                needsRepack.Add(item);
-            }
-        }
-
-        state.WarehouseItems = valid;
-
-        foreach (var item in needsRepack
-                     .OrderByDescending(i => i.Width * i.Height)
-                     .ThenBy(i => i.ItemId, StringComparer.Ordinal))
-        {
-            if (TryFindFreeSlot(state, item.Width, item.Height, out int fx, out int fy))
-            {
-                item.X = fx;
-                item.Y = fy;
-                state.WarehouseItems.Add(item);
-            }
-            else if (state.CounterItem is null)
-            {
-                state.CounterItem = new CounterItem
-                {
-                    InstanceId = item.InstanceId,
-                    ItemId = item.ItemId,
-                    Width = item.Width,
-                    Height = item.Height
-                };
-            }
-            else
-            {
-                state.PendingDeliveryItemIds.Add(item.ItemId);
-            }
-        }
-
-        // 4. Migrate any memorial items out of PendingDeliveryItemIds & drain tradable pending deliveries into freed cells.
-        DrainPendingDeliveries(state, data);
     }
 
     internal static bool RectanglesOverlap(

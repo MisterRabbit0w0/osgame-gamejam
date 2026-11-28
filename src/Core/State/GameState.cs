@@ -28,16 +28,21 @@ public sealed class GameState
     public int NextItemSerial { get; set; } = 1;
     public List<MemorialItem> MemorialItems { get; set; } = new();
     public List<ActiveCommission> ActiveCommissions { get; set; } = new();
-    public HashSet<string> UnlockedCommissions { get; set; } = new(StringComparer.Ordinal);
     public StoryState Story { get; set; } = new();
     public DailyLedger TodayLedger { get; set; } = new();
     public List<DailyLedger> LedgerHistory { get; set; } = new();
-    public List<CustomerVisit> TodayQueue { get; set; } = new();
-    public int CurrentCustomerIndex { get; set; }
-    public string? ActiveDialogueNodeId { get; set; }
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public StoryVisitSnapshot? ActiveVisitSnapshot { get; set; }
+    public CustomerVisit? CurrentVisit { get; set; }
+    public int DayQuota { get; set; }
+    public int TodayStoryCount { get; set; }
+    public int TodayOrdinarySellerCount { get; set; }
+    public string? LastOrdinaryCustomerId { get; set; }
+    public HashSet<string> TodayVisitedCustomerIds { get; set; } = new(StringComparer.Ordinal);
+    public HashSet<string> TodayVisitedOrdinaryCustomerIds { get; set; } = new(StringComparer.Ordinal);
+    public HashSet<string> TodayTriggeredEventIds { get; set; } = new(StringComparer.Ordinal);
+    public HashSet<string> TodayOfferedItemIds { get; set; } = new(StringComparer.Ordinal);
+    public HashSet<string> TodayRequestedItemIds { get; set; } = new(StringComparer.Ordinal);
+    public string? ActiveDialogueNodeId { get; set; }
 
     public int RngSeed { get; set; } = 1995;
     public int RngStep { get; set; }
@@ -56,11 +61,19 @@ public sealed class GameState
     public int TotalOwnedItemCount =>
         WarehouseItems.Count + (CounterItem is not null ? 1 : 0) + PendingDeliveryItemIds.Count;
 
-    [JsonIgnore]
-    public CustomerVisit? CurrentVisit =>
-        CurrentCustomerIndex >= 0 && CurrentCustomerIndex < TodayQueue.Count
-            ? TodayQueue[CurrentCustomerIndex]
-            : null;
+    public void ResetDailyVisitorTracking()
+    {
+        CurrentVisit = null;
+        ActiveDialogueNodeId = null;
+        TodayStoryCount = 0;
+        TodayOrdinarySellerCount = 0;
+        LastOrdinaryCustomerId = null;
+        TodayVisitedCustomerIds.Clear();
+        TodayVisitedOrdinaryCustomerIds.Clear();
+        TodayTriggeredEventIds.Clear();
+        TodayOfferedItemIds.Clear();
+        TodayRequestedItemIds.Clear();
+    }
 
     public void EnsureNormalized()
     {
@@ -74,21 +87,24 @@ public sealed class GameState
         MemorialItems.RemoveAll(m => m is null);
         if (NextItemSerial < 1) NextItemSerial = 1;
         ActiveCommissions ??= new List<ActiveCommission>();
-        UnlockedCommissions = UnlockedCommissions is null
-            ? new HashSet<string>(StringComparer.Ordinal)
-            : new HashSet<string>(UnlockedCommissions, StringComparer.Ordinal);
         Story ??= new StoryState();
         Story.EnsureNormalized();
         TodayLedger ??= new DailyLedger();
         LedgerHistory ??= new List<DailyLedger>();
-        TodayQueue ??= new List<CustomerVisit>();
-        TodayQueue.RemoveAll(v => v is null);
-        foreach (var visit in TodayQueue)
-        {
-            visit.InheritedVars = visit.InheritedVars is null
-                ? new Dictionary<string, string>(StringComparer.Ordinal)
-                : new Dictionary<string, string>(visit.InheritedVars, StringComparer.Ordinal);
-        }
-        ActiveVisitSnapshot?.EnsureNormalized();
+        TodayVisitedCustomerIds = TodayVisitedCustomerIds is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : new HashSet<string>(TodayVisitedCustomerIds, StringComparer.Ordinal);
+        TodayVisitedOrdinaryCustomerIds = TodayVisitedOrdinaryCustomerIds is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : new HashSet<string>(TodayVisitedOrdinaryCustomerIds, StringComparer.Ordinal);
+        TodayTriggeredEventIds = TodayTriggeredEventIds is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : new HashSet<string>(TodayTriggeredEventIds, StringComparer.Ordinal);
+        TodayOfferedItemIds = TodayOfferedItemIds is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : new HashSet<string>(TodayOfferedItemIds, StringComparer.Ordinal);
+        TodayRequestedItemIds = TodayRequestedItemIds is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : new HashSet<string>(TodayRequestedItemIds, StringComparer.Ordinal);
     }
 }

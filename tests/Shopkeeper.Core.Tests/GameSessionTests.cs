@@ -124,26 +124,25 @@ public sealed class GameSessionTests
         Assert.Equal(cashBefore, session.State.Cash);
         Assert.NotNull(session.State.CounterItem);
 
-        // Also check through GameSession against a category buyer
-        session.State.TodayQueue = new List<CustomerVisit>
+        // Also check through GameSession against a buyer visit
+        session.State.DayQuota = 1;
+        session.State.TodayLedger.CustomersServed = 0;
+        session.State.CurrentVisit = new CustomerVisit
         {
-            new CustomerVisit
-            {
-                VisitId = "mem_test",
-                CustomerId = "customer_yangyi",
-                DisplayName = "杨易",
-                Kind = VisitKind.TradeBuyCategoryFromShop,
-                RequestCategory = ItemCategory.Memorial
-            }
+            VisitId = "mem_test",
+            QueueSlot = 1,
+            CustomerId = "npc_male_001",
+            Kind = VisitKind.TradeBuyFromShop,
+            RequestItemId = "memorial_pocket_watch"
         };
-        session.State.CurrentCustomerIndex = 0;
+        session.State.CurrentVisit.Hydrate(session.Data, session.State.Day);
         session.State.Phase = GamePhase.CustomerServe;
 
         Assert.Equal(CounterMatchStatus.Mismatched, session.CheckCounterForCurrentVisit());
         var sessionSell = session.SellCounterItem();
         Assert.False(sessionSell.Success);
         Assert.Equal(ActionErrorCode.ItemNotTradable, sessionSell.ErrorCode);
-        Assert.Equal(0, session.State.CurrentCustomerIndex);
+        Assert.Equal(0, session.State.TodayLedger.CustomersServed);
     }
 
     [Fact]
@@ -154,8 +153,30 @@ public sealed class GameSessionTests
         Assert.Contains("outside_world", session.State.Story.TodayTopics);
 
         session.OpenShopForToday();
-        Assert.Contains(session.State.TodayQueue, v => v.CustomerId == "customer_reader_chen");
-        Assert.Contains(session.State.TodayQueue, v => v.ScheduledEventId == "main_day1_opening");
+        var visitedEventIds = new List<string?>();
+        var visitedCustomerIds = new List<string>();
+        while (session.State.Phase == GamePhase.CustomerServe)
+        {
+            var visit = session.State.CurrentVisit!;
+            visitedEventIds.Add(visit.ScheduledEventId);
+            visitedCustomerIds.Add(visit.CustomerId);
+            if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
+            {
+                while (session.State.Phase == GamePhase.CustomerServe && session.State.CurrentVisit == visit)
+                {
+                    if (session.ActiveDialogue!.Choices.Count > 0)
+                        session.SelectDialogueChoice(session.ActiveDialogue.Choices.Last(c => c.IsAvailable).Index);
+                    else
+                        session.AdvanceDialogue();
+                }
+            }
+            else
+            {
+                session.DeclineCurrentTrade();
+            }
+        }
+        Assert.Contains("customer_reader_chen", visitedCustomerIds);
+        Assert.Contains("main_day1_opening", visitedEventIds);
     }
 
     [Fact]
@@ -265,18 +286,6 @@ public sealed class GameSessionTests
                         session.DeclineCurrentTrade();
                     }
                 }
-                else if (visit.Kind == VisitKind.TradeBuyCategoryFromShop && visit.RequestCategory.HasValue)
-                {
-                    var items = session.Economy.GetSellableItemsInCategory(session.State, session.Data, visit.RequestCategory.Value);
-                    if (items.Count > 0 && TryStageAndSellItem(session, items[0].Id))
-                    {
-                        // Sold to category buyer via counter
-                    }
-                    else
-                    {
-                        session.DeclineCurrentTrade();
-                    }
-                }
             }
             else if (session.State.Phase == GamePhase.ClosingSettlement)
             {
@@ -289,8 +298,11 @@ public sealed class GameSessionTests
         Assert.True(session.State.Cash >= 0);
         Assert.True(session.State.Story.HasFlag("sq1_completed"));
         Assert.Contains("memorial_pocket_watch", session.State.MemorialIds);
-        Assert.True(session.GetEndingSummary().Sq3Resolved);
+        Assert.True(session.State.Story.HasFlag("sq3_simin_ended") || session.State.Story.HasFlag("sq3_essay_received"));
         Assert.True(session.State.Story.GetFlag("sq5_chats") >= 1);
+        var ending = session.BuildEndingPresentation();
+        Assert.Equal("二十日期满 · 灯火照常", ending.Title);
+        Assert.Equal(5, ending.Notes.Count);
 
         // Verify JSON save/load roundtrip preserves exact grid state and counter
         var json = SaveManager.Serialize(session.State);

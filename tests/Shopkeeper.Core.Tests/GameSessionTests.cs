@@ -283,6 +283,21 @@ public sealed class GameSessionTests
             {
                 session.ProceedFromSettlement();
             }
+            else if (session.State.Phase == GamePhase.AfterHours)
+            {
+                if (session.ActiveDialogue is not null)
+                {
+                    if (session.ActiveDialogue.Choices.Count > 0)
+                    {
+                        var firstAvailable = session.ActiveDialogue.Choices.First(c => c.IsAvailable);
+                        session.SelectDialogueChoice(firstAvailable.Index);
+                    }
+                    else
+                    {
+                        session.AdvanceDialogue();
+                    }
+                }
+            }
         }
 
         Assert.Equal(GamePhase.GoodEnding, session.State.Phase);

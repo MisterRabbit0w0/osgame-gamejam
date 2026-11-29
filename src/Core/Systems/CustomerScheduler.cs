@@ -100,7 +100,7 @@ public sealed class CustomerScheduler
         int futurePinnedCount = CountFuturePinnedStories(eligibleStories, nextSlot, quota);
 
         // 2. Unpinned story visits (ordered: last-chance -> urgent -> priority -> id).
-        int maxStoryPerDay = quota <= 5 ? 2 : Math.Min(3, Math.Max(2, quota - 4));
+        int maxStoryPerDay = quota <= 5 ? 2 : 3;
         int reservedForTrade = quota >= 4 ? 1 : 0;
         int maxUrgentNonPinned = Math.Max(2, quota - reservedForTrade);
         int effectiveStoryCount = state.TodayStoryCount + futurePinnedCount;

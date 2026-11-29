@@ -441,6 +441,146 @@ public class TimeflowMatrixTests
         Assert.Equal(2, state.AfternoonQuota);
     }
 
+    [Fact]
+    public void OptimalPlaythrough_All32ScheduledEvents_TriggerOnExact16DayAndDay20TimingMatrix()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        Assert.Empty(GameDataValidator.Validate(repo));
+        Assert.Equal(20, repo.Config.TotalDays);
+
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+        session.State.Cash = 2000;
+
+        var observed = new Dictionary<string, (int Day, DayPeriod Period, PhaseMoment Moment)>(StringComparer.Ordinal);
+        string? lastVisitId = null;
+
+        void EnsureQuestItemsForOptimalPath()
+        {
+            if (session.Economy.GetItemCount(session.State, "baijiu") < 2 && !session.State.Story.HasFlag("sq2_stage_4"))
+            {
+                session.Economy.TryAddItemToWarehouse(session.State, session.Data, "baijiu", out _);
+            }
+            if (session.Economy.GetItemCount(session.State, "wooden_toy") < 1 && !session.State.Story.HasFlag("sq4_stage_5"))
+            {
+                session.Economy.TryAddItemToWarehouse(session.State, session.Data, "wooden_toy", out _);
+            }
+            if (session.State.Story.HasFlag("sq5_city_1") &&
+                !session.State.Story.HasFlag("sq5_city_2") &&
+                session.Economy.GetItemCount(session.State, "rubiks_cube") < 1)
+            {
+                session.Economy.TryAddItemToWarehouse(session.State, session.Data, "rubiks_cube", out _);
+            }
+            if (session.State.Story.HasFlag("sq5_city_3") &&
+                !session.State.Story.HasFlag("sq5_city_4") &&
+                session.Economy.GetItemCount(session.State, "encyclopedia") < 1)
+            {
+                session.Economy.TryAddItemToWarehouse(session.State, session.Data, "encyclopedia", out _);
+            }
+            if (session.State.Story.HasFlag("sq2_stage_4") &&
+                !session.State.Story.HasFlag("sq2_completed") &&
+                session.Economy.GetItemCount(session.State, "novel_book") < 2)
+            {
+                while (session.Economy.GetItemCount(session.State, "novel_book") < 2)
+                {
+                    if (!session.Economy.TryAddItemToWarehouse(session.State, session.Data, "novel_book", out _).Success)
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+
+        int safety = 0;
+        while (session.State.Phase != GamePhase.GoodEnding &&
+               session.State.Phase != GamePhase.Bankruptcy &&
+               safety++ < 4000)
+        {
+            if (session.State.Phase == GamePhase.MorningBriefing)
+            {
+                EnsureQuestItemsForOptimalPath();
+                session.OpenShopForToday();
+            }
+            else if (session.State.Phase is GamePhase.CustomerServe or GamePhase.AfterHours)
+            {
+                var visit = session.State.CurrentVisit!;
+                if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
+                {
+                    if (lastVisitId != visit.VisitId && !string.IsNullOrEmpty(visit.ScheduledEventId))
+                    {
+                        lastVisitId = visit.VisitId;
+                        Assert.False(observed.ContainsKey(visit.ScheduledEventId), $"Event '{visit.ScheduledEventId}' triggered twice.");
+                        observed[visit.ScheduledEventId] = (session.State.Day, session.State.Period, session.State.Moment);
+                    }
+
+                    if (session.ActiveDialogue.Choices.Count > 0)
+                    {
+                        var first = session.ActiveDialogue.Choices.First(c => c.IsAvailable);
+                        session.SelectDialogueChoice(first.Index);
+                    }
+                    else
+                    {
+                        session.AdvanceDialogue();
+                    }
+                }
+                else
+                {
+                    session.DeclineCurrentTrade();
+                }
+            }
+            else if (session.State.Phase == GamePhase.ClosingSettlement)
+            {
+                session.ProceedFromSettlement();
+            }
+        }
+
+        Assert.Equal(GamePhase.GoodEnding, session.State.Phase);
+
+        var expected = new Dictionary<string, (int Day, DayPeriod Period, PhaseMoment Moment)>(StringComparer.Ordinal)
+        {
+            ["main_day1_opening"] = (1, DayPeriod.Forenoon, PhaseMoment.During),
+            ["sq1_stage_1"] = (1, DayPeriod.Forenoon, PhaseMoment.During),
+            ["sq4_yy_stage_1"] = (1, DayPeriod.Afternoon, PhaseMoment.During),
+            ["sq5_linan_stage_1"] = (2, DayPeriod.Afternoon, PhaseMoment.During),
+            ["sq1_stage_2"] = (3, DayPeriod.Forenoon, PhaseMoment.During),
+            ["sq5_linan_stage_2"] = (3, DayPeriod.Afternoon, PhaseMoment.During),
+            ["sq4_yy_stage_2"] = (4, DayPeriod.Forenoon, PhaseMoment.During),
+            ["sq2_du_stage_1"] = (4, DayPeriod.Afternoon, PhaseMoment.During),
+            ["sq1_stage_3"] = (5, DayPeriod.Forenoon, PhaseMoment.During),
+            ["sq3_simin_first"] = (5, DayPeriod.Afternoon, PhaseMoment.During),
+            ["sq3_simin_shop"] = (5, DayPeriod.Night, PhaseMoment.During),
+            ["sq3_simin_money"] = (6, DayPeriod.Forenoon, PhaseMoment.During),
+            ["sq2_du_stage_2"] = (6, DayPeriod.Afternoon, PhaseMoment.During),
+            ["sq1_stage_4"] = (7, DayPeriod.Forenoon, PhaseMoment.During),
+            ["sq5_linan_stage_3"] = (7, DayPeriod.Afternoon, PhaseMoment.During),
+            ["sq2_du_stage_3"] = (8, DayPeriod.Forenoon, PhaseMoment.During),
+            ["sq4_yy_stage_3"] = (8, DayPeriod.Afternoon, PhaseMoment.During),
+            ["sq1_stage_5"] = (9, DayPeriod.Forenoon, PhaseMoment.During),
+            ["sq5_linan_stage_4"] = (9, DayPeriod.Afternoon, PhaseMoment.During),
+            ["main_day9_midgame"] = (9, DayPeriod.Afternoon, PhaseMoment.During),
+            ["sq3_simin_score"] = (10, DayPeriod.Forenoon, PhaseMoment.During),
+            ["sq2_du_stage_4"] = (10, DayPeriod.Afternoon, PhaseMoment.During),
+            ["sq5_linan_stage_5"] = (11, DayPeriod.Forenoon, PhaseMoment.During),
+            ["sq4_yy_stage_4"] = (11, DayPeriod.Afternoon, PhaseMoment.During),
+            ["sq4_yy_stage_5"] = (12, DayPeriod.Afternoon, PhaseMoment.During),
+            ["sq1_stage_6"] = (13, DayPeriod.Afternoon, PhaseMoment.During),
+            ["sq4_yy_stage_6"] = (13, DayPeriod.Night, PhaseMoment.During),
+            ["sq2_du_stage_5"] = (14, DayPeriod.Afternoon, PhaseMoment.During),
+            ["sq1_stage_7"] = (15, DayPeriod.Forenoon, PhaseMoment.During),
+            ["sq3_simin_essay"] = (15, DayPeriod.Afternoon, PhaseMoment.During),
+            ["sq4_yy_stage_7"] = (16, DayPeriod.Closing, PhaseMoment.Before),
+            ["main_day20_inheritance"] = (20, DayPeriod.Forenoon, PhaseMoment.During),
+        };
+
+        Assert.Equal(repo.ScheduledVisits.Count, expected.Count);
+        Assert.Equal(expected.Count, observed.Count);
+        foreach (var (eventId, expectedSlot) in expected)
+        {
+            Assert.True(observed.TryGetValue(eventId, out var actualSlot), $"Event '{eventId}' did not trigger.");
+            Assert.Equal(expectedSlot, actualSlot);
+        }
+    }
+
     private sealed class SpyAfterHoursActivity : IAfterHoursActivity
     {
         public string Id => "spy_night";

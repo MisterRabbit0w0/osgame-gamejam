@@ -509,6 +509,17 @@ public sealed class NarrativeDataAndMarkdownTests
                 {
                     session.ProceedFromSettlement();
                 }
+                while (session.State.Phase == GamePhase.AfterHours && session.ActiveDialogue is not null)
+                {
+                    if (session.ActiveDialogue.Choices.Count > 0)
+                    {
+                        session.SelectDialogueChoice(session.ActiveDialogue.Choices.Last(c => c.IsAvailable).Index);
+                    }
+                    else
+                    {
+                        session.AdvanceDialogue();
+                    }
+                }
             }
 
             Assert.NotNull(buyVisit);

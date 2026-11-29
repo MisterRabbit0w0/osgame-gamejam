@@ -205,6 +205,10 @@ public sealed class SimulationAndEdgeCaseTests
                 {
                     session.ProceedFromSettlement();
                 }
+                while (session.State.Phase == GamePhase.AfterHours && session.ActiveDialogue is not null)
+                {
+                    StepDialogue(session, PlayStrategy.Passive);
+                }
             }
 
             Assert.True(firstSeenDay is >= 1 and <= 10,
@@ -539,6 +543,10 @@ public sealed class SimulationAndEdgeCaseTests
             {
                 session.ProceedFromSettlement();
             }
+            while (session.State.Phase == GamePhase.AfterHours && session.ActiveDialogue is not null)
+            {
+                StepDialogue(session, PlayStrategy.Passive);
+            }
         }
     }
 
@@ -617,6 +625,10 @@ public sealed class SimulationAndEdgeCaseTests
                 if (session.State.Day == 20) day20Cash = session.State.Cash;
 
                 session.ProceedFromSettlement();
+            }
+            else if (session.State.Phase == GamePhase.AfterHours && session.ActiveDialogue is not null)
+            {
+                StepDialogue(session, strategy);
             }
         }
 

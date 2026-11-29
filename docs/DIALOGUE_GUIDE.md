@@ -12,7 +12,7 @@
 | :--- | :--- | :--- |
 | **对话剧本（可编辑源）** | `data/dialogues_md/*.md` | 推荐编辑此目录下的 Markdown 文件，通过脚本自动编译为 JSON |
 | **对话节点图（运行时）** | `data/dialogues/*.json` | 游戏运行时读取的 JSON 节点图（由 `import` 自动生成） |
-| **剧情排程与双触发器** | `data/schedule.json` | 统一配置时间触发器（`time`：天数/槽位/冷却/跨天延迟）与前置锁（`lock`：解锁/Flag/继承变量/已完成事件/来信/话题/库存）；支持 `atClosing: true` 打烊后事件与 `daysAfterEvent` 精确跨天触发（`0` 为当天） |
+| **剧情排程与双触发器** | `data/schedule.json` | 统一配置 `timing: { period, moment }` 5×3 时序矩阵（`Morning`/`Forenoon`/`Afternoon`/`Closing`/`Night` × `Before`/`During`/`After`，全 15 格无限制）、时间触发器（`time`：天数/槽位/冷却/跨天延迟、`daysAfterEvent` 精确跨天触发，`0` 为当天）与前置锁（`lock`：Flag/已完成事件/话题/库存/委托）；兼容旧 `atClosing: true`（等价于 `Closing.Before`） |
 | **剧情弧与常驻/保底规则** | `data/story_rules.json` | 声明各主支线弧（`arcs`）、常驻特殊访客（`recurringVisits`）、任务物品出现/保护指令（`itemDirectives`）与主角心境里程碑 |
 | **顾客信息与日常寒暄** | `data/customers.json` | 角色姓名、立绘 Key、常客问候语，以及普通顾客买卖台词模板 |
 | **结局与支线后日谈** | `data/endings.json` | 破产结局、20 天期满主段落、`sq1`～`sq5` 各支线结局判词 |

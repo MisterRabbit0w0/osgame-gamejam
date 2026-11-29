@@ -707,10 +707,10 @@ public sealed class HardeningCoverageTests
         // Simulate npc_male_001 already visiting during daytime trade!
         session.State.TodayVisitedCustomerIds.Add("npc_male_001");
 
-        var closingVisit = session.Scheduler.PickNextVisitor(session.State, repo);
-        Assert.NotNull(closingVisit);
-        Assert.Equal("sq3_simin_shop", closingVisit!.ScheduledEventId);
-        Assert.Equal("npc_male_001", closingVisit.CustomerId);
-        Assert.Equal("d5_closing", closingVisit.VisitId);
+        var nightVisit = session.Scheduler.PickStoryEventForSlot(session.State, repo, DayPeriod.Night, PhaseMoment.During);
+        Assert.NotNull(nightVisit);
+        Assert.Equal("sq3_simin_shop", nightVisit!.ScheduledEventId);
+        Assert.Equal("npc_male_001", nightVisit.CustomerId);
+        Assert.Equal("d5_night_during_sq3_simin_shop", nightVisit.VisitId);
     }
 }

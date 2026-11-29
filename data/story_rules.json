@@ -78,13 +78,13 @@
       "lock": {
         "forbiddenFlags": ["sq4_stage_5"],
         "forbidInventoryItems": [
-          { "itemId": "wooden_toy", "quantity": 1 }
+          { "itemId": "wooden_toy", "quantity": 2 }
         ]
       },
       "boostMinDay": 2,
       "boostMaxDay": 15,
       "boostChance": 0.55,
-      "pityDays": [3, 6, 9, 12],
+      "pityDays": [3, 6, 9, 10, 12],
       "protectFromOrdinaryBuyers": true
     },
     {

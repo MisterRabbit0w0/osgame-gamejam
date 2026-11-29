@@ -478,6 +478,10 @@ internal sealed class SmokeTestRunner
         await _ctx.WaitFrames(1);
 
         // Visit B: Customer requests thermos -> move thermos to counter -> sell succeeds & adds +¥37
+        Session.State.Period = DayPeriod.Forenoon;
+        Session.State.Moment = PhaseMoment.During;
+        Session.State.TodayLedger.CustomersServed = 1;
+        Session.State.ForenoonServed = 1;
         Session.State.CurrentVisit = new CustomerVisit
         {
             VisitId = "smoke_buy_thermos",

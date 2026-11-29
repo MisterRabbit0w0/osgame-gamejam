@@ -310,7 +310,7 @@ public partial class OverlaysView : Control
                 RenderBacklog();
                 break;
             case OverlayMode.Settlement:
-                _singleTitleLabel.Text = $"第 {_session.State.Day} 日 · 打烊结算";
+                _singleTitleLabel.Text = $"第 {_session.State.Day} 日 打烊结算";
                 _singleTitleLabel.AddThemeColorOverride("font_color", ShopTheme.Ink);
                 RenderSettlement();
                 break;
@@ -891,14 +891,27 @@ public partial class OverlaysView : Control
             ledger.EndingCash < 0 ? ShopTheme.DangerInk : ShopTheme.Ink,
             bold: true);
 
+        var reflection = _session.GetSonEveningReflection();
+        if (!string.IsNullOrWhiteSpace(reflection))
+        {
+            rv.AddChild(new PaperInkLine());
+            var reflectionLbl = ShopTheme.MakeLabel(reflection, 14, ShopTheme.InkSecondary);
+            reflectionLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            reflectionLbl.AddThemeConstantOverride("line_spacing", 5);
+            rv.AddChild(reflectionLbl);
+        }
+
         bool bankrupt = st.Cash < _session.Data.Config.BankruptcyThreshold;
+        bool hasNightEvent = !bankrupt && _session.HasPendingPostSettlementEvents();
         bool lastDay = st.Day >= _session.Data.Config.TotalDays && !bankrupt;
 
         var nextText = bankrupt
             ? "查看结局"
-            : lastDay
-                ? "满二十日 · 迎接父亲归来"
-                : $"进入第 {st.Day + 1} 日";
+            : hasNightEvent
+                ? "进入夜晚"
+                : lastDay
+                    ? "满二十日 迎接父亲归来"
+                    : $"进入第 {st.Day + 1} 日";
 
         var proceedBtn = new Button
         {

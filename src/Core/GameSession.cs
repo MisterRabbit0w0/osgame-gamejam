@@ -1202,6 +1202,23 @@ public sealed class GameSession
         return match is not null ? FormatStoryTemplate(match.Text, State) : string.Empty;
     }
 
+    public bool HasPendingPostSettlementEvents()
+    {
+        if (State.Cash < Data.Config.BankruptcyThreshold)
+        {
+            return false;
+        }
+
+        if (Story.GetEligibleStoryVisitsForSlot(State, Data, DayPeriod.Closing, PhaseMoment.After).Count > 0)
+        {
+            return true;
+        }
+
+        return Story.GetEligibleStoryVisitsForSlot(State, Data, DayPeriod.Night, PhaseMoment.Before).Count > 0
+            || Story.GetEligibleStoryVisitsForSlot(State, Data, DayPeriod.Night, PhaseMoment.During).Count > 0
+            || Story.GetEligibleStoryVisitsForSlot(State, Data, DayPeriod.Night, PhaseMoment.After).Count > 0;
+    }
+
     public EndingPresentation BuildEndingPresentation() =>
         Story.BuildEndingPresentation(State, Data);
 

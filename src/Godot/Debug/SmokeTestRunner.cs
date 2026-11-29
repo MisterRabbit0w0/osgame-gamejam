@@ -86,7 +86,7 @@ internal sealed class SmokeTestRunner
         if (!_ctx.AssertCheck(ShopTheme.CompactCommissionReason(CommissionUnavailableKind.WarehouseFull) == "仓库已满", "CompactCommissionReason warehouse full")) return;
         if (!_ctx.AssertCheck(ShopTheme.QuoteSpeech("家里闲着件「铁皮暖水瓶」") == "「家里闲着件『铁皮暖水瓶』」", "QuoteSpeech nested")) return;
 
-        // 1. Verify Morning auto-open & ShopClock 08:00 reset
+        // 1. Verify Morning auto-open, Period x Moment ShopClock & LightingVeil
         ShopView.InstantTextMode = true;
         _ctx.SetHoldMorningForChecks(false);
         SaveService.ClearActiveManualSlot();
@@ -96,10 +96,20 @@ internal sealed class SmokeTestRunner
 
         if (!_ctx.AssertCheck(
                 Session.State.Phase == GamePhase.CustomerServe &&
+                Session.State.Period == DayPeriod.Forenoon &&
+                Session.State.Moment == PhaseMoment.During &&
                 Session.State.TodayLedger.CustomersServed == 0 &&
                 Session.State.CurrentVisit is not null,
-                "New game immediately opens shop and serves first customer")) return;
-        if (!_ctx.AssertCheck(ShopView.DisplayedTime == "08:00", $"Every day opens at 08:00 (got {ShopView.DisplayedTime})")) return;
+                "New game immediately opens shop into Forenoon.During and serves first customer")) return;
+        if (!_ctx.AssertCheck(ShopView.DisplayedTime == "08:30", $"Forenoon.During starts at 08:30 (got {ShopView.DisplayedTime})")) return;
+        if (!_ctx.AssertCheck(ShopView.CurrentLightingVeilColor == ShopTheme.ClearVeil, "Forenoon uses ClearVeil")) return;
+        if (!_ctx.AssertCheck(ShopClock.FormatTime(DayPeriod.Morning, PhaseMoment.During, 0, 3) == "08:00", "Morning.During clock is 08:00")) return;
+        if (!_ctx.AssertCheck(ShopClock.FormatTime(DayPeriod.Afternoon, PhaseMoment.During, 0, 2) == "13:30", "Afternoon.During starts at 13:30")) return;
+        if (!_ctx.AssertCheck(ShopClock.FormatTime(DayPeriod.Closing, PhaseMoment.Before, 0, 2) == "17:45", "Closing.Before clock is 17:45")) return;
+        if (!_ctx.AssertCheck(ShopClock.FormatTime(DayPeriod.Closing, PhaseMoment.During, 0, 2) == "19:00", "Closing.During clock is 19:00")) return;
+        if (!_ctx.AssertCheck(ShopClock.FormatTime(DayPeriod.Night, PhaseMoment.During, 0, 2) == "20:30", "Night.During clock is 20:30")) return;
+        if (!_ctx.AssertCheck(ShopTheme.ResolveLightingVeil(DayPeriod.Closing, PhaseMoment.Before) == ShopTheme.DuskVeil, "Closing.Before uses DuskVeil")) return;
+        if (!_ctx.AssertCheck(ShopTheme.ResolveLightingVeil(DayPeriod.Night, PhaseMoment.During) == ShopTheme.NightVeil, "Night.During uses NightVeil")) return;
         if (!_ctx.AssertCheck(
                 Session.Economy.GetItemCount(Session.State, "radio_parts") >= 1,
                 "Initial inventory provides radio_parts without requiring Day 1 father letter")) return;
@@ -114,9 +124,10 @@ internal sealed class SmokeTestRunner
         if (!_ctx.AssertCheck(
                 Session.State.Day == 2 &&
                 Session.State.Phase == GamePhase.CustomerServe &&
+                Session.State.Period == DayPeriod.Forenoon &&
                 Session.State.TodayLedger.CustomersServed == 0,
                 "Next day immediately serves its first customer")) return;
-        if (!_ctx.AssertCheck(ShopView.DisplayedTime == "08:00", "Clock resets to 08:00 on the next day")) return;
+        if (!_ctx.AssertCheck(ShopView.DisplayedTime == "08:30", $"Clock resets to 08:30 on the next day (got {ShopView.DisplayedTime})")) return;
 
         Session.LoadState(new GameState { Day = 3, Cash = 180, Phase = GamePhase.MorningBriefing });
         await _ctx.WaitFrames(1);
@@ -190,7 +201,7 @@ internal sealed class SmokeTestRunner
         if (!_ctx.AssertCheck(
                 Session.ActiveDialogue?.CurrentNode.Id == "reply_pragmatic",
                 $"Space selects first available route -> reply_pragmatic (got {Session.ActiveDialogue?.CurrentNode.Id})")) return;
-        if (!_ctx.AssertCheck(ShopView.DisplayedTime == "08:00", "Advancing within dialogue does not advance clock")) return;
+        if (!_ctx.AssertCheck(ShopView.DisplayedTime == "08:30", $"Advancing within dialogue does not advance clock (got {ShopView.DisplayedTime})")) return;
         if (!_ctx.AssertCheck(
                 (ShopView.DialogueWindowGlobalRect.Size - fixedDialogueSize).Length() < 1f,
                 "Short and long lines keep the fixed three-line dialogue window height")) return;
@@ -200,7 +211,7 @@ internal sealed class SmokeTestRunner
         if (!_ctx.AssertCheck(
                 Session.State.TodayLedger.CustomersServed == 1,
                 $"Completing first customer increments CustomersServed (got {Session.State.TodayLedger.CustomersServed})")) return;
-        if (!_ctx.AssertCheck(ShopView.DisplayedTime == "08:30", $"Completing 1 customer advances clock to 08:30 (got {ShopView.DisplayedTime})")) return;
+        if (!_ctx.AssertCheck(ShopView.DisplayedTime == "09:30", $"Completing 1 of 3 forenoon customers advances clock to 09:30 (got {ShopView.DisplayedTime})")) return;
 
         // 5. Verify Simin pure narration unwrap, StartCommission fee on CounterTradeButton, and all-unavailable choice deadlock protection
         Session.State.DayQuota = 5;

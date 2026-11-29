@@ -3,6 +3,16 @@ using Shopkeeper.Core.State;
 namespace Shopkeeper.Core.Models;
 
 /// <summary>
+/// Two-dimensional timing coordinate on the daily timeline (DayPeriod x PhaseMoment).
+/// All 5 x 3 = 15 combinations are valid and executable.
+/// </summary>
+public sealed class StoryTimingDef
+{
+    public DayPeriod? Period { get; set; }
+    public PhaseMoment? Moment { get; set; }
+}
+
+/// <summary>
 /// Trigger 1 (Time Trigger): controls when a story beat, mail, commission, or item directive may activate.
 /// Supports day windows, even-day parity, exact customer slot targeting ("Day N, Customer #K"), cooldowns,
 /// and cross-day relative delays after events or flags.

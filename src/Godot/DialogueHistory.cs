@@ -51,7 +51,7 @@ public sealed class DialogueHistory
     public void SyncFromSession(GameSession session)
     {
         var st = session.State;
-        if (st.Phase != GamePhase.CustomerServe || st.CurrentVisit is null) return;
+        if (st.CurrentVisit is null || st.Phase is GamePhase.Title or GamePhase.Bankruptcy or GamePhase.GoodEnding) return;
 
         var visit = st.CurrentVisit;
         if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)

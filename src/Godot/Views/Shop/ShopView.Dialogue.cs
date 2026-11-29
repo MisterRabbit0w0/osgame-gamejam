@@ -299,9 +299,7 @@ public partial class ShopView
             return;
         }
 
-        if (_session.State.Phase == GamePhase.CustomerServe &&
-            _session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue &&
-            _session.ActiveDialogue is not null)
+        if (IsStoryDialogueActive())
         {
             if (_skipMode)
             {
@@ -331,7 +329,10 @@ public partial class ShopView
 
     private bool IsStoryDialogueActive() =>
         _session is not null &&
-        _session.State.Phase == GamePhase.CustomerServe &&
+        _session.State.Phase is GamePhase.MorningBriefing
+            or GamePhase.CustomerServe
+            or GamePhase.ClosingSettlement
+            or GamePhase.AfterHours &&
         _session.State.CurrentVisit is { Kind: VisitKind.StoryDialogue } &&
         _session.ActiveDialogue is not null;
 

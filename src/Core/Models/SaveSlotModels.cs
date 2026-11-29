@@ -11,6 +11,8 @@ public sealed class SaveSlotMetadata
     public int Day { get; set; }
     public int TotalDays { get; set; } = 20;
     public GamePhase Phase { get; set; } = GamePhase.MorningBriefing;
+    public DayPeriod Period { get; set; } = DayPeriod.Morning;
+    public PhaseMoment Moment { get; set; } = PhaseMoment.During;
     public int Cash { get; set; }
     public int StockCount { get; set; }
     public int MemorialCount { get; set; }
@@ -28,8 +30,16 @@ public sealed class SaveSlotMetadata
         GameDataRepository? data = null,
         string? fallbackCustomerName = null)
     {
-        var visit = state.Phase == GamePhase.CustomerServe ? state.CurrentVisit : null;
-        int customerCount = state.Phase == GamePhase.CustomerServe
+        var visit = state.Phase is GamePhase.MorningBriefing
+            or GamePhase.CustomerServe
+            or GamePhase.ClosingSettlement
+            or GamePhase.AfterHours
+            ? state.CurrentVisit
+            : null;
+        bool isBusinessServing = state.Phase == GamePhase.CustomerServe &&
+                                 state.Period != DayPeriod.Closing &&
+                                 state.Period != DayPeriod.Night;
+        int customerCount = isBusinessServing
             ? (state.DayQuota > 0 ? state.DayQuota : (visit is not null ? Math.Max(1, visit.QueueSlot) : 0))
             : 0;
         int customerIndex = customerCount > 0 && visit is not null
@@ -62,6 +72,8 @@ public sealed class SaveSlotMetadata
             Day = Math.Max(1, state.Day),
             TotalDays = Math.Max(1, totalDays),
             Phase = state.Phase,
+            Period = state.Period,
+            Moment = state.Moment,
             Cash = state.Cash,
             StockCount = state.TotalOwnedItemCount,
             MemorialCount = state.MemorialItems.Count,

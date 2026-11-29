@@ -1,4 +1,5 @@
 using Godot;
+using Shopkeeper.Core.State;
 
 namespace Shopkeeper.GodotUI;
 
@@ -13,6 +14,50 @@ public partial class ShopClock : Control
         FontWeight = 700
     };
     private readonly StyleBoxTexture _wood = WoodSurface.Make(new Color("CEB18B"), 12, 8);
+
+    public static int ComputeMinutes(DayPeriod period, PhaseMoment moment, int periodServed, int periodQuota)
+    {
+        return (period, moment) switch
+        {
+            (DayPeriod.Morning, PhaseMoment.Before) => 7 * 60 + 45,
+            (DayPeriod.Morning, PhaseMoment.During) => 8 * 60,
+            (DayPeriod.Morning, PhaseMoment.After) => 8 * 60 + 15,
+            (DayPeriod.Forenoon, PhaseMoment.Before) => 8 * 60 + 20,
+            (DayPeriod.Forenoon, PhaseMoment.During) => InterpolateMinutes(8 * 60 + 30, 11 * 60 + 30, periodServed, periodQuota),
+            (DayPeriod.Forenoon, PhaseMoment.After) => 12 * 60,
+            (DayPeriod.Afternoon, PhaseMoment.Before) => 13 * 60 + 15,
+            (DayPeriod.Afternoon, PhaseMoment.During) => InterpolateMinutes(13 * 60 + 30, 16 * 60 + 30, periodServed, periodQuota),
+            (DayPeriod.Afternoon, PhaseMoment.After) => 17 * 60 + 15,
+            (DayPeriod.Closing, PhaseMoment.Before) => 17 * 60 + 45,
+            (DayPeriod.Closing, PhaseMoment.During) => 19 * 60,
+            (DayPeriod.Closing, PhaseMoment.After) => 19 * 60 + 45,
+            (DayPeriod.Night, PhaseMoment.Before) => 20 * 60 + 15,
+            (DayPeriod.Night, PhaseMoment.During) => 20 * 60 + 30,
+            (DayPeriod.Night, PhaseMoment.After) => 21 * 60 + 30,
+            _ => OpeningMinutes
+        };
+    }
+
+    public static string FormatTime(DayPeriod period, PhaseMoment moment, int periodServed, int periodQuota)
+    {
+        int minutes = ComputeMinutes(period, moment, periodServed, periodQuota) % (24 * 60);
+        return $"{minutes / 60:00}:{minutes % 60:00}";
+    }
+
+    private static int InterpolateMinutes(int startMinutes, int endMinutes, int served, int quota)
+    {
+        if (quota <= 0) return startMinutes;
+        int clamped = Math.Clamp(served, 0, quota);
+        return startMinutes + (int)Math.Round((endMinutes - startMinutes) * (double)clamped / quota);
+    }
+
+    public void SetTime(DayPeriod period, PhaseMoment moment, int periodServed, int periodQuota)
+    {
+        string text = FormatTime(period, moment, periodServed, periodQuota);
+        if (text == TimeText) return;
+        TimeText = text;
+        QueueRedraw();
+    }
 
     public void SetCompletedCustomers(int completed)
     {

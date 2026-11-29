@@ -62,15 +62,46 @@ public sealed class StoryProcessor
         GameDataRepository data,
         bool atClosing = false)
     {
+        if (atClosing)
+        {
+            return GetEligibleStoryVisitsForSlot(state, data, DayPeriod.Closing, PhaseMoment.Before);
+        }
+
+        var businessPeriod = state.Period == DayPeriod.Afternoon
+            ? DayPeriod.Afternoon
+            : DayPeriod.Forenoon;
+        return GetEligibleStoryVisitsForSlot(state, data, businessPeriod, PhaseMoment.During);
+    }
+
+    public List<PlannedStoryVisit> GetEligibleStoryVisitsForSlot(
+        GameState state,
+        GameDataRepository data,
+        DayPeriod period,
+        PhaseMoment moment)
+    {
+        bool isBusinessServing = moment == PhaseMoment.During &&
+                                 period is DayPeriod.Forenoon or DayPeriod.Afternoon;
         var eligible = new List<PlannedStoryVisit>();
         foreach (var evt in data.ScheduledVisits)
         {
-            if (evt.AtClosing != atClosing) continue;
+            var resolved = evt.ResolveTiming();
+            if (resolved.HasValue)
+            {
+                if (resolved.Value.Period != period || resolved.Value.Moment != moment)
+                {
+                    continue;
+                }
+            }
+            else if (!isBusinessServing)
+            {
+                continue;
+            }
+
             if (state.TodayTriggeredEventIds.Contains(evt.Id)) continue;
 
             var customer = data.GetCustomer(evt.CustomerId);
             if (customer is null) continue;
-            if (!atClosing && !evt.AllowSameCustomerMultipleVisits && state.TodayVisitedCustomerIds.Contains(customer.Id))
+            if (isBusinessServing && !evt.AllowSameCustomerMultipleVisits && state.TodayVisitedCustomerIds.Contains(customer.Id))
             {
                 continue;
             }

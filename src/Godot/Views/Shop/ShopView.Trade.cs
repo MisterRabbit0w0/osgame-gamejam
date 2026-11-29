@@ -91,13 +91,13 @@ public partial class ShopView
         WoodSurface.StyleButton(_tradeButton);
         _tradeButton.Pressed += () =>
         {
-            if (_session.State.Phase == GamePhase.MorningBriefing)
-            {
-                _session.OpenShopForToday();
-            }
-            else if (_session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue)
+            if (_session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue)
             {
                 HandleDialogueClickOrAdvance();
+            }
+            else if (_session.State.Phase == GamePhase.MorningBriefing)
+            {
+                _session.OpenShopForToday();
             }
             else if (_session.State.Phase == GamePhase.CustomerServe)
             {
@@ -166,8 +166,13 @@ public partial class ShopView
     {
         if (_tradeButton is null || _declineButton is null) return;
         var state = _session.State;
-        var visit = state.Phase == GamePhase.CustomerServe ? state.CurrentVisit : null;
-        _tradeButton.Disabled = state.Phase is not (GamePhase.MorningBriefing or GamePhase.CustomerServe);
+        var visit = state.Phase is GamePhase.MorningBriefing
+            or GamePhase.CustomerServe
+            or GamePhase.ClosingSettlement
+            or GamePhase.AfterHours
+            ? state.CurrentVisit
+            : null;
+        _tradeButton.Disabled = visit is null && state.Phase != GamePhase.MorningBriefing;
         bool allStoryChoicesUnavailable = visit?.Kind == VisitKind.StoryDialogue &&
                                           _session.ActiveDialogue is { Choices.Count: > 0 } dlgCheck &&
                                           dlgCheck.Choices.All(c => !c.IsAvailable || c.IsFallback);

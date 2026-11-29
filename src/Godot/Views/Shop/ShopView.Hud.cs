@@ -217,7 +217,9 @@ public partial class ShopView
         if (full || (changes & SessionChangeKind.Customer) != 0)
         {
             _dayLabel.Text = $"第 {st.Day:00} 天";
-            _clock.SetCompletedCustomers(st.TodayLedger.CustomersServed);
+            int periodServed = st.Period == DayPeriod.Afternoon ? st.AfternoonServed : st.ForenoonServed;
+            int periodQuota = st.Period == DayPeriod.Afternoon ? st.AfternoonQuota : st.ForenoonQuota;
+            _clock.SetTime(st.Period, st.Moment, periodServed, periodQuota);
         }
 
         if (full || (changes & SessionChangeKind.Economy) != 0)

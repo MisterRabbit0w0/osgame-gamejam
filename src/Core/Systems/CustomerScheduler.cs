@@ -14,6 +14,35 @@ public sealed class CustomerScheduler
         _story = story ?? new StoryProcessor(economy);
     }
 
+    public CustomerVisit? PickStoryEventForSlot(
+        GameState state,
+        GameDataRepository data,
+        DayPeriod period,
+        PhaseMoment moment)
+    {
+        var candidates = _story.GetEligibleStoryVisitsForSlot(state, data, period, moment);
+        if (candidates.Count == 0)
+        {
+            return null;
+        }
+
+        var plan = candidates
+            .OrderByDescending(p => p.IsLastChance ? 1 : 0)
+            .ThenByDescending(p => p.IsUrgent ? 1 : 0)
+            .ThenByDescending(p => p.Event.Priority)
+            .ThenBy(p => p.Event.Id, StringComparer.Ordinal)
+            .First();
+
+        bool isClosingBefore = period == DayPeriod.Closing && moment == PhaseMoment.Before;
+        int quota = state.DayQuota > 0 ? state.DayQuota : data.Config.GetQuotaForDay(state.Day);
+        string visitId = isClosingBefore
+            ? $"d{state.Day}_closing"
+            : $"d{state.Day}_{period.ToString().ToLowerInvariant()}_{moment.ToString().ToLowerInvariant()}_{plan.Event.Id}";
+        int queueSlot = isClosingBefore ? Math.Max(1, quota) + 1 : 0;
+
+        return SpawnStoryVisit(state, data, plan, queueSlot, visitId, isClosing: true);
+    }
+
     public CustomerVisit? PickNextVisitor(GameState state, GameDataRepository data)
     {
         int quota = state.DayQuota > 0 ? state.DayQuota : data.Config.GetQuotaForDay(state.Day);
@@ -22,31 +51,36 @@ public sealed class CustomerScheduler
             return null;
         }
 
+        int forenoonQuota = state.ForenoonQuota;
+        int afternoonQuota = state.AfternoonQuota;
+        if (forenoonQuota <= 0 && afternoonQuota <= 0)
+        {
+            (forenoonQuota, afternoonQuota) = GameConfig.SplitDailyQuota(quota);
+        }
+
         int served = state.TodayLedger.CustomersServed;
 
-        // Closing hook (AtClosing: true): fires after all DayQuota regular customers finish,
+        // Enforce Plan A period boundary when called during Forenoon.During or Afternoon.During.
+        if (state.Period == DayPeriod.Forenoon && state.Moment == PhaseMoment.During && state.ForenoonServed >= forenoonQuota)
+        {
+            return null;
+        }
+        if (state.Period == DayPeriod.Afternoon && state.Moment == PhaseMoment.During && state.AfternoonServed >= afternoonQuota)
+        {
+            return null;
+        }
+
+        // Closing hook (Closing.Before / legacy AtClosing: true): fires after all DayQuota regular customers finish,
         // before closing settlement, without incrementing CustomersServed.
         if (served >= quota)
         {
-            var closingCandidates = _story.GetEligibleStoryVisits(state, data, atClosing: true);
-            if (closingCandidates.Count == 0)
-            {
-                return null;
-            }
-
-            var closingPlan = closingCandidates
-                .OrderByDescending(p => p.IsLastChance ? 1 : 0)
-                .ThenByDescending(p => p.IsUrgent ? 1 : 0)
-                .ThenByDescending(p => p.Event.Priority)
-                .ThenBy(p => p.Event.Id, StringComparer.Ordinal)
-                .First();
-
-            return SpawnStoryVisit(state, data, closingPlan, queueSlot: quota + 1, visitId: $"d{state.Day}_closing", isClosing: true);
+            return PickStoryEventForSlot(state, data, DayPeriod.Closing, PhaseMoment.Before);
         }
 
         int nextSlot = served + 1;
         int remainingSlots = quota - served;
-        var eligibleStories = _story.GetEligibleStoryVisits(state, data, atClosing: false);
+        var activePeriod = state.Period == DayPeriod.Afternoon ? DayPeriod.Afternoon : DayPeriod.Forenoon;
+        var eligibleStories = _story.GetEligibleStoryVisitsForSlot(state, data, activePeriod, PhaseMoment.During);
 
         // 1. Pinned exact-slot story visits whose target slot is now (or missed/displaced earlier).
         var pinnedDue = eligibleStories

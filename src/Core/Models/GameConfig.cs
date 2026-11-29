@@ -29,10 +29,42 @@ public sealed class GameConfig
         {
             if (day >= band.FromDay && day <= band.ToDay)
             {
+                if (band.ForenoonQuota.HasValue || band.AfternoonQuota.HasValue)
+                {
+                    int forenoon = Math.Max(0, band.ForenoonQuota ?? Math.Max(0, band.Quota - (band.AfternoonQuota ?? 0)));
+                    int afternoon = Math.Max(0, band.AfternoonQuota ?? Math.Max(0, band.Quota - forenoon));
+                    return forenoon + afternoon;
+                }
                 return band.Quota;
             }
         }
         return 5;
+    }
+
+    public (int ForenoonQuota, int AfternoonQuota) GetPeriodQuotasForDay(int day)
+    {
+        foreach (var band in DailyQuotaBands)
+        {
+            if (day >= band.FromDay && day <= band.ToDay)
+            {
+                if (band.ForenoonQuota.HasValue || band.AfternoonQuota.HasValue)
+                {
+                    int forenoon = Math.Max(0, band.ForenoonQuota ?? Math.Max(0, band.Quota - (band.AfternoonQuota ?? 0)));
+                    int afternoon = Math.Max(0, band.AfternoonQuota ?? Math.Max(0, band.Quota - forenoon));
+                    return (forenoon, afternoon);
+                }
+                return SplitDailyQuota(band.Quota);
+            }
+        }
+        return SplitDailyQuota(GetQuotaForDay(day));
+    }
+
+    public static (int ForenoonQuota, int AfternoonQuota) SplitDailyQuota(int totalQuota)
+    {
+        int total = Math.Max(0, totalQuota);
+        int forenoon = (total + 1) / 2;
+        int afternoon = total - forenoon;
+        return (forenoon, afternoon);
     }
 }
 
@@ -41,4 +73,6 @@ public sealed class DayQuotaBand
     public int FromDay { get; set; }
     public int ToDay { get; set; }
     public int Quota { get; set; }
+    public int? ForenoonQuota { get; set; }
+    public int? AfternoonQuota { get; set; }
 }

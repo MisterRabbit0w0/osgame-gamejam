@@ -200,7 +200,8 @@ public partial class GameRoot : Control
     private bool CanSaveCurrentPhase() =>
         _session.State.Phase is GamePhase.MorningBriefing
             or GamePhase.CustomerServe
-            or GamePhase.ClosingSettlement;
+            or GamePhase.ClosingSettlement
+            or GamePhase.AfterHours;
 
     private bool ShouldAutoSaveToday(GamePhase phase)
     {
@@ -251,7 +252,7 @@ public partial class GameRoot : Control
 
     private void OnSessionNotification(SessionNotification notification)
     {
-        if (_session.State.Phase != GamePhase.CustomerServe) return;
+        if (_session.State.Phase is GamePhase.Title or GamePhase.Bankruptcy or GamePhase.GoodEnding) return;
         if (notification.Kind is SessionNotificationKind.TradeBought
             or SessionNotificationKind.TradeSold
             or SessionNotificationKind.TradeDeclined
@@ -305,7 +306,12 @@ public partial class GameRoot : Control
 #if DEBUG
         holdMorning = _debugHarness?.HoldMorningForChecks == true;
 #endif
-        if (phase == GamePhase.MorningBriefing && !holdMorning)
+        if (phase == GamePhase.MorningBriefing &&
+            _session.State.Period == DayPeriod.Morning &&
+            _session.State.Moment == PhaseMoment.During &&
+            _session.State.CurrentVisit is null &&
+            _session.ActiveDialogue is null &&
+            !holdMorning)
         {
             _session.OpenShopForToday();
             return;
@@ -324,6 +330,7 @@ public partial class GameRoot : Control
 
             case GamePhase.MorningBriefing:
             case GamePhase.CustomerServe:
+            case GamePhase.AfterHours:
             {
                 if (_overlaysView.CurrentMode == OverlayMode.Settlement)
                 {
@@ -346,7 +353,19 @@ public partial class GameRoot : Control
                 _endingView.Visible = false;
                 _shopView.Visible = true;
                 _shopView.Refresh(becameVisible ? SessionChangeKind.All : changes);
-                _overlaysView.Open(OverlayMode.Settlement);
+                if (_session.State.CurrentVisit is not null || _session.ActiveDialogue is not null)
+                {
+                    if (_overlaysView.CurrentMode == OverlayMode.Settlement)
+                    {
+                        _overlaysView.ForceClose();
+                        _shopView.SetActiveOverlay(OverlayMode.None);
+                    }
+                    _overlaysView.Refresh();
+                }
+                else
+                {
+                    _overlaysView.Open(OverlayMode.Settlement);
+                }
                 break;
             }
 

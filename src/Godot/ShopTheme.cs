@@ -1,4 +1,5 @@
 using Godot;
+using Shopkeeper.Core.State;
 using Shopkeeper.Core.Systems;
 
 namespace Shopkeeper.GodotUI;
@@ -36,6 +37,17 @@ public static class ShopTheme
     public static readonly Color MorningVeil = new(0.12f, 0.08f, 0.05f, 0.24f);
     public static readonly Color ClearVeil = new(0f, 0f, 0f, 0f);
     public static readonly Color DuskVeil = new(0.10f, 0.06f, 0.04f, 0.44f);
+    public static readonly Color NightVeil = new(0.04f, 0.06f, 0.14f, 0.58f);
+
+    public static Color ResolveLightingVeil(DayPeriod period, PhaseMoment moment) => period switch
+    {
+        DayPeriod.Morning => MorningVeil,
+        DayPeriod.Forenoon => ClearVeil,
+        DayPeriod.Afternoon => ClearVeil,
+        DayPeriod.Closing => DuskVeil,
+        DayPeriod.Night => NightVeil,
+        _ => ClearVeil
+    };
 
     // Primary Brand Accent: 1990s general-store cinnabar stamp ink (One Accent, One Voice)
     public static readonly Color StampRed = new("A63A28");

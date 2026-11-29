@@ -156,16 +156,33 @@ public sealed class GameSaveService
 
     public static string FormatPhaseLabel(SaveSlotMetadata meta) => meta.Phase switch
     {
+        GamePhase.MorningBriefing when !string.IsNullOrWhiteSpace(meta.CustomerName) =>
+            $"清晨 · {meta.CustomerName}",
         GamePhase.MorningBriefing => "晨间备货",
+        GamePhase.CustomerServe when meta.Period == DayPeriod.Closing =>
+            !string.IsNullOrWhiteSpace(meta.CustomerName) ? $"打烊前 · {meta.CustomerName}" : "打烊前",
         GamePhase.CustomerServe when meta.CustomerCount > 0 && !string.IsNullOrWhiteSpace(meta.CustomerName) =>
-            $"接待 {meta.CustomerIndex}/{meta.CustomerCount} · {meta.CustomerName}",
+            $"{FormatPeriodLabel(meta.Period)} {meta.CustomerIndex}/{meta.CustomerCount} · {meta.CustomerName}",
         GamePhase.CustomerServe when meta.CustomerCount > 0 =>
-            $"接待 {meta.CustomerIndex}/{meta.CustomerCount}",
-        GamePhase.CustomerServe => "柜台营业",
+            $"{FormatPeriodLabel(meta.Period)} {meta.CustomerIndex}/{meta.CustomerCount}",
+        GamePhase.CustomerServe => FormatPeriodLabel(meta.Period),
         GamePhase.ClosingSettlement => "打烊结算",
+        GamePhase.AfterHours when !string.IsNullOrWhiteSpace(meta.CustomerName) =>
+            $"夜晚 · {meta.CustomerName}",
+        GamePhase.AfterHours => "夜晚",
         GamePhase.GoodEnding => "二十日终",
         GamePhase.Bankruptcy => "资金断裂",
         _ => "店务中"
+    };
+
+    private static string FormatPeriodLabel(DayPeriod period) => period switch
+    {
+        DayPeriod.Morning => "清晨",
+        DayPeriod.Forenoon => "上午",
+        DayPeriod.Afternoon => "下午",
+        DayPeriod.Closing => "打烊",
+        DayPeriod.Night => "夜晚",
+        _ => "柜台营业"
     };
 
     public static string FormatTimestamp(DateTimeOffset savedAtUtc)

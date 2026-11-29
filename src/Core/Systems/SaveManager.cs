@@ -49,11 +49,56 @@ public static class SaveManager
         }
 
         state.EnsureNormalized();
+
+        if (!TryGetPropertyIgnoreCase(element, nameof(GameState.Period), out _))
+        {
+            InferLegacyTimeflow(state);
+        }
+
         if (data is not null && state.CurrentVisit is not null)
         {
             state.CurrentVisit.Hydrate(data, state.Day);
         }
         return state;
+    }
+
+    private static void InferLegacyTimeflow(GameState state)
+    {
+        switch (state.Phase)
+        {
+            case GamePhase.MorningBriefing:
+                state.Period = DayPeriod.Morning;
+                state.Moment = PhaseMoment.During;
+                break;
+            case GamePhase.CustomerServe:
+                bool isClosing = state.CurrentVisit?.VisitId?.EndsWith("_closing", StringComparison.Ordinal) == true ||
+                                 (state.DayQuota > 0 && state.TodayLedger.CustomersServed >= state.DayQuota);
+                if (isClosing)
+                {
+                    state.Period = DayPeriod.Closing;
+                    state.Moment = PhaseMoment.Before;
+                }
+                else if (state.ForenoonQuota > 0 && state.TodayLedger.CustomersServed >= state.ForenoonQuota)
+                {
+                    state.Period = DayPeriod.Afternoon;
+                    state.Moment = PhaseMoment.During;
+                }
+                else
+                {
+                    state.Period = DayPeriod.Forenoon;
+                    state.Moment = PhaseMoment.During;
+                }
+                break;
+            case GamePhase.ClosingSettlement:
+                state.Period = DayPeriod.Closing;
+                state.Moment = PhaseMoment.During;
+                state.TodaySettlementApplied = true;
+                break;
+            case GamePhase.AfterHours:
+                state.Period = DayPeriod.Night;
+                state.Moment = PhaseMoment.During;
+                break;
+        }
     }
 
     public static void SaveToFile(GameState state, string path)

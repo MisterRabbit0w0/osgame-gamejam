@@ -26,6 +26,7 @@ public partial class ShopView : Control
     internal string CurrentPortraitTextureKey => _lastPortraitTextureKey;
     internal int CurrentDialogueFontSizePx => _dialogueFontSizePx;
     internal string DisplayedTime => _clock?.TimeText ?? "08:00";
+    internal Color CurrentLightingVeilColor => _lightingVeil?.Color ?? ShopTheme.ClearVeil;
     internal Rect2 DialogueWindowGlobalRect => _avgWindow?.GetGlobalRect() ?? new Rect2();
     internal Rect2 AvgWindowGlobalRect => _avgWindow?.GetGlobalRect() ?? new Rect2();
     internal Rect2 CharacterStageGlobalRect => _characterStage?.GetGlobalRect() ?? new Rect2();
@@ -213,6 +214,14 @@ public partial class ShopView : Control
     private bool IsStorageDragging =>
         _storage.DragKey is not null || (IsInsideTree() && GetViewport().GuiIsDragging());
 
+    private bool IsInteractiveStageActive =>
+        _session is not null &&
+        _session.State.CurrentVisit is not null &&
+        _session.State.Phase is GamePhase.MorningBriefing
+            or GamePhase.CustomerServe
+            or GamePhase.ClosingSettlement
+            or GamePhase.AfterHours;
+
     public override void _Process(double delta)
     {
         if (!Visible || _session is null || _isUiHidden) return;
@@ -239,7 +248,7 @@ public partial class ShopView : Control
             return;
         }
 
-        if (_session.State.Phase == GamePhase.CustomerServe &&
+        if (IsInteractiveStageActive &&
             @event is InputEventMouseButton { Pressed: true } mb)
         {
             if (mb.ButtonIndex == MouseButton.Right && IsStoryDialogueActive())
@@ -262,7 +271,7 @@ public partial class ShopView : Control
         if (IsOverlayBlockingInput?.Invoke() == true) return;
         if (IsStorageDragging) return;
 
-        if (_session.State.Phase == GamePhase.CustomerServe &&
+        if (IsInteractiveStageActive &&
             @event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
         {
             HandleDialogueClickOrAdvance();
@@ -287,7 +296,7 @@ public partial class ShopView : Control
             return;
         }
 
-        if (_session.State.Phase == GamePhase.CustomerServe &&
+        if (IsInteractiveStageActive &&
             @event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
         {
             HandleDialogueClickOrAdvance();
@@ -296,7 +305,7 @@ public partial class ShopView : Control
         }
 
         if (@event is InputEventKey { Pressed: true, Echo: false } keyEvent &&
-            _session.State.Phase == GamePhase.CustomerServe &&
+            IsInteractiveStageActive &&
             keyEvent.Keycode is Key.Space or Key.Enter or Key.KpEnter)
         {
             HandleDialogueClickOrAdvance();
@@ -333,21 +342,11 @@ public partial class ShopView : Control
         UpdateDialogueGeometry();
         _wallRack.Visible = true;
 
-        if (st.Phase == GamePhase.MorningBriefing)
+        _lightingVeil.Color = ShopTheme.ResolveLightingVeil(st.Period, st.Moment);
+
+        if (st.CurrentVisit is not null &&
+            st.Phase is GamePhase.MorningBriefing or GamePhase.CustomerServe or GamePhase.ClosingSettlement or GamePhase.AfterHours)
         {
-            DisableAutoSkip();
-            _lightingVeil.Color = ShopTheme.MorningVeil;
-            _characterStage.Visible = false;
-            _wallRack.Visible = true;
-            _choiceOverlay.Visible = false;
-            _avgLayer.Visible = false;
-            _morningDesk.Visible = true;
-            ResetPortraitContinuity();
-            RefreshMorningDesk(st);
-        }
-        else if (st.Phase == GamePhase.CustomerServe && st.CurrentVisit is not null)
-        {
-            _lightingVeil.Color = ShopTheme.ClearVeil;
             _morningDesk.Visible = false;
             _characterStage.Visible = true;
             _avgLayer.Visible = true;
@@ -373,11 +372,21 @@ public partial class ShopView : Control
                 RenderTradeStage(v);
             }
         }
+        else if (st.Phase == GamePhase.MorningBriefing)
+        {
+            DisableAutoSkip();
+            _characterStage.Visible = false;
+            _wallRack.Visible = true;
+            _choiceOverlay.Visible = false;
+            _avgLayer.Visible = false;
+            _morningDesk.Visible = true;
+            ResetPortraitContinuity();
+            RefreshMorningDesk(st);
+        }
         else
         {
             _toastTween?.Kill();
             if (_toastPanel is not null) _toastPanel.Visible = false;
-            _lightingVeil.Color = ShopTheme.DuskVeil;
             _characterStage.Visible = false;
             _wallRack.Visible = true;
             _morningDesk.Visible = false;

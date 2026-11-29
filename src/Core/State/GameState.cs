@@ -15,10 +15,30 @@ public enum GamePhase
     GoodEnding
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum DayPeriod
+{
+    Morning = 0,
+    Forenoon = 1,
+    Afternoon = 2,
+    Closing = 3,
+    Night = 4
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum PhaseMoment
+{
+    Before = 0,
+    During = 1,
+    After = 2
+}
+
 public sealed class GameState
 {
     public int Day { get; set; } = 1;
     public GamePhase Phase { get; set; } = GamePhase.Title;
+    public DayPeriod Period { get; set; } = DayPeriod.Morning;
+    public PhaseMoment Moment { get; set; } = PhaseMoment.During;
     public int Cash { get; set; }
     public Dictionary<string, StoragePlacement> StoragePlacements { get; set; } = new(StringComparer.Ordinal);
 
@@ -52,6 +72,12 @@ public sealed class GameState
 
     public CustomerVisit? CurrentVisit { get; set; }
     public int DayQuota { get; set; }
+    public int ForenoonQuota { get; set; }
+    public int AfternoonQuota { get; set; }
+    public int ForenoonServed { get; set; }
+    public int AfternoonServed { get; set; }
+    public bool TodaySettlementApplied { get; set; }
+    public bool TodayAfterHoursExecuted { get; set; }
     public int TodayStoryCount { get; set; }
     public int TodayOrdinarySellerCount { get; set; }
     public string? LastOrdinaryCustomerId { get; set; }
@@ -83,6 +109,10 @@ public sealed class GameState
     {
         CurrentVisit = null;
         ActiveDialogueNodeId = null;
+        ForenoonServed = 0;
+        AfternoonServed = 0;
+        TodaySettlementApplied = false;
+        TodayAfterHoursExecuted = false;
         TodayStoryCount = 0;
         TodayOrdinarySellerCount = 0;
         LastOrdinaryCustomerId = null;
@@ -107,6 +137,21 @@ public sealed class GameState
             }
         }
         StoragePlacements = normalizedPlacements;
+
+        if (!Enum.IsDefined(Period)) Period = DayPeriod.Morning;
+        if (!Enum.IsDefined(Moment)) Moment = PhaseMoment.During;
+        if (ForenoonServed < 0) ForenoonServed = 0;
+        if (AfternoonServed < 0) AfternoonServed = 0;
+        if (DayQuota > 0 && ForenoonQuota <= 0 && AfternoonQuota <= 0)
+        {
+            (ForenoonQuota, AfternoonQuota) = GameConfig.SplitDailyQuota(DayQuota);
+        }
+        int served = Math.Max(0, TodayLedger?.CustomersServed ?? 0);
+        if (ForenoonServed == 0 && AfternoonServed == 0 && served > 0 && ForenoonQuota > 0)
+        {
+            ForenoonServed = Math.Min(served, ForenoonQuota);
+            AfternoonServed = Math.Max(0, served - ForenoonServed);
+        }
 
         if (WarehouseWidth < 2) WarehouseWidth = GameConfig.DefaultWarehouseWidth;
         if (WarehouseHeight < 2) WarehouseHeight = GameConfig.DefaultWarehouseHeight;

@@ -118,6 +118,7 @@ public sealed class GameSession
     {
         ArgumentNullException.ThrowIfNull(loaded);
         State = loaded;
+        State.EnsureNormalized();
         ActiveDialogue = null;
 
         if (State.CurrentVisit is not null)
@@ -126,18 +127,16 @@ public sealed class GameSession
         }
 
         var notes = new List<SessionNotification>();
-        if (State.Phase == GamePhase.CustomerServe)
-        {
-            if (State.DayQuota <= 0)
-            {
-                State.DayQuota = Data.Config.GetQuotaForDay(State.Day);
-            }
+        bool alreadyCommitted = false;
 
-            if (State.CurrentVisit is null)
-            {
-                EnterClosingSettlement();
-            }
-            else if (State.CurrentVisit is { Kind: VisitKind.StoryDialogue, DialogueId: not null } visit)
+        if (State.Phase is GamePhase.MorningBriefing or GamePhase.CustomerServe)
+        {
+            EnsureDailyQuotas();
+        }
+
+        if (State.Phase is GamePhase.MorningBriefing or GamePhase.CustomerServe or GamePhase.ClosingSettlement or GamePhase.AfterHours)
+        {
+            if (State.CurrentVisit is { Kind: VisitKind.StoryDialogue, DialogueId: not null } visit)
             {
                 ActiveDialogue = Narrative.ResumeDialogue(
                     visit.DialogueId,
@@ -147,16 +146,23 @@ public sealed class GameSession
                     visit.EntryNodeId);
                 if (ActiveDialogue is null)
                 {
-                    CompleteCurrentVisit(notes);
+                    alreadyCommitted = CompleteCurrentVisit(notes);
                 }
                 else
                 {
                     State.ActiveDialogueNodeId = ActiveDialogue.CurrentNode.Id;
                 }
             }
+            else if (State.CurrentVisit is null && State.Phase is GamePhase.CustomerServe or GamePhase.AfterHours)
+            {
+                alreadyCommitted = EnterCurrentTimeSlot(notes);
+            }
         }
 
-        CommitMutation(notes, drainPending: false, changes: SessionChangeKind.All);
+        if (!alreadyCommitted)
+        {
+            CommitMutation(notes, drainPending: false, changes: SessionChangeKind.All);
+        }
     }
 
     public DailyPaperDef ReadTodayPaper(bool notify = true)
@@ -177,16 +183,27 @@ public sealed class GameSession
 
     public void OpenShopForToday()
     {
-        if (State.Phase != GamePhase.MorningBriefing) return;
+        if (State.Phase != GamePhase.MorningBriefing || State.CurrentVisit is not null || ActiveDialogue is not null)
+        {
+            return;
+        }
 
         var notes = new List<SessionNotification>();
-        State.DayQuota = Data.Config.GetQuotaForDay(State.Day);
-        State.ResetDailyVisitorTracking();
-        State.Phase = GamePhase.CustomerServe;
-
+        var (forenoonQuota, afternoonQuota) = Data.Config.GetPeriodQuotasForDay(State.Day);
+        State.ForenoonQuota = forenoonQuota;
+        State.AfternoonQuota = afternoonQuota;
+        State.DayQuota = forenoonQuota + afternoonQuota;
+        State.ForenoonServed = 0;
+        State.AfternoonServed = 0;
         SyncStoryProgress(notes);
-        SpawnAndEnterNextVisitor(notes);
-        CommitMutation(notes, changes: SessionChangeKind.Phase | SessionChangeKind.Customer | SessionChangeKind.Dialogue);
+
+        State.Period = DayPeriod.Morning;
+        State.Moment = PhaseMoment.After;
+        bool alreadyCommitted = EnterCurrentTimeSlot(notes);
+        if (!alreadyCommitted)
+        {
+            CommitMutation(notes, changes: SessionChangeKind.Phase | SessionChangeKind.Customer | SessionChangeKind.Dialogue);
+        }
     }
 
     private bool CanManageInventory =>
@@ -623,38 +640,54 @@ public sealed class GameSession
 
     public void AdvanceDialogue()
     {
-        if (State.Phase != GamePhase.CustomerServe || ActiveDialogue is null) return;
+        if (ActiveDialogue is null || State.Phase is GamePhase.Title or GamePhase.Bankruptcy or GamePhase.GoodEnding)
+        {
+            return;
+        }
 
         var notes = new List<SessionNotification>();
         bool staysOpen = Narrative.Advance(ActiveDialogue, State, Data, notes);
+        bool alreadyCommitted = false;
 
         if (!staysOpen)
         {
-            FinishDialogueVisit(notes);
+            alreadyCommitted = FinishDialogueVisit(notes);
         }
         else
         {
             State.ActiveDialogueNodeId = ActiveDialogue.CurrentNode.Id;
         }
-        CommitMutation(notes, drainPending: true, changes: SessionChangeKind.All);
+
+        if (!alreadyCommitted)
+        {
+            CommitMutation(notes, drainPending: true, changes: SessionChangeKind.All);
+        }
     }
 
     public void SelectDialogueChoice(int choiceIndex)
     {
-        if (State.Phase != GamePhase.CustomerServe || ActiveDialogue is null) return;
+        if (ActiveDialogue is null || State.Phase is GamePhase.Title or GamePhase.Bankruptcy or GamePhase.GoodEnding)
+        {
+            return;
+        }
 
         var notes = new List<SessionNotification>();
         bool staysOpen = Narrative.SelectChoice(ActiveDialogue, choiceIndex, State, Data, notes);
+        bool alreadyCommitted = false;
 
         if (!staysOpen)
         {
-            FinishDialogueVisit(notes);
+            alreadyCommitted = FinishDialogueVisit(notes);
         }
         else
         {
             State.ActiveDialogueNodeId = ActiveDialogue.CurrentNode.Id;
         }
-        CommitMutation(notes, drainPending: true, changes: SessionChangeKind.All);
+
+        if (!alreadyCommitted)
+        {
+            CommitMutation(notes, drainPending: true, changes: SessionChangeKind.All);
+        }
     }
 
     public ActionResult StartCommission(string recipeId)
@@ -710,17 +743,16 @@ public sealed class GameSession
     public void ProceedFromSettlement()
     {
         if (State.Phase != GamePhase.ClosingSettlement) return;
-
-        // Run deferred extension hooks (e.g. old warehouse search / SideQuest 6)
-        State.Phase = GamePhase.AfterHours;
-        foreach (var activity in AfterHoursActivities)
+        if (State.Period == DayPeriod.Closing &&
+            State.Moment == PhaseMoment.During &&
+            (State.CurrentVisit is not null || ActiveDialogue is not null))
         {
-            if (activity.ShouldTrigger(State, Data))
-            {
-                activity.Execute(State, Data);
-            }
+            return;
         }
-        State.TodayLedger.EndingCash = State.Cash;
+
+        State.CurrentVisit = null;
+        ActiveDialogue = null;
+        State.ActiveDialogueNodeId = null;
 
         if (State.Cash < Data.Config.BankruptcyThreshold)
         {
@@ -729,16 +761,16 @@ public sealed class GameSession
             return;
         }
 
-        if (State.Day >= Data.Config.TotalDays)
-        {
-            State.Story.SonPerspective = Math.Max(State.Story.SonPerspective, 3);
-            State.Phase = GamePhase.GoodEnding;
-            CommitMutation(changes: SessionChangeKind.Phase | SessionChangeKind.Economy);
-            return;
-        }
+        var notes = new List<SessionNotification>();
+        State.Period = DayPeriod.Closing;
+        State.Moment = PhaseMoment.After;
+        State.Phase = GamePhase.AfterHours;
 
-        State.Day++;
-        BeginMorning();
+        bool alreadyCommitted = EnterCurrentTimeSlot(notes);
+        if (!alreadyCommitted)
+        {
+            CommitMutation(notes, changes: SessionChangeKind.All);
+        }
     }
 
     internal void CommitMutation(
@@ -802,9 +834,14 @@ public sealed class GameSession
 
     private void BeginMorning()
     {
+        State.Period = DayPeriod.Morning;
+        State.Moment = PhaseMoment.Before;
         State.Phase = GamePhase.MorningBriefing;
         State.Story.TodayTopics.Clear();
-        State.DayQuota = Data.Config.GetQuotaForDay(State.Day);
+        var (forenoonQuota, afternoonQuota) = Data.Config.GetPeriodQuotasForDay(State.Day);
+        State.ForenoonQuota = forenoonQuota;
+        State.AfternoonQuota = afternoonQuota;
+        State.DayQuota = forenoonQuota + afternoonQuota;
         State.ResetDailyVisitorTracking();
         State.TodayLedger = new DailyLedger
         {
@@ -833,24 +870,222 @@ public sealed class GameSession
             notes.Add(new SessionNotification(SessionNotificationKind.Warning, $"委托成品「{outName}」已完工，仓库腾出空位后可领取。"));
         }
 
+        SyncStoryProgress(notes);
+        EnterCurrentTimeSlot(notes);
         CommitMutation(notes, drainPending: false, changes: SessionChangeKind.All);
     }
 
-    private void SpawnAndEnterNextVisitor(List<SessionNotification> notes)
+    private void EnsureDailyQuotas()
     {
-        var nextVisit = Scheduler.PickNextVisitor(State, Data);
-        if (nextVisit is null)
+        if (State.DayQuota <= 0)
         {
-            State.CurrentVisit = null;
-            EnterClosingSettlement();
-            return;
+            var (forenoon, afternoon) = Data.Config.GetPeriodQuotasForDay(State.Day);
+            State.ForenoonQuota = forenoon;
+            State.AfternoonQuota = afternoon;
+            State.DayQuota = forenoon + afternoon;
         }
-
-        State.CurrentVisit = nextVisit;
-        EnterCurrentCustomer(notes);
+        else if (State.ForenoonQuota + State.AfternoonQuota != State.DayQuota)
+        {
+            var (forenoon, afternoon) = GameConfig.SplitDailyQuota(State.DayQuota);
+            State.ForenoonQuota = forenoon;
+            State.AfternoonQuota = afternoon;
+        }
     }
 
-    private void EnterCurrentCustomer(List<SessionNotification> notes)
+    private static bool TryGetNextSlot(
+        DayPeriod period,
+        PhaseMoment moment,
+        out DayPeriod nextPeriod,
+        out PhaseMoment nextMoment)
+    {
+        if (moment < PhaseMoment.After)
+        {
+            nextPeriod = period;
+            nextMoment = moment + 1;
+            return true;
+        }
+
+        if (period < DayPeriod.Night)
+        {
+            nextPeriod = period + 1;
+            nextMoment = PhaseMoment.Before;
+            return true;
+        }
+
+        nextPeriod = DayPeriod.Morning;
+        nextMoment = PhaseMoment.Before;
+        return false;
+    }
+
+    private static GamePhase ResolvePhaseForSlot(DayPeriod period, PhaseMoment moment) => (period, moment) switch
+    {
+        (DayPeriod.Morning, _) => GamePhase.MorningBriefing,
+        (DayPeriod.Forenoon, _) => GamePhase.CustomerServe,
+        (DayPeriod.Afternoon, _) => GamePhase.CustomerServe,
+        (DayPeriod.Closing, PhaseMoment.Before) => GamePhase.CustomerServe,
+        (DayPeriod.Closing, PhaseMoment.During) => GamePhase.ClosingSettlement,
+        (DayPeriod.Closing, PhaseMoment.After) => GamePhase.AfterHours,
+        (DayPeriod.Night, _) => GamePhase.AfterHours,
+        _ => GamePhase.MorningBriefing
+    };
+
+    private bool EnterCurrentTimeSlot(List<SessionNotification> notes)
+    {
+        while (true)
+        {
+            State.Phase = ResolvePhaseForSlot(State.Period, State.Moment);
+
+            switch (State.Period, State.Moment)
+            {
+                case (DayPeriod.Morning, PhaseMoment.During):
+                {
+                    var morningVisit = Scheduler.PickStoryEventForSlot(State, Data, DayPeriod.Morning, PhaseMoment.During);
+                    if (morningVisit is not null)
+                    {
+                        State.CurrentVisit = morningVisit;
+                        if (EnterCurrentCustomer(notes))
+                        {
+                            return true;
+                        }
+                        if (State.CurrentVisit is not null)
+                        {
+                            return false;
+                        }
+                        continue;
+                    }
+
+                    State.CurrentVisit = null;
+                    ActiveDialogue = null;
+                    State.ActiveDialogueNodeId = null;
+                    return false;
+                }
+
+                case (DayPeriod.Forenoon, PhaseMoment.During):
+                case (DayPeriod.Afternoon, PhaseMoment.During):
+                {
+                    EnsureDailyQuotas();
+                    var nextVisit = Scheduler.PickNextVisitor(State, Data);
+                    if (nextVisit is not null)
+                    {
+                        State.CurrentVisit = nextVisit;
+                        if (EnterCurrentCustomer(notes))
+                        {
+                            return true;
+                        }
+                        if (State.CurrentVisit is not null)
+                        {
+                            return false;
+                        }
+                        continue;
+                    }
+                    break;
+                }
+
+                case (DayPeriod.Closing, PhaseMoment.During):
+                {
+                    var closingDuringVisit = Scheduler.PickStoryEventForSlot(State, Data, DayPeriod.Closing, PhaseMoment.During);
+                    if (closingDuringVisit is not null)
+                    {
+                        State.CurrentVisit = closingDuringVisit;
+                        if (EnterCurrentCustomer(notes))
+                        {
+                            return true;
+                        }
+                        if (State.CurrentVisit is not null)
+                        {
+                            return false;
+                        }
+                        continue;
+                    }
+
+                    EnterClosingSettlement();
+                    return false;
+                }
+
+                case (DayPeriod.Night, PhaseMoment.During):
+                {
+                    if (!State.TodayAfterHoursExecuted)
+                    {
+                        State.TodayAfterHoursExecuted = true;
+                        foreach (var activity in AfterHoursActivities)
+                        {
+                            if (activity.ShouldTrigger(State, Data))
+                            {
+                                activity.Execute(State, Data);
+                            }
+                        }
+                        State.TodayLedger.EndingCash = State.Cash;
+                    }
+
+                    var nightVisit = Scheduler.PickStoryEventForSlot(State, Data, DayPeriod.Night, PhaseMoment.During);
+                    if (nightVisit is not null)
+                    {
+                        State.CurrentVisit = nightVisit;
+                        if (EnterCurrentCustomer(notes))
+                        {
+                            return true;
+                        }
+                        if (State.CurrentVisit is not null)
+                        {
+                            return false;
+                        }
+                        continue;
+                    }
+                    break;
+                }
+
+                default:
+                {
+                    var slotVisit = Scheduler.PickStoryEventForSlot(State, Data, State.Period, State.Moment);
+                    if (slotVisit is not null)
+                    {
+                        State.CurrentVisit = slotVisit;
+                        if (EnterCurrentCustomer(notes))
+                        {
+                            return true;
+                        }
+                        if (State.CurrentVisit is not null)
+                        {
+                            return false;
+                        }
+                        continue;
+                    }
+                    break;
+                }
+            }
+
+            if (TryGetNextSlot(State.Period, State.Moment, out var nextPeriod, out var nextMoment))
+            {
+                State.Period = nextPeriod;
+                State.Moment = nextMoment;
+                continue;
+            }
+
+            State.CurrentVisit = null;
+            ActiveDialogue = null;
+            State.ActiveDialogueNodeId = null;
+            State.TodayLedger.EndingCash = State.Cash;
+
+            if (State.Cash < Data.Config.BankruptcyThreshold)
+            {
+                State.Phase = GamePhase.Bankruptcy;
+                return false;
+            }
+
+            if (State.Day >= Data.Config.TotalDays)
+            {
+                State.Story.SonPerspective = Math.Max(State.Story.SonPerspective, 3);
+                State.Phase = GamePhase.GoodEnding;
+                return false;
+            }
+
+            State.Day++;
+            BeginMorning();
+            return true;
+        }
+    }
+
+    private bool EnterCurrentCustomer(List<SessionNotification> notes)
     {
         ActiveDialogue = null;
         State.ActiveDialogueNodeId = null;
@@ -858,8 +1093,7 @@ public sealed class GameSession
         var visit = State.CurrentVisit;
         if (visit is null)
         {
-            EnterClosingSettlement();
-            return;
+            return false;
         }
 
         if (visit.Kind == VisitKind.StoryDialogue && !string.IsNullOrWhiteSpace(visit.DialogueId))
@@ -873,16 +1107,18 @@ public sealed class GameSession
 
             if (ActiveDialogue is null)
             {
-                FinishDialogueVisit(notes);
+                return FinishDialogueVisit(notes);
             }
             else
             {
                 State.ActiveDialogueNodeId = ActiveDialogue.CurrentNode.Id;
             }
         }
+
+        return false;
     }
 
-    private void FinishDialogueVisit(List<SessionNotification> notes)
+    private bool FinishDialogueVisit(List<SessionNotification> notes)
     {
         ActiveDialogue = null;
         State.ActiveDialogueNodeId = null;
@@ -893,30 +1129,51 @@ public sealed class GameSession
             Story.CompleteStoryVisit(visit, State, Data);
         }
 
-        CompleteCurrentVisit(notes);
+        return CompleteCurrentVisit(notes);
     }
 
-    private void CompleteCurrentVisit(List<SessionNotification> notes)
+    private bool CompleteCurrentVisit(List<SessionNotification> notes)
     {
-        bool closingScene = State.CurrentVisit?.ScheduledEventId is { } id && Data.GetScheduledVisit(id)?.AtClosing == true;
+        if (State.Phase == GamePhase.CustomerServe && State.Period == DayPeriod.Morning)
+        {
+            EnsureDailyQuotas();
+            State.Period = State.ForenoonQuota > 0 && State.TodayLedger.CustomersServed >= State.ForenoonQuota
+                ? DayPeriod.Afternoon
+                : DayPeriod.Forenoon;
+            State.Moment = PhaseMoment.During;
+        }
+
+        bool isBusinessServingSlot = State.Moment == PhaseMoment.During &&
+                                     State.Period is DayPeriod.Forenoon or DayPeriod.Afternoon;
+        bool isClosingScene = State.Period == DayPeriod.Closing ||
+                              (State.CurrentVisit?.ScheduledEventId is { } id && Data.GetScheduledVisit(id)?.AtClosing == true);
+
         if (State.CurrentVisit is not null)
         {
             State.CurrentVisit.Resolved = true;
-            if (!closingScene) State.TodayLedger.CustomersServed++;
+            if (isBusinessServingSlot && !isClosingScene)
+            {
+                State.TodayLedger.CustomersServed++;
+                if (State.Period == DayPeriod.Forenoon)
+                {
+                    State.ForenoonServed++;
+                }
+                else
+                {
+                    State.AfternoonServed++;
+                }
+            }
         }
 
-        // Sync milestones and mails BEFORE picking the next visitor so same-day story events
+        State.CurrentVisit = null;
+        ActiveDialogue = null;
+        State.ActiveDialogueNodeId = null;
+
+        // Sync milestones and mails BEFORE picking the next visitor/slot so same-day story events
         // see fresh milestone flags and delivered mails immediately.
         SyncStoryProgress(notes);
 
-        if (closingScene)
-        {
-            State.CurrentVisit = null;
-            EnterClosingSettlement();
-            return;
-        }
-
-        SpawnAndEnterNextVisitor(notes);
+        return EnterCurrentTimeSlot(notes);
     }
 
     private void EnterClosingSettlement()
@@ -924,8 +1181,14 @@ public sealed class GameSession
         ActiveDialogue = null;
         State.ActiveDialogueNodeId = null;
         State.CurrentVisit = null;
+        State.Period = DayPeriod.Closing;
+        State.Moment = PhaseMoment.During;
         State.Phase = GamePhase.ClosingSettlement;
-        Economy.ApplyClosingSettlement(State, Data);
+        if (!State.TodaySettlementApplied)
+        {
+            Economy.ApplyClosingSettlement(State, Data);
+            State.TodaySettlementApplied = true;
+        }
     }
 
     public string GetSonEveningReflection()

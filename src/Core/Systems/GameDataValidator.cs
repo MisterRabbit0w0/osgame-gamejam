@@ -239,6 +239,22 @@ public static class GameDataValidator
             }
             ValidateStoryArcRef(evt.StoryArcId, ctx, knownArcIds, errors);
 
+            if (evt.Timing is not null)
+            {
+                if (!evt.Timing.Period.HasValue)
+                {
+                    errors.Add($"{ctx} timing must specify a valid period.");
+                }
+                else if (!Enum.IsDefined(evt.Timing.Period.Value))
+                {
+                    errors.Add($"{ctx} timing has invalid period '{evt.Timing.Period.Value}'.");
+                }
+                if (evt.Timing.Moment.HasValue && !Enum.IsDefined(evt.Timing.Moment.Value))
+                {
+                    errors.Add($"{ctx} timing has invalid moment '{evt.Timing.Moment.Value}'.");
+                }
+            }
+
             var time = evt.Time;
             var lockDef = evt.Lock;
             ValidateTimeTrigger(time, ctx, condValidation, errors);

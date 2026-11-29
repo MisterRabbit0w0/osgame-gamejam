@@ -32,7 +32,6 @@ public partial class ShopView
     private Control _avgLayer = null!;
     private PanelContainer _namePlatePanel = null!;
     private Label _speakerNameLabel = null!;
-    private Label _speakerRoleLabel = null!;
     private Panel _avgWindow = null!;
     private Label _dialogueLabel = null!;
     private Label _ctcLabel = null!;
@@ -218,26 +217,18 @@ public partial class ShopView
         {
             Name = "SpeakerNameplate",
             Position = new Vector2(24, 0),
-            CustomMinimumSize = new Vector2(156, 34),
+            CustomMinimumSize = new Vector2(96, 34),
             MouseFilter = MouseFilterEnum.Ignore
         };
         _namePlatePanel.AddThemeStyleboxOverride("panel", ShopTheme.MakeAvgNameplateStyle());
         _avgLayer.AddChild(_namePlatePanel);
 
-        var npRow = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        npRow.AddThemeConstantOverride("separation", 10);
-        _namePlatePanel.AddChild(npRow);
-
         _speakerNameLabel = ShopTheme.MakeHeading("", 18, ShopTheme.StageInk);
         _speakerNameLabel.Name = "SpeakerName";
+        _speakerNameLabel.HorizontalAlignment = HorizontalAlignment.Center;
         _speakerNameLabel.VerticalAlignment = VerticalAlignment.Center;
         _speakerNameLabel.MouseFilter = MouseFilterEnum.Ignore;
-        npRow.AddChild(_speakerNameLabel);
-
-        _speakerRoleLabel = ShopTheme.MakeLabel("", 12, ShopTheme.StageInkMuted);
-        _speakerRoleLabel.VerticalAlignment = VerticalAlignment.Center;
-        _speakerRoleLabel.MouseFilter = MouseFilterEnum.Ignore;
-        npRow.AddChild(_speakerRoleLabel);
+        _namePlatePanel.AddChild(_speakerNameLabel);
 
         StartCtcPulse();
     }
@@ -259,7 +250,7 @@ public partial class ShopView
         _avgLayer.OffsetRight = -20;
         _avgWindow.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("655340"), 20, 10));
         UpdateDialogueGeometry();
-        _namePlatePanel.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("9F8464"), 12, 3));
+        _namePlatePanel.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("9F8464"), 16, 3));
 
         _choiceOverlay.AnchorRight = 0.67f;
         _choiceOverlay.OffsetLeft = 520;
@@ -555,18 +546,12 @@ public partial class ShopView
             $"story|{visit.VisitId}|{node.Id}");
 
         string speaker = isPureNarration ? string.Empty : node.Speaker;
-        string role = isPureNarration
-            ? string.Empty
-            : (isProtagonist
-                ? "代理店主"
-                : (string.Equals(node.Speaker, visit.DisplayName, StringComparison.Ordinal) ? visit.RoleTitle : ""));
 
         bool linearCanAdvance = true;
         string ctcSymbol = string.IsNullOrWhiteSpace(node.NextNodeId) && dlg.Choices.Count == 0 ? "▸" : "▼";
 
         SetAvgBoxContent(
             speaker: speaker,
-            role: role,
             isProtagonist: isProtagonist,
             text: isPureNarration ? narrationText : node.Text,
             signature: $"dlg|{visit.VisitId}|{node.Id}",
@@ -620,7 +605,6 @@ public partial class ShopView
 
     private void SetAvgBoxContent(
         string speaker,
-        string role,
         bool isProtagonist,
         string text,
         string signature,
@@ -631,8 +615,7 @@ public partial class ShopView
         _namePlatePanel.Visible = !string.IsNullOrWhiteSpace(speaker);
         _speakerNameLabel.Text = speaker;
         _speakerNameLabel.AddThemeColorOverride("font_color", isProtagonist ? ShopTheme.StageInkBrass : ShopTheme.StageInk);
-        _speakerRoleLabel.Text = role;
-        _speakerRoleLabel.Visible = !string.IsNullOrWhiteSpace(role);
+        _namePlatePanel.ResetSize();
         _dialogueLabel.AddThemeColorOverride("font_color", isNarration ? new Color("E4DACB") : ShopTheme.StageInk);
 
         _lineAllowsClickAdvance = allowsClickAdvance;

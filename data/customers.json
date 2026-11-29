@@ -2,7 +2,6 @@
   {
     "id": "customer_oldman",
     "name": "纪叔",
-    "roleTitle": "种菜的老人",
     "isStoryCharacter": true,
     "portraitKey": "t1_older",
     "defaultGreeting": "小李好，今天生意怎么样？"
@@ -10,7 +9,6 @@
   {
     "id": "customer_oldman_son",
     "name": "纪叔之子",
-    "roleTitle": "纪仪的儿子",
     "isStoryCharacter": true,
     "portraitKey": "t1_son",
     "defaultGreeting": "老板，这是田里新采的蔬菜，你看看品相好不好？"
@@ -18,7 +16,6 @@
   {
     "id": "customer_du_ziyin",
     "name": "杜子隐",
-    "roleTitle": "买酒的常客",
     "isStoryCharacter": true,
     "portraitKey": "t2",
     "defaultGreeting": "老板，一瓶白酒。"
@@ -26,14 +23,12 @@
   {
     "id": "customer_simin",
     "name": "余思敏",
-    "roleTitle": "",
     "isStoryCharacter": true,
     "portraitKey": "t3"
   },
   {
     "id": "customer_yangyi",
     "name": "杨易",
-    "roleTitle": "小镇画师",
     "isStoryCharacter": true,
     "portraitKey": "t4",
     "defaultGreeting": "上午好，今天店里收到木头玩具或者有意思的小物件了吗？"
@@ -41,7 +36,6 @@
   {
     "id": "customer_linan",
     "name": "李南",
-    "roleTitle": "镇上学生",
     "isStoryCharacter": true,
     "portraitKey": "t5",
     "defaultGreeting": "老板好！店里有什么来自城里的东西吗？"
@@ -49,7 +43,6 @@
   {
     "id": "town_aunt_wang",
     "name": "王婶",
-    "roleTitle": "邻街主妇",
     "isStoryCharacter": true,
     "portraitKey": "town_aunt",
     "defaultGreeting": "阿林，头一天独个儿拉卷闸门，还习惯不？"
@@ -57,7 +50,6 @@
   {
     "id": "town_uncle_zhang",
     "name": "张叔",
-    "roleTitle": "运输队司机",
     "isStoryCharacter": true,
     "portraitKey": "town_uncle",
     "defaultGreeting": "小老板，跑车顺道来看看老铺子。"
@@ -65,7 +57,6 @@
   {
     "id": "npc_child_001",
     "name": "小梅",
-    "roleTitle": "邻街小学生",
     "isStoryCharacter": false,
     "portraitKey": "npc_child_001",
     "sellPoolItemIds": ["wooden_toy", "rubiks_cube", "comic_book", "tin_frog", "milk_candy", "stamp_album", "enamel_mug"],
@@ -80,7 +71,6 @@
   {
     "id": "npc_female_001",
     "name": "林老师",
-    "roleTitle": "镇小学教师",
     "isStoryCharacter": false,
     "portraitKey": "npc_female_001",
     "sellPoolItemIds": ["wooden_toy", "encyclopedia", "novel_book", "rubiks_cube", "stamp_album", "comic_book", "enamel_mug", "kerosene_lamp", "cloth_bundle"],
@@ -95,7 +85,6 @@
   {
     "id": "npc_female_002",
     "name": "刘嫂",
-    "roleTitle": "巷口主妇",
     "isStoryCharacter": false,
     "portraitKey": "npc_female_002",
     "sellPoolItemIds": ["baijiu", "cloth_bundle", "enamel_mug", "kerosene_lamp", "malted_milk", "milk_candy"],
@@ -110,7 +99,6 @@
   {
     "id": "npc_male_001",
     "name": "周师傅",
-    "roleTitle": "厂里技术员",
     "isStoryCharacter": false,
     "portraitKey": "npc_male_001",
     "sellPoolItemIds": ["broken_radio", "radio_parts", "wooden_toy", "encyclopedia", "novel_book", "flashlight", "thermos", "stamp_album"],
@@ -125,7 +113,6 @@
   {
     "id": "npc_male_002",
     "name": "阿强",
-    "roleTitle": "码头搬运工",
     "isStoryCharacter": false,
     "portraitKey": "npc_male_002",
     "sellPoolItemIds": ["baijiu", "flashlight", "broken_radio", "radio_parts", "wooden_toy", "tin_frog", "kerosene_lamp"],

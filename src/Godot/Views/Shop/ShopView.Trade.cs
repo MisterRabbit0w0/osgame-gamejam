@@ -139,7 +139,6 @@ public partial class ShopView
             animToken: $"trade|{visit.VisitId}");
         SetAvgBoxContent(
             speaker: visit.DisplayName,
-            role: visit.RoleTitle,
             isProtagonist: false,
             text: ShopTheme.QuoteSpeech(visit.Greeting),
             signature: $"trade_greet|{visit.VisitId}",

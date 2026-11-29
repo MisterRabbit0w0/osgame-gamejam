@@ -4,7 +4,6 @@ public sealed class CustomerDef
 {
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
-    public string RoleTitle { get; set; } = "";
     public bool IsStoryCharacter { get; set; }
     public string PortraitKey { get; set; } = "";
     public List<string> SellPoolItemIds { get; set; } = new();

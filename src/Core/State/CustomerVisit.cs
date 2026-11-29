@@ -29,9 +29,6 @@ public sealed class CustomerVisit
     public string DisplayName { get; set; } = "";
 
     [JsonIgnore]
-    public string RoleTitle { get; set; } = "";
-
-    [JsonIgnore]
     public string PortraitKey { get; set; } = "";
 
     [JsonIgnore]
@@ -46,7 +43,6 @@ public sealed class CustomerVisit
         if (customer is not null)
         {
             DisplayName = customer.Name;
-            RoleTitle = customer.RoleTitle;
             PortraitKey = customer.PortraitKey;
         }
 

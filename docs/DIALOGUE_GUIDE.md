@@ -14,7 +14,7 @@
 | **对话节点图（运行时）** | `data/dialogues/*.json` | 游戏运行时读取的 JSON 节点图（由 `import` 自动生成） |
 | **剧情排程与双触发器** | `data/schedule.json` | 统一配置时间触发器（`time`：天数/槽位/冷却/跨天延迟）与前置锁（`lock`：解锁/Flag/继承变量/已完成事件/来信/话题/库存）；支持 `atClosing: true` 打烊后事件与 `daysAfterEvent` 精确跨天触发（`0` 为当天） |
 | **剧情弧与常驻/保底规则** | `data/story_rules.json` | 声明各主支线弧（`arcs`）、常驻特殊访客（`recurringVisits`）、任务物品出现/保护指令（`itemDirectives`）与主角心境里程碑 |
-| **顾客信息与日常寒暄** | `data/customers.json` | 角色姓名、身份、立绘 Key、常客问候语，以及普通顾客买卖台词模板 |
+| **顾客信息与日常寒暄** | `data/customers.json` | 角色姓名、立绘 Key、常客问候语，以及普通顾客买卖台词模板 |
 | **结局与支线后日谈** | `data/endings.json` | 破产结局、20 天期满主段落、`sq1`～`sq5` 各支线结局判词 |
 | **打烊手记与默认寒暄** | `data/narrative_texts.json` | 主角 0～3 阶段每晚打烊手记、默认买卖寒暄与兜底镇报 |
 | **每日《青山镇报》** | `data/papers.json` | 第 1～20 日头条、副标题、正文与解锁的闲聊话题 `topicTags` |

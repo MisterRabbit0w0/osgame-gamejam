@@ -616,7 +616,6 @@ public sealed class HardeningCoverageTests
         {
             var visitElem = doc.RootElement.GetProperty("CurrentVisit");
             Assert.False(visitElem.TryGetProperty("DisplayName", out _));
-            Assert.False(visitElem.TryGetProperty("RoleTitle", out _));
             Assert.False(visitElem.TryGetProperty("PortraitKey", out _));
             Assert.False(visitElem.TryGetProperty("Greeting", out _));
             Assert.False(visitElem.TryGetProperty("FixedPrice", out _));
@@ -635,7 +634,6 @@ public sealed class HardeningCoverageTests
         Assert.Equal(visitBefore.VisitId, reloaded.State.CurrentVisit?.VisitId);
         Assert.Equal(visitBefore.CustomerId, reloaded.State.CurrentVisit?.CustomerId);
         Assert.Equal(visitBefore.DisplayName, reloaded.State.CurrentVisit?.DisplayName);
-        Assert.Equal(visitBefore.RoleTitle, reloaded.State.CurrentVisit?.RoleTitle);
         Assert.Equal(visitBefore.PortraitKey, reloaded.State.CurrentVisit?.PortraitKey);
         Assert.Equal(session.ActiveDialogue?.CurrentNode.Id, reloaded.ActiveDialogue?.CurrentNode.Id);
     }

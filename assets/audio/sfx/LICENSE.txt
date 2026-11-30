@@ -1,0 +1,24 @@
+# Audio Asset Licenses & Provenance (`assets/audio/sfx/`)
+
+All 24 WAV sound effects in this directory are **CC0 1.0 Universal (Public Domain)** or **Public Domain**, safe for unrestricted commercial and non-commercial use, mastered to 44.1 kHz / 16-bit mono PCM.
+
+## Sources
+
+1. **Kenney.nl Audio Packs** — CC0 1.0 Universal (Public Domain)
+   - Website: https://kenney.nl/assets
+   - Packs used:
+     - **RPG Audio**: `bookFlip2` (`paper.wav`), `bookOpen` (`book_flip.wav`), `bookClose` (`settlement_tally.wav`), `bookPlace1` (`stamp.wav`), `bookPlace2` (`trade_buy.wav`), `handleCoins` (`coin.wav`), `handleCoins2` (`trade_buy.wav`), `doorOpen_1` (`shutter_open.wav`), `doorClose_1` (`shutter_close.wav`), `doorClose_4` (`ending_bankruptcy.wav`), `metalLatch` (`shutter_close.wav`), `cloth1` (`door_enter.wav`), `cloth2` (`door_leave.wav`), `dropLeather` (`commission_arrive.wav`)
+     - **Impact Sounds**: `impactWood_medium_000..002` (`item_place.wav`, `commission_arrive.wav`), `impactWood_light_000/003` (`ui_invalid.wav`), `impactSoft_medium_001/003` (`trade_decline.wav`), `impactSoft_heavy_001` (`stamp.wav`), `footstep_wood_001/003` (`door_leave.wav`)
+     - **Casino Audio**: `chipLay1` (`item_pick.wav`), `chipsCollide2` (`item_rotate.wav`), `chipsStack4` (`settlement_tally.wav`), `cardPlace2` (`dialogue_advance.wav`)
+     - **UI Audio**: `click1` (`ui_click.wav`), `switch2` (`ui_arm.wav`)
+
+2. **Wikimedia Commons (`File:Cash register.ogg`)** — Public Domain
+   - Source: https://commons.wikimedia.org/wiki/File:Cash_register.ogg
+   - Used in: `trade_sell.wav` (trimmed and loudness-normalized mechanical cash register "ca-ching")
+
+3. **code4fukui/sound-cc0** — CC0 1.0 Universal (Public Domain)
+   - Repository: https://github.com/code4fukui/sound-cc0
+   - Files used: `bell1.wav` (`door_enter.wav`, `shutter_open.wav`), `switch1.wav` (`day_end.wav`)
+
+4. **Project Original Pure Acoustic Melodic Chimes** — Project License / CC0
+   - Clean harmonic felt-piano chimes with zero noise layers: `memorial_gain.wav`, `ending_good.wav`, and the minor cadence in `ending_bankruptcy.wav`.

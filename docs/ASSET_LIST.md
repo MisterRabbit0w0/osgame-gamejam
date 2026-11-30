@@ -2,7 +2,7 @@
 
 本清单依据 [IDEA.md](IDEA.md)、`data/` 全部策划与 Markdown 对话剧本以及 `src/Godot/` 表现层代码盘点而成。
 
-当前仓库内已有 **58 个美术 PNG 文件**（背景 2 张、美术字 2 个、角色立绘与差分 35 张、物品平涂图标 19 个；另含主菜单书本组件 8 张），其中 **33 张角色立绘为人工绘制（5 张普通顾客 + 4 张纪叔 `t1_older` 差分 + 1 张纪叔之子 `t1_son` + 6 张杜子隐 `t2` 差分 + 6 张余思敏 `t3` 差分 + 5 张杨易 `t4` 差分 + 6 张李南 `t5` 差分），其余 2 张剧情角色立绘（王婶、张叔）现为简单人物剪影占位，23 张背景/美术字/物品图标为 AI 生成（全部 19 个物品图标均为 256×256 RGBA 透明底，`lollipop`、`simin_essay`、`vegetables`、`memorial_snow_globe`、`baijiu`、`novel_book` 暂复用现有图标占位）**；音频目录 [assets/audio/](../assets/audio/.gitkeep) 为空，尚未编写音频播放逻辑。
+当前仓库内已有 **58 个美术 PNG 文件**（背景 2 张、美术字 2 个、角色立绘与差分 35 张、物品平涂图标 19 个；另含主菜单书本组件 8 张），其中 **33 张角色立绘为人工绘制（5 张普通顾客 + 4 张纪叔 `t1_older` 差分 + 1 张纪叔之子 `t1_son` + 6 张杜子隐 `t2` 差分 + 6 张余思敏 `t3` 差分 + 5 张杨易 `t4` 差分 + 6 张李南 `t5` 差分），其余 2 张剧情角色立绘（王婶、张叔）现为简单人物剪影占位，23 张背景/美术字/物品图标为 AI 生成（全部 19 个物品图标均为 256×256 RGBA 透明底，`lollipop`、`simin_essay`、`vegetables`、`memorial_snow_globe`、`baijiu`、`novel_book` 暂复用现有图标占位）**；音效目录 [assets/audio/sfx/](../assets/audio/sfx/) 已内置 **24 个 44.1 kHz / 16-bit PCM WAV 音效资产**（21 个采用 Kenney / Wikimedia / `code4fukui/sound-cc0` 开源 CC0/Public Domain 实录拟音母带整理 + 3 个纯净原声和弦提示，来源详见 [LICENSE.txt](../assets/audio/sfx/LICENSE.txt)，经 [verify_sfx.py](../tools/verify_sfx.py) 声学质检）并由 [Sfx.cs](../src/Godot/Sfx.cs) 的 12 路优先级音频池统一驱动，BGM 与环境底噪仍待接入。
 
 项目约定前提：
 - **游戏正式名称仍保持不定稿**：现用暂定名"守望小铺" / ShopKeeper，店名招牌字与宣传封面待正式定名后再出人工终稿。
@@ -26,7 +26,7 @@
 | UI、美术字、道具、字体与包装 | 13 项 | 5 项 | 8 项 | 0 | 0 项 | 2 项 | 11 项 |
 | 背景音乐 BGM | 9 首 | 6 首 | 2 首 | 1 首 | 0 首 | 0 首 | 9 首 |
 | 环境音 Ambience | 3 条 | 0 | 3 条 | 0 | 0 条 | 0 条 | 3 条 |
-| 交互与剧情音效 SFX | 22 个 | 14 个 | 8 个 | 0 | 0 个 | 0 个 | 22 个 |
+| 交互与剧情音效 SFX | 24 个 | 20 个 | 4 个 | 0 | 21 个（CC0/PD 实录拟音）+ 3 个原声和弦 | 0 | 0（核心与交互全覆盖，仅余可选剧情细节音） |
 | **合计** | **121 项** | **81 项** | **35 项** | **5 项** | **22（普通顾客 + t3/t4/t5）** | **23（背景/字/物品）** | **76 项** |
 
 ---
@@ -123,7 +123,7 @@
 
 ## 三、音乐与音效资产清单
 
-仓库目前音频资产为 **0**，且 `src/Godot/` 中尚未实现音频管理器。接入素材时需同步新增 `AudioManager` 负责 BGM 淡入淡出、环境音叠加、SFX 播放池与音量控制。
+仓库已内置 **24 个交互与经营音效（SFX）WAV** 并完成 [Sfx.cs](../src/Godot/Sfx.cs)（12 路优先级音声池、冷却防抖、音高微扰、启动预加载与 SFX 总线映射）；背景音乐（BGM）与环境底噪（Ambience）当前仍为 **0**，后续接入 BGM 时可扩展独立 `BgmManager` 负责淡入淡出与循环切换。
 
 ### 3.1 背景音乐（BGM）
 
@@ -153,32 +153,35 @@
 
 ### 3.3 交互与剧情音效（SFX）
 
-建议规格：WAV 或低延迟 OGG，44.1 kHz 单声道为主。音效优先从实录拟音或正版/开源音效库精选后人工剪辑统一质感。
+已接入 **24 个 44.1 kHz / 16-bit 单声道 WAV**（位于 `assets/audio/sfx/`，21 个采用 Kenney.nl / Wikimedia Commons / `code4fukui/sound-cc0` 的 CC0/Public Domain 实录拟音经统一母带整理，3 个为纯原声钢琴和弦提示，许可来源见 [LICENSE.txt](../assets/audio/sfx/LICENSE.txt)，已通过 [verify_sfx.py](../tools/verify_sfx.py) 无削波/零直流/起止零爆音质检与 Godot 冒烟加载校验）。
 
-| 资产项 | 规格与用途 | 需要 | 人工产出 | AI产出 | 现状路径与备注 |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| 卷闸门拉起 `sfx_shutter_open` | 1.0~1.5 秒，点"开门迎客"时拉起铁卷闸门 | 1 个，必需 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 呼应 [main_day1_opening.md](../data/dialogues_md/main_day1_opening.md) |
-| 卷闸门落下 `sfx_shutter_close` | 1.0~1.5 秒，打烊结算或破产关店 | 1 个，必需 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 呼应 [endings.json](../data/endings.json) |
-| 顾客进门 `sfx_door_enter` | 0.5~0.8 秒，掀门帘脚步与轻脆门铃 | 1 个，必需 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 每次切换新顾客登场播放 |
-| 顾客离开 `sfx_door_leave` | 0.5 秒，轻柔脚步远去 | 1 个，推荐 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 接待完成时播放 |
-| 售出成交 `sfx_trade_sell` | 0.4~0.6 秒，硬币叮当或拨动算盘珠清脆声 | 1 个，必需 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 卖给顾客成功时的正向反馈 |
-| 收购付款 `sfx_trade_buy` | 0.4~0.6 秒，物品轻放木柜台与抽屉钱声 | 1 个，必需 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 收购顾客旧货成功时播放 |
-| 婉拒交易 `sfx_trade_decline` | 0.3 秒，温和木质轻放声，不刺耳 | 1 个，必需 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 拒绝收购或无货婉拒 |
-| 派发委托盖章 `sfx_commission_dispatch` | 0.4 秒，木柄红章盖在纸单上的笃实声 | 1 个，必需 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 在委托页点击派发时播放 |
-| 委托到货提示 `sfx_commission_arrive` | 0.6 秒，轻快木敲门或货盒落地声 | 1 个，推荐 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 晨间有委托成品到货时播放 |
-| 留念物入柜 `sfx_memorial_gain` | 1.2~1.8 秒，温润钢琴泛音或轻风铃 | 1 个，必需 | 0，建议人工设计合成 | 0，可AI音效尝试 | 支线一获得怀表与青花小杯时播放 |
-| 打烊结算核账 `sfx_settlement_tally` | 0.6~0.8 秒，算盘连拨与账本合拢 | 1 个，推荐 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 进入打烊结算弹窗时播放 |
-| 不可用轻提示 `sfx_ui_disabled` | 0.15 秒，低沉短木叩声 | 1 个，推荐 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 资金不足或缺原料无法操作 |
-| 翻动报纸 `sfx_paper_flip` | 0.4~0.6 秒，干脆的旧新闻纸抖开声 | 1 个，必需 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 点击晨间《青山镇报》与报箱 |
-| 拆信封 / 展信纸 `sfx_letter_open` | 0.4~0.6 秒，撕开牛皮纸信封与展纸声 | 1 个，必需 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 打开来信与领取随信附物 |
-| 翻账本 / 切页 `sfx_ledger_page` | 0.25~0.35 秒，厚账本翻页声 | 1 个，推荐 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 打开货架、账本、记录及切标签 |
-| 按钮悬停 `sfx_ui_hover` | 0.08 秒，极轻纸木擦音 | 1 个，必需 | 0，建议人工精选剪辑 | 0，不建议AI | 音量须极低，避免烦躁 |
-| 按钮点击 `sfx_ui_click` | 0.12 秒，温润木质轻敲，勿用电子滴声 | 1 个，必需 | 0，建议人工精选剪辑 | 0，不建议AI | 通用按钮与推进对话点击 |
-| 分支选项确认 `sfx_choice_select` | 0.25 秒，略厚重的木质/钢笔确认声 | 1 个，必需 | 0，建议人工精选剪辑 | 0，不建议AI | 选中 AVG 剧情选项条时播放 |
-| 对话打字微音 `sfx_text_blip` | 0.04 秒，极柔钢笔落纸或闷木键声 | 1 个，推荐 | 0，建议人工调音并允许静音 | 0，不建议AI | 配合 52字/秒逐字显示，切忌尖锐 |
-| 存档反馈 `sfx_save` | 0.3 秒，钢笔在账本划勾或轻盖小章 | 1 个，推荐 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 点击"存档"按钮时播放 |
-| 倒热茶声 `sfx_tea_pour` | 1.0~1.5 秒，热水注入瓷杯 | 1 个，推荐 | 0，建议实录或音效库剪辑 | 0，可AI音效尝试 | 周老伯与第20日喝茶剧情 |
-| 收音机调频出声 `sfx_radio_tune` | 2.0~2.5 秒，短暂沙沙电流声后切入温暖清晰的电台乐音 | 1 个，可选 | 0，建议人工剪辑制作 | 0，底乐可AI但调频衔接需人工 | 修好的红灯收音机试音音效 |
+| 资产项 | 规格与用途 | 现状路径与备注 |
+| :--- | :--- | :--- |
+| 售出成交 `trade_sell` | 1.18s，Wikimedia Public Domain 机械收银机「ka-CHING!」原声 | [trade_sell.wav](../assets/audio/sfx/trade_sell.wav)，`TradeSold` 与正向 `CashAdjusted` |
+| 收购付款 `trade_buy` | 0.41s，Kenney 实录木台落物 + 付钱硬币声 | [trade_buy.wav](../assets/audio/sfx/trade_buy.wav)，`TradeBought` 与负向 `CashAdjusted` |
+| 婉拒 / 弃物 `trade_decline` | 0.24s，Kenney 实录柔和双轻搁声 | [trade_decline.wav](../assets/audio/sfx/trade_decline.wav)，`TradeDeclined`、`ItemDiscarded`、删档 |
+| 硬币试音 `coin` | 0.72s，Kenney 实录金属硬币碰撞声 | [coin.wav](../assets/audio/sfx/coin.wav)，设置页主音量/音效滑块实时试听 |
+| 留念物入柜 `memorial_gain` | 1.40s，纯净原声大九和弦琶音 | [memorial_gain.wav](../assets/audio/sfx/memorial_gain.wav)，`MemorialAcquired` 与 `Milestone` |
+| 拾取物品 `item_pick` | 0.13s，Kenney 实录轻巧台面拾起声 | [item_pick.wav](../assets/audio/sfx/item_pick.wav)，`StorageBoard` 拖起/取消拖拽 |
+| 放置物品 `item_place` | 0.33s，Kenney 实录实木台面落物声 | [item_place.wav](../assets/audio/sfx/item_place.wav)，`StorageBoard` 放置、`ItemAcquired`/`ItemDelivered` |
+| 旋转物品 `item_rotate` | 0.15s，Kenney 实录硬物干脆旋动声 | [item_rotate.wav](../assets/audio/sfx/item_rotate.wav)，`StorageBoard` 按 `R` 键旋转 |
+| 不可用轻叩 `ui_invalid` | 0.36s，Kenney 实录闷木双轻叩 | [ui_invalid.wav](../assets/audio/sfx/ui_invalid.wav)，格位被占与 `Warning` 通知 |
+| 开门营业 `shutter_open` | 1.11s，Kenney 实录木门开启 + CC0 迎客铜铃 | [shutter_open.wav](../assets/audio/sfx/shutter_open.wav)，晨间点击 `开门` |
+| 打烊关门 `shutter_close` | 0.55s，Kenney 实录木门关闭 + 金属落闩 | [shutter_close.wav](../assets/audio/sfx/shutter_close.wav)，傍晚点击 `打烊` |
+| 夜晚结束 `day_end` | 0.37s，CC0 实录电木拉绳开关声 | [day_end.wav](../assets/audio/sfx/day_end.wav)，夜晚点击 `结束一天` / `迎接归来` |
+| 顾客进门 `door_enter` | 0.77s，Kenney 实录布帘轻拂 + CC0 铜质门铃 | [door_enter.wav](../assets/audio/sfx/door_enter.wav)，营业期切换新访客登场 |
+| 顾客离开 `door_leave` | 0.70s，Kenney 实录木地板远去两步 + 布帘轻合 | [door_leave.wav](../assets/audio/sfx/door_leave.wav)，送客客套话最后一句结束 |
+| 盖章确认 `stamp` | 0.58s，Kenney 实录厚重木章/账本压纸声 | [stamp.wav](../assets/audio/sfx/stamp.wav)，手动存档与派发委托（含剧情内派发） |
+| 委托到货 `commission_arrive` | 0.61s，Kenney 实录木台双敲门 + 货包落地 | [commission_arrive.wav](../assets/audio/sfx/commission_arrive.wav)，`CommissionClaimed`（今晨送达与手动领取） |
+| 打烊核账 `settlement_tally` | 0.59s，Kenney 实录筹码连拨（似算盘）+ 合厚账本 | [settlement_tally.wav](../assets/audio/sfx/settlement_tally.wav)，进入打烊结算弹窗 |
+| 翻纸 / 切页 `paper` | 0.41s，Kenney 实录纸页翻动原声 | [paper.wav](../assets/audio/sfx/paper.wav)，打开设置/工作台/存档页、切页签、展开结局抽屉 |
+| 封面翻书 / 读档 `book_flip` | 0.15s，Kenney 实录打开厚书原声 | [book_flip.wav](../assets/audio/sfx/book_flip.wav)，标题页开书动画与游戏内读档 |
+| 按钮点击 `ui_click` | 0.10s，Kenney UI Audio 清脆轻点击 | [ui_click.wav](../assets/audio/sfx/ui_click.wav)，通用设置/存档/弹窗关闭与选项切换 |
+| 二次确认武装 `ui_arm` | 0.16s，Kenney UI Audio 机械开关卡扣声 | [ui_arm.wav](../assets/audio/sfx/ui_arm.wav)，拒绝/派发/覆盖/读取/删除/返回标题/退出一次点击武装 |
+| 对话翻句 `dialogue_advance` | 0.28s，Kenney 实录极柔纸页轻点 | [dialogue_advance.wav](../assets/audio/sfx/dialogue_advance.wav)，点击/空格推进剧情或送客对话（不含逐字打字音） |
+| 圆满结局和弦 `ending_good` | 1.88s，纯净原声大九和弦渐弱 | [ending_good.wav](../assets/audio/sfx/ending_good.wav)，进入第 20 日圆满结局 |
+| 破产结局落幕 `ending_bankruptcy` | 1.35s，Kenney 实录轻关木门 + 克制小调和弦 | [ending_bankruptcy.wav](../assets/audio/sfx/ending_bankruptcy.wav)，进入资金断裂结局 |
+| 剧情细节音（可选） | 倒热茶 `sfx_tea_pour`、收音机调频 `sfx_radio_tune` | 待后续剧情音频脚本标签扩展时补充 |
 
 ---
 

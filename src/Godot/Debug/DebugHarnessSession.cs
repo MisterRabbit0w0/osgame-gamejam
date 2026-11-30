@@ -9,15 +9,17 @@ internal sealed class DebugHarnessSession
 {
     private readonly bool _isSmokeTest;
     private readonly string? _captureDir;
+    private readonly GameSaveService _saveService;
     private string? _tempRunSaveDir;
 
     public bool SuppressAutoSave { get; private set; }
 
-    private DebugHarnessSession(bool isSmokeTest, string? captureDir, string tempRunSaveDir)
+    private DebugHarnessSession(bool isSmokeTest, string? captureDir, string tempRunSaveDir, GameSaveService saveService)
     {
         _isSmokeTest = isSmokeTest;
         _captureDir = captureDir;
         _tempRunSaveDir = tempRunSaveDir;
+        _saveService = saveService;
     }
 
     public static DebugHarnessSession? TryPrepareFromArgs(
@@ -53,7 +55,7 @@ internal sealed class DebugHarnessSession
 
         var tempRunSaveDir = Path.Combine(Path.GetTempPath(), $"shopkeeper_run_saves_{Guid.NewGuid():N}");
         saveService.OverrideSaveDirectory = tempRunSaveDir;
-        return new DebugHarnessSession(isSmokeTest, isCaptureMode ? captureDir : null, tempRunSaveDir);
+        return new DebugHarnessSession(isSmokeTest, isCaptureMode ? captureDir : null, tempRunSaveDir, saveService);
     }
 
     public void OnAfterSettingsInitialized()
@@ -79,6 +81,7 @@ internal sealed class DebugHarnessSession
 
     public void CleanupTempRunSaveDir()
     {
+        _saveService.FlushPendingWrites();
         if (string.IsNullOrWhiteSpace(_tempRunSaveDir)) return;
         try
         {

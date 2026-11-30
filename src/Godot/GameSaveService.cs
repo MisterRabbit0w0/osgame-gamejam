@@ -9,6 +9,10 @@ public sealed class GameSaveService
 {
     public const string SavesUserDir = "user://saves";
 
+    private readonly object _ioLock = new();
+    private readonly Dictionary<string, PreparedSaveEnvelope> _pendingSnapshots = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SaveSlotSummary> _memoryOverrides = new(StringComparer.Ordinal);
+    private Task _writeQueue = Task.CompletedTask;
     private SaveSlotStore? _store;
 
 #if DEBUG
@@ -28,12 +32,55 @@ public sealed class GameSaveService
         ActiveManualSlotId = null;
     }
 
+    public void FlushPendingWrites()
+    {
+        while (true)
+        {
+            Task currentQueue;
+            lock (_ioLock)
+            {
+                currentQueue = _writeQueue;
+            }
+
+            try
+            {
+                currentQueue.GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                GD.PushWarning($"Failed while flushing save writes: {ex.Message}");
+            }
+
+            lock (_ioLock)
+            {
+                if (ReferenceEquals(_writeQueue, currentQueue))
+                {
+                    return;
+                }
+            }
+        }
+    }
+
     public IReadOnlyList<SaveSlotSummary> ListSlots(int totalDays = 20)
     {
         EnsureStore();
         try
         {
-            return _store!.ListSlots(totalDays);
+            var baseSlots = _store!.ListSlots(totalDays);
+            lock (_ioLock)
+            {
+                if (_memoryOverrides.Count == 0)
+                {
+                    return baseSlots;
+                }
+
+                var merged = new List<SaveSlotSummary>(baseSlots.Count);
+                foreach (var slot in baseSlots)
+                {
+                    merged.Add(_memoryOverrides.TryGetValue(slot.SlotId, out var pending) ? pending : slot);
+                }
+                return merged;
+            }
         }
         catch (Exception ex)
         {
@@ -44,16 +91,12 @@ public sealed class GameSaveService
 
     public SaveSlotSummary? GetMostRecentSlot(int totalDays = 20)
     {
-        EnsureStore();
-        try
-        {
-            return _store!.GetMostRecentSlot(totalDays);
-        }
-        catch (Exception ex)
-        {
-            GD.PushWarning($"Failed to find most recent save slot: {ex.Message}");
-            return null;
-        }
+        return ListSlots(totalDays)
+            .Where(s => s.IsUsable)
+            .OrderByDescending(s => s.Metadata!.SavedAtUtc)
+            .ThenByDescending(s => !s.IsAutoSave)
+            .ThenBy(s => s.SlotIndex)
+            .FirstOrDefault();
     }
 
     public bool HasAnySlotEntry(int totalDays = 20) =>
@@ -70,9 +113,10 @@ public sealed class GameSaveService
         EnsureStore();
         try
         {
-            var summary = _store!.SaveAuto(state, totalDays);
+            var prepared = _store!.PrepareAuto(state, totalDays);
+            EnqueuePreparedWrite(_store, prepared);
             SlotsChanged?.Invoke();
-            return summary;
+            return prepared.Summary;
         }
         catch (Exception ex)
         {
@@ -86,10 +130,11 @@ public sealed class GameSaveService
         EnsureStore();
         try
         {
-            var summary = _store!.SaveManual(slotIndex, state, totalDays);
-            ActiveManualSlotId = summary.SlotId;
+            var prepared = _store!.PrepareManual(slotIndex, state, totalDays);
+            EnqueuePreparedWrite(_store, prepared);
+            ActiveManualSlotId = prepared.SlotId;
             SlotsChanged?.Invoke();
-            return summary;
+            return prepared.Summary;
         }
         catch (Exception ex)
         {
@@ -103,7 +148,15 @@ public sealed class GameSaveService
         EnsureStore();
         try
         {
-            var state = _store!.LoadSlot(slotId);
+            PreparedSaveEnvelope? pending = null;
+            lock (_ioLock)
+            {
+                _pendingSnapshots.TryGetValue(slotId, out pending);
+            }
+
+            var state = pending is not null
+                ? SaveSlotStore.DeserializeEnvelopeJson(pending.Json)
+                : _store!.LoadSlot(slotId);
             if (state is not null)
             {
                 ActiveManualSlotId = string.Equals(slotId, SaveSlotStore.AutoSaveSlotId, StringComparison.Ordinal)
@@ -124,7 +177,15 @@ public sealed class GameSaveService
         EnsureStore();
         try
         {
-            bool deleted = _store!.DeleteSlot(slotId);
+            bool hadPending;
+            lock (_ioLock)
+            {
+                hadPending = _pendingSnapshots.Remove(slotId);
+                _memoryOverrides.Remove(slotId);
+            }
+
+            FlushPendingWrites();
+            bool deleted = _store!.DeleteSlot(slotId) || hadPending;
             if (deleted)
             {
                 if (string.Equals(ActiveManualSlotId, slotId, StringComparison.Ordinal))
@@ -151,29 +212,22 @@ public sealed class GameSaveService
     public static string FormatTitleContinueSummary(SaveSlotSummary slot)
     {
         if (slot.Metadata is null) return string.Empty;
-        return $"{FormatShortSlotTag(slot)} · 第 {slot.Metadata.Day} 日 · {ShopTheme.FormatMoney(slot.Metadata.Cash)}";
+        return $"{FormatShortSlotTag(slot)} 第 {slot.Metadata.Day} 日 {FormatPhaseLabel(slot.Metadata)}";
     }
 
     public static string FormatPhaseLabel(SaveSlotMetadata meta) => meta.Phase switch
     {
-        GamePhase.MorningBriefing when !string.IsNullOrWhiteSpace(meta.CustomerName) =>
-            $"清晨 · {meta.CustomerName}",
-        GamePhase.MorningBriefing => "晨间备货",
-        GamePhase.CustomerServe when meta.Period == DayPeriod.Closing =>
-            !string.IsNullOrWhiteSpace(meta.CustomerName) ? $"打烊前 · {meta.CustomerName}" : "打烊前",
-        GamePhase.CustomerServe when meta.CustomerCount > 0 && !string.IsNullOrWhiteSpace(meta.CustomerName) =>
-            $"{FormatPeriodLabel(meta.Period)} {meta.CustomerIndex}/{meta.CustomerCount} · {meta.CustomerName}",
-        GamePhase.CustomerServe when meta.CustomerCount > 0 =>
-            $"{FormatPeriodLabel(meta.Period)} {meta.CustomerIndex}/{meta.CustomerCount}",
-        GamePhase.CustomerServe => FormatPeriodLabel(meta.Period),
-        GamePhase.ClosingSettlement => "打烊结算",
-        GamePhase.AfterHours when !string.IsNullOrWhiteSpace(meta.CustomerName) =>
-            $"夜晚 · {meta.CustomerName}",
-        GamePhase.AfterHours => "夜晚",
         GamePhase.GoodEnding => "二十日终",
         GamePhase.Bankruptcy => "资金断裂",
-        _ => "店务中"
+        GamePhase.MorningBriefing
+            or GamePhase.CustomerServe
+            or GamePhase.ClosingSettlement
+            or GamePhase.AfterHours => FormatTimeMatrix(meta.Period, meta.Moment),
+        _ => FormatTimeMatrix(meta.Period, meta.Moment)
     };
+
+    public static string FormatTimeMatrix(DayPeriod period, PhaseMoment moment) =>
+        $"{FormatPeriodLabel(period)}{FormatMomentLabel(moment)}";
 
     private static string FormatPeriodLabel(DayPeriod period) => period switch
     {
@@ -182,7 +236,15 @@ public sealed class GameSaveService
         DayPeriod.Afternoon => "下午",
         DayPeriod.Closing => "打烊",
         DayPeriod.Night => "夜晚",
-        _ => "柜台营业"
+        _ => "清晨"
+    };
+
+    private static string FormatMomentLabel(PhaseMoment moment) => moment switch
+    {
+        PhaseMoment.Before => "前",
+        PhaseMoment.During => string.Empty,
+        PhaseMoment.After => "后",
+        _ => string.Empty
     };
 
     public static string FormatTimestamp(DateTimeOffset savedAtUtc)
@@ -192,6 +254,53 @@ public sealed class GameSaveService
         return local.Year == DateTimeOffset.Now.Year
             ? local.ToString("MM-dd HH:mm")
             : local.ToString("yyyy-MM-dd HH:mm");
+    }
+
+    private void EnqueuePreparedWrite(SaveSlotStore store, PreparedSaveEnvelope prepared)
+    {
+        lock (_ioLock)
+        {
+            _pendingSnapshots[prepared.SlotId] = prepared;
+            _memoryOverrides[prepared.SlotId] = prepared.Summary;
+            var slotId = prepared.SlotId;
+            _writeQueue = _writeQueue.ContinueWith(
+                _ => DrainPendingSlotWrite(store, slotId),
+                CancellationToken.None,
+                TaskContinuationOptions.None,
+                TaskScheduler.Default);
+        }
+    }
+
+    private void DrainPendingSlotWrite(SaveSlotStore store, string slotId)
+    {
+        PreparedSaveEnvelope? toWrite;
+        lock (_ioLock)
+        {
+            if (!_pendingSnapshots.TryGetValue(slotId, out toWrite))
+            {
+                return;
+            }
+        }
+
+        try
+        {
+            store.WritePreparedAtomic(toWrite);
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"Failed to persist save slot '{slotId}': {ex.Message}");
+        }
+        finally
+        {
+            lock (_ioLock)
+            {
+                if (_pendingSnapshots.TryGetValue(slotId, out var current) && ReferenceEquals(current, toWrite))
+                {
+                    _pendingSnapshots.Remove(slotId);
+                    _memoryOverrides.Remove(slotId);
+                }
+            }
+        }
     }
 
     private void EnsureStore()

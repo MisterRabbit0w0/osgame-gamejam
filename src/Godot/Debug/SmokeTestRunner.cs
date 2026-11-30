@@ -693,11 +693,46 @@ internal sealed class SmokeTestRunner
         returnTitleBtn.EmitSignal(BaseButton.SignalName.Pressed);
         if (!_ctx.AssertCheck(!SettingsView.IsOpen && !OverlaysView.IsOpen && TitleView.Visible && !ShopView.Visible, "Second click returns to Title")) return false;
 
-        // SaveLoadView: verify icon left margin >= 30 (no icon overlap!) + save/overwrite/load/delete
+        // Verify time-matrix save card labels (no customer name spoiler, no middle dot '·')
+        var hiddenNameMeta = new SaveSlotMetadata
+        {
+            Day = 5,
+            TotalDays = 20,
+            Phase = GamePhase.AfterHours,
+            Period = DayPeriod.Night,
+            Moment = PhaseMoment.During,
+            CustomerName = "周师傅"
+        };
+        var duMeta = new SaveSlotMetadata
+        {
+            Day = 4,
+            TotalDays = 20,
+            Phase = GamePhase.CustomerServe,
+            Period = DayPeriod.Afternoon,
+            Moment = PhaseMoment.During,
+            CustomerIndex = 2,
+            CustomerCount = 5,
+            CustomerName = "杜子隐"
+        };
+        if (!_ctx.AssertCheck(
+                GameSaveService.FormatPhaseLabel(hiddenNameMeta) == "夜晚" &&
+                GameSaveService.FormatPhaseLabel(duMeta) == "下午" &&
+                GameSaveService.FormatPhaseLabel(new SaveSlotMetadata { Phase = GamePhase.MorningBriefing, Period = DayPeriod.Morning, Moment = PhaseMoment.During }) == "清晨" &&
+                GameSaveService.FormatPhaseLabel(new SaveSlotMetadata { Phase = GamePhase.CustomerServe, Period = DayPeriod.Closing, Moment = PhaseMoment.Before }) == "打烊前" &&
+                GameSaveService.FormatPhaseLabel(new SaveSlotMetadata { Phase = GamePhase.AfterHours, Period = DayPeriod.Night, Moment = PhaseMoment.After }) == "夜晚后" &&
+                GameSaveService.FormatPhaseLabel(new SaveSlotMetadata { Phase = GamePhase.GoodEnding }) == "二十日终" &&
+                GameSaveService.FormatPhaseLabel(new SaveSlotMetadata { Phase = GamePhase.Bankruptcy }) == "资金断裂" &&
+                !GameSaveService.FormatPhaseLabel(hiddenNameMeta).Contains('·') &&
+                !GameSaveService.FormatPhaseLabel(duMeta).Contains("杜子隐"),
+                "Save card phase labels show pure DayPeriod x PhaseMoment time matrix without customer names or '·'")) return false;
+
+        // SaveLoadView: verify icon left margin >= 30 (no icon overlap!) + save/overwrite/load/delete + spoiler-free card text
         SaveService.ClearActiveManualSlot();
         History.Clear();
         Session.StartNewGame(1995);
         Session.State.Day = 2;
+        Session.State.Period = DayPeriod.Forenoon;
+        Session.State.Moment = PhaseMoment.During;
         Session.State.Cash = 188;
         ShopView.Refresh();
         await _ctx.WaitFrames(1);
@@ -714,17 +749,44 @@ internal sealed class SmokeTestRunner
 
         slot1Action!.EmitSignal(BaseButton.SignalName.Pressed);
         Session.State.Day = 3;
+        Session.State.Period = DayPeriod.Afternoon;
+        Session.State.Moment = PhaseMoment.During;
         Session.State.Cash = 222;
+        Session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = "smoke_spoiler_guard",
+            QueueSlot = 2,
+            CustomerId = "customer_du_ziyin",
+            DisplayName = "杜子隐",
+            Kind = VisitKind.StoryDialogue,
+            DialogueId = "sq2_du_day1"
+        };
         var slot1Overwrite = (Button)SaveLoadView.FindChild("ManualSlotActionButton_1", owned: false);
         slot1Overwrite.EmitSignal(BaseButton.SignalName.Pressed);
         var slot1Armed = (Button)SaveLoadView.FindChild("ManualSlotActionButton_1", owned: false);
         if (!_ctx.AssertCheck(slot1Armed.Text == "确认覆盖", "First click on occupied slot arms '确认覆盖'")) return false;
         slot1Armed.EmitSignal(BaseButton.SignalName.Pressed);
-        if (!_ctx.AssertCheck(SaveService.LoadSlot("slot_1")?.Cash == 222, "Second click overwrites slot 1")) return false;
+        var slot1CardLabels = CollectDescendantLabelTexts(SaveLoadView.FindChild("ManualSlotCard_1", owned: false));
+        if (!_ctx.AssertCheck(
+                SaveService.LoadSlot("slot_1")?.Cash == 222 &&
+                slot1CardLabels.Contains("下午") &&
+                slot1CardLabels.All(t => !t.Contains("杜子隐") && !t.Contains('·')),
+                "Second click overwrites slot 1 and renders pure time-matrix label without spoilers")) return false;
 
         Session.State.Day = 6;
+        Session.State.Period = DayPeriod.Night;
+        Session.State.Moment = PhaseMoment.During;
         Session.State.Cash = 345;
         ((Button)SaveLoadView.FindChild("ManualSlotActionButton_2", owned: false)).EmitSignal(BaseButton.SignalName.Pressed);
+        SaveService.SaveAuto(new GameState
+        {
+            Day = 4,
+            Cash = 260,
+            Phase = GamePhase.CustomerServe,
+            Period = DayPeriod.Forenoon,
+            Moment = PhaseMoment.During
+        }, Session.Data.Config.TotalDays);
+        SaveService.FlushPendingWrites();
         _ctx.PushMouseClick(new Vector2(640, 360), MouseButton.Right);
         if (!_ctx.AssertCheck(!SaveLoadView.IsOpen, "Right-click closes SaveLoadView")) return false;
 
@@ -774,19 +836,51 @@ internal sealed class SmokeTestRunner
         if (!_ctx.AssertCheck(!endingEpDrawer.Visible && !endingMemDrawer.Visible && !SettingsView.IsOpen,
                 "Esc collapses EndingView drawers before opening Settings")) return false;
 
-        // TitleView bookmarks: browse, delete slot 2, confirm slot 1, and flip book into game
+        // TitleView: clicking StartButton ALWAYS starts a fresh Day 1 game without loading or clobbering existing saves
         EndingView.Visible = false;
         _ctx.ShowTitle();
         await _ctx.WaitFrames(1);
         var titleStartBtn = (Button)TitleView.FindChild("StartButton", owned: false);
         var titleLoadBtn = (Button)TitleView.FindChild("LoadSlotsButton", owned: false);
+        titleStartBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!_ctx.AssertCheck(TitleView.IsStarting && TitleView.Visible, "StartButton triggers book flip animation")) return false;
+        await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(1.5), SceneTreeTimer.SignalName.Timeout);
+        if (!_ctx.AssertCheck(
+                ShopView.Visible && !TitleView.Visible &&
+                Session.State.Day == 1 &&
+                Session.State.Cash == Session.Data.Config.StartingCash &&
+                SaveService.ActiveManualSlotId is null &&
+                SaveService.LoadSlot("slot_1")?.Day == 3 &&
+                SaveService.LoadSlot("slot_1")?.Cash == 222,
+                $"StartButton starts fresh Day 1 run without loading or overwriting slot_1 (Day={Session.State.Day}, Cash={Session.State.Cash})")) return false;
+
+        // TitleView bookmarks: browse time-matrix labels, open '全部', delete slot 2, and directly load slot 1 via '读取'
+        _ctx.ShowTitle();
+        await _ctx.WaitFrames(1);
         titleLoadBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(0.45), SceneTreeTimer.SignalName.Timeout);
 
+        var slot1Detail = TitleView.FindChild("BookmarkDetails_1", owned: false) as Label;
         var slot2Bookmark = TitleView.FindChild("BookmarkButton_2", owned: false) as Button;
         var deleteBookmarkBtn = TitleView.FindChild("BookmarkDeleteButton", owned: false) as Button;
-        if (!_ctx.AssertCheck(slot2Bookmark?.IsVisibleInTree() == true && deleteBookmarkBtn?.IsVisibleInTree() == true,
-                "TitleView '存档' button reveals bookmark closeup")) return false;
+        var allSavesBtn = TitleView.FindChild("BookmarkAllSavesButton", owned: false) as Button;
+        if (!_ctx.AssertCheck(
+                slot2Bookmark?.IsVisibleInTree() == true &&
+                deleteBookmarkBtn?.IsVisibleInTree() == true &&
+                allSavesBtn?.IsVisibleInTree() == true &&
+                slot1Detail is not null &&
+                slot1Detail.Text.Contains("第 3 日 下午") &&
+                !slot1Detail.Text.Contains('·'),
+                $"TitleView '存档' shows bookmark closeup with time-matrix summary (detail='{slot1Detail?.Text}')")) return false;
+
+        allSavesBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                SaveLoadView.IsOpen && SaveLoadView.CurrentContext == SaveLoadContext.Title && SaveLoadView.CurrentMode == SaveLoadMode.Load,
+                "TitleView '全部' opens full SaveLoadView (auto + 6 slots)")) return false;
+        SaveLoadView.Close();
+        await _ctx.WaitFrames(1);
+
         slot2Bookmark!.EmitSignal(BaseButton.SignalName.Pressed);
         deleteBookmarkBtn!.EmitSignal(BaseButton.SignalName.Pressed);
         if (!_ctx.AssertCheck(deleteBookmarkBtn.Text == "确认删除", "First bookmark delete click arms '确认删除'")) return false;
@@ -794,19 +888,35 @@ internal sealed class SmokeTestRunner
         if (!_ctx.AssertCheck(SaveService.LoadSlot("slot_2") is null, "Second bookmark delete click deletes slot_2")) return false;
 
         var slot1Bookmark = (Button)TitleView.FindChild("BookmarkButton_1", owned: false);
-        var confirmBookmarkBtn = (Button)TitleView.FindChild("BookmarkConfirmButton", owned: false);
+        var loadBookmarkBtn = (Button)TitleView.FindChild("BookmarkConfirmButton", owned: false);
         slot1Bookmark.EmitSignal(BaseButton.SignalName.Pressed);
-        confirmBookmarkBtn.EmitSignal(BaseButton.SignalName.Pressed);
-        await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(0.45), SceneTreeTimer.SignalName.Timeout);
-        if (!_ctx.AssertCheck(titleStartBtn.IsVisibleInTree() && !TitleView.IsStarting, "Bookmark confirm returns to book cover")) return false;
-
-        titleStartBtn.EmitSignal(BaseButton.SignalName.Pressed);
-        if (!_ctx.AssertCheck(TitleView.IsStarting && TitleView.Visible, "StartButton triggers book flip animation")) return false;
+        if (!_ctx.AssertCheck(loadBookmarkBtn.Text == "读取" && !loadBookmarkBtn.Disabled, $"Bookmark primary button reads '读取' (got '{loadBookmarkBtn.Text}')")) return false;
+        loadBookmarkBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!_ctx.AssertCheck(TitleView.IsStarting && TitleView.Visible, "Bookmark '读取' directly triggers book flip animation")) return false;
         await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(1.5), SceneTreeTimer.SignalName.Timeout);
         return _ctx.AssertCheck(
             ShopView.Visible && !TitleView.Visible && SaveService.ActiveManualSlotId == "slot_1" &&
             Session.State.Day == 3 && Session.State.Cash == 222,
-            $"Book flip enters selected save slot_1 (Day={Session.State.Day}, Cash={Session.State.Cash})");
+            $"Bookmark '读取' enters selected save slot_1 (Day={Session.State.Day}, Cash={Session.State.Cash})");
+    }
+
+    private static List<string> CollectDescendantLabelTexts(Node? root)
+    {
+        var texts = new List<string>();
+        if (root is null) return texts;
+        void Walk(Node node)
+        {
+            if (node is Label lbl && !string.IsNullOrEmpty(lbl.Text))
+            {
+                texts.Add(lbl.Text);
+            }
+            for (int i = 0; i < node.GetChildCount(); i++)
+            {
+                Walk(node.GetChild(i));
+            }
+        }
+        Walk(root);
+        return texts;
     }
 }
 #endif

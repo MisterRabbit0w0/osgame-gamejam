@@ -28,6 +28,18 @@ public partial class SaveLoadView : Control
         Delete
     }
 
+    private sealed class SlotVisualRefs
+    {
+        public required SaveSlotSummary Slot { get; init; }
+        public required PanelContainer Card { get; init; }
+        public required bool IsActive { get; init; }
+        public required bool IsMostRecent { get; init; }
+        public required bool IsAutoCard { get; init; }
+        public ShopIcons.IconActionButton? SaveButton { get; set; }
+        public ShopIcons.IconActionButton? LoadButton { get; set; }
+        public ShopIcons.IconActionButton? DeleteButton { get; set; }
+    }
+
     public event Action<int>? SaveToManualSlotRequested;
     public event Action<string>? LoadFromSlotRequested;
     public event Action<string>? DeleteSlotRequested;
@@ -50,6 +62,9 @@ public partial class SaveLoadView : Control
 
     private PanelContainer _autoSlotHost = null!;
     private GridContainer _manualGrid = null!;
+
+    private IReadOnlyList<SaveSlotSummary> _cachedSlots = Array.Empty<SaveSlotSummary>();
+    private readonly Dictionary<string, SlotVisualRefs> _slotVisuals = new(StringComparer.Ordinal);
 
     private string? _armedSlotId;
     private PendingSlotAction _armedAction;
@@ -158,7 +173,7 @@ public partial class SaveLoadView : Control
         if (!Visible) return;
 
         float dt = (float)delta;
-        bool needsRefresh = false;
+        bool stateChanged = false;
 
         if (_armedAction != PendingSlotAction.None && _armedTimer > 0f)
         {
@@ -166,7 +181,7 @@ public partial class SaveLoadView : Control
             if (_armedTimer <= 0f)
             {
                 ClearArmedAction();
-                needsRefresh = true;
+                stateChanged = true;
             }
         }
 
@@ -177,13 +192,13 @@ public partial class SaveLoadView : Control
             {
                 _flashedSlotId = null;
                 _flashTimer = 0f;
-                needsRefresh = true;
+                stateChanged = true;
             }
         }
 
-        if (needsRefresh)
+        if (stateChanged)
         {
-            Refresh();
+            UpdateActionButtonStates();
         }
     }
 
@@ -210,7 +225,7 @@ public partial class SaveLoadView : Control
         _mode = _canSave ? initialMode : SaveLoadMode.Load;
         ClearArmedAction();
         ClearFlash();
-        Refresh();
+        Refresh(reloadSlots: true);
         Visible = true;
     }
 
@@ -230,11 +245,11 @@ public partial class SaveLoadView : Control
         _flashTimer = 1.2f;
         if (Visible)
         {
-            Refresh();
+            Refresh(reloadSlots: true);
         }
     }
 
-    public void Refresh()
+    public void Refresh(bool reloadSlots = true)
     {
         if (_saveService is null || _session is null || _manualGrid is null) return;
 
@@ -251,7 +266,7 @@ public partial class SaveLoadView : Control
         {
             var st = _session.State;
             _currentChip.Visible = true;
-            _currentChip.Text = $"第 {st.Day} / {_session.Data.Config.TotalDays} 日 · {ShopTheme.FormatMoney(st.Cash)}";
+            _currentChip.Text = $"第 {st.Day} / {_session.Data.Config.TotalDays} 日  {ShopTheme.FormatMoney(st.Cash)}";
         }
         else
         {
@@ -259,7 +274,12 @@ public partial class SaveLoadView : Control
         }
 
         int totalDays = _session.Data.Config.TotalDays;
-        var slots = _saveService.ListSlots(totalDays);
+        if (reloadSlots || _cachedSlots.Count == 0)
+        {
+            _cachedSlots = _saveService.ListSlots(totalDays);
+        }
+
+        var slots = _cachedSlots;
         var mostRecent = slots
             .Where(s => s.IsUsable)
             .OrderByDescending(s => s.Metadata!.SavedAtUtc)
@@ -268,6 +288,8 @@ public partial class SaveLoadView : Control
             .FirstOrDefault();
         var mostRecentId = mostRecent?.SlotId;
         var activeManualId = _context == SaveLoadContext.InGame ? _saveService.ActiveManualSlotId : null;
+
+        _slotVisuals.Clear();
 
         var autoSlot = slots.FirstOrDefault(s => s.IsAutoSave);
         _autoSlotHost.Visible = _mode == SaveLoadMode.Load && autoSlot is not null;
@@ -294,22 +316,66 @@ public partial class SaveLoadView : Control
         _mode = target;
         ClearArmedAction();
         ClearFlash();
-        Refresh();
+        Refresh(reloadSlots: false);
+    }
+
+    private void UpdateActionButtonStates()
+    {
+        if (_slotVisuals.Count == 0) return;
+
+        foreach (var visual in _slotVisuals.Values)
+        {
+            ApplyCardBorderStyle(visual);
+
+            if (visual.SaveButton is { } saveBtn && IsInstanceValid(saveBtn))
+            {
+                StyleSaveButton(saveBtn, visual.Slot);
+            }
+            if (visual.LoadButton is { } loadBtn && IsInstanceValid(loadBtn))
+            {
+                StyleLoadButton(loadBtn, visual.Slot);
+            }
+            if (visual.DeleteButton is { } delBtn && IsInstanceValid(delBtn))
+            {
+                StyleDeleteButton(delBtn, visual.Slot);
+            }
+        }
+    }
+
+    private void ApplyCardBorderStyle(SlotVisualRefs visual)
+    {
+        if (!IsInstanceValid(visual.Card)) return;
+        var slot = visual.Slot;
+        bool isFlashed = string.Equals(_flashedSlotId, slot.SlotId, StringComparison.Ordinal);
+        bool highlight = visual.IsAutoCard
+            ? slot.IsUsable && (visual.IsMostRecent || isFlashed)
+            : slot.IsUsable && (isFlashed || (_mode == SaveLoadMode.Save ? visual.IsActive : (visual.IsActive || visual.IsMostRecent)));
+
+        Color bg = slot.IsUsable ? ShopTheme.StageSurface : ShopTheme.StageDisabled;
+        Color border = highlight
+            ? ShopTheme.StageInkBrass
+            : (slot.IsCorrupted ? new Color("9A4032") : (slot.IsUsable ? ShopTheme.StageRuleStrong : new Color(0.32f, 0.24f, 0.18f, 0.55f)));
+
+        int padH = visual.IsAutoCard ? 16 : 14;
+        visual.Card.AddThemeStyleboxOverride(
+            "panel",
+            ShopTheme.MakePanelPadding(bg, border, padH, 10, 10, padH, 1, ShopTheme.RadiusSmall));
     }
 
     private void BuildAutoSlotContent(SaveSlotSummary slot, bool isMostRecent)
     {
         ShopTheme.ClearChildrenImmediate(_autoSlotHost);
 
-        bool isFlashed = string.Equals(_flashedSlotId, slot.SlotId, StringComparison.Ordinal);
-        Color bg = slot.IsUsable ? ShopTheme.StageSurface : ShopTheme.StageDisabled;
-        Color border = (slot.IsUsable && (isMostRecent || isFlashed))
-            ? ShopTheme.StageInkBrass
-            : (slot.IsCorrupted ? new Color("9A4032") : (slot.IsUsable ? ShopTheme.StageRuleStrong : new Color(0.32f, 0.24f, 0.18f, 0.55f)));
-
-        _autoSlotHost.AddThemeStyleboxOverride(
-            "panel",
-            ShopTheme.MakePanelPadding(bg, border, 16, 10, 10, 16, 1, ShopTheme.RadiusSmall));
+        var visual = new SlotVisualRefs
+        {
+            Slot = slot,
+            Card = _autoSlotHost,
+            IsActive = false,
+            IsMostRecent = isMostRecent,
+            IsAutoCard = true
+        };
+        _slotVisuals[slot.SlotId] = visual;
+        ApplyCardBorderStyle(visual);
 
         if (!slot.HasSave)
         {
@@ -344,7 +410,9 @@ public partial class SaveLoadView : Control
             corruptRow.AddChild(errLbl);
 
             corruptRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-            corruptRow.AddChild(MakeDeleteButton(slot, "AutoSaveDeleteButton"));
+            var delBtn = MakeDeleteButton(slot, "AutoSaveDeleteButton");
+            visual.DeleteButton = delBtn;
+            corruptRow.AddChild(delBtn);
             return;
         }
 
@@ -353,7 +421,7 @@ public partial class SaveLoadView : Control
         col.AddThemeConstantOverride("separation", 6);
         _autoSlotHost.AddChild(col);
 
-        // Top line: 自动存档 [最新]  第 X / 20 日 · 晨间备货       MM-dd HH:mm
+        // Top line: 自动存档 [最新]  第 X / 20 日  清晨       MM-dd HH:mm
         var topRow = new HBoxContainer();
         topRow.AddThemeConstantOverride("separation", 8);
         col.AddChild(topRow);
@@ -415,29 +483,33 @@ public partial class SaveLoadView : Control
 
         botRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
-        botRow.AddChild(MakeDeleteButton(slot, "AutoSaveDeleteButton"));
-        botRow.AddChild(MakeLoadButton(slot, "AutoSaveLoadButton"));
+        var autoDeleteBtn = MakeDeleteButton(slot, "AutoSaveDeleteButton");
+        var autoLoadBtn = MakeLoadButton(slot, "AutoSaveLoadButton");
+        visual.DeleteButton = autoDeleteBtn;
+        visual.LoadButton = autoLoadBtn;
+        botRow.AddChild(autoDeleteBtn);
+        botRow.AddChild(autoLoadBtn);
     }
 
     private PanelContainer BuildManualSlotCard(SaveSlotSummary slot, bool isActive, bool isMostRecent)
     {
-        bool isFlashed = string.Equals(_flashedSlotId, slot.SlotId, StringComparison.Ordinal);
-        bool highlight = slot.IsUsable && (isFlashed || (_mode == SaveLoadMode.Save ? isActive : (isActive || isMostRecent)));
-
-        Color bg = slot.IsUsable ? ShopTheme.StageSurface : ShopTheme.StageDisabled;
-        Color border = highlight
-            ? ShopTheme.StageInkBrass
-            : (slot.IsCorrupted ? new Color("9A4032") : (slot.IsUsable ? ShopTheme.StageRuleStrong : new Color(0.32f, 0.24f, 0.18f, 0.55f)));
-
         var card = new PanelContainer
         {
             Name = $"ManualSlotCard_{slot.SlotIndex}",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0, 112)
         };
-        card.AddThemeStyleboxOverride(
-            "panel",
-            ShopTheme.MakePanelPadding(bg, border, 14, 10, 10, 14, 1, ShopTheme.RadiusSmall));
+
+        var visual = new SlotVisualRefs
+        {
+            Slot = slot,
+            Card = card,
+            IsActive = isActive,
+            IsMostRecent = isMostRecent,
+            IsAutoCard = false
+        };
+        _slotVisuals[slot.SlotId] = visual;
+        ApplyCardBorderStyle(visual);
 
         var col = new VBoxContainer
         {
@@ -544,96 +616,138 @@ public partial class SaveLoadView : Control
 
         if (slot.HasSave || slot.IsCorrupted)
         {
-            botRow.AddChild(MakeDeleteButton(slot, $"ManualSlotDeleteButton_{slot.SlotIndex}"));
+            var delBtn = MakeDeleteButton(slot, $"ManualSlotDeleteButton_{slot.SlotIndex}");
+            visual.DeleteButton = delBtn;
+            botRow.AddChild(delBtn);
         }
 
         if (_mode == SaveLoadMode.Save)
         {
-            botRow.AddChild(MakeSaveButton(slot, $"ManualSlotActionButton_{slot.SlotIndex}"));
+            var saveBtn = MakeSaveButton(slot, $"ManualSlotActionButton_{slot.SlotIndex}");
+            visual.SaveButton = saveBtn;
+            botRow.AddChild(saveBtn);
         }
         else if (slot.IsUsable)
         {
-            botRow.AddChild(MakeLoadButton(slot, $"ManualSlotActionButton_{slot.SlotIndex}"));
+            var loadBtn = MakeLoadButton(slot, $"ManualSlotActionButton_{slot.SlotIndex}");
+            visual.LoadButton = loadBtn;
+            botRow.AddChild(loadBtn);
         }
 
         return card;
     }
 
-    private Button MakeSaveButton(SaveSlotSummary slot, string name)
+    private ShopIcons.IconActionButton MakeSaveButton(SaveSlotSummary slot, string name)
+    {
+        var btn = ShopIcons.CreateActionButton(
+            ShopIconKind.SaveDisk,
+            "",
+            name,
+            padH: 9,
+            padV: 3,
+            fontSize: 12,
+            minWidth: 76,
+            minHeight: 32,
+            iconSize: 13f,
+            iconGap: 4f);
+        StyleSaveButton(btn, slot);
+        btn.Pressed += () => OnSaveSlotClicked(slot);
+        return btn;
+    }
+
+    private void StyleSaveButton(ShopIcons.IconActionButton btn, SaveSlotSummary slot)
     {
         bool isFlashed = string.Equals(_flashedSlotId, slot.SlotId, StringComparison.Ordinal);
         bool isArmed = _armedAction == PendingSlotAction.Overwrite &&
                        string.Equals(_armedSlotId, slot.SlotId, StringComparison.Ordinal);
 
-        string label = isArmed
+        btn.Text = isArmed
             ? "确认覆盖"
             : isFlashed
                 ? "已存档"
                 : (slot.HasSave || slot.IsCorrupted ? "覆盖" : "存入");
+        btn.CustomMinimumSize = new Vector2(isArmed ? 96 : 76, 32);
 
-        var btn = ShopIcons.CreateActionButton(
-            ShopIconKind.SaveDisk,
-            label,
-            name,
-            stamp: isArmed,
-            active: isFlashed,
-            hasNotice: !isArmed && !isFlashed,
-            padH: 9,
-            padV: 3,
-            fontSize: 12,
-            minWidth: isArmed ? 96 : 76,
-            minHeight: 32,
-            iconSize: 13f,
-            iconGap: 4f);
-
-        btn.Pressed += () => OnSaveSlotClicked(slot);
-        return btn;
+        if (isArmed)
+        {
+            btn.ApplyStampStyle(padH: 9, padV: 3, fontSize: 12);
+        }
+        else
+        {
+            btn.ApplyStageStyle(active: isFlashed, hasNotice: !isFlashed, padH: 9, padV: 3, fontSize: 12);
+        }
     }
 
-    private Button MakeLoadButton(SaveSlotSummary slot, string name)
+    private ShopIcons.IconActionButton MakeLoadButton(SaveSlotSummary slot, string name)
     {
-        bool isArmed = _armedAction == PendingSlotAction.LoadInGame &&
-                       string.Equals(_armedSlotId, slot.SlotId, StringComparison.Ordinal);
-
         var btn = ShopIcons.CreateActionButton(
             ShopIconKind.Load,
-            isArmed ? "确认读取" : "读取",
+            "",
             name,
-            stamp: isArmed,
-            hasNotice: !isArmed,
             padH: 9,
             padV: 3,
             fontSize: 12,
-            minWidth: isArmed ? 96 : 76,
+            minWidth: 76,
             minHeight: 32,
             iconSize: 13f,
             iconGap: 4f);
-
+        StyleLoadButton(btn, slot);
         btn.Pressed += () => OnLoadSlotClicked(slot);
         return btn;
     }
 
-    private Button MakeDeleteButton(SaveSlotSummary slot, string name)
+    private void StyleLoadButton(ShopIcons.IconActionButton btn, SaveSlotSummary slot)
+    {
+        bool isArmed = _armedAction == PendingSlotAction.LoadInGame &&
+                       string.Equals(_armedSlotId, slot.SlotId, StringComparison.Ordinal);
+
+        btn.Text = isArmed ? "确认读取" : "读取";
+        btn.CustomMinimumSize = new Vector2(isArmed ? 96 : 76, 32);
+
+        if (isArmed)
+        {
+            btn.ApplyStampStyle(padH: 9, padV: 3, fontSize: 12);
+        }
+        else
+        {
+            btn.ApplyStageStyle(active: false, hasNotice: true, padH: 9, padV: 3, fontSize: 12);
+        }
+    }
+
+    private ShopIcons.IconActionButton MakeDeleteButton(SaveSlotSummary slot, string name)
+    {
+        var btn = ShopIcons.CreateActionButton(
+            ShopIconKind.Delete,
+            "",
+            name,
+            padH: 9,
+            padV: 3,
+            fontSize: 12,
+            minWidth: 68,
+            minHeight: 32,
+            iconSize: 13f,
+            iconGap: 4f);
+        StyleDeleteButton(btn, slot);
+        btn.Pressed += () => OnDeleteSlotClicked(slot);
+        return btn;
+    }
+
+    private void StyleDeleteButton(ShopIcons.IconActionButton btn, SaveSlotSummary slot)
     {
         bool isArmed = _armedAction == PendingSlotAction.Delete &&
                        string.Equals(_armedSlotId, slot.SlotId, StringComparison.Ordinal);
 
-        var btn = ShopIcons.CreateActionButton(
-            ShopIconKind.Delete,
-            isArmed ? "确认删除" : "删除",
-            name,
-            stamp: isArmed,
-            hasNotice: false,
-            padH: 9,
-            padV: 3,
-            fontSize: 12,
-            minWidth: isArmed ? 96 : 68,
-            minHeight: 32,
-            iconSize: 13f,
-            iconGap: 4f);
+        btn.Text = isArmed ? "确认删除" : "删除";
+        btn.CustomMinimumSize = new Vector2(isArmed ? 96 : 68, 32);
 
-        btn.Pressed += () => OnDeleteSlotClicked(slot);
-        return btn;
+        if (isArmed)
+        {
+            btn.ApplyStampStyle(padH: 9, padV: 3, fontSize: 12);
+        }
+        else
+        {
+            btn.ApplyStageStyle(active: false, hasNotice: false, padH: 9, padV: 3, fontSize: 12);
+        }
     }
 
     private void OnSaveSlotClicked(SaveSlotSummary slot)
@@ -689,7 +803,7 @@ public partial class SaveLoadView : Control
         _armedSlotId = slotId;
         _armedAction = action;
         _armedTimer = 3.0f;
-        Refresh();
+        UpdateActionButtonStates();
     }
 
     private void ClearArmedAction()

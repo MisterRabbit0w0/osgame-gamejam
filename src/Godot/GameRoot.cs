@@ -47,17 +47,12 @@ public partial class GameRoot : Control
         _saveService.SlotsChanged += RefreshSaveEntryPoints;
 
         _titleView = new TitleView();
-        _titleView.StartRequested += (slotIndex, slot) =>
+        _titleView.StartNewGameRequested += StartFreshGame;
+        _titleView.LoadSaveRequested += LoadSaveSlot;
+        _titleView.OpenAllSavesRequested += () =>
         {
-            if (slot is { IsUsable: true })
-            {
-                LoadSaveSlot(slot.SlotId);
-            }
-            else
-            {
-                StartFreshGame();
-                _saveService.SaveManual(slotIndex, _session.State, _session.Data.Config.TotalDays);
-            }
+            Sfx.Play("paper", -8f);
+            _saveLoadView.Open(SaveLoadContext.Title, SaveLoadMode.Load);
         };
         _titleView.DeleteSaveRequested += DeleteSaveSlot;
         _titleView.OpenSettingsRequested += () =>
@@ -156,6 +151,7 @@ public partial class GameRoot : Control
     public override void _ExitTree()
     {
         _saveService.SlotsChanged -= RefreshSaveEntryPoints;
+        _saveService.FlushPendingWrites();
 #if DEBUG
         _debugHarness?.CleanupTempRunSaveDir();
 #endif
@@ -284,10 +280,20 @@ public partial class GameRoot : Control
 
     private void RefreshSaveEntryPoints(bool chooseTitleSlot)
     {
+        bool needTitle = _titleView is not null && (_titleView.Visible || chooseTitleSlot);
+        bool needEnding = _endingView is not null && _endingView.Visible;
+        if (!needTitle && !needEnding) return;
+
         int totalDays = _session.Data.Config.TotalDays;
         var slots = _saveService.ListSlots(totalDays);
-        _titleView.SetSlots(slots, chooseTitleSlot);
-        _endingView.SetCanLoadSlots(slots.Any(slot => slot.HasSave || slot.IsCorrupted));
+        if (needTitle)
+        {
+            _titleView!.SetSlots(slots, chooseTitleSlot);
+        }
+        if (needEnding)
+        {
+            _endingView!.SetCanLoadSlots(slots.Any(slot => slot.HasSave || slot.IsCorrupted));
+        }
     }
 
     private void OnStateChanged(SessionChangeKind changes)

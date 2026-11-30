@@ -13,7 +13,9 @@ public partial class TitleView : Control
     private const float BookmarkZoom = 2.3f;
     private const int TextScale = 4;
 
-    public event Action<int, SaveSlotSummary?>? StartRequested;
+    public event Action? StartNewGameRequested;
+    public event Action<string>? LoadSaveRequested;
+    public event Action? OpenAllSavesRequested;
     public event Action<string>? DeleteSaveRequested;
     public event Action? OpenSettingsRequested;
     public event Action? QuitRequested;
@@ -26,7 +28,7 @@ public partial class TitleView : Control
     private TextureRect _desk = null!;
     private TextureRect _closedBook = null!, _flip = null!;
     private ColorRect _fade = null!;
-    private Button _coverStart = null!, _delete = null!;
+    private Button _coverStart = null!, _loadBookmark = null!, _delete = null!;
     private Tween? _motion;
     private Vector2 _focus = CoverFocus;
     private float _zoom = 1;
@@ -62,7 +64,7 @@ public partial class TitleView : Control
         _flip.Hide();
 
         _cover = AddGroup(_world);
-        _coverStart = AddButton(_cover, "StartButton", "开始游戏", new Rect2(255, 133, 114, 20), StartBook, 13);
+        _coverStart = AddButton(_cover, "StartButton", "开始游戏", new Rect2(255, 133, 114, 20), StartNewGame, 13);
         AddButton(_cover, "LoadSlotsButton", "存档", new Rect2(255, 153, 114, 20), () => ShowBookmarks(true), 13);
         AddButton(_cover, "SettingsButton", "设置", new Rect2(255, 173, 114, 20), () => OpenSettingsRequested?.Invoke(), 13);
         AddButton(_cover, "QuitButton", "退出", new Rect2(255, 193, 114, 20), () => QuitRequested?.Invoke(), 13);
@@ -86,9 +88,10 @@ public partial class TitleView : Control
             button.ButtonDown += () => _ribbons[index].Modulate = new Color(1.42f, 1.42f, 1.42f);
             button.ButtonUp += UpdateRibbonColors;
         }
-        AddButton(_closeup, "BookmarkConfirmButton", "确认", new Rect2(410, 146, 45, 16), () => ShowBookmarks(false), 10);
-        _delete = AddButton(_closeup, "BookmarkDeleteButton", "删除", new Rect2(455, 146, 49, 16), DeleteSelectedSave, 10);
-        AddButton(_closeup, "BackButton", "返回", new Rect2(504, 146, 37, 16), CancelBookmarks, 10);
+        _loadBookmark = AddButton(_closeup, "BookmarkConfirmButton", "读取", new Rect2(399, 146, 36, 16), LoadSelectedSave, 10);
+        _delete = AddButton(_closeup, "BookmarkDeleteButton", "删除", new Rect2(435, 146, 48, 16), DeleteSelectedSave, 10);
+        AddButton(_closeup, "BookmarkAllSavesButton", "全部", new Rect2(483, 146, 34, 16), () => OpenAllSavesRequested?.Invoke(), 10);
+        AddButton(_closeup, "BackButton", "返回", new Rect2(517, 146, 34, 16), CancelBookmarks, 10);
 
         _fade = new ColorRect { Color = new Color(0, 0, 0, 0), MouseFilter = MouseFilterEnum.Ignore };
         AddChild(_fade);
@@ -128,7 +131,8 @@ public partial class TitleView : Control
             _details[i].Text = slot switch
             {
                 { IsUsable: true, Metadata: { } meta } =>
-                    $"{GameSaveService.FormatTimestamp(meta.SavedAtUtc)}\n第 {meta.Day} 日 · {ShopTheme.FormatMoney(meta.Cash)}",
+                    $"{GameSaveService.FormatTimestamp(meta.SavedAtUtc)}\n第 {meta.Day} 日 {GameSaveService.FormatPhaseLabel(meta)}",
+                { IsCorrupted: true, IsIncompatibleVersion: true } => "版本不兼容",
                 { IsCorrupted: true } => "存档损坏",
                 _ => "空存档"
             };
@@ -138,8 +142,6 @@ public partial class TitleView : Control
             var latest = _slots.Where(s => s is { IsUsable: true })
                 .MaxBy(s => s!.Metadata!.SavedAtUtc);
             _selected = latest is not null ? latest.SlotIndex - 1 : 0;
-            if (latest is null && _slots[0] is { IsCorrupted: true })
-                _selected = Math.Max(0, Array.FindIndex(_slots, s => s is not { IsCorrupted: true }));
         }
         SelectBookmark(_selected);
     }
@@ -176,9 +178,10 @@ public partial class TitleView : Control
 
     private void SelectBookmark(int index)
     {
-        _selected = index;
+        _selected = Math.Clamp(index, 0, _slots.Length - 1);
         UpdateRibbonColors();
-        _coverStart.Disabled = _slots[index] is { IsCorrupted: true };
+        _coverStart.Disabled = false;
+        _loadBookmark.Disabled = _slots[_selected] is not { IsUsable: true };
         ResetDeleteButton();
     }
 
@@ -220,10 +223,22 @@ public partial class TitleView : Control
             RibbonPosition(index) + new Vector2(hover ? 7 : 0, 0), duration);
     }
 
-    private void StartBook()
+    private void StartNewGame()
     {
-        if (IsStarting || _slots[_selected] is { IsCorrupted: true }) return;
-        int index = _selected;
+        if (IsStarting) return;
+        StartBook(bookmarkIndex: 0, onFinished: () => StartNewGameRequested?.Invoke());
+    }
+
+    private void LoadSelectedSave()
+    {
+        if (IsStarting || _slots[_selected] is not { IsUsable: true } slot) return;
+        string slotId = slot.SlotId;
+        StartBook(bookmarkIndex: _selected, onFinished: () => LoadSaveRequested?.Invoke(slotId));
+    }
+
+    private void StartBook(int bookmarkIndex, Action onFinished)
+    {
+        int index = Math.Clamp(bookmarkIndex, 0, _slots.Length - 1);
         IsStarting = true;
         Sfx.Play("paper", -6f);
         _fade.MouseFilter = MouseFilterEnum.Stop;
@@ -269,7 +284,7 @@ public partial class TitleView : Control
         _motion.TweenProperty(_fade, "color", Colors.Black, 0.42);
         _motion.TweenCallback(Callable.From(() =>
         {
-            StartRequested?.Invoke(index + 1, _slots[index]);
+            onFinished();
             if (Visible) ResetBook();
         }));
     }

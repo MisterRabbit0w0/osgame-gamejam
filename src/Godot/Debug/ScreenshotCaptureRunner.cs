@@ -174,13 +174,13 @@ internal sealed class ScreenshotCaptureRunner
         await _ctx.WaitFrames(2);
         SaveScreenshot(outDir, "04_counter_trade.png");
 
-        // Deterministic drag + rotate thermos onto counter for connected storage screenshot
+        // Deterministic drag + rotate thermos onto centered 3x3 counter for connected storage screenshot
         var counter = ShopView.CounterBoard;
         var dragThermos = cabinet.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "thermos");
         if (dragThermos is not null)
         {
             cabinet.SimulateBeginDragAt(cabinet.ItemRect(dragThermos.Key).Position + new Vector2(20, 20));
-            var targetLocal = counter.GridRect.Position + new Vector2(5.4f, 1.4f) * counter.CellSize;
+            var targetLocal = counter.GridRect.Position + new Vector2(0.4f, 1.4f) * counter.CellSize;
             counter.SimulateHoverAt(targetLocal);
             _ctx.PushKeyPress(Key.R);
             await _ctx.WaitFrames(1);
@@ -331,6 +331,19 @@ internal sealed class ScreenshotCaptureRunner
         }
 
         // Simin pure narration composition book scene
+        Session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = "cap_story_trade",
+            QueueSlot = 2,
+            CustomerId = "customer_oldman",
+            Kind = VisitKind.StoryDialogue,
+            DialogueId = "sq1_day2"
+        };
+        Session.State.ActiveDialogueNodeId = "n05";
+        Session.LoadState(Session.State);
+        await _ctx.WaitFrames(2);
+        SaveScreenshot(outDir, "03e_story_trade.png");
+
         Session.State.CurrentVisit = new CustomerVisit
         {
             VisitId = "cap_simin",

@@ -23,7 +23,7 @@ public partial class ShopView
     private Tween? _emoteTween;
     private static readonly Dictionary<string, Texture2D> TrimmedPortraits = new(StringComparer.Ordinal);
 
-    // Hidden choice container (kept empty for PR #11 linear flow)
+    // Top-right wooden choice container (for pure-text, 0-cash handoff, and dialogue commission choices)
     private VBoxContainer _choiceOverlay = null!;
     private ScrollContainer _choiceScroll = null!;
     private VBoxContainer _choiceList = null!;
@@ -251,14 +251,6 @@ public partial class ShopView
         _avgWindow.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("655340"), 20, 10));
         UpdateDialogueGeometry();
         _namePlatePanel.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("9F8464"), 16, 3));
-
-        _choiceOverlay.AnchorRight = 0.67f;
-        _choiceOverlay.OffsetLeft = 520;
-        _choiceOverlay.OffsetRight = -24;
-        _choiceOverlay.OffsetTop = 140;
-        _choiceOverlay.OffsetBottom = -410;
-        _choiceScroll.SizeFlagsVertical = SizeFlags.ExpandFill;
-        _choiceScroll.VerticalScrollMode = ScrollContainer.ScrollMode.Auto;
     }
 
     private void UpdateDialogueGeometry()
@@ -270,6 +262,18 @@ public partial class ShopView
         _avgLayer.AnchorBottom = 0.72f;
         _avgLayer.OffsetTop = -height - 32;
         _avgLayer.OffsetBottom = 0;
+
+        if (_choiceOverlay is not null)
+        {
+            _choiceOverlay.AnchorLeft = 0.67f;
+            _choiceOverlay.AnchorRight = 0.67f;
+            _choiceOverlay.OffsetLeft = -420;
+            _choiceOverlay.OffsetRight = -20;
+            _choiceOverlay.AnchorTop = 0f;
+            _choiceOverlay.OffsetTop = 176;
+            _choiceOverlay.AnchorBottom = 0.72f;
+            _choiceOverlay.OffsetBottom = -height - 8;
+        }
     }
 
     private void StartCtcPulse()
@@ -299,7 +303,7 @@ public partial class ShopView
             return;
         }
 
-        if (IsStoryDialogueActive())
+        if (IsStoryDialogueActive() && _session.ActiveDialogue is { Choices.Count: 0 })
         {
             if (_skipMode)
             {
@@ -307,7 +311,7 @@ public partial class ShopView
                 if (_skipStepTimer >= 0.11f)
                 {
                     _skipStepTimer = 0f;
-                    AdvanceLinearStory();
+                    _session.AdvanceDialogue();
                 }
             }
             else if (_autoMode)
@@ -317,7 +321,7 @@ public partial class ShopView
                 if (_autoWaitTimer >= hold)
                 {
                     _autoWaitTimer = 0f;
-                    AdvanceLinearStory();
+                    _session.AdvanceDialogue();
                 }
             }
         }
@@ -374,9 +378,14 @@ public partial class ShopView
 
         if (IsStoryDialogueActive())
         {
+            if (_session.ActiveDialogue is { Choices.Count: > 0 })
+            {
+                return;
+            }
+
             Sfx.Play(SfxId.DialogueAdvance);
             _autoWaitTimer = 0f;
-            AdvanceLinearStory();
+            _session.AdvanceDialogue();
         }
         else if (_session.IsInPostTradeDialogue)
         {
@@ -556,8 +565,10 @@ public partial class ShopView
 
         string speaker = isPureNarration ? string.Empty : node.Speaker;
 
-        bool linearCanAdvance = true;
-        string ctcSymbol = string.IsNullOrWhiteSpace(node.NextNodeId) && dlg.Choices.Count == 0 ? "▸" : "▼";
+        bool linearCanAdvance = dlg.Choices.Count == 0;
+        string ctcSymbol = !linearCanAdvance
+            ? string.Empty
+            : (string.IsNullOrWhiteSpace(node.NextNodeId) ? "▸" : "▼");
 
         SetAvgBoxContent(
             speaker: speaker,
@@ -568,7 +579,181 @@ public partial class ShopView
             ctcSymbol: ctcSymbol,
             isNarration: isPureNarration);
 
-        _choiceOverlay.Visible = false;
+        var storyTrade = ResolveActiveStoryTrade();
+        if (dlg.Choices.Count > 0 && storyTrade is null)
+        {
+            RenderTopRightChoices(dlg.Choices);
+        }
+        else
+        {
+            ClearContainer(_choiceList);
+            _choiceOverlay.Visible = false;
+        }
+    }
+
+    private void RenderTopRightChoices(IReadOnlyList<EvaluatedChoice> choices)
+    {
+        ClearContainer(_choiceList);
+        int estStackHeight = 0;
+        for (int i = 0; i < choices.Count; i++)
+        {
+            var choice = choices[i];
+            var clean = ShopTheme.NormalizeQuotes(choice.Definition.Text).Trim();
+            int estLines = Math.Max(1, (clean.Length + 19) / 20);
+            estStackHeight += 20 + estLines * 22 + (i > 0 ? 8 : 0);
+            _choiceList.AddChild(BuildWoodenChoiceBanner(choice));
+        }
+
+        bool needsScroll = choices.Count > 3 || estStackHeight > 210;
+        _choiceScroll.SizeFlagsVertical = needsScroll ? SizeFlags.ExpandFill : SizeFlags.ShrinkEnd;
+        _choiceScroll.VerticalScrollMode = needsScroll
+            ? ScrollContainer.ScrollMode.Auto
+            : ScrollContainer.ScrollMode.Disabled;
+        _choiceScroll.MouseFilter = needsScroll ? MouseFilterEnum.Pass : MouseFilterEnum.Ignore;
+        _choiceScroll.CustomMinimumSize = needsScroll ? new Vector2(0, 210) : Vector2.Zero;
+        _choiceOverlay.Visible = true;
+    }
+
+    private Control BuildWoodenChoiceBanner(EvaluatedChoice choice)
+    {
+        var cleanText = ShopTheme.NormalizeQuotes(choice.Definition.Text).Trim();
+        var rightTag = choice.IsAvailable
+            ? FormatChoiceEffectTag(choice)
+            : FormatChoiceUnavailableTag(choice, cleanText);
+
+        var wrapper = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(0, 42),
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        wrapper.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+
+        var btn = new Button
+        {
+            Name = $"DialogueChoiceButton_{choice.Index}",
+            Disabled = !choice.IsAvailable,
+            CustomMinimumSize = new Vector2(0, 42),
+            FocusMode = FocusModeEnum.None,
+            MouseDefaultCursorShape = choice.IsAvailable ? CursorShape.PointingHand : CursorShape.Arrow
+        };
+        btn.AddThemeStyleboxOverride("normal", WoodSurface.MakeMargins(new Color("7E664E"), 0, 0, 0, 0));
+        btn.AddThemeStyleboxOverride("hover", WoodSurface.MakeMargins(new Color("B69167"), 0, 0, 0, 0));
+        btn.AddThemeStyleboxOverride("pressed", WoodSurface.MakeMargins(new Color("9C7240"), 0, 0, 0, 0));
+        btn.AddThemeStyleboxOverride("focus", WoodSurface.MakeMargins(new Color("B69167"), 0, 0, 0, 0));
+        btn.AddThemeStyleboxOverride("disabled", WoodSurface.MakeMargins(new Color("564B40"), 0, 0, 0, 0));
+        btn.Pressed += () =>
+        {
+            if (!ChoiceHasNotificationSfx(choice))
+            {
+                Sfx.Play(SfxId.DialogueAdvance);
+            }
+            PickDialogueChoice(choice);
+        };
+        wrapper.AddChild(btn);
+
+        var margin = new MarginContainer
+        {
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        margin.AddThemeConstantOverride("margin_left", 14);
+        margin.AddThemeConstantOverride("margin_right", 14);
+        margin.AddThemeConstantOverride("margin_top", 9);
+        margin.AddThemeConstantOverride("margin_bottom", 9);
+        wrapper.AddChild(margin);
+
+        var row = new HBoxContainer
+        {
+            MouseFilter = MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        row.AddThemeConstantOverride("separation", 10);
+        margin.AddChild(row);
+
+        var textColor = choice.IsAvailable ? ShopTheme.StageInk : ShopTheme.StageInkMuted;
+        var txtLbl = ShopTheme.MakeLabel(cleanText, 15, textColor);
+        txtLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        txtLbl.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        txtLbl.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        txtLbl.AddThemeConstantOverride("line_spacing", 4);
+        txtLbl.MouseFilter = MouseFilterEnum.Ignore;
+        row.AddChild(txtLbl);
+
+        Label? tagLbl = null;
+        if (!string.IsNullOrWhiteSpace(rightTag))
+        {
+            var tagColor = choice.IsAvailable ? ShopTheme.StageInkBrass : new Color("F29D8B");
+            tagLbl = ShopTheme.MakeHeading(rightTag, 13, tagColor);
+            tagLbl.HorizontalAlignment = HorizontalAlignment.Right;
+            tagLbl.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
+            tagLbl.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            tagLbl.MouseFilter = MouseFilterEnum.Ignore;
+            row.AddChild(tagLbl);
+        }
+
+        if (choice.IsAvailable)
+        {
+            bool isHovered = false;
+            bool isPressed = false;
+            void UpdateChoiceColors()
+            {
+                if (isPressed && isHovered)
+                {
+                    txtLbl.AddThemeColorOverride("font_color", Colors.White);
+                    tagLbl?.AddThemeColorOverride("font_color", Colors.White);
+                }
+                else if (isHovered)
+                {
+                    txtLbl.AddThemeColorOverride("font_color", Colors.White);
+                    tagLbl?.AddThemeColorOverride("font_color", new Color("FFF2D1"));
+                }
+                else
+                {
+                    txtLbl.AddThemeColorOverride("font_color", ShopTheme.StageInk);
+                    tagLbl?.AddThemeColorOverride("font_color", ShopTheme.StageInkBrass);
+                }
+            }
+
+            btn.MouseEntered += () => { isHovered = true; UpdateChoiceColors(); };
+            btn.MouseExited += () => { isHovered = false; UpdateChoiceColors(); };
+            btn.ButtonDown += () => { isPressed = true; UpdateChoiceColors(); };
+            btn.ButtonUp += () => { isPressed = false; UpdateChoiceColors(); };
+        }
+
+        return wrapper;
+    }
+
+    private static bool ChoiceHasNotificationSfx(EvaluatedChoice choice) =>
+        choice.Definition.Actions.Any(a => a.Type is
+            DialogueActionType.AdjustCash or
+            DialogueActionType.GivePlayerItem or
+            DialogueActionType.TakePlayerItem or
+            DialogueActionType.GiveMemorial or
+            DialogueActionType.StartCommission);
+
+    private static string FormatChoiceEffectTag(EvaluatedChoice choice) =>
+        choice.NetCashDelta != 0 ? ShopTheme.FormatSignedMoney(choice.NetCashDelta) : string.Empty;
+
+    private string FormatChoiceUnavailableTag(EvaluatedChoice choice, string cleanText)
+    {
+        return choice.UnavailableKind switch
+        {
+            ChoiceUnavailableKind.MissingItem when !string.IsNullOrWhiteSpace(choice.RequiredItemId) =>
+                FormatMissingItemTag(choice.RequiredItemId, Math.Max(1, choice.RequiredItemQty), cleanText),
+            ChoiceUnavailableKind.InsufficientCash when choice.RequiredMinCash > 0 =>
+                $"需现金 ¥{choice.RequiredMinCash}",
+            _ => choice.UnavailableReason ?? "不可选"
+        };
+    }
+
+    private string FormatMissingItemTag(string itemId, int reqQty, string cleanText)
+    {
+        var itemName = _session.Data.GetItem(itemId)?.Name ?? itemId;
+        if (reqQty == 1 && cleanText.Contains(itemName, StringComparison.Ordinal))
+        {
+            return "无现货";
+        }
+        return reqQty > 1 ? $"缺 {itemName} ×{reqQty}" : $"缺 {itemName}";
     }
 
     private void AlignPortraitToFloor()
@@ -583,27 +768,6 @@ public partial class ShopView
         _portraitTexture.SetAnchorsAndOffsetsPreset(LayoutPreset.TopLeft);
         _portraitTexture.Position = new Vector2((450f - size.X) / 2f, bottom - size.Y);
         _portraitTexture.Size = size;
-    }
-
-    private void AdvanceLinearStory()
-    {
-        if (_session.ActiveDialogue is not { } dialogue) return;
-        if (dialogue.Choices.Count == 0)
-        {
-            _session.AdvanceDialogue();
-            return;
-        }
-
-        var next = dialogue.Choices.FirstOrDefault(choice => choice.IsAvailable);
-        if (next is not null)
-        {
-            PickDialogueChoice(next);
-        }
-        else
-        {
-            // Fallback when all choices are unavailable so story dialogue never softlocks.
-            _session.AdvanceDialogue();
-        }
     }
 
     private void PickDialogueChoice(EvaluatedChoice choice)
@@ -647,6 +811,7 @@ public partial class ShopView
                 _visibleCharsFloat = 0f;
                 _dialogueLabel.VisibleCharacters = 0;
                 _ctcLabel.Visible = false;
+                _avgWindow.MouseDefaultCursorShape = CursorShape.PointingHand;
             }
         }
         else if (!_isTyping)
@@ -661,5 +826,6 @@ public partial class ShopView
         _visibleCharsFloat = _currentFullText.Length;
         _dialogueLabel.VisibleCharacters = -1;
         _ctcLabel.Visible = _lineAllowsClickAdvance && !string.IsNullOrWhiteSpace(_ctcLabel.Text);
+        _avgWindow.MouseDefaultCursorShape = _lineAllowsClickAdvance ? CursorShape.PointingHand : CursorShape.Arrow;
     }
 }

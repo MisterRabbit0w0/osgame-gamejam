@@ -106,6 +106,10 @@ public partial class ShopView
             _storage.Cancel();
             _storage.Layout = new StorageLayout(st, _session.Data.GetItem);
         }
+        var storyTrade = ResolveActiveStoryTrade();
+        _storage.Layout.ActiveStoryOffer = storyTrade is { Direction: StoryTradeDirection.BuyFromNpc }
+            ? (storyTrade.OfferKey, storyTrade.ItemId)
+            : null;
         _storage.Layout.Sync();
         _counterBoard.RefreshSize();
         _cabinetBoard.RefreshSize();

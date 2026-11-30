@@ -65,6 +65,15 @@ ITEM_STYLE = (
     "warm retro palette, NO text, NO Chinese characters, NO letters, NO numbers, NO border, NO floor shadow."
 )
 
+COUNTER_PROP_STYLE = (
+    "Flat-shaded 2D anime game UI prop cluster seen from a gentle high three-quarter tabletop angle, "
+    "clean dark-brown ink outline, crisp flat warm color fills with minimal two-tone cel shading, "
+    "a cozy grouped arrangement of nostalgic 1990s Chinese rural general-store counter supplies "
+    "centered with comfortable padding on a completely flat solid uniform warm cream background (#FBF2E1), "
+    "cohesive warm wood, kraft brown, cream, muted red, and bamboo palette, "
+    "NO wooden table slab underneath, NO cast floor shadow, NO border, NO frame, NO text, NO Chinese characters, NO letters, NO numbers."
+)
+
 
 @dataclass(frozen=True)
 class AssetSpec:
@@ -254,6 +263,34 @@ def build_asset_specs() -> List[AssetSpec]:
                 aspect_ratio="1:1",
                 target_size=(256, 256),
                 prompt=f"{desc} {ITEM_STYLE}",
+            )
+        )
+
+    counter_props = [
+        (
+            "counter_props_left",
+            "A cozy tight tabletop cluster for the left side of a 1990s Chinese small-town general store counter: "
+            "a vintage dark-wood bead abacus placed at a slight angle, two neatly stacked old cloth-bound ledger notebooks "
+            "with a red ribbon bookmark, two small kraft paper wrapped parcels tied neatly with brown hemp twine, "
+            "and a small round woven bamboo tray holding a few brass coins.",
+        ),
+        (
+            "counter_props_right",
+            "A cozy tight tabletop cluster for the right side of a 1990s Chinese small-town general store counter: "
+            "a tidy roll of brown kraft wrapping paper sheets, a wooden spool of hemp twine resting beside small retro metal shears, "
+            "a traditional carved wooden shop stamp next to a small round red lacquer inkpad box, "
+            "and a small clear glass jar holding colorful twisted paper-wrapped candies.",
+        ),
+    ]
+    for name, desc in counter_props:
+        specs.append(
+            AssetSpec(
+                category="counter",
+                name=name,
+                rel_path=f"assets/sprites/counter/{name}.png",
+                aspect_ratio="4:3",
+                target_size=(320, 240),
+                prompt=f"{desc} {COUNTER_PROP_STYLE}",
             )
         )
 
@@ -593,7 +630,7 @@ def generate_one(
                     img_bytes,
                     dest,
                     spec.target_size,
-                    transparent_bg=(spec.category == "items"),
+                    transparent_bg=(spec.category in ("items", "counter")),
                 )
                 # Verify PNG magic bytes
                 header = dest.read_bytes()[:8]
@@ -626,7 +663,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Generate 守望小铺 PNG assets via Gemini API.")
     parser.add_argument("--probe", action="store_true", help="Probe working image model and exit.")
     parser.add_argument("--all", action="store_true", help=f"Generate all {len(build_asset_specs())} assets.")
-    parser.add_argument("--category", choices=["backgrounds", "characters", "items"], help="Generate one category.")
+    parser.add_argument("--category", choices=["backgrounds", "characters", "items", "counter"], help="Generate one category.")
     parser.add_argument("--only", nargs="+", help="Generate specific asset names.")
     parser.add_argument("--skip-existing", action="store_true", help="Skip valid existing PNG files.")
     parser.add_argument("--model", type=str, default="", help="Explicit Gemini image model name.")

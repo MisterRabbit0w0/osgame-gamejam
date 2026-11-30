@@ -14,6 +14,7 @@ public static class AssetCatalog
     private const string BackgroundsDir = "res://assets/sprites/backgrounds/";
     private const string CharactersDir = "res://assets/sprites/characters/";
     private const string ItemsDir = "res://assets/sprites/items/";
+    private const string CounterPropsDir = "res://assets/sprites/counter/";
     private const string WordmarksDir = "res://assets/sprites/wordmarks/";
 
     private static readonly Dictionary<string, Texture2D?> Cache = new(StringComparer.OrdinalIgnoreCase);
@@ -108,6 +109,12 @@ public static class AssetCatalog
         return LoadTexture(_itemIconPaths.GetValueOrDefault(itemId, $"{ItemsDir}{itemId}.png"));
     }
 
+    public static Texture2D? GetCounterProp(string key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return null;
+        return LoadTexture($"{CounterPropsDir}{key}.png");
+    }
+
     public static Texture2D? GetWordmark(string key) => LoadTexture($"{WordmarksDir}{key}.png");
 
     public static Texture2D? LoadTexture(string resPath)
@@ -174,6 +181,12 @@ public static class AssetCatalog
         {
             expected++;
             if (GetItemIcon(itemId) is not null) loaded++;
+        }
+
+        foreach (var counterProp in new[] { "counter_props_left", "counter_props_right" })
+        {
+            expected++;
+            if (GetCounterProp(counterProp) is not null) loaded++;
         }
 
         foreach (var menuArt in new[]

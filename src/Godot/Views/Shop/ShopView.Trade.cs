@@ -7,7 +7,7 @@ namespace Shopkeeper.GodotUI.Views;
 
 public partial class ShopView
 {
-    // Morning arrivals label & bottom-left wooden counter (12x3)
+    // Morning arrivals label & bottom-left wooden counter (centered 3x3 grid + side props)
     private Control _morningDesk = null!;
     private Label _morningArrivals = null!;
     private StorageBoard _counterBoard = null!;
@@ -15,6 +15,11 @@ public partial class ShopView
     private Button _declineButton = null!;
     private bool _declineConfirmArmed;
     private float _declineConfirmTimer;
+
+    private StoryTradeBinding? ResolveActiveStoryTrade() =>
+        IsStoryDialogueActive()
+            ? NarrativeRunner.TryResolveStoryTrade(_session.ActiveDialogue, _session.State.CurrentVisit?.VisitId)
+            : null;
 
     private void ResetDeclineConfirmation()
     {
@@ -87,20 +92,35 @@ public partial class ShopView
         row.AddThemeConstantOverride("separation", 12);
         counter.AddChild(row);
 
+        var tabletop = new HBoxContainer
+        {
+            Name = "CounterTabletop",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        tabletop.AddThemeConstantOverride("separation", 10);
+        row.AddChild(tabletop);
+
+        tabletop.AddChild(BuildCounterPropsBay("CounterPropsLeft", "counter_props_left"));
+
         _counterBoard = new StorageBoard
         {
             Name = "CounterStorage",
             Area = "counter",
             Interaction = _storage,
-            CellSize = 54,
+            CellSize = 52,
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
             ItemName = id => _session.Data.GetItem(id)?.Name ?? id
         };
-        row.AddChild(_counterBoard);
+        tabletop.AddChild(_counterBoard);
+
+        tabletop.AddChild(BuildCounterPropsBay("CounterPropsRight", "counter_props_right"));
 
         var tools = new VBoxContainer
         {
-            CustomMinimumSize = new Vector2(126, 0),
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
+            CustomMinimumSize = new Vector2(160, 0),
+            SizeFlagsHorizontal = SizeFlags.ShrinkEnd
         };
         row.AddChild(tools);
 
@@ -132,10 +152,18 @@ public partial class ShopView
                 Sfx.Play(SfxId.DayEnd);
                 _session.EndDay();
             }
-            else if (_session.IsInPostTradeDialogue || _session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue)
+            else if (_session.IsInPostTradeDialogue)
             {
                 ResetDeclineConfirmation();
                 HandleDialogueClickOrAdvance();
+            }
+            else if (_session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue)
+            {
+                if (ResolveActiveStoryTrade() is { } storyTrade)
+                {
+                    ResetDeclineConfirmation();
+                    AcceptStoryCounterTrade(storyTrade);
+                }
             }
             else if (_session.State.Phase == GamePhase.CustomerServe)
             {
@@ -155,9 +183,20 @@ public partial class ShopView
         WoodSurface.StyleButton(_declineButton);
         _declineButton.Pressed += () =>
         {
-            if (_session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue)
+            if (ResolveActiveStoryTrade() is { } storyTrade)
             {
-                HandleDialogueClickOrAdvance();
+                if (!_declineConfirmArmed)
+                {
+                    _declineConfirmArmed = true;
+                    _declineConfirmTimer = 3.0f;
+                    Sfx.Play(SfxId.UiArm);
+                    RefreshCounterButtons();
+                    return;
+                }
+
+                ResetDeclineConfirmation();
+                Sfx.Play(SfxId.TradeDecline);
+                PickDialogueChoice(storyTrade.DeclineChoice);
             }
             else if (_session.State.Phase == GamePhase.CustomerServe &&
                      _session.State.CurrentVisit is { Kind: VisitKind.TradeSellToShop or VisitKind.TradeBuyFromShop, TradeOutcome: TradeVisitOutcome.Pending })
@@ -176,6 +215,36 @@ public partial class ShopView
             }
         };
         tools.AddChild(_declineButton);
+    }
+
+    private static Control BuildCounterPropsBay(string name, string propKey)
+    {
+        var bay = new MarginContainer
+        {
+            Name = name,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            ClipContents = true,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        bay.AddThemeConstantOverride("margin_left", 4);
+        bay.AddThemeConstantOverride("margin_right", 4);
+        bay.AddThemeConstantOverride("margin_top", 2);
+        bay.AddThemeConstantOverride("margin_bottom", 2);
+
+        var art = new TextureRect
+        {
+            Name = name + "Art",
+            Texture = AssetCatalog.GetCounterProp(propKey),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            Modulate = new Color(0.96f, 0.92f, 0.86f, 0.96f),
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        bay.AddChild(art);
+        return bay;
     }
 
     private void RenderTradeStage(CustomerVisit visit)
@@ -209,22 +278,6 @@ public partial class ShopView
         }
     }
 
-    private int CalculateChoiceCashDelta(EvaluatedChoice choice)
-    {
-        int delta = choice.Definition.Actions
-            .Where(action => action.Type == DialogueActionType.AdjustCash)
-            .Sum(action => action.Amount);
-        foreach (var action in choice.Definition.Actions)
-        {
-            if (action.Type == DialogueActionType.StartCommission &&
-                _session.Data.GetCommission(action.Target) is { } recipe)
-            {
-                delta -= recipe.Fee;
-            }
-        }
-        return delta;
-    }
-
     private void RefreshCounterButtons()
     {
         if (_tradeButton is null || _declineButton is null) return;
@@ -235,10 +288,11 @@ public partial class ShopView
             or GamePhase.AfterHours
             ? state.CurrentVisit
             : null;
+        var storyTrade = ResolveActiveStoryTrade();
 
         bool isPendingOrdinaryTrade = state.Phase == GamePhase.CustomerServe &&
                                       visit is { Kind: VisitKind.TradeSellToShop or VisitKind.TradeBuyFromShop, TradeOutcome: TradeVisitOutcome.Pending };
-        if (!isPendingOrdinaryTrade)
+        if (!isPendingOrdinaryTrade && storyTrade is null)
         {
             _declineConfirmArmed = false;
             _declineConfirmTimer = 0f;
@@ -291,24 +345,12 @@ public partial class ShopView
             return;
         }
 
-        _tradeButton.Disabled = visit is null;
-        bool allStoryChoicesUnavailable = visit?.Kind == VisitKind.StoryDialogue &&
-                                          _session.ActiveDialogue is { Choices.Count: > 0 } dlgCheck &&
-                                          dlgCheck.Choices.All(c => !c.IsAvailable || c.IsFallback);
-        _declineButton.Disabled = visit is null || (visit.Kind == VisitKind.StoryDialogue && !allStoryChoicesUnavailable);
+        _tradeButton.Disabled = true;
+        _declineButton.Disabled = true;
         _tradeButton.Text = "交易";
         WoodSurface.StyleButton(_tradeButton, 14, WoodButtonTone.Standard);
-
-        if (!_declineButton.Disabled && _declineConfirmArmed)
-        {
-            _declineButton.Text = "确认拒绝";
-            WoodSurface.StyleButton(_declineButton, 15, WoodButtonTone.ConfirmDanger);
-        }
-        else
-        {
-            _declineButton.Text = "拒绝";
-            WoodSurface.StyleButton(_declineButton, 15, WoodButtonTone.Standard);
-        }
+        _declineButton.Text = "拒绝";
+        WoodSurface.StyleButton(_declineButton, 15, WoodButtonTone.Standard);
 
         if (visit is null) return;
 
@@ -316,6 +358,7 @@ public partial class ShopView
         {
             var item = _session.Data.GetItem(offeredId);
             _tradeButton.Disabled = item is null || state.Cash < item.BuyPrice || !_storage.Layout.CanReceive(offeredId);
+            _declineButton.Disabled = false;
             _tradeButton.TooltipText = item is null ? "" : $"收购 {item.Name} · ¥{item.BuyPrice}";
             if (item is not null)
             {
@@ -326,25 +369,102 @@ public partial class ShopView
         {
             var item = _session.Data.GetItem(requestedId);
             _tradeButton.Disabled = _storage.Layout.GetMatchingCounterSale(visit) is null;
+            _declineButton.Disabled = false;
             _tradeButton.TooltipText = item is null ? "" : $"售出 {item.Name} · ¥{item.SellPrice}";
             if (item is not null)
             {
                 _tradeButton.Text = $"交易（+{item.SellPrice} 元）";
             }
         }
-        else if (visit.Kind == VisitKind.StoryDialogue && _session.ActiveDialogue is { } dialogue)
+        else if (visit.Kind == VisitKind.StoryDialogue && storyTrade is not null)
         {
-            // Continue uses the first available story route; quote that exact route's cash & commission fee change.
-            var next = dialogue.Choices.FirstOrDefault(choice => choice.IsAvailable);
-            if (next is not null)
+            var item = _session.Data.GetItem(storyTrade.ItemId);
+            _declineButton.Disabled = false;
+
+            if (storyTrade.Direction == StoryTradeDirection.BuyFromNpc)
             {
-                int delta = CalculateChoiceCashDelta(next);
-                if (delta != 0)
-                {
-                    _tradeButton.Text = $"交易（{(delta > 0 ? "+" : "-")}{Math.Abs(delta)} 元）";
-                }
+                int cost = Math.Abs(storyTrade.CashDelta);
+                _tradeButton.Disabled = item is null ||
+                                        !storyTrade.AcceptChoice.IsAvailable ||
+                                        !_storage.Layout.CanReceive(storyTrade.ItemId);
+                _tradeButton.TooltipText = item is null ? "" : $"收购 {item.Name} · ¥{cost}";
+                _tradeButton.Text = $"交易（-{cost} 元）";
+            }
+            else if (storyTrade.Direction == StoryTradeDirection.SellToNpc)
+            {
+                _tradeButton.Disabled = item is null ||
+                                        !storyTrade.AcceptChoice.IsAvailable ||
+                                        _storage.Layout.GetMatchingCounterItems(storyTrade.ItemId, storyTrade.Quantity) is null;
+                _tradeButton.TooltipText = item is null
+                    ? ""
+                    : (storyTrade.Quantity > 1
+                        ? $"售出 {item.Name} ×{storyTrade.Quantity} · ¥{storyTrade.CashDelta}"
+                        : $"售出 {item.Name} · ¥{storyTrade.CashDelta}");
+                _tradeButton.Text = $"交易（+{storyTrade.CashDelta} 元）";
             }
         }
+
+        if (!_declineButton.Disabled && _declineConfirmArmed)
+        {
+            _declineButton.Text = "确认拒绝";
+            WoodSurface.StyleButton(_declineButton, 15, WoodButtonTone.ConfirmDanger);
+        }
+    }
+
+    private void AcceptStoryCounterTrade(StoryTradeBinding storyTrade)
+    {
+        if (!storyTrade.AcceptChoice.IsAvailable)
+        {
+            RefreshCounterButtons();
+            return;
+        }
+
+        if (storyTrade.Direction == StoryTradeDirection.SellToNpc)
+        {
+            if (_storage.Layout.GetMatchingCounterItems(storyTrade.ItemId, storyTrade.Quantity) is null)
+            {
+                RefreshCounterButtons();
+                return;
+            }
+
+            PickDialogueChoice(storyTrade.AcceptChoice);
+            RefreshWallRack(_session.State);
+            RefreshCounterButtons();
+            return;
+        }
+
+        if (!_storage.Layout.CanReceive(storyTrade.ItemId))
+        {
+            RefreshCounterButtons();
+            return;
+        }
+
+        var offer = _storage.Layout.Entries.FirstOrDefault(
+            e => e.IsOffer && string.Equals(e.Key, storyTrade.OfferKey, StringComparison.Ordinal));
+        var offerPlace = offer is not null && _session.State.StoragePlacements.TryGetValue(offer.Key, out var op)
+            ? op.Copy()
+            : null;
+        var existingKeys = _storage.Layout.Entries
+            .Where(e => !e.IsOffer)
+            .Select(e => e.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
+        PickDialogueChoice(storyTrade.AcceptChoice);
+
+        if (offerPlace is not null)
+        {
+            var acquired = _storage.Layout.Entries
+                .LastOrDefault(e => !e.IsOffer &&
+                                    string.Equals(e.ItemId, storyTrade.ItemId, StringComparison.Ordinal) &&
+                                    !existingKeys.Contains(e.Key));
+            if (acquired is not null && _storage.Layout.CanPlace(acquired.Key, offerPlace))
+            {
+                _session.State.StoragePlacements[acquired.Key] = offerPlace;
+            }
+        }
+
+        RefreshWallRack(_session.State);
+        RefreshCounterButtons();
     }
 
     private void AcceptCounterTrade()

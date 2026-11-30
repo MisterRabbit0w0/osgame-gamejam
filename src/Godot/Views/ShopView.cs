@@ -33,6 +33,7 @@ public partial class ShopView : Control
     internal Rect2 CharacterStageGlobalRect => _characterStage?.GetGlobalRect() ?? new Rect2();
     internal Rect2 ChoiceOverlayGlobalRect => _choiceList?.GetGlobalRect() ?? new Rect2();
     internal Rect2 ChoiceViewportGlobalRect => _choiceScroll?.GetGlobalRect() ?? new Rect2();
+    internal bool IsChoiceOverlayVisible => _choiceOverlay?.Visible ?? false;
     internal Rect2 TradeFeedGlobalRect => _tradeFeed?.GetGlobalRect() ?? new Rect2();
     internal Rect2 CabinetHeaderGlobalRect => _cabinetHeader?.GetGlobalRect() ?? new Rect2();
     internal int VisibleTradeFeedCount => _tradeFeed?.GetChildren().OfType<Control>().Count(c => c.Visible) ?? 0;
@@ -78,6 +79,7 @@ public partial class ShopView : Control
         SessionChangeKind.Phase |
         SessionChangeKind.Inventory |
         SessionChangeKind.Customer |
+        SessionChangeKind.Dialogue |
         SessionChangeKind.Commissions;
 
     private GameSession _session = null!;

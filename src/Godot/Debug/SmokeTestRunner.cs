@@ -279,18 +279,48 @@ internal sealed class SmokeTestRunner
         if (!_ctx.AssertCheck(
                 exprBeforeSpace == "warm" && exprAfterSpace == "smile",
                 $"Expression tracks dialogue nodes ({exprBeforeSpace} -> {exprAfterSpace})")) return;
-        if (!_ctx.AssertCheck(ShopView.RenderedChoiceCount == 0, "Story choices remain hidden in wooden linear UI")) return;
+        if (!_ctx.AssertCheck(
+                ShopView.IsChoiceOverlayVisible &&
+                ShopView.RenderedChoiceCount == 2,
+                $"Pure-text choice node renders 2 top-right choices (visible={ShopView.IsChoiceOverlayVisible}, count={ShopView.RenderedChoiceCount})")) return;
+        var choiceTexts = ShopView.GetRenderedChoiceTexts();
+        if (!_ctx.AssertCheck(
+                choiceTexts.Count == 2 &&
+                choiceTexts.All(t => !t.StartsWith("1.", StringComparison.Ordinal) && !t.StartsWith("2.", StringComparison.Ordinal)),
+                $"Top-right choices omit numeric prefixes (texts='{string.Join(" | ", choiceTexts)}')")) return;
+        if (!_ctx.AssertCheck(
+                ShopView.ChoiceOverlayGlobalRect.End.Y <= ShopView.DialogueWindowGlobalRect.Position.Y + 1f &&
+                ShopView.ChoiceOverlayGlobalRect.End.X <= ShopView.CabinetHeaderGlobalRect.Position.X + 1f &&
+                !ShopView.ChoiceOverlayGlobalRect.Intersects(ShopView.TradeFeedGlobalRect),
+                $"Top-right choices sit cleanly above dialogue window without overlap (choices={ShopView.ChoiceOverlayGlobalRect}, dlg={ShopView.DialogueWindowGlobalRect})")) return;
+        if (!_ctx.AssertCheck(
+                counterTradeBtnEarly.Disabled && counterDeclineBtnEarly.Disabled,
+                "Counter Trade/Decline buttons are disabled during pure-text choice node")) return;
+
+        // Clicking dialogue box, stage, or pressing Space/Enter must NOT advance past a choice node
+        _ctx.PushMouseClick(ShopView.DialogueWindowGlobalRect.GetCenter(), MouseButton.Left);
+        _ctx.PushMouseClick(new Vector2(400, 220), MouseButton.Left);
+        _ctx.PushKeyPress(Key.Space);
+        _ctx.PushKeyPress(Key.Enter);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                Session.ActiveDialogue?.CurrentNode.Id == "father_words",
+                $"Dialogue click and Space/Enter are blocked on choice node (got {Session.ActiveDialogue?.CurrentNode.Id})")) return;
 
         _ctx.PushMouseClick(new Vector2(400, 220), MouseButton.WheelUp);
         if (!_ctx.AssertCheck(OverlaysView.IsOpen && OverlaysView.CurrentMode == OverlayMode.Backlog, "WheelUp on stage opens Backlog")) return;
         _ctx.PushMouseClick(new Vector2(640, 360), MouseButton.Right);
         if (!_ctx.AssertCheck(!OverlaysView.IsOpen, "Right-click closes Backlog")) return;
 
-        _ctx.PushKeyPress(Key.Space);
+        var secondChoiceBtn = ShopView.FindChild("DialogueChoiceButton_1", owned: false) as Button;
+        if (!_ctx.AssertCheck(secondChoiceBtn is not null && !secondChoiceBtn.Disabled, "Second pure-text choice button exists and is enabled")) return;
+        secondChoiceBtn!.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
         if (!_ctx.AssertCheck(
-                Session.ActiveDialogue?.CurrentNode.Id == "reply_pragmatic",
-                $"Space selects first available route -> reply_pragmatic (got {Session.ActiveDialogue?.CurrentNode.Id})")) return;
+                Session.ActiveDialogue?.CurrentNode.Id == "reply_skeptic" &&
+                !ShopView.IsChoiceOverlayVisible &&
+                History.Entries.Any(e => e.Kind == LogEntryKind.Choice),
+                $"Clicking second top-right choice selects reply_skeptic and logs Choice (got {Session.ActiveDialogue?.CurrentNode.Id})")) return;
         if (!_ctx.AssertCheck(ShopView.DisplayedTime == "08:30", $"Advancing within dialogue does not advance clock (got {ShopView.DisplayedTime})")) return;
         if (!_ctx.AssertCheck(
                 (ShopView.DialogueWindowGlobalRect.Size - fixedDialogueSize).Length() < 1f,
@@ -303,7 +333,7 @@ internal sealed class SmokeTestRunner
                 $"Completing first customer increments CustomersServed (got {Session.State.TodayLedger.CustomersServed})")) return;
         if (!_ctx.AssertCheck(ShopView.DisplayedTime == "09:30", $"Completing 1 of 3 forenoon customers advances clock to 09:30 (got {ShopView.DisplayedTime})")) return;
 
-        // 5. Verify Simin pure narration unwrap, StartCommission fee on CounterTradeButton, and all-unavailable choice deadlock protection
+        // 5. Verify Simin pure narration unwrap, top-right choices (commission + 0-cash handoff + deadlock), and story counter trades
         Session.State.DayQuota = 5;
         Session.State.TodayLedger.CustomersServed = 1;
         Session.State.CurrentVisit = new CustomerVisit
@@ -322,6 +352,40 @@ internal sealed class SmokeTestRunner
                 History.Entries.Last().Speaker == "旁白" && !History.Entries.Last().Text.Contains('（'),
                 "Backlog records pure narration without outer parentheses")) return;
 
+        var counterTradeBtn = (Button)ShopView.FindChild("CounterTradeButton", owned: false);
+        var counterDeclineBtn = (Button)ShopView.FindChild("CounterDeclineButton", owned: false);
+
+        // 0-cash item handoff (sq3_simin_money::found_it) renders in top-right overlay, disables choice 0 when out of stock
+        Session.State.WarehouseItems.RemoveAll(w => w.ItemId == "lollipop");
+        Session.State.ActiveDialogueNodeId = "found_it";
+        Session.LoadState(Session.State);
+        await _ctx.WaitFrames(2);
+        var siminFoundBtn = ShopView.FindChild("DialogueChoiceButton_0", owned: false) as Button;
+        if (!_ctx.AssertCheck(
+                ShopView.IsChoiceOverlayVisible &&
+                ShopView.RenderedChoiceCount == 2 &&
+                siminFoundBtn is { Disabled: true } &&
+                counterTradeBtn.Disabled && counterDeclineBtn.Disabled &&
+                ShopView.GetRenderedChoiceTexts().Any(t => t == "无现货" || t.Contains("缺 棒棒糖")),
+                "0-cash handoff renders in top-right choices with missing-item disabled tag")) return;
+        _ctx.PushMouseClick(ShopView.DialogueWindowGlobalRect.GetCenter(), MouseButton.Left);
+        _ctx.PushKeyPress(Key.Space);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(Session.ActiveDialogue?.CurrentNode.Id == "found_it", "Dialogue click/Space blocked on 0-cash handoff choice")) return;
+
+        Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "lollipop", out _);
+        Session.LoadState(Session.State);
+        await _ctx.WaitFrames(2);
+        siminFoundBtn = ShopView.FindChild("DialogueChoiceButton_0", owned: false) as Button;
+        if (!_ctx.AssertCheck(siminFoundBtn is { Disabled: false }, "0-cash handoff choice enables when lollipop is owned")) return;
+        siminFoundBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                Session.ActiveDialogue?.CurrentNode.Id == "found" &&
+                Session.Economy.GetItemCount(Session.State, "lollipop") == 0,
+                "Clicking 0-cash handoff choice consumes lollipop and advances to 'found'")) return;
+
+        // Dialogue commission choice (sq3_simin_shop::hobby) renders in top-right overlay with -¥2 tag
         Session.State.Cash = 200;
         Session.State.CurrentVisit = new CustomerVisit
         {
@@ -336,18 +400,26 @@ internal sealed class SmokeTestRunner
         Session.LoadState(Session.State);
         Session.AdvanceDialogue(); // -> hobby choice node with StartCommission("comm_snack_order", fee=2)
         await _ctx.WaitFrames(2);
-        var counterTradeBtn = (Button)ShopView.FindChild("CounterTradeButton", owned: false);
-        var counterDeclineBtn = (Button)ShopView.FindChild("CounterDeclineButton", owned: false);
+        var orderChoiceBtn = ShopView.FindChild("DialogueChoiceButton_0", owned: false) as Button;
         if (!_ctx.AssertCheck(
-                counterTradeBtn.Text == "交易（-2 元）",
-                $"CounterTradeButton quotes StartCommission fee '-2 元' (got '{counterTradeBtn.Text}')")) return;
-        counterTradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+                ShopView.IsChoiceOverlayVisible &&
+                ShopView.RenderedChoiceCount == 2 &&
+                orderChoiceBtn is { Disabled: false } &&
+                counterTradeBtn.Disabled && counterDeclineBtn.Disabled &&
+                ShopView.GetRenderedChoiceTexts().Contains("-¥2"),
+                $"StartCommission choice renders in top-right overlay with '-¥2' tag (texts='{string.Join(" | ", ShopView.GetRenderedChoiceTexts())}')")) return;
+        _ctx.PushMouseClick(ShopView.DialogueWindowGlobalRect.GetCenter(), MouseButton.Left);
+        _ctx.PushKeyPress(Key.Space);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(Session.ActiveDialogue?.CurrentNode.Id == "hobby", "Dialogue click/Space blocked on StartCommission choice")) return;
+        orderChoiceBtn!.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
         if (!_ctx.AssertCheck(
-                Session.State.ActiveCommissions.Any(c => c.RecipeId == "comm_snack_order" && !c.Claimed),
-                "Clicking CounterTradeButton dispatches comm_snack_order")) return;
+                Session.State.ActiveCommissions.Any(c => c.RecipeId == "comm_snack_order" && !c.Claimed) &&
+                Session.State.Cash == 198,
+                "Clicking top-right StartCommission choice dispatches comm_snack_order for -¥2")) return;
 
-        // Deadlock protection: node where ALL choices are unavailable must safely advance without softlocking
+        // Deadlock protection: node where ALL choices are unavailable renders disabled choice + enabled fallback in top-right overlay
         Session.Data.Dialogues["smoke_deadlock_guard"] = new DialogueGraphDef
         {
             Id = "smoke_deadlock_guard",
@@ -389,14 +461,25 @@ internal sealed class SmokeTestRunner
         Session.State.ActiveDialogueNodeId = "locked_choices";
         Session.LoadState(Session.State);
         await _ctx.WaitFrames(2);
+        var lockedBtn = ShopView.FindChild("DialogueChoiceButton_0", owned: false) as Button;
+        var fallbackBtn = ShopView.FindChild("DialogueChoiceButton_1", owned: false) as Button;
         if (!_ctx.AssertCheck(
-                !counterTradeBtn.Disabled && !counterDeclineBtn.Disabled,
-                "When all story choices are unavailable, both Trade and Decline allow safe exit")) return;
+                ShopView.IsChoiceOverlayVisible &&
+                lockedBtn is { Disabled: true } &&
+                fallbackBtn is { Disabled: false } &&
+                counterTradeBtn.Disabled && counterDeclineBtn.Disabled,
+                "All-unavailable choice node shows disabled item + enabled fallback in top-right overlay")) return;
         _ctx.PushKeyPress(Key.Space);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(Session.ActiveDialogue?.CurrentNode.Id == "locked_choices", "Space does not bypass fallback choice")) return;
+        fallbackBtn!.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
         if (!_ctx.AssertCheck(
                 Session.State.CurrentVisit?.VisitId != "smoke_deadlock_visit",
-                "Pressing Space on an all-unavailable choice node safely finishes the dialogue visit")) return;
+                "Clicking fallback choice safely finishes the dialogue visit")) return;
+
+        // Story BuyFromNpc (sq1_day2::n05, Ji Shu vegetables -¥8): offer preview on 3x3 counter, blocked dialogue click, 2-click decline, buy preserves placement
+        if (!await VerifyStoryCounterTradesAsync()) return;
 
         // 6. Verify Counter buy/sell flow & Memorial non-counter constraint
         if (!await VerifyCounterTransactionsAsync()) return;
@@ -409,10 +492,202 @@ internal sealed class SmokeTestRunner
         _ctx.Host.GetTree().Quit(0);
     }
 
+    private async System.Threading.Tasks.Task<bool> VerifyStoryCounterTradesAsync()
+    {
+        var cabinet = ShopView.CabinetBoard;
+        var counter = ShopView.CounterBoard;
+        var tradeBtn = (Button)ShopView.FindChild("CounterTradeButton", owned: false);
+        var declineBtn = (Button)ShopView.FindChild("CounterDeclineButton", owned: false);
+
+        // A. Story BuyFromNpc: Ji Shu vegetables (-¥8)
+        Session.State.Cash = 200;
+        Session.State.Phase = GamePhase.CustomerServe;
+        Session.State.DayQuota = 5;
+        Session.State.TodayLedger.CustomersServed = 1;
+        foreach (var kv in Session.State.StoragePlacements.Where(p => p.Value.Area == "counter").ToList())
+        {
+            var free = cabinet.Interaction.Layout.FindSpace(
+                cabinet.Interaction.Layout.Entries.First(e => e.Key == kv.Key), "cabinet");
+            if (free is not null) cabinet.Interaction.Layout.TryMove(kv.Key, free);
+        }
+
+        void LoadStoryNode(string visitId, string customerId, string dialogueId, string nodeId)
+        {
+            Session.State.CurrentVisit = new CustomerVisit
+            {
+                VisitId = visitId,
+                QueueSlot = 2,
+                CustomerId = customerId,
+                Kind = VisitKind.StoryDialogue,
+                DialogueId = dialogueId
+            };
+            Session.State.ActiveDialogueNodeId = nodeId;
+            Session.LoadState(Session.State);
+        }
+
+        LoadStoryNode("smoke_story_buy_decline", "customer_oldman", "sq1_day2", "n05");
+        await _ctx.WaitFrames(2);
+
+        var storyOffer = counter.Interaction.Layout.Entries.FirstOrDefault(e => e.IsOffer && e.ItemId == "vegetables");
+        if (!_ctx.AssertCheck(
+                !ShopView.IsChoiceOverlayVisible &&
+                ShopView.RenderedChoiceCount == 0 &&
+                storyOffer is not null &&
+                Session.State.StoragePlacements.TryGetValue(storyOffer.Key, out var storyOfferPos) &&
+                storyOfferPos.Area == "counter" &&
+                storyOfferPos.X is >= 0 and < StorageLayout.CounterColumns &&
+                tradeBtn.Text == "交易（-8 元）" && !tradeBtn.Disabled &&
+                declineBtn.Text == "拒绝" && !declineBtn.Disabled,
+                $"Story BuyFromNpc shows gold offer on 3x3 counter and Trade/Decline buttons (trade='{tradeBtn.Text}')")) return false;
+
+        if (!_ctx.AssertCheck(
+                counter._GetDragData(counter.ItemRect(storyOffer!.Key).Position + new Vector2(15, 15)).VariantType == Variant.Type.Nil,
+                "Story BuyFromNpc offer preview cannot be dragged")) return false;
+
+        // Issue #15 #3: clicking dialogue box or pressing Space must NOT accept or advance
+        int vegBefore = Session.Economy.GetItemCount(Session.State, "vegetables");
+        _ctx.PushMouseClick(ShopView.DialogueWindowGlobalRect.GetCenter(), MouseButton.Left);
+        _ctx.PushKeyPress(Key.Space);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                Session.ActiveDialogue?.CurrentNode.Id == "n05" &&
+                Session.State.Cash == 200 &&
+                Session.Economy.GetItemCount(Session.State, "vegetables") == vegBefore,
+                "Dialogue click and Space do not trigger story buy trade")) return false;
+
+        // Two-click confirmation on Decline
+        Sfx.ClearRecentPlayed();
+        declineBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                Sfx.RecentPlayed.Contains(SfxId.UiArm) &&
+                declineBtn.Text == "确认拒绝" &&
+                Session.ActiveDialogue?.CurrentNode.Id == "n05",
+                $"First story decline click arms '确认拒绝' (got '{declineBtn.Text}')")) return false;
+
+        Sfx.ClearRecentPlayed();
+        declineBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                Sfx.RecentPlayed.Contains(SfxId.TradeDecline) &&
+                Session.ActiveDialogue?.CurrentNode.Id == "n06" &&
+                Session.State.Cash == 200 &&
+                Session.Economy.GetItemCount(Session.State, "vegetables") == vegBefore &&
+                !counter.Interaction.Layout.Entries.Any(e => e.IsOffer),
+                "Second story decline click executes decline branch without buying and clears offer preview")) return false;
+
+        // Now accept story buy and verify placement preservation
+        LoadStoryNode("smoke_story_buy_accept", "customer_oldman", "sq1_day2", "n05");
+        await _ctx.WaitFrames(2);
+        var offerAccept = counter.Interaction.Layout.Entries.First(e => e.IsOffer && e.ItemId == "vegetables");
+        var offerAcceptPos = Session.State.StoragePlacements[offerAccept.Key].Copy();
+        var keysBeforeBuy = counter.Interaction.Layout.Entries.Where(e => !e.IsOffer).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
+        Sfx.ClearRecentPlayed();
+        tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        var boughtVeg = counter.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "vegetables" && !keysBeforeBuy.Contains(e.Key));
+        if (!_ctx.AssertCheck(
+                Sfx.RecentPlayed.Contains(SfxId.TradeBuy) &&
+                Session.ActiveDialogue?.CurrentNode.Id == "n06" &&
+                Session.State.Cash == 192 &&
+                Session.Economy.GetItemCount(Session.State, "vegetables") == vegBefore + 1 &&
+                boughtVeg is not null &&
+                Session.State.StoragePlacements.TryGetValue(boughtVeg.Key, out var boughtPos) &&
+                boughtPos.Area == "counter" && boughtPos.X == offerAcceptPos.X && boughtPos.Y == offerAcceptPos.Y,
+                "Story BuyFromNpc deducts ¥8, advances to n06, and preserves counter placement")) return false;
+
+        // Move bought vegetable back to cabinet so counter is empty
+        var vegCab = cabinet.Interaction.Layout.FindSpace(boughtVeg!, "cabinet");
+        if (vegCab is not null) cabinet.Interaction.Layout.TryMove(boughtVeg!.Key, vegCab);
+
+        // B. Story SellToNpc single item: Du Ziyin baijiu (+¥22) with 2 bottles (one rotated in cabinet)
+        Session.State.WarehouseItems.RemoveAll(w => w.ItemId == "baijiu");
+        Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "baijiu", out var wine1);
+        Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "baijiu", out var wine2);
+        LoadStoryNode("smoke_story_sell_baijiu", "customer_du_ziyin", "sq2_du_day1", "start");
+        await _ctx.WaitFrames(2);
+
+        // Place wine2 rotated in cabinet at an open bottom-right spot
+        var wine2Cab = Enumerable.Range(0, StorageLayout.CabinetRowCount).Reverse()
+            .SelectMany(y => Enumerable.Range(0, StorageLayout.CabinetColumns - 1).Reverse()
+                .Select(x => new StoragePlacement { Area = "cabinet", X = x, Y = y, Rotated = true }))
+            .First(p => cabinet.Interaction.Layout.CanPlace(wine2!.InstanceId, p));
+        cabinet.Interaction.Layout.TryMove(wine2!.InstanceId, wine2Cab);
+        ShopView.Refresh();
+        await _ctx.WaitFrames(1);
+
+        if (!_ctx.AssertCheck(
+                !ShopView.IsChoiceOverlayVisible &&
+                tradeBtn.Text == "交易（+22 元）" && tradeBtn.Disabled &&
+                !declineBtn.Disabled,
+                $"Story SellToNpc disables Trade button until baijiu is placed on 3x3 counter (text='{tradeBtn.Text}')")) return false;
+
+        _ctx.PushMouseClick(ShopView.DialogueWindowGlobalRect.GetCenter(), MouseButton.Left);
+        _ctx.PushKeyPress(Key.Space);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(Session.ActiveDialogue?.CurrentNode.Id == "start", "Dialogue click/Space blocked on story sell choice")) return false;
+
+        counter.Interaction.Layout.TryMove(wine1!.InstanceId, new StoragePlacement { Area = "counter", X = 0, Y = 0 });
+        ShopView.Refresh();
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(!tradeBtn.Disabled, "Placing baijiu onto 3x3 counter enables story SellToNpc button")) return false;
+
+        int cashBeforeWine = Session.State.Cash;
+        Sfx.ClearRecentPlayed();
+        tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        var keptWinePos = Session.State.StoragePlacements[wine2.InstanceId];
+        if (!_ctx.AssertCheck(
+                Sfx.RecentPlayed.Contains(SfxId.TradeSell) &&
+                Session.ActiveDialogue?.CurrentNode.Id == "staring" &&
+                Session.State.Cash == cashBeforeWine + 22 &&
+                Session.State.Story.HasFlag("sq2_stage_1") &&
+                !Session.State.StoragePlacements.ContainsKey(wine1.InstanceId) &&
+                keptWinePos.Area == "cabinet" && keptWinePos.X == wine2Cab.X && keptWinePos.Y == wine2Cab.Y && keptWinePos.Rotated,
+                "Story SellToNpc consumes counter baijiu, adds ¥22, advances to staring, and preserves cabinet baijiu")) return false;
+
+        // C. Story SellToNpc multi-item: Du Ziyin novel_book x2 (+¥44) on 3x3 counter
+        Session.State.WarehouseItems.RemoveAll(w => w.ItemId == "novel_book");
+        Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "novel_book", out var nb1);
+        Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "novel_book", out var nb2);
+        LoadStoryNode("smoke_story_sell_books", "customer_du_ziyin", "sq2_du_day5", "retry_order");
+        await _ctx.WaitFrames(2);
+
+        if (!_ctx.AssertCheck(tradeBtn.Text == "交易（+44 元）" && tradeBtn.Disabled, "2-book story trade disabled when counter is empty")) return false;
+        counter.Interaction.Layout.TryMove(nb1!.InstanceId, new StoragePlacement { Area = "counter", X = 0, Y = 0 });
+        ShopView.Refresh();
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(tradeBtn.Disabled, "2-book story trade still disabled with only 1 book on counter")) return false;
+
+        counter.Interaction.Layout.TryMove(nb2!.InstanceId, new StoragePlacement { Area = "counter", X = 1, Y = 0 });
+        ShopView.Refresh();
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(!tradeBtn.Disabled, "2-book story trade enables when both books are placed on 3x3 counter")) return false;
+
+        int cashBeforeBooks = Session.State.Cash;
+        tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        return _ctx.AssertCheck(
+            Session.ActiveDialogue?.CurrentNode.Id == "recent_life" &&
+            Session.State.Cash == cashBeforeBooks + 44 &&
+            Session.State.Story.HasFlag("sq2_completed") &&
+            Session.Economy.GetItemCount(Session.State, "novel_book") == 0,
+            "2-book story trade consumes both counter books, adds ¥44, and advances to recent_life");
+    }
+
     private async System.Threading.Tasks.Task<bool> VerifyStorageDragAndRotationAsync()
     {
         var cabinet = ShopView.CabinetBoard;
         var counter = ShopView.CounterBoard;
+        var propsLeft = ShopView.FindChild("CounterPropsLeftArt", owned: false) as TextureRect;
+        var propsRight = ShopView.FindChild("CounterPropsRightArt", owned: false) as TextureRect;
+        if (!_ctx.AssertCheck(
+                propsLeft is { Visible: true, Texture: not null } &&
+                propsRight is { Visible: true, Texture: not null } &&
+                Mathf.Abs(propsLeft.GetGlobalRect().Size.X - propsRight.GetGlobalRect().Size.X) <= 4f &&
+                propsLeft.GetGlobalRect().End.X <= counter.GetGlobalRect().Position.X + 2f &&
+                counter.GetGlobalRect().End.X <= propsRight.GetGlobalRect().Position.X + 2f,
+                "3x3 CounterStorage is centered between symmetric left and right decorative prop bays")) return false;
 
         var comicDef = Session.Data.GetItem("comic_book");
         var flashDef = Session.Data.GetItem("flashlight");
@@ -443,7 +718,7 @@ internal sealed class SmokeTestRunner
         // Start dragging thermos and verify right-click cancels drag WITHOUT hiding ShopView UI
         var grabPoint = cabinet.ItemRect(key).Position + new Vector2(20, 20);
         if (!_ctx.AssertCheck(cabinet.SimulateBeginDragAt(grabPoint), "SimulateBeginDragAt starts thermos drag")) return false;
-        var counterTargetLocal = counter.GridRect.Position + new Vector2(4.4f, 1.4f) * counter.CellSize;
+        var counterTargetLocal = counter.GridRect.Position + new Vector2(1.4f, 1.4f) * counter.CellSize;
         counter.SimulateHoverAt(counterTargetLocal);
         _ctx.PushMouseClick(new Vector2(400, 220), MouseButton.Right);
         await _ctx.WaitFrames(1);
@@ -451,7 +726,7 @@ internal sealed class SmokeTestRunner
                 counter.Interaction.DragKey is null && !ShopView.IsUiHidden,
                 "Right-click during active storage drag cancels drag without hiding ShopView UI")) return false;
 
-        // Begin drag again, verify modal blocks R key, then rotate and drop onto counter (4, 1)
+        // Begin drag again, verify modal blocks R key, then rotate and drop onto counter (1, 1)
         if (!_ctx.AssertCheck(cabinet.SimulateBeginDragAt(grabPoint), "Restart thermos drag")) return false;
         counter.SimulateHoverAt(counterTargetLocal);
 
@@ -472,7 +747,7 @@ internal sealed class SmokeTestRunner
         _ctx.PushKeyPress(Key.R);
         await _ctx.WaitFrames(1);
         if (!_ctx.AssertCheck(counter.Interaction.Rotated, "Key.R rotates active dragged item")) return false;
-        if (!_ctx.AssertCheck(counter.SimulateDropAt(counterTargetLocal), "Drop rotated thermos onto counter (4,1)")) return false;
+        if (!_ctx.AssertCheck(counter.SimulateDropAt(counterTargetLocal), "Drop rotated thermos onto counter (1,1)")) return false;
         if (!_ctx.AssertCheck(
                 Sfx.RecentPlayed.Contains(SfxId.ItemPick) &&
                 Sfx.RecentPlayed.Contains(SfxId.ItemRotate) &&
@@ -481,8 +756,8 @@ internal sealed class SmokeTestRunner
 
         var moved = Session.State.StoragePlacements[key];
         if (!_ctx.AssertCheck(
-                moved.Area == "counter" && moved.X == 4 && moved.Y == 1 && moved.Rotated,
-                $"Thermos transferred and rotated to counter 4,1 (got {moved.Area} {moved.X},{moved.Y} rotated={moved.Rotated})")) return false;
+                moved.Area == "counter" && moved.X == 1 && moved.Y == 1 && moved.Rotated,
+                $"Thermos transferred and rotated to counter 1,1 (got {moved.Area} {moved.X},{moved.Y} rotated={moved.Rotated})")) return false;
         if (!_ctx.AssertCheck(
                 Session.Economy.GetItemCount(Session.State, "thermos") == thermosCountBefore,
                 "Storage transfer preserves economic inventory count")) return false;
@@ -685,7 +960,7 @@ internal sealed class SmokeTestRunner
 
         if (!_ctx.AssertCheck(tradeBtn.Disabled, "CounterTradeButton disabled while counter has no matching item")) return false;
         var thermosEntry = cabinet.Interaction.Layout.Entries.First(e => !e.IsOffer && e.ItemId == "thermos");
-        counter.Interaction.Layout.TryMove(thermosEntry.Key, new StoragePlacement { Area = "counter", X = 2, Y = 0 });
+        counter.Interaction.Layout.TryMove(thermosEntry.Key, new StoragePlacement { Area = "counter", X = 1, Y = 0 });
         ShopView.Refresh();
         await _ctx.WaitFrames(1);
 

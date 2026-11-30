@@ -39,6 +39,10 @@ public sealed class NarrativeTextsDef
 {
     public string DefaultBuyGreetingTemplate { get; set; } = "";
     public string DefaultSellGreetingTemplate { get; set; } = "";
+    public List<List<string>> DefaultSellAcceptedLines { get; set; } = new();
+    public List<List<string>> DefaultBuyAcceptedLines { get; set; } = new();
+    public List<List<string>> DefaultSellDeclinedLines { get; set; } = new();
+    public List<List<string>> DefaultBuyDeclinedLines { get; set; } = new();
     public string FallbackPaperHeadlineTemplate { get; set; } = "";
     public string FallbackPaperSubHeadline { get; set; } = "";
     public string FallbackPaperBody { get; set; } = "";

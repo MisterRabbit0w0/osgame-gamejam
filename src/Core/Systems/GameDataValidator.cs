@@ -220,6 +220,11 @@ public static class GameDataValidator
                     errors.Add($"Customer '{customer.Id}' buyPool references unknown item '{itemId}'.");
                 }
             }
+
+            ValidateLineSequencePool(customer.SellAcceptedLines, $"Customer '{customer.Id}' sellAcceptedLines", requireNonEmpty: false, errors);
+            ValidateLineSequencePool(customer.BuyAcceptedLines, $"Customer '{customer.Id}' buyAcceptedLines", requireNonEmpty: false, errors);
+            ValidateLineSequencePool(customer.SellDeclinedLines, $"Customer '{customer.Id}' sellDeclinedLines", requireNonEmpty: false, errors);
+            ValidateLineSequencePool(customer.BuyDeclinedLines, $"Customer '{customer.Id}' buyDeclinedLines", requireNonEmpty: false, errors);
         }
 
         // 4. StoryRules (Arcs, ItemDirectives, PerspectiveMilestones)
@@ -336,8 +341,45 @@ public static class GameDataValidator
         {
             errors.Add("NarrativeTexts.SonEveningReflections must include a baseline reflection with minPerspective <= 0.");
         }
+        ValidateLineSequencePool(repo.NarrativeTexts.DefaultSellAcceptedLines, "NarrativeTexts.DefaultSellAcceptedLines", requireNonEmpty: false, errors);
+        ValidateLineSequencePool(repo.NarrativeTexts.DefaultBuyAcceptedLines, "NarrativeTexts.DefaultBuyAcceptedLines", requireNonEmpty: false, errors);
+        ValidateLineSequencePool(repo.NarrativeTexts.DefaultSellDeclinedLines, "NarrativeTexts.DefaultSellDeclinedLines", requireNonEmpty: false, errors);
+        ValidateLineSequencePool(repo.NarrativeTexts.DefaultBuyDeclinedLines, "NarrativeTexts.DefaultBuyDeclinedLines", requireNonEmpty: false, errors);
 
         return errors;
+    }
+
+    private static void ValidateLineSequencePool(
+        List<List<string>>? pool,
+        string ctx,
+        bool requireNonEmpty,
+        List<string> errors)
+    {
+        if (pool is null || pool.Count == 0)
+        {
+            if (requireNonEmpty)
+            {
+                errors.Add($"{ctx} must contain at least one dialogue sequence.");
+            }
+            return;
+        }
+
+        for (int i = 0; i < pool.Count; i++)
+        {
+            var seq = pool[i];
+            if (seq is null || seq.Count == 0)
+            {
+                errors.Add($"{ctx} entry #{i + 1} is empty.");
+                continue;
+            }
+            for (int j = 0; j < seq.Count; j++)
+            {
+                if (string.IsNullOrWhiteSpace(seq[j]))
+                {
+                    errors.Add($"{ctx} entry #{i + 1} line #{j + 1} is blank.");
+                }
+            }
+        }
     }
 
     private static void ValidateTemporalConsistency(

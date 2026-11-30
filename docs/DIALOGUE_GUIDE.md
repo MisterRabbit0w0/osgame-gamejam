@@ -163,7 +163,7 @@ entry: start
   - `{neighbor_help_count}`：累计邻里帮衬次数
   - `{son_perspective}`：主角当前心境阶段（`0`～`3`）
   - `{<任意Flag名>}`：读取任意计数 Flag 的当前整数值（如 `{sq1_veg_bought}`、`{sq4_toy_sales}`）
-- **`data/customers.json`** 中的 `buyGreetingTemplates` / `sellGreetingTemplates` 支持：
+- **`data/customers.json`** 中的 `buyGreetingTemplates` / `sellGreetingTemplates` 与交易后客套话池（`sellAcceptedLines` / `buyAcceptedLines` / `sellDeclinedLines` / `buyDeclinedLines`，二维字符串数组，每项为 1~2 句顾客单方台词；缺省回退至 `data/narrative_texts.json` 中的 `default*Lines`）支持：
   - `{item}`：本次求购或出售的物品名称
   - `{price}`：本次固定售价或收购价数字
 

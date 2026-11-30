@@ -13,6 +13,10 @@ public sealed class CustomerDef
     public string DefaultGreeting { get; set; } = "老板，来看看这件东西。";
     public List<string> BuyGreetingTemplates { get; set; } = new();
     public List<string> SellGreetingTemplates { get; set; } = new();
+    public List<List<string>> SellAcceptedLines { get; set; } = new();
+    public List<List<string>> BuyAcceptedLines { get; set; } = new();
+    public List<List<string>> SellDeclinedLines { get; set; } = new();
+    public List<List<string>> BuyDeclinedLines { get; set; } = new();
 }
 
 public sealed class ScheduledStoryVisitDef

@@ -1,6 +1,38 @@
 {
-  "defaultBuyGreetingTemplate": "老板，店里有「{item}」吗？我按老价钱 ¥{price} 要一件。",
-  "defaultSellGreetingTemplate": "家里闲着的，拿来给你瞧瞧。",
+  "defaultBuyGreetingTemplate": "店里有「{item}」吗？¥{price}，有的话我拿一个。",
+  "defaultSellGreetingTemplate": "家里闲着的，你看看收不收。",
+  "defaultSellAcceptedLines": [
+    [
+      "行，钱收好了，谢谢。"
+    ],
+    [
+      "放家里也是闲着，有人收就挺好。"
+    ]
+  ],
+  "defaultBuyAcceptedLines": [
+    [
+      "行，我拿走了，谢谢。"
+    ],
+    [
+      "钱放这儿了，先走一步。"
+    ]
+  ],
+  "defaultSellDeclinedLines": [
+    [
+      "不要就算了，那我先拿回去。"
+    ],
+    [
+      "行，不勉强，改天再说。"
+    ]
+  ],
+  "defaultBuyDeclinedLines": [
+    [
+      "没有就算了，我过两天再来看看。"
+    ],
+    [
+      "行吧，那我去别处问问。"
+    ]
+  ],
   "fallbackPaperHeadlineTemplate": "青山镇报 · 第 {day} 日",
   "fallbackPaperSubHeadline": "青山镇报 · 集市如常，秋意渐浓",
   "fallbackPaperBody": "镇上各条巷子照常开市，供销社与个体小铺往来平稳，街坊们忙着置办入秋用的杂货。",

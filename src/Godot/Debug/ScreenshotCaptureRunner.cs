@@ -52,6 +52,18 @@ internal sealed class ScreenshotCaptureRunner
         Session.Economy.TryAddItemToWarehouse(sampleAuto, Session.Data, "thermos", out _);
         SaveService.SaveAuto(sampleAuto, Session.Data.Config.TotalDays);
 
+        var sampleQuick = new GameState
+        {
+            Day = 6,
+            Cash = 288,
+            Phase = GamePhase.CustomerServe,
+            Period = DayPeriod.Afternoon,
+            Moment = PhaseMoment.During
+        };
+        Session.Economy.TryAddItemToWarehouse(sampleQuick, Session.Data, "flashlight", out _);
+        Session.Economy.TryAddItemToWarehouse(sampleQuick, Session.Data, "thermos", out _);
+        SaveService.SaveQuick(sampleQuick, Session.Data.Config.TotalDays);
+
         var sampleSlot1 = new GameState { Day = 2, Cash = 168, Phase = GamePhase.CustomerServe, DayQuota = 3 };
         Session.Economy.TryAddItemToWarehouse(sampleSlot1, Session.Data, "cloth_bundle", out _);
         Session.Economy.TryAddItemToWarehouse(sampleSlot1, Session.Data, "enamel_mug", out _);
@@ -73,6 +85,17 @@ internal sealed class ScreenshotCaptureRunner
         Session.Economy.AddMemorial(sampleSlot3, "simin_essay");
         SaveService.SaveManual(3, sampleSlot3, Session.Data.Config.TotalDays);
 
+        var sampleSlot4 = new GameState
+        {
+            Day = 9,
+            Cash = 312,
+            Phase = GamePhase.AfterHours,
+            Period = DayPeriod.Night,
+            Moment = PhaseMoment.During
+        };
+        Session.Economy.TryAddItemToWarehouse(sampleSlot4, Session.Data, "comic_book", out _);
+        SaveService.SaveManual(4, sampleSlot4, Session.Data.Config.TotalDays);
+
         _ctx.ShowTitle();
         await _ctx.WaitFrames(2);
         SaveScreenshot(outDir, "01_title.png");
@@ -81,7 +104,18 @@ internal sealed class ScreenshotCaptureRunner
         {
             titleBookmarksBtn.EmitSignal(BaseButton.SignalName.Pressed);
             await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(0.45), SceneTreeTimer.SignalName.Timeout);
-            SaveScreenshot(outDir, "01a_title_bookmarks.png");
+            if (TitleView.FindChild("BookmarkNextPageButton", owned: false) is Button nextPageBtn)
+            {
+                for (int step = 0; step < 3; step++)
+                {
+                    int pageNum = TitleView.CurrentBookmarkPage + 1;
+                    string file = pageNum == 1 ? "01a_title_bookmarks.png" : $"01a_title_bookmarks_p{pageNum}.png";
+                    SaveScreenshot(outDir, file);
+                    nextPageBtn.EmitSignal(BaseButton.SignalName.Pressed);
+                    await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(0.20), SceneTreeTimer.SignalName.Timeout);
+                }
+            }
+
             TitleView.TryCloseBookmarks();
             await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(0.42), SceneTreeTimer.SignalName.Timeout);
         }

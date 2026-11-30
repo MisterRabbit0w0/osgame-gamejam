@@ -2,6 +2,7 @@ using Godot;
 using Shopkeeper.Core;
 using Shopkeeper.Core.Models;
 using Shopkeeper.Core.State;
+using Shopkeeper.Core.Systems;
 
 namespace Shopkeeper.GodotUI.Views;
 
@@ -34,12 +35,13 @@ public partial class SaveLoadView : Control
         public required PanelContainer Card { get; init; }
         public required bool IsActive { get; init; }
         public required bool IsMostRecent { get; init; }
-        public required bool IsAutoCard { get; init; }
+        public required bool IsSpecialCard { get; init; }
         public ShopIcons.IconActionButton? SaveButton { get; set; }
         public ShopIcons.IconActionButton? LoadButton { get; set; }
         public ShopIcons.IconActionButton? DeleteButton { get; set; }
     }
 
+    public event Action? QuickSaveRequested;
     public event Action<int>? SaveToManualSlotRequested;
     public event Action<string>? LoadFromSlotRequested;
     public event Action<string>? DeleteSlotRequested;
@@ -60,6 +62,8 @@ public partial class SaveLoadView : Control
     private Label _currentChip = null!;
     private ShopIcons.VectorIconButton _closeBtn = null!;
 
+    private GridContainer _specialGrid = null!;
+    private PanelContainer _quickSlotHost = null!;
     private PanelContainer _autoSlotHost = null!;
     private GridContainer _manualGrid = null!;
 
@@ -105,7 +109,7 @@ public partial class SaveLoadView : Control
             AnchorBottom = 0f,
             OffsetLeft = -390,
             OffsetRight = 390,
-            OffsetTop = 88,
+            OffsetTop = 64,
             CustomMinimumSize = new Vector2(780, 0)
         };
         _card.AddThemeStyleboxOverride(
@@ -147,15 +151,35 @@ public partial class SaveLoadView : Control
 
         root.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
 
-        // Dedicated Auto-Save Slot Row (shown in Load mode)
+        // Dedicated Quick + Auto Special Slots Row (2 columns aligned with manual grid in Load mode; Quick full-width in Save mode)
+        _specialGrid = new GridContainer
+        {
+            Name = "SpecialSlotsGrid",
+            Columns = 2,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            Visible = false
+        };
+        _specialGrid.AddThemeConstantOverride("h_separation", 12);
+        _specialGrid.AddThemeConstantOverride("v_separation", 10);
+        root.AddChild(_specialGrid);
+
+        _quickSlotHost = new PanelContainer
+        {
+            Name = "QuickSaveSlotCard",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0, 96),
+            Visible = false
+        };
+        _specialGrid.AddChild(_quickSlotHost);
+
         _autoSlotHost = new PanelContainer
         {
             Name = "AutoSaveSlotCard",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, 68),
+            CustomMinimumSize = new Vector2(0, 96),
             Visible = false
         };
-        root.AddChild(_autoSlotHost);
+        _specialGrid.AddChild(_autoSlotHost);
 
         // 2x3 Manual Save Slots Grid
         _manualGrid = new GridContainer
@@ -287,26 +311,39 @@ public partial class SaveLoadView : Control
         }
 
         var slots = _cachedSlots;
-        var mostRecent = slots
-            .Where(s => s.IsUsable)
-            .OrderByDescending(s => s.Metadata!.SavedAtUtc)
-            .ThenByDescending(s => !s.IsAutoSave)
-            .ThenBy(s => s.SlotIndex)
-            .FirstOrDefault();
+        var mostRecent = SaveSlotStore.ResolveMostRecentSlot(slots);
         var mostRecentId = mostRecent?.SlotId;
         var activeManualId = _context == SaveLoadContext.InGame ? _saveService.ActiveManualSlotId : null;
 
         _slotVisuals.Clear();
 
+        var quickSlot = slots.FirstOrDefault(s => s.IsQuickSave);
         var autoSlot = slots.FirstOrDefault(s => s.IsAutoSave);
-        _autoSlotHost.Visible = _mode == SaveLoadMode.Load && autoSlot is not null;
-        if (_autoSlotHost.Visible && autoSlot is not null)
+        bool showQuick = quickSlot is not null;
+        bool showAuto = _mode == SaveLoadMode.Load && autoSlot is not null;
+        _specialGrid.Visible = showQuick || showAuto;
+        _specialGrid.Columns = showQuick && showAuto ? 2 : 1;
+
+        _quickSlotHost.Visible = showQuick;
+        if (showQuick && quickSlot is not null)
         {
-            BuildAutoSlotContent(autoSlot, isMostRecent: string.Equals(autoSlot.SlotId, mostRecentId, StringComparison.Ordinal));
+            BuildSpecialSlotContent(
+                _quickSlotHost,
+                quickSlot,
+                isMostRecent: string.Equals(quickSlot.SlotId, mostRecentId, StringComparison.Ordinal));
+        }
+
+        _autoSlotHost.Visible = showAuto;
+        if (showAuto && autoSlot is not null)
+        {
+            BuildSpecialSlotContent(
+                _autoSlotHost,
+                autoSlot,
+                isMostRecent: string.Equals(autoSlot.SlotId, mostRecentId, StringComparison.Ordinal));
         }
 
         ShopTheme.ClearChildrenImmediate(_manualGrid);
-        foreach (var slot in slots.Where(s => !s.IsAutoSave))
+        foreach (var slot in slots.Where(s => !s.IsSpecialSlot))
         {
             bool isActive = string.Equals(slot.SlotId, activeManualId, StringComparison.Ordinal);
             bool isMostRecent = string.Equals(slot.SlotId, mostRecentId, StringComparison.Ordinal);
@@ -355,7 +392,7 @@ public partial class SaveLoadView : Control
         if (!IsInstanceValid(visual.Card)) return;
         var slot = visual.Slot;
         bool isFlashed = string.Equals(_flashedSlotId, slot.SlotId, StringComparison.Ordinal);
-        bool highlight = visual.IsAutoCard
+        bool highlight = visual.IsSpecialCard
             ? slot.IsUsable && (visual.IsMostRecent || isFlashed)
             : slot.IsUsable && (isFlashed || (_mode == SaveLoadMode.Save ? visual.IsActive : (visual.IsActive || visual.IsMostRecent)));
 
@@ -364,139 +401,146 @@ public partial class SaveLoadView : Control
             ? ShopTheme.StageInkBrass
             : (slot.IsCorrupted ? new Color("9A4032") : (slot.IsUsable ? ShopTheme.StageRuleStrong : new Color(0.32f, 0.24f, 0.18f, 0.55f)));
 
-        int padH = visual.IsAutoCard ? 16 : 14;
         visual.Card.AddThemeStyleboxOverride(
             "panel",
-            ShopTheme.MakePanelPadding(bg, border, padH, 10, 10, padH, 1, ShopTheme.RadiusSmall));
+            ShopTheme.MakePanelPadding(bg, border, 14, 10, 10, 14, 1, ShopTheme.RadiusSmall));
     }
 
-    private void BuildAutoSlotContent(SaveSlotSummary slot, bool isMostRecent)
+    private void BuildSpecialSlotContent(PanelContainer host, SaveSlotSummary slot, bool isMostRecent)
     {
-        ShopTheme.ClearChildrenImmediate(_autoSlotHost);
+        ShopTheme.ClearChildrenImmediate(host);
 
         var visual = new SlotVisualRefs
         {
             Slot = slot,
-            Card = _autoSlotHost,
+            Card = host,
             IsActive = false,
             IsMostRecent = isMostRecent,
-            IsAutoCard = true
+            IsSpecialCard = true
         };
         _slotVisuals[slot.SlotId] = visual;
         ApplyCardBorderStyle(visual);
 
-        if (!slot.HasSave)
+        string titleText = GameSaveService.FormatSlotTitle(slot);
+        string prefix = slot.IsQuickSave ? "QuickSave" : "AutoSave";
+
+        var col = new VBoxContainer
         {
-            var emptyRow = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-            emptyRow.AddThemeConstantOverride("separation", 10);
-            _autoSlotHost.AddChild(emptyRow);
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        col.AddThemeConstantOverride("separation", 4);
+        host.AddChild(col);
 
-            var title = ShopTheme.MakeHeading("自动存档", 14, ShopTheme.StageInkMuted);
-            title.VerticalAlignment = VerticalAlignment.Center;
-            emptyRow.AddChild(title);
-
-            emptyRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-
-            var emptyLbl = ShopTheme.MakeLabel("空档位", 14, ShopTheme.StageInkMuted);
-            emptyLbl.VerticalAlignment = VerticalAlignment.Center;
-            emptyRow.AddChild(emptyLbl);
-            return;
-        }
-
-        if (slot.IsCorrupted || slot.Metadata is null)
-        {
-            var corruptRow = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-            corruptRow.AddThemeConstantOverride("separation", 10);
-            _autoSlotHost.AddChild(corruptRow);
-
-            var title = ShopTheme.MakeHeading("自动存档", 14, ShopTheme.StageInk);
-            title.VerticalAlignment = VerticalAlignment.Center;
-            corruptRow.AddChild(title);
-
-            var errLbl = ShopTheme.MakeHeading(slot.IsIncompatibleVersion ? "版本不兼容" : "存档损坏", 14, ShopTheme.DangerInk);
-            errLbl.VerticalAlignment = VerticalAlignment.Center;
-            corruptRow.AddChild(errLbl);
-
-            corruptRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-            var delBtn = MakeDeleteButton(slot, "AutoSaveDeleteButton");
-            visual.DeleteButton = delBtn;
-            corruptRow.AddChild(delBtn);
-            return;
-        }
-
-        var meta = slot.Metadata;
-        var col = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        col.AddThemeConstantOverride("separation", 6);
-        _autoSlotHost.AddChild(col);
-
-        // Top line: 自动存档 [最新]  第 X / 20 日  清晨       MM-dd HH:mm
         var topRow = new HBoxContainer();
         topRow.AddThemeConstantOverride("separation", 8);
         col.AddChild(topRow);
 
-        topRow.AddChild(ShopTheme.MakeHeading("自动存档", 14, ShopTheme.StageInkBrass));
-        if (isMostRecent)
+        var titleColor = slot.IsUsable
+            ? ShopTheme.StageInkBrass
+            : (slot.IsCorrupted ? ShopTheme.StageInk : ShopTheme.StageInkMuted);
+        topRow.AddChild(ShopTheme.MakeHeading(titleText, 14, titleColor));
+
+        if (slot.IsUsable && isMostRecent && _mode == SaveLoadMode.Load)
         {
             var tag = ShopTheme.MakeHeading("最新", 12, ShopTheme.StageInkBrass);
             tag.VerticalAlignment = VerticalAlignment.Center;
             topRow.AddChild(tag);
         }
 
-        topRow.AddChild(ShopTheme.MakeVRule(ShopTheme.StageRule, 12));
-        topRow.AddChild(ShopTheme.MakeHeading($"第 {meta.Day} / {meta.TotalDays} 日", 14, ShopTheme.StageInk));
+        topRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
-        var phaseLbl = ShopTheme.MakeLabel(GameSaveService.FormatPhaseLabel(meta), 14, ShopTheme.StageInkMuted);
-        phaseLbl.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        phaseLbl.ClipText = true;
-        phaseLbl.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        phaseLbl.VerticalAlignment = VerticalAlignment.Center;
-        topRow.AddChild(phaseLbl);
+        if (slot.IsUsable && slot.Metadata is not null)
+        {
+            var timeLbl = ShopTheme.MakeLabel(GameSaveService.FormatTimestamp(slot.Metadata.SavedAtUtc), 12, ShopTheme.StageInkMuted);
+            timeLbl.VerticalAlignment = VerticalAlignment.Center;
+            topRow.AddChild(timeLbl);
+        }
 
-        var timeLbl = ShopTheme.MakeLabel(GameSaveService.FormatTimestamp(meta.SavedAtUtc), 12, ShopTheme.StageInkMuted);
-        timeLbl.VerticalAlignment = VerticalAlignment.Center;
-        topRow.AddChild(timeLbl);
+        if (slot.IsUsable && slot.Metadata is not null)
+        {
+            var meta = slot.Metadata;
+            var midRow = new HBoxContainer();
+            midRow.AddThemeConstantOverride("separation", 8);
+            col.AddChild(midRow);
 
-        // Bottom line: ¥218  [Warehouse] 8  [Memorial] 1       [删除] [读取]
+            midRow.AddChild(ShopTheme.MakeHeading($"第 {meta.Day} / {meta.TotalDays} 日", 15, ShopTheme.StageInk));
+
+            var phaseLbl = ShopTheme.MakeLabel(GameSaveService.FormatPhaseLabel(meta), 12, ShopTheme.StageInkMuted);
+            phaseLbl.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            phaseLbl.ClipText = true;
+            phaseLbl.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            phaseLbl.VerticalAlignment = VerticalAlignment.Center;
+            midRow.AddChild(phaseLbl);
+        }
+        else if (slot.IsCorrupted)
+        {
+            col.AddChild(ShopTheme.MakeHeading(slot.IsIncompatibleVersion ? "版本不兼容" : "存档损坏", 14, ShopTheme.DangerInk));
+        }
+        else
+        {
+            col.AddChild(ShopTheme.MakeLabel("空档位", 14, ShopTheme.StageInkMuted));
+        }
+
+        col.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
+
         var botRow = new HBoxContainer();
-        botRow.AddThemeConstantOverride("separation", 10);
+        botRow.AddThemeConstantOverride("separation", 8);
         col.AddChild(botRow);
 
-        var cashColor = meta.Cash < 0 ? ShopTheme.DangerInk : ShopTheme.StageInkBrass;
-        var cashLbl = ShopTheme.MakeHeading(ShopTheme.FormatMoney(meta.Cash), 16, cashColor);
-        cashLbl.VerticalAlignment = VerticalAlignment.Center;
-        botRow.AddChild(cashLbl);
-
-        var (stockChip, _, _) = ShopIcons.IconMetricChip(
-            ShopIconKind.Warehouse,
-            meta.StockCount.ToString(),
-            fontSize: 12,
-            iconColor: ShopTheme.StageInkMuted,
-            textColor: ShopTheme.StageInkMuted,
-            iconSize: 14f,
-            tooltip: $"仓库 {meta.StockCount}");
-        botRow.AddChild(stockChip);
-
-        if (meta.MemorialCount > 0)
+        if (slot.IsUsable && slot.Metadata is not null)
         {
-            var (memChip, _, _) = ShopIcons.IconMetricChip(
-                ShopIconKind.Memorial,
-                meta.MemorialCount.ToString(),
+            var meta = slot.Metadata;
+            var cashColor = meta.Cash < 0 ? ShopTheme.DangerInk : ShopTheme.StageInkBrass;
+            var cashLbl = ShopTheme.MakeHeading(ShopTheme.FormatMoney(meta.Cash), 15, cashColor);
+            cashLbl.VerticalAlignment = VerticalAlignment.Center;
+            botRow.AddChild(cashLbl);
+
+            var (stockChip, _, _) = ShopIcons.IconMetricChip(
+                ShopIconKind.Warehouse,
+                meta.StockCount.ToString(),
                 fontSize: 12,
                 iconColor: ShopTheme.StageInkMuted,
                 textColor: ShopTheme.StageInkMuted,
                 iconSize: 14f,
-                tooltip: $"留念库 {meta.MemorialCount}");
-            botRow.AddChild(memChip);
+                tooltip: $"仓库 {meta.StockCount}");
+            botRow.AddChild(stockChip);
+
+            if (meta.MemorialCount > 0)
+            {
+                var (memChip, _, _) = ShopIcons.IconMetricChip(
+                    ShopIconKind.Memorial,
+                    meta.MemorialCount.ToString(),
+                    fontSize: 12,
+                    iconColor: ShopTheme.StageInkMuted,
+                    textColor: ShopTheme.StageInkMuted,
+                    iconSize: 14f,
+                    tooltip: $"留念库 {meta.MemorialCount}");
+                botRow.AddChild(memChip);
+            }
         }
 
         botRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
-        var autoDeleteBtn = MakeDeleteButton(slot, "AutoSaveDeleteButton");
-        var autoLoadBtn = MakeLoadButton(slot, "AutoSaveLoadButton");
-        visual.DeleteButton = autoDeleteBtn;
-        visual.LoadButton = autoLoadBtn;
-        botRow.AddChild(autoDeleteBtn);
-        botRow.AddChild(autoLoadBtn);
+        if (slot.HasSave || slot.IsCorrupted)
+        {
+            var delBtn = MakeDeleteButton(slot, $"{prefix}DeleteButton");
+            visual.DeleteButton = delBtn;
+            botRow.AddChild(delBtn);
+        }
+
+        if (_mode == SaveLoadMode.Save && slot.IsQuickSave)
+        {
+            var saveBtn = MakeSaveButton(slot, "QuickSaveActionButton");
+            visual.SaveButton = saveBtn;
+            botRow.AddChild(saveBtn);
+        }
+        else if (_mode == SaveLoadMode.Load && slot.IsUsable)
+        {
+            var loadBtn = MakeLoadButton(slot, $"{prefix}LoadButton");
+            visual.LoadButton = loadBtn;
+            botRow.AddChild(loadBtn);
+        }
     }
 
     private PanelContainer BuildManualSlotCard(SaveSlotSummary slot, bool isActive, bool isMostRecent)
@@ -514,7 +558,7 @@ public partial class SaveLoadView : Control
             Card = card,
             IsActive = isActive,
             IsMostRecent = isMostRecent,
-            IsAutoCard = false
+            IsSpecialCard = false
         };
         _slotVisuals[slot.SlotId] = visual;
         ApplyCardBorderStyle(visual);
@@ -673,7 +717,7 @@ public partial class SaveLoadView : Control
             ? "确认覆盖"
             : isFlashed
                 ? "已存档"
-                : (slot.HasSave || slot.IsCorrupted ? "覆盖" : "存入");
+                : (slot.HasSave || slot.IsCorrupted ? "覆盖" : (slot.IsQuickSave ? "快存" : "存入"));
         btn.CustomMinimumSize = new Vector2(isArmed ? 96 : 76, 32);
 
         if (isArmed)
@@ -770,7 +814,14 @@ public partial class SaveLoadView : Control
         }
 
         ClearArmedAction();
-        SaveToManualSlotRequested?.Invoke(slot.SlotIndex);
+        if (slot.IsQuickSave)
+        {
+            QuickSaveRequested?.Invoke();
+        }
+        else
+        {
+            SaveToManualSlotRequested?.Invoke(slot.SlotIndex);
+        }
     }
 
     private void OnLoadSlotClicked(SaveSlotSummary slot)

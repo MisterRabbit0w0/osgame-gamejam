@@ -12,6 +12,8 @@ public enum SettingsContext
 
 public partial class SettingsView : Control
 {
+    public event Action? QuickSaveRequested;
+    public event Action? QuickLoadRequested;
     public event Action? SaveRequested;
     public event Action? LoadRequested;
     public event Action? ReturnToTitleRequested;
@@ -24,6 +26,7 @@ public partial class SettingsView : Control
     private SettingsContext _context = SettingsContext.Title;
     private bool _canSave;
     private bool _canLoad;
+    private string? _quickLoadDigest;
     private bool _syncingUi;
 
     private Button _closeBtn = null!;
@@ -43,6 +46,9 @@ public partial class SettingsView : Control
     private readonly Dictionary<DialogueFontSizePreset, Button> _fontSizeButtons = new();
     private Button _autoSaveOnBtn = null!;
     private Button _autoSaveOffBtn = null!;
+    private HBoxContainer _quickRowContainer = null!;
+    private Button _quickSaveBtn = null!;
+    private Button _quickLoadBtn = null!;
 
     private ShopIcons.IconActionButton _resetBtn = null!;
     private HBoxContainer _inGameActions = null!;
@@ -51,6 +57,9 @@ public partial class SettingsView : Control
     private ShopIcons.IconActionButton _returnTitleBtn = null!;
     private ShopIcons.IconActionButton _quitBtn = null!;
 
+    private bool _confirmQuickLoad;
+    private float _confirmQuickLoadTimer;
+    private float _quickSaveFlashTimer;
     private bool _confirmReturnTitle;
     private float _confirmReturnTimer;
     private bool _confirmQuit;
@@ -191,6 +200,36 @@ public partial class SettingsView : Control
             _autoSaveOffBtn = MakeSegmentButton("关", () => UpdateSetting(s => s.AutoSaveDaily = false));
             autoSaveRow.AddChild(_autoSaveOnBtn);
             autoSaveRow.AddChild(_autoSaveOffBtn);
+
+            var quickControls = MakeOptionRow(gameplaySection, "快速存取");
+            _quickRowContainer = (HBoxContainer)quickControls.GetParent();
+            _quickRowContainer.Visible = false;
+
+            _quickSaveBtn = new Button
+            {
+                Name = "SettingsQuickSaveButton",
+                Text = "快存",
+                CustomMinimumSize = new Vector2(0, 32),
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                FocusMode = FocusModeEnum.None,
+                MouseDefaultCursorShape = CursorShape.PointingHand
+            };
+            StylePaperControl(_quickSaveBtn);
+            _quickSaveBtn.Pressed += OnQuickSavePressed;
+            quickControls.AddChild(_quickSaveBtn);
+
+            _quickLoadBtn = new Button
+            {
+                Name = "SettingsQuickLoadButton",
+                Text = "快读",
+                CustomMinimumSize = new Vector2(0, 32),
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                FocusMode = FocusModeEnum.None,
+                MouseDefaultCursorShape = CursorShape.PointingHand
+            };
+            StylePaperControl(_quickLoadBtn);
+            _quickLoadBtn.Pressed += OnQuickLoadPressed;
+            quickControls.AddChild(_quickLoadBtn);
         }
 
         root.AddChild(new PaperInkLine());
@@ -299,6 +338,25 @@ public partial class SettingsView : Control
     {
         float dt = (float)delta;
 
+        if (_confirmQuickLoad)
+        {
+            _confirmQuickLoadTimer -= dt;
+            if (_confirmQuickLoadTimer <= 0f)
+            {
+                ResetQuickLoadConfirmation();
+            }
+        }
+
+        if (_quickSaveFlashTimer > 0f)
+        {
+            _quickSaveFlashTimer -= dt;
+            if (_quickSaveFlashTimer <= 0f)
+            {
+                _quickSaveFlashTimer = 0f;
+                RefreshQuickButtons();
+            }
+        }
+
         if (_confirmReturnTitle)
         {
             _confirmReturnTimer -= dt;
@@ -334,11 +392,13 @@ public partial class SettingsView : Control
         }
     }
 
-    public void Open(SettingsContext context, bool canSave = false, bool canLoad = false)
+    public void Open(SettingsContext context, bool canSave = false, bool canLoad = false, string? quickLoadDigest = null)
     {
         _context = context;
         _canSave = canSave;
         _canLoad = canLoad;
+        _quickLoadDigest = quickLoadDigest;
+        _quickSaveFlashTimer = 0f;
         ResetConfirmations();
 
         if (_inGameActions is not null)
@@ -350,12 +410,35 @@ public partial class SettingsView : Control
             StylePaperControl(_loadBtn);
         }
 
+        RefreshQuickButtons();
+
         if (_settingsService is not null)
         {
             RefreshUi(_settingsService.Current);
         }
 
         Visible = true;
+    }
+
+    public void UpdateQuickState(bool canSave, string? quickLoadDigest, bool flashSaved = false, bool? canLoad = null)
+    {
+        _canSave = canSave;
+        _quickLoadDigest = quickLoadDigest;
+        if (canLoad.HasValue)
+        {
+            _canLoad = canLoad.Value;
+            if (_loadBtn is not null && IsInstanceValid(_loadBtn))
+            {
+                _loadBtn.Disabled = !_canLoad;
+                StylePaperControl(_loadBtn);
+            }
+        }
+        if (flashSaved)
+        {
+            _quickSaveFlashTimer = 1.2f;
+        }
+        ResetQuickLoadConfirmation();
+        RefreshQuickButtons();
     }
 
     public void Close()
@@ -449,6 +532,32 @@ public partial class SettingsView : Control
         }
     }
 
+    private void OnQuickSavePressed()
+    {
+        if (!_canSave) return;
+        ResetConfirmations();
+        QuickSaveRequested?.Invoke();
+    }
+
+    private void OnQuickLoadPressed()
+    {
+        if (string.IsNullOrWhiteSpace(_quickLoadDigest)) return;
+        ResetReturnTitleConfirmation();
+        ResetQuitConfirmation();
+        if (!_confirmQuickLoad)
+        {
+            _confirmQuickLoad = true;
+            _confirmQuickLoadTimer = 3.0f;
+            RefreshQuickButtons();
+            Sfx.Play(SfxId.UiArm);
+            return;
+        }
+
+        ResetQuickLoadConfirmation();
+        Close();
+        QuickLoadRequested?.Invoke();
+    }
+
     private void OnSavePressed()
     {
         ResetConfirmations();
@@ -465,6 +574,7 @@ public partial class SettingsView : Control
 
     private void OnReturnTitlePressed()
     {
+        ResetQuickLoadConfirmation();
         ResetQuitConfirmation();
         if (!_confirmReturnTitle)
         {
@@ -483,6 +593,7 @@ public partial class SettingsView : Control
 
     private void OnQuitPressed()
     {
+        ResetQuickLoadConfirmation();
         ResetReturnTitleConfirmation();
         if (!_confirmQuit)
         {
@@ -501,8 +612,35 @@ public partial class SettingsView : Control
 
     private void ResetConfirmations()
     {
+        ResetQuickLoadConfirmation();
         ResetReturnTitleConfirmation();
         ResetQuitConfirmation();
+    }
+
+    private void ResetQuickLoadConfirmation()
+    {
+        _confirmQuickLoad = false;
+        _confirmQuickLoadTimer = 0f;
+        RefreshQuickButtons();
+    }
+
+    private void RefreshQuickButtons()
+    {
+        if (_quickRowContainer is null || !IsInstanceValid(_quickRowContainer)) return;
+        _quickRowContainer.Visible = _context == SettingsContext.InGame;
+        if (!_quickRowContainer.Visible) return;
+
+        bool isFlashed = _quickSaveFlashTimer > 0f;
+        _quickSaveBtn.Disabled = !_canSave;
+        _quickSaveBtn.Text = isFlashed ? "已快存" : "快存";
+        StylePaperControl(_quickSaveBtn, active: isFlashed);
+
+        bool hasQuick = !string.IsNullOrWhiteSpace(_quickLoadDigest);
+        _quickLoadBtn.Disabled = !hasQuick;
+        _quickLoadBtn.Text = _confirmQuickLoad && hasQuick
+            ? "确认读档"
+            : (hasQuick ? $"快读 {_quickLoadDigest}" : "快读");
+        StylePaperControl(_quickLoadBtn, active: _confirmQuickLoad && hasQuick);
     }
 
     private void ResetReturnTitleConfirmation()

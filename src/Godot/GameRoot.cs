@@ -1,6 +1,7 @@
 using Godot;
 using Shopkeeper.Core;
 using Shopkeeper.Core.State;
+using Shopkeeper.Core.Systems;
 #if DEBUG
 using Shopkeeper.GodotUI.Debug;
 #endif
@@ -10,6 +11,8 @@ namespace Shopkeeper.GodotUI;
 
 public partial class GameRoot : Control
 {
+    private const float QuickLoadConfirmSeconds = 3.0f;
+
     private GameSession _session = null!;
     private readonly DialogueHistory _history = new();
     private readonly GameSettingsService _settingsService = new();
@@ -20,9 +23,16 @@ public partial class GameRoot : Control
     private EndingView _endingView = null!;
     private SettingsView _settingsView = null!;
     private SaveLoadView _saveLoadView = null!;
+    private CenterContainer _systemToastHost = null!;
+    private Tween? _systemToastTween;
     private int _lastAutoSavedDay;
+    private string? _quickLoadArmedSlotId;
+    private float _quickLoadArmedTimer;
+    private string _lastQuickToastText = string.Empty;
 #if DEBUG
     private DebugHarnessSession? _debugHarness;
+    internal bool IsQuickLoadArmed => !string.IsNullOrEmpty(_quickLoadArmedSlotId);
+    internal string LastQuickToastText => _lastQuickToastText;
 #endif
 
     public override void _Ready()
@@ -48,12 +58,7 @@ public partial class GameRoot : Control
 
         _titleView = new TitleView();
         _titleView.StartNewGameRequested += StartFreshGame;
-        _titleView.LoadSaveRequested += LoadSaveSlot;
-        _titleView.OpenAllSavesRequested += () =>
-        {
-            Sfx.Play(SfxId.Paper);
-            _saveLoadView.Open(SaveLoadContext.Title, SaveLoadMode.Load);
-        };
+        _titleView.LoadSaveRequested += slotId => LoadSaveSlot(slotId);
         _titleView.DeleteSaveRequested += DeleteSaveSlot;
         _titleView.OpenSettingsRequested += () =>
         {
@@ -65,6 +70,8 @@ public partial class GameRoot : Control
 
         _settingsView = new SettingsView();
         _settingsView.Bind(_settingsService);
+        _settingsView.QuickSaveRequested += SaveQuickFromSettings;
+        _settingsView.QuickLoadRequested += () => TryQuickLoad(requireConfirmInGame: false);
         _settingsView.SaveRequested += () => OpenInGameSaveLoad(SaveLoadMode.Save);
         _settingsView.LoadRequested += () => OpenInGameSaveLoad(SaveLoadMode.Load);
         _settingsView.ReturnToTitleRequested += ShowTitle;
@@ -72,8 +79,9 @@ public partial class GameRoot : Control
 
         _saveLoadView = new SaveLoadView();
         _saveLoadView.Bind(_saveService, _session);
+        _saveLoadView.QuickSaveRequested += SaveQuickFromModal;
         _saveLoadView.SaveToManualSlotRequested += SaveToManualSlot;
-        _saveLoadView.LoadFromSlotRequested += LoadSaveSlot;
+        _saveLoadView.LoadFromSlotRequested += slotId => LoadSaveSlot(slotId);
         _saveLoadView.DeleteSlotRequested += DeleteSaveSlot;
 
         _overlaysView = new OverlaysView
@@ -112,11 +120,25 @@ public partial class GameRoot : Control
             Sfx.Play(SfxId.Paper);
             _saveLoadView.Open(SaveLoadContext.Ending, SaveLoadMode.Load);
         };
+        _endingView.QuickLoadRequested += () => TryQuickLoad(requireConfirmInGame: false);
         AddChild(_endingView);
 
         AddChild(_overlaysView);
         AddChild(_settingsView);
         AddChild(_saveLoadView);
+
+        _systemToastHost = new CenterContainer
+        {
+            Name = "SystemToastHost",
+            AnchorLeft = 0f,
+            AnchorRight = 1f,
+            AnchorTop = 0f,
+            AnchorBottom = 0f,
+            OffsetTop = 18,
+            OffsetBottom = 56,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        AddChild(_systemToastHost);
 
         _settingsService.Initialize();
 #if DEBUG
@@ -144,7 +166,9 @@ public partial class GameRoot : Control
                 refreshSaveEntryPoints: () => RefreshSaveEntryPoints(chooseTitleSlot: false),
                 openInGameSettings: OpenInGameSettings,
                 openInGameSaveLoad: OpenInGameSaveLoad,
-                cleanupTempRunSaveDir: _debugHarness.CleanupTempRunSaveDir));
+                cleanupTempRunSaveDir: _debugHarness.CleanupTempRunSaveDir,
+                isQuickLoadArmed: () => IsQuickLoadArmed,
+                getLastQuickToastText: () => LastQuickToastText));
         }
 #endif
     }
@@ -159,36 +183,87 @@ public partial class GameRoot : Control
 #endif
     }
 
+    public override void _Process(double delta)
+    {
+        if (_quickLoadArmedTimer > 0f)
+        {
+            _quickLoadArmedTimer -= (float)delta;
+            if (_quickLoadArmedTimer <= 0f)
+            {
+                ClearQuickLoadArmed();
+            }
+        }
+    }
+
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
+        if (@event is InputEventKey { Pressed: true, Echo: false } keyEvent)
         {
+            if (keyEvent.Keycode == Key.Escape)
+            {
+                if (_settingsView.IsOpen || _saveLoadView.IsOpen)
+                {
+                    return;
+                }
+
+                if (_shopView.Visible)
+                {
+                    OpenInGameSettings();
+                    GetViewport().SetInputAsHandled();
+                }
+                else if (_endingView.Visible)
+                {
+                    if (_endingView.TryCollapseDrawers())
+                    {
+                        GetViewport().SetInputAsHandled();
+                        return;
+                    }
+                    _settingsView.Open(SettingsContext.Ending);
+                    GetViewport().SetInputAsHandled();
+                }
+                else if (_titleView.Visible)
+                {
+                    if (!_titleView.TryCloseBookmarks())
+                    {
+                        _settingsView.Open(SettingsContext.Title);
+                    }
+                    GetViewport().SetInputAsHandled();
+                }
+                return;
+            }
+
+            if (keyEvent.CtrlPressed || keyEvent.AltPressed || keyEvent.ShiftPressed || keyEvent.MetaPressed)
+            {
+                return;
+            }
+
             if (_settingsView.IsOpen || _saveLoadView.IsOpen)
             {
                 return;
             }
 
-            if (_shopView.Visible)
+            if (keyEvent.Keycode == Key.F5)
             {
-                OpenInGameSettings();
-                GetViewport().SetInputAsHandled();
-            }
-            else if (_endingView.Visible)
-            {
-                if (_endingView.TryCollapseDrawers())
+                if (_shopView.Visible &&
+                    CanSaveCurrentPhase() &&
+                    !_shopView.IsUiHidden &&
+                    !GetViewport().GuiIsDragging())
                 {
+                    TryQuickSave();
                     GetViewport().SetInputAsHandled();
+                }
+                return;
+            }
+
+            if (keyEvent.Keycode == Key.F9)
+            {
+                if ((_titleView.Visible && _titleView.IsStarting) ||
+                    (_shopView.Visible && (_shopView.IsUiHidden || GetViewport().GuiIsDragging())))
+                {
                     return;
                 }
-                _settingsView.Open(SettingsContext.Ending);
-                GetViewport().SetInputAsHandled();
-            }
-            else if (_titleView.Visible)
-            {
-                if (!_titleView.TryCloseBookmarks())
-                {
-                    _settingsView.Open(SettingsContext.Title);
-                }
+
+                TryQuickLoad(requireConfirmInGame: true);
                 GetViewport().SetInputAsHandled();
             }
         }
@@ -210,17 +285,85 @@ public partial class GameRoot : Control
                _session.State.Day != _lastAutoSavedDay;
     }
 
+    private string? GetQuickLoadDigest()
+    {
+        var quick = _saveService.GetQuickLoadTarget(_session.Data.Config.TotalDays);
+        return quick?.Metadata is { } meta ? GameSaveService.FormatDayPhaseDigest(meta) : null;
+    }
+
+    private void ClearQuickLoadArmed()
+    {
+        _quickLoadArmedSlotId = null;
+        _quickLoadArmedTimer = 0f;
+    }
+
+    private void ClearSystemToast()
+    {
+        _systemToastTween?.Kill();
+        _systemToastTween = null;
+        ShopTheme.ClearChildrenImmediate(_systemToastHost);
+    }
+
+    private void ShowQuickToast(string text, SessionNotificationKind kind = SessionNotificationKind.Info)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        _lastQuickToastText = text;
+
+        if (_shopView.Visible && !_overlaysView.IsOpen && !_settingsView.IsOpen && !_saveLoadView.IsOpen)
+        {
+            ClearSystemToast();
+            _shopView.ShowQuickStatusToast(text, kind);
+            return;
+        }
+
+        if (_systemToastHost is null || !IsInsideTree()) return;
+        ClearSystemToast();
+
+        var accentColor = kind switch
+        {
+            SessionNotificationKind.Warning => new Color("D86452"),
+            SessionNotificationKind.TradeSold => new Color("7CC485"),
+            _ => ShopTheme.StageInkBrass
+        };
+        var textColor = kind == SessionNotificationKind.Warning ? new Color("F6CFC7") : ShopTheme.StageInk;
+
+        var card = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
+        var style = ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRule, 14, 6, 6, 14, 1, ShopTheme.RadiusSmall);
+        style.BorderWidthLeft = 3;
+        style.BorderColor = accentColor;
+        card.AddThemeStyleboxOverride("panel", style);
+
+        var lbl = ShopTheme.MakeLabel(text, 13, textColor);
+        lbl.MouseFilter = MouseFilterEnum.Ignore;
+        card.AddChild(lbl);
+        _systemToastHost.AddChild(card);
+
+        _systemToastTween = CreateTween();
+        _systemToastTween.TweenInterval(2.6f);
+        _systemToastTween.TweenProperty(card, "modulate:a", 0f, 0.35f);
+        _systemToastTween.TweenCallback(Callable.From(() =>
+        {
+            if (IsInstanceValid(card))
+            {
+                card.GetParent()?.RemoveChild(card);
+                card.QueueFree();
+            }
+        }));
+    }
+
     private void OpenInGameSettings()
     {
+        ClearQuickLoadArmed();
         Sfx.Play(SfxId.Paper);
         _shopView.ResetPlaybackModes();
         bool canSave = CanSaveCurrentPhase();
         bool canLoad = _saveService.HasAnySlotEntry(_session.Data.Config.TotalDays);
-        _settingsView.Open(SettingsContext.InGame, canSave, canLoad);
+        _settingsView.Open(SettingsContext.InGame, canSave, canLoad, GetQuickLoadDigest());
     }
 
     private void OpenInGameSaveLoad(SaveLoadMode mode)
     {
+        ClearQuickLoadArmed();
         Sfx.Play(SfxId.Paper);
         _shopView.ResetPlaybackModes();
         _settingsView.Close();
@@ -236,6 +379,8 @@ public partial class GameRoot : Control
 
     private void StartFreshGame()
     {
+        ClearQuickLoadArmed();
+        ClearSystemToast();
         _saveLoadView.Close();
         _settingsView.Close();
         _overlaysView.ForceClose();
@@ -271,6 +416,8 @@ public partial class GameRoot : Control
 
     private void ShowTitle()
     {
+        ClearQuickLoadArmed();
+        ClearSystemToast();
         _saveLoadView.Close();
         _settingsView.Close();
         _overlaysView.ForceClose();
@@ -300,13 +447,16 @@ public partial class GameRoot : Control
         }
         if (needEnding)
         {
-            _endingView!.SetCanLoadSlots(slots.Any(slot => slot.HasSave || slot.IsCorrupted));
+            var quick = SaveSlotStore.ResolveQuickLoadSlot(slots);
+            string? quickTooltip = quick is not null ? GameSaveService.FormatTitleContinueSummary(quick) : null;
+            _endingView!.SetCanLoadSlots(slots.Any(slot => slot.HasSave || slot.IsCorrupted), quickTooltip);
         }
     }
 
     private void OnStateChanged(SessionChangeKind changes)
     {
         if (changes == SessionChangeKind.None) return;
+        ClearQuickLoadArmed();
         var phase = _session.State.Phase;
 
         if (ShouldAutoSaveToday(phase))
@@ -391,9 +541,84 @@ public partial class GameRoot : Control
         _saveService.SaveAuto(_session.State, _session.Data.Config.TotalDays);
     }
 
+    private void TryQuickSave()
+    {
+        if (!CanSaveCurrentPhase()) return;
+        ClearQuickLoadArmed();
+        var saved = _saveService.SaveQuick(_session.State, _session.Data.Config.TotalDays);
+        if (saved?.Metadata is { } meta)
+        {
+            Sfx.Play(SfxId.Stamp);
+            ShowQuickToast($"已快存  {GameSaveService.FormatDayPhaseDigest(meta)}", SessionNotificationKind.Info);
+        }
+        else
+        {
+            Sfx.Play(SfxId.UiInvalid);
+        }
+    }
+
+    private void SaveQuickFromModal()
+    {
+        if (!CanSaveCurrentPhase()) return;
+        ClearQuickLoadArmed();
+        Sfx.Play(SfxId.Stamp);
+        var saved = _saveService.SaveQuick(_session.State, _session.Data.Config.TotalDays);
+        if (saved is not null)
+        {
+            _saveLoadView.NotifySlotSaved(saved.SlotId);
+        }
+    }
+
+    private void SaveQuickFromSettings()
+    {
+        if (!CanSaveCurrentPhase()) return;
+        ClearQuickLoadArmed();
+        var saved = _saveService.SaveQuick(_session.State, _session.Data.Config.TotalDays);
+        if (saved?.Metadata is { } meta)
+        {
+            Sfx.Play(SfxId.Stamp);
+            _settingsView.UpdateQuickState(
+                CanSaveCurrentPhase(),
+                GameSaveService.FormatDayPhaseDigest(meta),
+                flashSaved: true,
+                canLoad: true);
+        }
+        else
+        {
+            Sfx.Play(SfxId.UiInvalid);
+        }
+    }
+
+    private void TryQuickLoad(bool requireConfirmInGame)
+    {
+        var target = _saveService.GetQuickLoadTarget(_session.Data.Config.TotalDays);
+        if (target?.Metadata is not { } meta)
+        {
+            ClearQuickLoadArmed();
+            return;
+        }
+
+        string digest = GameSaveService.FormatDayPhaseDigest(meta);
+        if (_shopView.Visible && requireConfirmInGame)
+        {
+            if (!string.Equals(_quickLoadArmedSlotId, target.SlotId, StringComparison.Ordinal))
+            {
+                _quickLoadArmedSlotId = target.SlotId;
+                _quickLoadArmedTimer = QuickLoadConfirmSeconds;
+                Sfx.Play(SfxId.UiArm);
+                ShowQuickToast($"再按读档  快存 {digest}", SessionNotificationKind.Info);
+                return;
+            }
+        }
+
+        ClearQuickLoadArmed();
+        LoadSaveSlot(target.SlotId, quickLoadedDigest: $"快存 {digest}");
+    }
+
     private void SaveToManualSlot(int slotIndex)
     {
         if (!CanSaveCurrentPhase()) return;
+        ClearQuickLoadArmed();
         Sfx.Play(SfxId.Stamp);
         var saved = _saveService.SaveManual(slotIndex, _session.State, _session.Data.Config.TotalDays);
         if (saved is not null)
@@ -402,21 +627,33 @@ public partial class GameRoot : Control
         }
     }
 
-    private void LoadSaveSlot(string slotId)
+    private void LoadSaveSlot(string slotId, string? quickLoadedDigest = null)
     {
-        var loaded = _saveService.LoadSlot(slotId);
+        ClearQuickLoadArmed();
+        if (GetViewport().GuiIsDragging())
+        {
+            GetViewport().GuiCancelDrag();
+        }
+
+        var loaded = _saveService.LoadSlot(slotId, _session.Data);
         if (loaded is null)
         {
+            if (!string.IsNullOrWhiteSpace(quickLoadedDigest))
+            {
+                Sfx.Play(SfxId.UiInvalid);
+                ShowQuickToast("存档读取失败", SessionNotificationKind.Warning);
+            }
             _saveLoadView.Refresh();
             RefreshSaveEntryPoints();
             return;
         }
 
-        if (!_titleView.Visible)
+        if (!_titleView.Visible || !string.IsNullOrWhiteSpace(quickLoadedDigest))
         {
             Sfx.Play(SfxId.BookFlip);
         }
 
+        ClearSystemToast();
         _saveLoadView.Close();
         _settingsView.Close();
         _overlaysView.ForceClose();
@@ -425,10 +662,16 @@ public partial class GameRoot : Control
         _history.Clear();
         _lastAutoSavedDay = loaded.Day;
         _session.LoadState(loaded);
+
+        if (!string.IsNullOrWhiteSpace(quickLoadedDigest))
+        {
+            ShowQuickToast($"已读档  {quickLoadedDigest}", SessionNotificationKind.Info);
+        }
     }
 
     private void DeleteSaveSlot(string slotId)
     {
+        ClearQuickLoadArmed();
         Sfx.Play(SfxId.TradeDecline);
         _saveService.DeleteSlot(slotId);
         _saveLoadView.Refresh();

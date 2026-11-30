@@ -116,6 +116,8 @@ internal sealed class DebugHarnessContext
     public Action OpenInGameSettings { get; }
     public Action<SaveLoadMode> OpenInGameSaveLoad { get; }
     public Action CleanupTempRunSaveDir { get; }
+    public Func<bool> IsQuickLoadArmed { get; }
+    public Func<string> GetLastQuickToastText { get; }
 
     public DebugHarnessContext(
         Control host,
@@ -133,7 +135,9 @@ internal sealed class DebugHarnessContext
         Action refreshSaveEntryPoints,
         Action openInGameSettings,
         Action<SaveLoadMode> openInGameSaveLoad,
-        Action cleanupTempRunSaveDir)
+        Action cleanupTempRunSaveDir,
+        Func<bool> isQuickLoadArmed,
+        Func<string> getLastQuickToastText)
     {
         Host = host;
         Session = session;
@@ -151,6 +155,8 @@ internal sealed class DebugHarnessContext
         OpenInGameSettings = openInGameSettings;
         OpenInGameSaveLoad = openInGameSaveLoad;
         CleanupTempRunSaveDir = cleanupTempRunSaveDir;
+        IsQuickLoadArmed = isQuickLoadArmed;
+        GetLastQuickToastText = getLastQuickToastText;
     }
 
     public static void MuteMasterBus()

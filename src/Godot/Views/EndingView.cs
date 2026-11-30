@@ -9,6 +9,7 @@ public partial class EndingView : Control
     public event Action? ReturnToTitleRequested;
     public event Action? OpenSettingsRequested;
     public event Action? OpenLoadSlotsRequested;
+    public event Action? QuickLoadRequested;
 
     private PanelContainer _card = null!;
     private VBoxContainer _vbox = null!;
@@ -26,6 +27,7 @@ public partial class EndingView : Control
     private PanelContainer _memorialSection = null!;
     private HFlowContainer _memorialStrip = null!;
     private ShopIcons.IconActionButton _loadSlotsBtn = null!;
+    private ShopIcons.IconActionButton _quickLoadBtn = null!;
     private bool _epilogueExpanded;
     private bool _memorialExpanded;
     private int _epilogueCount;
@@ -335,6 +337,22 @@ public partial class EndingView : Control
         _loadSlotsBtn.Pressed += () => OpenLoadSlotsRequested?.Invoke();
         footerRow.AddChild(_loadSlotsBtn);
 
+        _quickLoadBtn = ShopIcons.CreateActionButton(
+            ShopIconKind.Continue,
+            "快读",
+            "EndingQuickLoadButton",
+            stamp: false,
+            hasNotice: false,
+            padH: 14,
+            padV: 8,
+            fontSize: 16,
+            minWidth: 104,
+            minHeight: 40,
+            iconSize: 16f);
+        _quickLoadBtn.Disabled = true;
+        _quickLoadBtn.Pressed += () => QuickLoadRequested?.Invoke();
+        footerRow.AddChild(_quickLoadBtn);
+
         footerRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
         var backBtn = ShopIcons.CreateActionButton(
@@ -362,11 +380,21 @@ public partial class EndingView : Control
         };
     }
 
-    public void SetCanLoadSlots(bool canLoad)
+    public void SetCanLoadSlots(bool canLoad, string? quickLoadTooltip = null)
     {
-        if (_loadSlotsBtn is null) return;
-        _loadSlotsBtn.Disabled = !canLoad;
-        _loadSlotsBtn.ApplyStageStyle(active: false, hasNotice: canLoad, padH: 14, padV: 8, fontSize: 16);
+        if (_loadSlotsBtn is not null)
+        {
+            _loadSlotsBtn.Disabled = !canLoad;
+            _loadSlotsBtn.ApplyStageStyle(active: false, hasNotice: canLoad, padH: 14, padV: 8, fontSize: 16);
+        }
+
+        if (_quickLoadBtn is not null)
+        {
+            bool canQuickLoad = !string.IsNullOrWhiteSpace(quickLoadTooltip);
+            _quickLoadBtn.Disabled = !canQuickLoad;
+            _quickLoadBtn.TooltipText = quickLoadTooltip ?? string.Empty;
+            _quickLoadBtn.ApplyStageStyle(active: false, hasNotice: canQuickLoad, padH: 14, padV: 8, fontSize: 16);
+        }
     }
 
     public bool TryCollapseDrawers()

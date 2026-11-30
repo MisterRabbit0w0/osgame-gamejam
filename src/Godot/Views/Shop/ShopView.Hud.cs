@@ -214,6 +214,12 @@ public partial class ShopView
         ShopTheme.ClearChildrenImmediate(_cashDeltaHost);
     }
 
+    public void ShowQuickStatusToast(string text, SessionNotificationKind kind = SessionNotificationKind.Info)
+    {
+        if (!IsInsideTree() || _tradeFeed is null || string.IsNullOrWhiteSpace(text)) return;
+        PushTradeFeedEntry(new SessionNotification(kind, text));
+    }
+
     private void OnNotificationRaised(SessionNotification notification)
     {
         if (!IsInsideTree() || _tradeFeed is null || string.IsNullOrWhiteSpace(notification.Text)) return;

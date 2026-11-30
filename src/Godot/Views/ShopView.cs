@@ -16,11 +16,11 @@ public partial class ShopView : Control
     public event Action<string>? ChoiceSelectedForLog;
 
     public Func<bool>? IsOverlayBlockingInput { get; set; }
+    internal bool IsUiHidden => _isUiHidden;
 
 #if DEBUG
     internal bool InstantTextMode { get; set; }
     private bool IsInstantTextForced => InstantTextMode;
-    internal bool IsUiHidden => _isUiHidden;
     internal bool IsNameplateVisible => _namePlatePanel?.Visible ?? false;
     internal string CurrentPortraitKey => _lastPortraitKey;
     internal string CurrentPortraitExpression => _lastPortraitExpression;

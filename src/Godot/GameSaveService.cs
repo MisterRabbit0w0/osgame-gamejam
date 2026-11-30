@@ -89,14 +89,34 @@ public sealed class GameSaveService
         }
     }
 
-    public SaveSlotSummary? GetMostRecentSlot(int totalDays = 20)
+    public SaveSlotSummary? GetMostRecentSlot(int totalDays = 20) =>
+        SaveSlotStore.ResolveMostRecentSlot(ListSlots(totalDays));
+
+    public SaveSlotSummary? GetQuickSlot(int totalDays = 20)
     {
-        return ListSlots(totalDays)
-            .Where(s => s.IsUsable)
-            .OrderByDescending(s => s.Metadata!.SavedAtUtc)
-            .ThenByDescending(s => !s.IsAutoSave)
-            .ThenBy(s => s.SlotIndex)
-            .FirstOrDefault();
+        EnsureStore();
+        try
+        {
+            lock (_ioLock)
+            {
+                if (_memoryOverrides.TryGetValue(SaveSlotStore.QuickSaveSlotId, out var pending))
+                {
+                    return pending;
+                }
+            }
+            return _store!.GetSlot(SaveSlotStore.QuickSaveSlotId, totalDays);
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"Failed to inspect quick save slot: {ex.Message}");
+            return null;
+        }
+    }
+
+    public SaveSlotSummary? GetQuickLoadTarget(int totalDays = 20)
+    {
+        var quick = GetQuickSlot(totalDays);
+        return quick is { IsUsable: true } ? quick : null;
     }
 
     public bool HasAnySlotEntry(int totalDays = 20) =>
@@ -125,6 +145,23 @@ public sealed class GameSaveService
         }
     }
 
+    public SaveSlotSummary? SaveQuick(GameState state, int totalDays = 20)
+    {
+        EnsureStore();
+        try
+        {
+            var prepared = _store!.PrepareQuick(state, totalDays);
+            EnqueuePreparedWrite(_store, prepared);
+            SlotsChanged?.Invoke();
+            return prepared.Summary;
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"Failed to quick-save game: {ex.Message}");
+            return null;
+        }
+    }
+
     public SaveSlotSummary? SaveManual(int slotIndex, GameState state, int totalDays = 20)
     {
         EnsureStore();
@@ -143,7 +180,7 @@ public sealed class GameSaveService
         }
     }
 
-    public GameState? LoadSlot(string slotId)
+    public GameState? LoadSlot(string slotId, GameDataRepository? data = null)
     {
         EnsureStore();
         try
@@ -155,11 +192,11 @@ public sealed class GameSaveService
             }
 
             var state = pending is not null
-                ? SaveSlotStore.DeserializeEnvelopeJson(pending.Json)
-                : _store!.LoadSlot(slotId);
+                ? SaveSlotStore.DeserializeEnvelopeJson(pending.Json, data)
+                : _store!.LoadSlot(slotId, data);
             if (state is not null)
             {
-                ActiveManualSlotId = string.Equals(slotId, SaveSlotStore.AutoSaveSlotId, StringComparison.Ordinal)
+                ActiveManualSlotId = slotId is SaveSlotStore.AutoSaveSlotId or SaveSlotStore.QuickSaveSlotId
                     ? null
                     : slotId;
             }
@@ -203,16 +240,27 @@ public sealed class GameSaveService
         }
     }
 
-    public static string FormatSlotTitle(SaveSlotSummary slot) =>
-        slot.IsAutoSave ? "自动存档" : $"存档 {slot.SlotIndex}";
+    public static string FormatSlotTitle(SaveSlotSummary slot) => slot.Kind switch
+    {
+        SaveSlotKind.Auto => "自动存档",
+        SaveSlotKind.Quick => "快速存档",
+        _ => $"存档 {slot.SlotIndex}"
+    };
 
-    public static string FormatShortSlotTag(SaveSlotSummary slot) =>
-        slot.IsAutoSave ? "自动" : $"存档 {slot.SlotIndex}";
+    public static string FormatShortSlotTag(SaveSlotSummary slot) => slot.Kind switch
+    {
+        SaveSlotKind.Auto => "自动",
+        SaveSlotKind.Quick => "快存",
+        _ => $"存档 {slot.SlotIndex}"
+    };
+
+    public static string FormatDayPhaseDigest(SaveSlotMetadata meta) =>
+        $"第 {meta.Day} 日 {FormatPhaseLabel(meta)}";
 
     public static string FormatTitleContinueSummary(SaveSlotSummary slot)
     {
         if (slot.Metadata is null) return string.Empty;
-        return $"{FormatShortSlotTag(slot)} 第 {slot.Metadata.Day} 日 {FormatPhaseLabel(slot.Metadata)}";
+        return $"{FormatShortSlotTag(slot)} {FormatDayPhaseDigest(slot.Metadata)}";
     }
 
     public static string FormatPhaseLabel(SaveSlotMetadata meta) => meta.Phase switch

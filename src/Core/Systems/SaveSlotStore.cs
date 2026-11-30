@@ -4,22 +4,50 @@ using Shopkeeper.Core.State;
 
 namespace Shopkeeper.Core.Systems;
 
+public sealed record PreparedSaveEnvelope(
+    string SlotId,
+    int SlotIndex,
+    bool IsAutoSave,
+    int TotalDays,
+    string Json,
+    SaveSlotSummary Summary);
+
 public sealed class SaveSlotStore
 {
     public const string AutoSaveSlotId = "auto";
     public const int AutoSaveSlotIndex = 0;
     public const int DefaultManualSlotCount = 6;
 
-    private static readonly JsonSerializerOptions Options = new()
+    private static readonly JsonSerializerOptions WriteOptions = new()
     {
-        WriteIndented = true,
+        WriteIndented = false,
         PropertyNameCaseInsensitive = true
     };
 
+    private static readonly JsonSerializerOptions ReadOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
+    private sealed record CachedSlotEntry(
+        bool Exists,
+        long Length,
+        long LastWriteTicksUtc,
+        int TotalDays,
+        SaveSlotSummary Summary);
+
     private readonly string _saveDirectory;
     private readonly Func<DateTimeOffset> _utcNow;
+    private readonly object _cacheLock = new();
+    private readonly Dictionary<string, CachedSlotEntry> _summaryCache = new(StringComparer.Ordinal);
+    private int _summaryDiskReadCount;
 
     public int ManualSlotCount { get; }
+
+    /// <summary>
+    /// Diagnostic counter incremented whenever a slot summary is read and parsed from disk (cache miss).
+    /// </summary>
+    public int SummaryDiskReadCount => Volatile.Read(ref _summaryDiskReadCount);
 
     public SaveSlotStore(
         string saveDirectory,
@@ -121,14 +149,13 @@ public sealed class SaveSlotStore
     public bool HasAnyValidSave(int totalDays = 20) =>
         ListSlots(totalDays).Any(s => s.IsUsable);
 
-    public SaveSlotSummary SaveAuto(GameState state, int totalDays = 20)
+    public PreparedSaveEnvelope PrepareAuto(GameState state, int totalDays = 20)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var meta = WriteEnvelopeAtomic(AutoSaveSlotId, AutoSaveSlotIndex, isAutoSave: true, state, _utcNow(), totalDays);
-        return new SaveSlotSummary(AutoSaveSlotId, AutoSaveSlotIndex, true, true, false, meta);
+        return BuildPreparedEnvelope(AutoSaveSlotId, AutoSaveSlotIndex, isAutoSave: true, state, _utcNow(), totalDays);
     }
 
-    public SaveSlotSummary SaveManual(int slotIndex, GameState state, int totalDays = 20)
+    public PreparedSaveEnvelope PrepareManual(int slotIndex, GameState state, int totalDays = 20)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (slotIndex < 1 || slotIndex > ManualSlotCount)
@@ -137,18 +164,77 @@ public sealed class SaveSlotStore
         }
 
         var slotId = GetManualSlotId(slotIndex);
-        var meta = WriteEnvelopeAtomic(slotId, slotIndex, isAutoSave: false, state, _utcNow(), totalDays);
-        return new SaveSlotSummary(slotId, slotIndex, false, true, false, meta);
+        return BuildPreparedEnvelope(slotId, slotIndex, isAutoSave: false, state, _utcNow(), totalDays);
     }
 
-    public SaveSlotSummary SaveManual(string slotId, GameState state, int totalDays = 20)
+    public PreparedSaveEnvelope PrepareManual(string slotId, GameState state, int totalDays = 20)
     {
         if (!TryParseSlotId(slotId, out int slotIndex, out bool isAutoSave) || isAutoSave)
         {
             throw new ArgumentException($"'{slotId}' is not a valid manual save slot ID.", nameof(slotId));
         }
 
-        return SaveManual(slotIndex, state, totalDays);
+        return PrepareManual(slotIndex, state, totalDays);
+    }
+
+    public SaveSlotSummary WritePreparedAtomic(PreparedSaveEnvelope prepared)
+    {
+        ArgumentNullException.ThrowIfNull(prepared);
+        Directory.CreateDirectory(_saveDirectory);
+
+        var path = GetSlotFilePath(prepared.SlotId);
+        var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
+
+        try
+        {
+            File.WriteAllText(tempPath, prepared.Json);
+            File.Move(tempPath, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                try
+                {
+                    File.Delete(tempPath);
+                }
+                catch (IOException)
+                {
+                    // Ignore best-effort temp cleanup errors.
+                }
+            }
+        }
+
+        var info = new FileInfo(path);
+        lock (_cacheLock)
+        {
+            _summaryCache[prepared.SlotId] = new CachedSlotEntry(
+                Exists: info.Exists,
+                Length: info.Exists ? info.Length : 0,
+                LastWriteTicksUtc: info.Exists ? info.LastWriteTimeUtc.Ticks : 0,
+                TotalDays: prepared.TotalDays,
+                Summary: prepared.Summary);
+        }
+
+        return prepared.Summary;
+    }
+
+    public SaveSlotSummary SaveAuto(GameState state, int totalDays = 20)
+    {
+        var prepared = PrepareAuto(state, totalDays);
+        return WritePreparedAtomic(prepared);
+    }
+
+    public SaveSlotSummary SaveManual(int slotIndex, GameState state, int totalDays = 20)
+    {
+        var prepared = PrepareManual(slotIndex, state, totalDays);
+        return WritePreparedAtomic(prepared);
+    }
+
+    public SaveSlotSummary SaveManual(string slotId, GameState state, int totalDays = 20)
+    {
+        var prepared = PrepareManual(slotId, state, totalDays);
+        return WritePreparedAtomic(prepared);
     }
 
     public GameState? LoadSlot(string slotId, GameDataRepository? data = null)
@@ -169,6 +255,35 @@ public sealed class SaveSlotStore
             : null;
     }
 
+    public static GameState? DeserializeEnvelopeJson(string json, GameDataRepository? data = null)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (!TryValidateEnvelopeRoot(doc.RootElement, out var stateElem, out _))
+            {
+                return null;
+            }
+
+            var parsedState = SaveManager.DeserializeElement(stateElem, data);
+            if (parsedState is null || parsedState.Day < 1 || !Enum.IsDefined(parsedState.Phase))
+            {
+                return null;
+            }
+
+            return parsedState;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     public bool DeleteSlot(string slotId)
     {
         if (!TryParseSlotId(slotId, out _, out _))
@@ -179,14 +294,22 @@ public sealed class SaveSlotStore
         var path = GetSlotFilePath(slotId);
         if (!File.Exists(path))
         {
+            lock (_cacheLock)
+            {
+                _summaryCache.Remove(slotId);
+            }
             return false;
         }
 
         File.Delete(path);
+        lock (_cacheLock)
+        {
+            _summaryCache.Remove(slotId);
+        }
         return true;
     }
 
-    private SaveSlotMetadata WriteEnvelopeAtomic(
+    private static PreparedSaveEnvelope BuildPreparedEnvelope(
         string slotId,
         int slotIndex,
         bool isAutoSave,
@@ -194,8 +317,6 @@ public sealed class SaveSlotStore
         DateTimeOffset savedAtUtc,
         int totalDays)
     {
-        Directory.CreateDirectory(_saveDirectory);
-
         var metadata = SaveSlotMetadata.FromState(slotId, slotIndex, isAutoSave, state, savedAtUtc, totalDays);
         var envelope = new SaveSlotFile
         {
@@ -204,47 +325,149 @@ public sealed class SaveSlotStore
             State = state
         };
 
-        var json = JsonSerializer.Serialize(envelope, Options);
-        var path = GetSlotFilePath(slotId);
-        var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
-
-        try
-        {
-            File.WriteAllText(tempPath, json);
-            File.Move(tempPath, path, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(tempPath))
-            {
-                try
-                {
-                    File.Delete(tempPath);
-                }
-                catch (IOException)
-                {
-                    // Ignore best-effort temp cleanup errors.
-                }
-            }
-        }
-
-        return metadata;
+        var json = JsonSerializer.Serialize(envelope, WriteOptions);
+        var summary = new SaveSlotSummary(slotId, slotIndex, isAutoSave, HasSave: true, IsCorrupted: false, Metadata: metadata);
+        return new PreparedSaveEnvelope(slotId, slotIndex, isAutoSave, totalDays, json, summary);
     }
 
     private SaveSlotSummary ReadSlotSummary(string slotId, int slotIndex, bool isAutoSave, int totalDays)
     {
         var path = GetSlotFilePath(slotId);
-        if (!File.Exists(path))
+        var info = new FileInfo(path);
+        bool exists = info.Exists;
+        long length = exists ? info.Length : 0;
+        long mtimeTicks = exists ? info.LastWriteTimeUtc.Ticks : 0;
+
+        lock (_cacheLock)
         {
-            return new SaveSlotSummary(slotId, slotIndex, isAutoSave, HasSave: false, IsCorrupted: false, Metadata: null);
+            if (_summaryCache.TryGetValue(slotId, out var cached) &&
+                cached.Exists == exists &&
+                cached.Length == length &&
+                cached.LastWriteTicksUtc == mtimeTicks &&
+                cached.TotalDays == totalDays)
+            {
+                return cached.Summary;
+            }
         }
 
-        if (TryReadSlotFile(path, slotId, slotIndex, isAutoSave, totalDays, data: null, out var metadata, out _, out var isIncompatibleVersion))
+        SaveSlotSummary summary;
+        if (!exists)
         {
-            return new SaveSlotSummary(slotId, slotIndex, isAutoSave, HasSave: true, IsCorrupted: false, Metadata: metadata);
+            summary = new SaveSlotSummary(slotId, slotIndex, isAutoSave, HasSave: false, IsCorrupted: false, Metadata: null);
+        }
+        else
+        {
+            Interlocked.Increment(ref _summaryDiskReadCount);
+            if (TryReadSlotSummaryFast(path, slotId, slotIndex, isAutoSave, totalDays, out var metadata, out var isIncompatibleVersion))
+            {
+                summary = new SaveSlotSummary(slotId, slotIndex, isAutoSave, HasSave: true, IsCorrupted: false, Metadata: metadata);
+            }
+            else
+            {
+                summary = new SaveSlotSummary(slotId, slotIndex, isAutoSave, HasSave: true, IsCorrupted: true, Metadata: null, IsIncompatibleVersion: isIncompatibleVersion);
+            }
         }
 
-        return new SaveSlotSummary(slotId, slotIndex, isAutoSave, HasSave: true, IsCorrupted: true, Metadata: null, IsIncompatibleVersion: isIncompatibleVersion);
+        lock (_cacheLock)
+        {
+            _summaryCache[slotId] = new CachedSlotEntry(exists, length, mtimeTicks, totalDays, summary);
+        }
+
+        return summary;
+    }
+
+    private static bool TryReadSlotSummaryFast(
+        string path,
+        string slotId,
+        int slotIndex,
+        bool isAutoSave,
+        int totalDays,
+        out SaveSlotMetadata? metadata,
+        out bool isIncompatibleVersion)
+    {
+        metadata = null;
+        isIncompatibleVersion = false;
+
+        string json;
+        try
+        {
+            json = File.ReadAllText(path);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (!TryValidateEnvelopeRoot(doc.RootElement, out var stateElem, out isIncompatibleVersion))
+            {
+                return false;
+            }
+
+            if (!IsValidStateHeader(stateElem))
+            {
+                return false;
+            }
+
+            // Fast path: read only the lightweight Metadata object without deserializing the full GameState.
+            if (SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "Metadata", out var metaElem) &&
+                metaElem.ValueKind == JsonValueKind.Object)
+            {
+                var fileMeta = metaElem.Deserialize<SaveSlotMetadata>(ReadOptions);
+                if (fileMeta is not null &&
+                    fileMeta.Day >= 1 &&
+                    Enum.IsDefined(fileMeta.Phase) &&
+                    Enum.IsDefined(fileMeta.Period) &&
+                    Enum.IsDefined(fileMeta.Moment))
+                {
+                    fileMeta.SlotId = slotId;
+                    fileMeta.SlotIndex = slotIndex;
+                    fileMeta.IsAutoSave = isAutoSave;
+                    if (fileMeta.SavedAtUtc == default)
+                    {
+                        fileMeta.SavedAtUtc = GetFileLastWriteUtcSafe(path);
+                    }
+                    if (fileMeta.TotalDays <= 0)
+                    {
+                        fileMeta.TotalDays = Math.Max(1, totalDays);
+                    }
+
+                    metadata = fileMeta;
+                    return true;
+                }
+            }
+
+            // Fallback for hand-authored v5 envelopes that omit Metadata.
+            var parsedState = SaveManager.DeserializeElement(stateElem, data: null);
+            if (parsedState is null || parsedState.Day < 1 || !Enum.IsDefined(parsedState.Phase))
+            {
+                return false;
+            }
+
+            metadata = SaveSlotMetadata.FromState(
+                slotId,
+                slotIndex,
+                isAutoSave,
+                parsedState,
+                GetFileLastWriteUtcSafe(path),
+                totalDays);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static bool TryReadSlotFile(
@@ -284,25 +507,7 @@ public sealed class SaveSlotStore
         try
         {
             using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                return false;
-            }
-
-            if (!SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "Version", out var versionElem) ||
-                versionElem.ValueKind != JsonValueKind.Number ||
-                !versionElem.TryGetInt32(out int version))
-            {
-                return false;
-            }
-
-            if (version != SaveSlotFile.CurrentVersion)
-            {
-                isIncompatibleVersion = true;
-                return false;
-            }
-
-            if (!SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "State", out var stateElem))
+            if (!TryValidateEnvelopeRoot(doc.RootElement, out var stateElem, out isIncompatibleVersion))
             {
                 return false;
             }
@@ -314,9 +519,10 @@ public sealed class SaveSlotStore
             }
 
             SaveSlotMetadata? fileMeta = null;
-            if (SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "Metadata", out var metaElem))
+            if (SaveManager.TryGetPropertyIgnoreCase(doc.RootElement, "Metadata", out var metaElem) &&
+                metaElem.ValueKind == JsonValueKind.Object)
             {
-                fileMeta = metaElem.Deserialize<SaveSlotMetadata>(Options);
+                fileMeta = metaElem.Deserialize<SaveSlotMetadata>(ReadOptions);
             }
 
             var savedAt = fileMeta is not null && fileMeta.SavedAtUtc != default
@@ -326,7 +532,6 @@ public sealed class SaveSlotStore
                 ? fileMeta.TotalDays
                 : totalDays;
 
-            // Always derive authoritative summary fields from State so UI matches loaded state even if edited.
             metadata = SaveSlotMetadata.FromState(
                 slotId,
                 slotIndex,
@@ -343,6 +548,86 @@ public sealed class SaveSlotStore
         {
             return false;
         }
+    }
+
+    private static bool TryValidateEnvelopeRoot(
+        JsonElement root,
+        out JsonElement stateElem,
+        out bool isIncompatibleVersion)
+    {
+        stateElem = default;
+        isIncompatibleVersion = false;
+
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        if (!SaveManager.TryGetPropertyIgnoreCase(root, "Version", out var versionElem) ||
+            versionElem.ValueKind != JsonValueKind.Number ||
+            !versionElem.TryGetInt32(out int version))
+        {
+            return false;
+        }
+
+        if (version != SaveSlotFile.CurrentVersion)
+        {
+            isIncompatibleVersion = true;
+            return false;
+        }
+
+        if (!SaveManager.TryGetPropertyIgnoreCase(root, "State", out stateElem) ||
+            stateElem.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsValidStateHeader(JsonElement stateElem)
+    {
+        if (stateElem.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        if (SaveManager.TryGetPropertyIgnoreCase(stateElem, nameof(GameState.Day), out var dayElem))
+        {
+            if (dayElem.ValueKind != JsonValueKind.Number ||
+                !dayElem.TryGetInt32(out int day) ||
+                day < 1)
+            {
+                return false;
+            }
+        }
+
+        if (SaveManager.TryGetPropertyIgnoreCase(stateElem, nameof(GameState.Phase), out var phaseElem))
+        {
+            if (phaseElem.ValueKind == JsonValueKind.Number)
+            {
+                if (!phaseElem.TryGetInt32(out int phaseInt) || !Enum.IsDefined((GamePhase)phaseInt))
+                {
+                    return false;
+                }
+            }
+            else if (phaseElem.ValueKind == JsonValueKind.String)
+            {
+                var raw = phaseElem.GetString();
+                if (string.IsNullOrWhiteSpace(raw) ||
+                    !Enum.TryParse<GamePhase>(raw, ignoreCase: true, out var phaseEnum) ||
+                    !Enum.IsDefined(phaseEnum))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static DateTimeOffset GetFileLastWriteUtcSafe(string path)

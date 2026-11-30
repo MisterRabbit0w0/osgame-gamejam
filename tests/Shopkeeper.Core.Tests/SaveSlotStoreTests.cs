@@ -397,6 +397,113 @@ public sealed class SaveSlotStoreTests
         }
     }
 
+    [Fact]
+    public void ListSlots_UsesSummaryCache_AndInvalidatesOnExternalDiskChange()
+    {
+        var root = CreateTempDir();
+        try
+        {
+            var savesDir = Path.Combine(root, "saves");
+            var now = new DateTimeOffset(2026, 11, 30, 10, 0, 0, TimeSpan.Zero);
+            var writerStore = new SaveSlotStore(savesDir, utcNowProvider: () => now);
+
+            var state1 = MakeState(day: 4, cash: 195, phase: GamePhase.CustomerServe);
+            state1.Period = DayPeriod.Afternoon;
+            state1.Moment = PhaseMoment.During;
+            writerStore.SaveManual(1, state1);
+
+            // Saving populates the cache directly: subsequent ListSlots calls perform zero disk reads.
+            Assert.Equal(0, writerStore.SummaryDiskReadCount);
+            var cachedSlots = writerStore.ListSlots();
+            Assert.Equal(0, writerStore.SummaryDiskReadCount);
+            Assert.Equal(DayPeriod.Afternoon, cachedSlots[1].Metadata!.Period);
+            Assert.Equal(PhaseMoment.During, cachedSlots[1].Metadata!.Moment);
+
+            // A fresh store reads the existing slot once from disk, then serves subsequent calls from cache.
+            var readerStore = new SaveSlotStore(savesDir);
+            var firstRead = readerStore.ListSlots();
+            Assert.Equal(1, readerStore.SummaryDiskReadCount);
+            Assert.Equal(195, firstRead[1].Metadata!.Cash);
+            Assert.Equal(DayPeriod.Afternoon, firstRead[1].Metadata!.Period);
+
+            var secondRead = readerStore.ListSlots();
+            var thirdRead = readerStore.ListSlots();
+            Assert.Equal(1, readerStore.SummaryDiskReadCount);
+            Assert.Equal(195, secondRead[1].Metadata!.Cash);
+            Assert.Equal(195, thirdRead[1].Metadata!.Cash);
+
+            // External disk write invalidates the cached summary via length/mtime check.
+            var state2 = MakeState(day: 9, cash: 410, phase: GamePhase.AfterHours);
+            state2.Period = DayPeriod.Night;
+            state2.Moment = PhaseMoment.After;
+            now = now.AddMinutes(5);
+            writerStore.SaveManual(1, state2);
+            File.SetLastWriteTimeUtc(readerStore.GetSlotFilePath("slot_1"), DateTime.UtcNow.AddSeconds(5));
+
+            var afterExternalWrite = readerStore.ListSlots();
+            Assert.Equal(2, readerStore.SummaryDiskReadCount);
+            Assert.Equal(9, afterExternalWrite[1].Metadata!.Day);
+            Assert.Equal(410, afterExternalWrite[1].Metadata!.Cash);
+            Assert.Equal(DayPeriod.Night, afterExternalWrite[1].Metadata!.Period);
+            Assert.Equal(PhaseMoment.After, afterExternalWrite[1].Metadata!.Moment);
+
+            // External file deletion invalidates cache back to empty.
+            File.Delete(readerStore.GetSlotFilePath("slot_1"));
+            var afterDelete = readerStore.ListSlots();
+            Assert.False(afterDelete[1].HasSave);
+            Assert.Null(afterDelete[1].Metadata);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void PreparedEnvelope_ProducesCompactJson_AndFastReadHandlesMetadataOmittedFallback()
+    {
+        var root = CreateTempDir();
+        try
+        {
+            var savesDir = Path.Combine(root, "saves");
+            var store = new SaveSlotStore(savesDir);
+            var state = MakeState(day: 7, cash: 275, phase: GamePhase.CustomerServe);
+            state.Period = DayPeriod.Closing;
+            state.Moment = PhaseMoment.Before;
+
+            var prepared = store.PrepareManual(2, state, totalDays: 20);
+            Assert.DoesNotContain('\n', prepared.Json);
+            Assert.Equal("slot_2", prepared.SlotId);
+            Assert.Equal(DayPeriod.Closing, prepared.Summary.Metadata!.Period);
+            Assert.Equal(PhaseMoment.Before, prepared.Summary.Metadata!.Moment);
+
+            // DeserializeEnvelopeJson supports zero-disk-wait load directly from an in-memory snapshot.
+            var fromSnapshot = SaveSlotStore.DeserializeEnvelopeJson(prepared.Json);
+            Assert.NotNull(fromSnapshot);
+            Assert.Equal(7, fromSnapshot!.Day);
+            Assert.Equal(275, fromSnapshot.Cash);
+            Assert.Equal(DayPeriod.Closing, fromSnapshot.Period);
+            Assert.Equal(PhaseMoment.Before, fromSnapshot.Moment);
+
+            store.WritePreparedAtomic(prepared);
+            Assert.Equal(275, store.LoadSlot("slot_2")!.Cash);
+
+            // Hand-authored v5 file omitting Metadata falls back cleanly to State deserialization.
+            var stateJson = SaveManager.Serialize(state);
+            File.WriteAllText(store.GetSlotFilePath("slot_3"), $"{{\"Version\":5,\"State\":{stateJson}}}");
+            var fallbackSummary = store.GetSlot("slot_3");
+            Assert.True(fallbackSummary.IsUsable);
+            Assert.Equal(7, fallbackSummary.Metadata!.Day);
+            Assert.Equal(275, fallbackSummary.Metadata!.Cash);
+            Assert.Equal(DayPeriod.Closing, fallbackSummary.Metadata!.Period);
+            Assert.Equal(PhaseMoment.Before, fallbackSummary.Metadata!.Moment);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static void AssertNoGridOverlapsOrOutOfBounds(GameState state, GameDataRepository repo)
     {
         var occupied = new HashSet<(int X, int Y)>();

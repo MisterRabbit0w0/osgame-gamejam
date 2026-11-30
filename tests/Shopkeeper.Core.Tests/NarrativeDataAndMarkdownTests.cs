@@ -476,6 +476,16 @@ public sealed class NarrativeDataAndMarkdownTests
                 session.OpenShopForToday();
                 while (session.State.Phase == GamePhase.CustomerServe)
                 {
+                    if (session.IsAwaitingCloseShop)
+                    {
+                        session.CloseShopForToday();
+                        break;
+                    }
+                    if (session.IsInPostTradeDialogue)
+                    {
+                        session.AdvancePostTradeDialogue();
+                        continue;
+                    }
                     var visit = session.State.CurrentVisit;
                     if (visit is not null)
                     {
@@ -519,6 +529,10 @@ public sealed class NarrativeDataAndMarkdownTests
                     {
                         session.AdvanceDialogue();
                     }
+                }
+                if (session.IsAwaitingEndDay)
+                {
+                    session.EndDay();
                 }
             }
 
@@ -572,6 +586,87 @@ public sealed class NarrativeDataAndMarkdownTests
                 Directory.Delete(tempDir, recursive: true);
             }
         }
+    }
+
+    [Fact]
+    public void OrdinaryCustomers_HaveAllFourPostTradeFarewellPools_AndSupportMidFarewellSaveLoad()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        var ordinaryCustomers = repo.Customers.Values.Where(c => !c.IsStoryCharacter).ToList();
+        Assert.Equal(5, ordinaryCustomers.Count);
+
+        foreach (var cust in ordinaryCustomers)
+        {
+            Assert.True(cust.BuyGreetingTemplates.Count >= 3, $"{cust.Id} buy greetings");
+            Assert.True(cust.SellGreetingTemplates.Count >= 3, $"{cust.Id} sell greetings");
+            Assert.DoesNotContain(cust.BuyGreetingTemplates, t => t.Contains("一件"));
+            Assert.True(cust.BuyAcceptedLines.Count >= 6, $"{cust.Id} buyAcceptedLines");
+            Assert.True(cust.SellAcceptedLines.Count >= 6, $"{cust.Id} sellAcceptedLines");
+            Assert.True(cust.BuyDeclinedLines.Count >= 6, $"{cust.Id} buyDeclinedLines");
+            Assert.True(cust.SellDeclinedLines.Count >= 6, $"{cust.Id} sellDeclinedLines");
+
+            var allFarewellLines = cust.BuyAcceptedLines
+                .Concat(cust.SellAcceptedLines)
+                .Concat(cust.BuyDeclinedLines)
+                .Concat(cust.SellDeclinedLines)
+                .SelectMany(seq => seq);
+            Assert.DoesNotContain(allFarewellLines, line => line.Contains('¥') || line.Contains('「'));
+        }
+
+        Assert.NotEmpty(repo.NarrativeTexts.DefaultBuyAcceptedLines);
+        Assert.NotEmpty(repo.NarrativeTexts.DefaultSellAcceptedLines);
+        Assert.NotEmpty(repo.NarrativeTexts.DefaultBuyDeclinedLines);
+        Assert.NotEmpty(repo.NarrativeTexts.DefaultSellDeclinedLines);
+
+        // Verify mid-farewell save/load restores exact line and prevents double trade
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+        session.State.Phase = GamePhase.CustomerServe;
+        session.State.Period = DayPeriod.Forenoon;
+        session.State.Moment = PhaseMoment.During;
+        session.State.DayQuota = 2;
+        session.State.ForenoonQuota = 2;
+        session.State.AfternoonQuota = 0;
+        session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = "farewell_save_test",
+            QueueSlot = 1,
+            CustomerId = "npc_child_001",
+            Kind = VisitKind.TradeSellToShop,
+            OfferItemId = "comic_book"
+        };
+        session.State.CurrentVisit.Hydrate(repo, session.State.Day);
+
+        int cashBefore = session.State.Cash;
+        var buy = session.BuyFromCurrentCustomer();
+        Assert.True(buy.Success);
+        Assert.True(session.IsInPostTradeDialogue);
+        Assert.Equal(TradeVisitOutcome.AcceptedSellToShop, session.State.CurrentVisit.TradeOutcome);
+        var line0 = session.State.CurrentVisit.CurrentPostTradeLine;
+        Assert.False(string.IsNullOrWhiteSpace(line0));
+
+        // StorageLayout drops the customer offer ghost once accepted
+        var layout = new StorageLayout(session.State, repo.GetItem);
+        layout.Sync();
+        Assert.DoesNotContain(layout.Entries, e => e.IsOffer);
+
+        // Save & reload mid-farewell
+        var loaded = SaveManager.Deserialize(SaveManager.Serialize(session.State), repo)!;
+        var restored = new GameSession(repo);
+        restored.LoadState(loaded);
+        Assert.True(restored.IsInPostTradeDialogue);
+        Assert.Equal(line0, restored.State.CurrentVisit!.CurrentPostTradeLine);
+        Assert.Equal(cashBefore - repo.Items["comic_book"].BuyPrice, restored.State.Cash);
+        Assert.Equal(ActionErrorCode.InvalidVisitKind, restored.BuyFromCurrentCustomer().ErrorCode);
+
+        // Unified AdvanceDialogue advances through all farewell lines and completes the visit
+        int guard = 0;
+        while (restored.IsInPostTradeDialogue && guard++ < 5)
+        {
+            restored.AdvanceDialogue();
+        }
+        Assert.False(restored.IsInPostTradeDialogue);
+        Assert.Equal(1, restored.State.TodayLedger.CustomersServed);
     }
 
     private static void AssertGraphsEqual(DialogueGraphDef expected, DialogueGraphDef actual)

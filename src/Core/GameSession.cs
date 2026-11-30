@@ -153,6 +153,12 @@ public sealed class GameSession
                     State.ActiveDialogueNodeId = ActiveDialogue.CurrentNode.Id;
                 }
             }
+            else if (State.CurrentVisit is { Kind: VisitKind.TradeSellToShop or VisitKind.TradeBuyFromShop } tradeVisit &&
+                     tradeVisit.TradeOutcome != TradeVisitOutcome.Pending &&
+                     !tradeVisit.IsInPostTradeDialogue)
+            {
+                alreadyCommitted = CompleteCurrentVisit(notes);
+            }
             else if (State.CurrentVisit is null && State.Phase is GamePhase.CustomerServe or GamePhase.AfterHours)
             {
                 alreadyCommitted = EnterCurrentTimeSlot(notes);
@@ -206,8 +212,85 @@ public sealed class GameSession
         }
     }
 
-    private bool CanManageInventory =>
+    public bool CanManageInventory =>
         State.Phase is GamePhase.MorningBriefing or GamePhase.CustomerServe;
+
+    public bool IsAwaitingOpenShop =>
+        State.Phase == GamePhase.MorningBriefing &&
+        State.Period == DayPeriod.Morning &&
+        State.Moment == PhaseMoment.During &&
+        State.CurrentVisit is null &&
+        ActiveDialogue is null;
+
+    public bool IsAwaitingCloseShop =>
+        State.Phase == GamePhase.CustomerServe &&
+        State.Period == DayPeriod.Closing &&
+        State.Moment == PhaseMoment.Before &&
+        State.CurrentVisit is null &&
+        ActiveDialogue is null;
+
+    public bool IsAwaitingEndDay =>
+        State.Phase == GamePhase.AfterHours &&
+        State.Period == DayPeriod.Night &&
+        State.Moment == PhaseMoment.After &&
+        State.CurrentVisit is null &&
+        ActiveDialogue is null;
+
+    public bool IsInPostTradeDialogue =>
+        State.Phase == GamePhase.CustomerServe &&
+        State.CurrentVisit is { IsInPostTradeDialogue: true };
+
+    public void CloseShopForToday()
+    {
+        if (!IsAwaitingCloseShop)
+        {
+            return;
+        }
+
+        var notes = new List<SessionNotification>();
+        SyncStoryProgress(notes);
+
+        State.Period = DayPeriod.Closing;
+        State.Moment = PhaseMoment.During;
+        bool alreadyCommitted = EnterCurrentTimeSlot(notes);
+        if (!alreadyCommitted)
+        {
+            CommitMutation(
+                notes,
+                changes: SessionChangeKind.Phase | SessionChangeKind.Economy | SessionChangeKind.Customer | SessionChangeKind.Dialogue);
+        }
+    }
+
+    public void EndDay()
+    {
+        if (!IsAwaitingEndDay)
+        {
+            return;
+        }
+
+        State.CurrentVisit = null;
+        ActiveDialogue = null;
+        State.ActiveDialogueNodeId = null;
+        SyncTodayEndingCash();
+
+        if (State.Cash < Data.Config.BankruptcyThreshold)
+        {
+            State.Phase = GamePhase.Bankruptcy;
+            CommitMutation(changes: SessionChangeKind.Phase | SessionChangeKind.Economy);
+            return;
+        }
+
+        if (State.Day >= Data.Config.TotalDays)
+        {
+            State.Story.SonPerspective = Math.Max(State.Story.SonPerspective, 3);
+            State.Phase = GamePhase.GoodEnding;
+            CommitMutation(changes: SessionChangeKind.Phase);
+            return;
+        }
+
+        State.Day++;
+        BeginMorning();
+    }
 
     public ActionResult MoveWarehouseItem(string instanceId, int targetX, int targetY)
     {
@@ -383,7 +466,7 @@ public sealed class GameSession
         }
 
         var visit = State.CurrentVisit;
-        if (visit.Kind != VisitKind.TradeBuyFromShop)
+        if (visit.Kind != VisitKind.TradeBuyFromShop || visit.TradeOutcome != TradeVisitOutcome.Pending)
         {
             return CounterMatchStatus.NotSellingVisit;
         }
@@ -412,7 +495,9 @@ public sealed class GameSession
         }
 
         var visit = State.CurrentVisit;
-        if (visit.Kind != VisitKind.TradeSellToShop || string.IsNullOrWhiteSpace(visit.OfferItemId))
+        if (visit.Kind != VisitKind.TradeSellToShop ||
+            visit.TradeOutcome != TradeVisitOutcome.Pending ||
+            string.IsNullOrWhiteSpace(visit.OfferItemId))
         {
             return new ActionResult(false, "当前顾客并非来出售物品。", ActionErrorCode.InvalidVisitKind);
         }
@@ -428,9 +513,11 @@ public sealed class GameSession
         {
             new(SessionNotificationKind.TradeBought, result.Message)
         };
-        CompleteCurrentVisit(notes);
-        CommitMutation(
+        EnterPostTradeDialogue(
+            visit,
+            TradeVisitOutcome.AcceptedSellToShop,
             notes,
+            drainPending: false,
             changes: SessionChangeKind.Economy | SessionChangeKind.Inventory | SessionChangeKind.Customer | SessionChangeKind.Phase | SessionChangeKind.Dialogue);
         return result;
     }
@@ -443,7 +530,9 @@ public sealed class GameSession
         }
 
         var visit = State.CurrentVisit;
-        if (visit.Kind != VisitKind.TradeBuyFromShop || string.IsNullOrWhiteSpace(visit.RequestItemId))
+        if (visit.Kind != VisitKind.TradeBuyFromShop ||
+            visit.TradeOutcome != TradeVisitOutcome.Pending ||
+            string.IsNullOrWhiteSpace(visit.RequestItemId))
         {
             return new ActionResult(false, "当前顾客并非来购买物品。", ActionErrorCode.InvalidVisitKind);
         }
@@ -465,8 +554,9 @@ public sealed class GameSession
         {
             new(SessionNotificationKind.TradeSold, result.Message)
         };
-        CompleteCurrentVisit(notes);
-        CommitMutation(
+        EnterPostTradeDialogue(
+            visit,
+            TradeVisitOutcome.AcceptedBuyFromShop,
             notes,
             drainPending: true,
             changes: SessionChangeKind.Economy | SessionChangeKind.Inventory | SessionChangeKind.Customer | SessionChangeKind.Phase | SessionChangeKind.Dialogue);
@@ -481,7 +571,9 @@ public sealed class GameSession
         }
 
         var visit = State.CurrentVisit;
-        if (visit.Kind != VisitKind.TradeBuyFromShop || string.IsNullOrWhiteSpace(visit.RequestItemId))
+        if (visit.Kind != VisitKind.TradeBuyFromShop ||
+            visit.TradeOutcome != TradeVisitOutcome.Pending ||
+            string.IsNullOrWhiteSpace(visit.RequestItemId))
         {
             return new ActionResult(false, "当前顾客并非来购买物品。", ActionErrorCode.InvalidVisitKind);
         }
@@ -613,6 +705,10 @@ public sealed class GameSession
         {
             return new ActionResult(false, "当前没有待接待的顾客。", ActionErrorCode.NoActiveVisit);
         }
+        if (State.CurrentVisit.TradeOutcome != TradeVisitOutcome.Pending)
+        {
+            return new ActionResult(false, "当前访客处于对话环节。", ActionErrorCode.InvalidVisitKind);
+        }
 
         return State.CurrentVisit.Kind switch
         {
@@ -626,22 +722,65 @@ public sealed class GameSession
     {
         if (State.Phase != GamePhase.CustomerServe || State.CurrentVisit is null) return;
         if (State.CurrentVisit.Kind == VisitKind.StoryDialogue) return;
+        if (State.CurrentVisit.TradeOutcome != TradeVisitOutcome.Pending) return;
 
-        var displayName = !string.IsNullOrWhiteSpace(State.CurrentVisit.DisplayName)
-            ? State.CurrentVisit.DisplayName
-            : Data.GetCustomer(State.CurrentVisit.CustomerId)?.Name ?? "顾客";
+        var visit = State.CurrentVisit;
+        var displayName = !string.IsNullOrWhiteSpace(visit.DisplayName)
+            ? visit.DisplayName
+            : Data.GetCustomer(visit.CustomerId)?.Name ?? "顾客";
         var notes = new List<SessionNotification>
         {
             new(SessionNotificationKind.TradeDeclined, $"婉拒了{displayName}。")
         };
-        CompleteCurrentVisit(notes);
-        CommitMutation(notes, changes: SessionChangeKind.Customer | SessionChangeKind.Phase | SessionChangeKind.Dialogue);
+        var outcome = visit.Kind == VisitKind.TradeSellToShop
+            ? TradeVisitOutcome.DeclinedSellToShop
+            : TradeVisitOutcome.DeclinedBuyFromShop;
+        EnterPostTradeDialogue(
+            visit,
+            outcome,
+            notes,
+            drainPending: false,
+            changes: SessionChangeKind.Customer | SessionChangeKind.Phase | SessionChangeKind.Dialogue);
+    }
+
+    public void AdvancePostTradeDialogue()
+    {
+        if (State.Phase != GamePhase.CustomerServe || State.CurrentVisit is not { IsInPostTradeDialogue: true } visit)
+        {
+            return;
+        }
+
+        if (visit.HasMorePostTradeLines)
+        {
+            visit.PostTradeLineIndex++;
+            CommitMutation(changes: SessionChangeKind.Customer | SessionChangeKind.Dialogue);
+            return;
+        }
+
+        var notes = new List<SessionNotification>();
+        bool alreadyCommitted = CompleteCurrentVisit(notes);
+        if (!alreadyCommitted)
+        {
+            CommitMutation(
+                notes,
+                drainPending: true,
+                changes: SessionChangeKind.Customer | SessionChangeKind.Phase | SessionChangeKind.Dialogue | SessionChangeKind.Inventory);
+        }
     }
 
     public void AdvanceDialogue()
     {
-        if (ActiveDialogue is null || State.Phase is GamePhase.Title or GamePhase.Bankruptcy or GamePhase.GoodEnding)
+        if (State.Phase is GamePhase.Title or GamePhase.Bankruptcy or GamePhase.GoodEnding)
         {
+            return;
+        }
+
+        if (ActiveDialogue is null)
+        {
+            if (IsInPostTradeDialogue)
+            {
+                AdvancePostTradeDialogue();
+            }
             return;
         }
 
@@ -981,6 +1120,29 @@ public sealed class GameSession
                     break;
                 }
 
+                case (DayPeriod.Closing, PhaseMoment.Before):
+                {
+                    var closingBeforeVisit = Scheduler.PickStoryEventForSlot(State, Data, DayPeriod.Closing, PhaseMoment.Before);
+                    if (closingBeforeVisit is not null)
+                    {
+                        State.CurrentVisit = closingBeforeVisit;
+                        if (EnterCurrentCustomer(notes))
+                        {
+                            return true;
+                        }
+                        if (State.CurrentVisit is not null)
+                        {
+                            return false;
+                        }
+                        continue;
+                    }
+
+                    State.CurrentVisit = null;
+                    ActiveDialogue = null;
+                    State.ActiveDialogueNodeId = null;
+                    return false;
+                }
+
                 case (DayPeriod.Closing, PhaseMoment.During):
                 {
                     var closingDuringVisit = Scheduler.PickStoryEventForSlot(State, Data, DayPeriod.Closing, PhaseMoment.During);
@@ -1014,7 +1176,7 @@ public sealed class GameSession
                                 activity.Execute(State, Data);
                             }
                         }
-                        State.TodayLedger.EndingCash = State.Cash;
+                        SyncTodayEndingCash();
                     }
 
                     var nightVisit = Scheduler.PickStoryEventForSlot(State, Data, DayPeriod.Night, PhaseMoment.During);
@@ -1032,6 +1194,30 @@ public sealed class GameSession
                         continue;
                     }
                     break;
+                }
+
+                case (DayPeriod.Night, PhaseMoment.After):
+                {
+                    var nightAfterVisit = Scheduler.PickStoryEventForSlot(State, Data, DayPeriod.Night, PhaseMoment.After);
+                    if (nightAfterVisit is not null)
+                    {
+                        State.CurrentVisit = nightAfterVisit;
+                        if (EnterCurrentCustomer(notes))
+                        {
+                            return true;
+                        }
+                        if (State.CurrentVisit is not null)
+                        {
+                            return false;
+                        }
+                        continue;
+                    }
+
+                    State.CurrentVisit = null;
+                    ActiveDialogue = null;
+                    State.ActiveDialogueNodeId = null;
+                    SyncTodayEndingCash();
+                    return false;
                 }
 
                 default:
@@ -1082,6 +1268,38 @@ public sealed class GameSession
             State.Day++;
             BeginMorning();
             return true;
+        }
+    }
+
+    private void EnterPostTradeDialogue(
+        CustomerVisit visit,
+        TradeVisitOutcome outcome,
+        List<SessionNotification> notes,
+        bool drainPending,
+        SessionChangeKind changes)
+    {
+        visit.TradeOutcome = outcome;
+        visit.PostTradeLineIndex = 0;
+        visit.PostTradeLines = CustomerVisit.ResolvePostTradeLines(Data, State.Day, visit, outcome);
+
+        bool alreadyCommitted = false;
+        if (visit.PostTradeLines.Count == 0)
+        {
+            alreadyCommitted = CompleteCurrentVisit(notes);
+        }
+
+        if (!alreadyCommitted)
+        {
+            CommitMutation(notes, drainPending: drainPending, changes: changes);
+        }
+    }
+
+    private void SyncTodayEndingCash()
+    {
+        State.TodayLedger.EndingCash = State.Cash;
+        if (State.LedgerHistory.Count > 0 && State.LedgerHistory[^1].Day == State.Day)
+        {
+            State.LedgerHistory[^1].EndingCash = State.Cash;
         }
     }
 

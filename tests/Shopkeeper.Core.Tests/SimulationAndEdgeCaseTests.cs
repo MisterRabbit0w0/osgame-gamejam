@@ -173,6 +173,16 @@ public sealed class SimulationAndEdgeCaseTests
                 // Keep cash healthy by selling stocked items via 2-step counter flow
                 while (session.State.Phase == GamePhase.CustomerServe)
                 {
+                    if (session.IsAwaitingCloseShop)
+                    {
+                        session.CloseShopForToday();
+                        break;
+                    }
+                    if (session.IsInPostTradeDialogue)
+                    {
+                        session.AdvancePostTradeDialogue();
+                        continue;
+                    }
                     var visit = session.State.CurrentVisit!;
                     if (visit.Kind == VisitKind.TradeSellToShop && visit.OfferItemId == "broken_radio")
                     {
@@ -208,6 +218,10 @@ public sealed class SimulationAndEdgeCaseTests
                 while (session.State.Phase == GamePhase.AfterHours && session.ActiveDialogue is not null)
                 {
                     StepDialogue(session, PlayStrategy.Passive);
+                }
+                if (session.IsAwaitingEndDay)
+                {
+                    session.EndDay();
                 }
             }
 
@@ -311,6 +325,16 @@ public sealed class SimulationAndEdgeCaseTests
         while (session.State.Phase == GamePhase.CustomerServe &&
                session.State.CurrentVisit?.ScheduledEventId != "sq1_stage_2")
         {
+            if (session.IsAwaitingCloseShop)
+            {
+                session.CloseShopForToday();
+                break;
+            }
+            if (session.IsInPostTradeDialogue)
+            {
+                session.AdvancePostTradeDialogue();
+                continue;
+            }
             if (session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue)
             {
                 StepDialogue(session, PlayStrategy.Passive);
@@ -447,6 +471,16 @@ public sealed class SimulationAndEdgeCaseTests
         session.OpenShopForToday();
         while (session.State.Phase == GamePhase.CustomerServe)
         {
+            if (session.IsAwaitingCloseShop)
+            {
+                session.CloseShopForToday();
+                break;
+            }
+            if (session.IsInPostTradeDialogue)
+            {
+                session.AdvancePostTradeDialogue();
+                continue;
+            }
             if (session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
             {
                 StepDialogue(session, PlayStrategy.Passive);
@@ -467,6 +501,8 @@ public sealed class SimulationAndEdgeCaseTests
         Assert.True(session.State.Story.HasFlag("sq6_warehouse_searched"));
         Assert.Equal(cashAfterUtility + 15, session.State.Cash);
         Assert.Equal(cashAfterUtility + 15, session.State.LedgerHistory[^1].EndingCash);
+        Assert.True(session.IsAwaitingEndDay);
+        session.EndDay();
         Assert.Equal(2, session.State.Day);
     }
 
@@ -485,6 +521,16 @@ public sealed class SimulationAndEdgeCaseTests
             // Finish day using 2-step counter flow while verifying ordinary visit invariants on-demand
             while (session.State.Phase == GamePhase.CustomerServe)
             {
+                if (session.IsAwaitingCloseShop)
+                {
+                    session.CloseShopForToday();
+                    break;
+                }
+                if (session.IsInPostTradeDialogue)
+                {
+                    session.AdvancePostTradeDialogue();
+                    continue;
+                }
                 var visit = session.State.CurrentVisit!;
                 if (visit.VisitId != lastRecordedVisitId &&
                     visit.Kind is VisitKind.TradeBuyFromShop or VisitKind.TradeSellToShop)
@@ -547,6 +593,10 @@ public sealed class SimulationAndEdgeCaseTests
             {
                 StepDialogue(session, PlayStrategy.Passive);
             }
+            if (session.IsAwaitingEndDay)
+            {
+                session.EndDay();
+            }
         }
     }
 
@@ -568,7 +618,7 @@ public sealed class SimulationAndEdgeCaseTests
         int safetyLoops = 0;
         while (session.State.Phase != GamePhase.GoodEnding &&
                session.State.Phase != GamePhase.Bankruptcy &&
-               safetyLoops++ < 3000)
+               safetyLoops++ < 8000)
         {
             if (session.State.Phase == GamePhase.MorningBriefing)
             {
@@ -590,6 +640,14 @@ public sealed class SimulationAndEdgeCaseTests
                 }
 
                 session.OpenShopForToday();
+            }
+            else if (session.IsAwaitingCloseShop)
+            {
+                session.CloseShopForToday();
+            }
+            else if (session.IsInPostTradeDialogue)
+            {
+                session.AdvancePostTradeDialogue();
             }
             else if (session.State.Phase == GamePhase.CustomerServe)
             {
@@ -625,6 +683,10 @@ public sealed class SimulationAndEdgeCaseTests
                 if (session.State.Day == 20) day20Cash = session.State.Cash;
 
                 session.ProceedFromSettlement();
+            }
+            else if (session.IsAwaitingEndDay)
+            {
+                session.EndDay();
             }
             else if (session.State.Phase == GamePhase.AfterHours && session.ActiveDialogue is not null)
             {
@@ -1120,6 +1182,16 @@ public sealed class SimulationAndEdgeCaseTests
         }
         while (session.State.Phase == GamePhase.CustomerServe)
         {
+            if (session.IsAwaitingCloseShop)
+            {
+                session.CloseShopForToday();
+                break;
+            }
+            if (session.IsInPostTradeDialogue)
+            {
+                session.AdvancePostTradeDialogue();
+                continue;
+            }
             if (session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
             {
                 StepDialogue(session, PlayStrategy.Passive);
@@ -1132,6 +1204,14 @@ public sealed class SimulationAndEdgeCaseTests
         if (session.State.Phase == GamePhase.ClosingSettlement)
         {
             session.ProceedFromSettlement();
+        }
+        while (session.State.Phase == GamePhase.AfterHours && session.ActiveDialogue is not null)
+        {
+            StepDialogue(session, PlayStrategy.Passive);
+        }
+        if (session.IsAwaitingEndDay)
+        {
+            session.EndDay();
         }
     }
 

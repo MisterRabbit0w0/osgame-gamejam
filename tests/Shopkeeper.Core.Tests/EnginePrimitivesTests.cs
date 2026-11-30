@@ -124,6 +124,7 @@ public sealed class EnginePrimitivesTests
             else
             {
                 session.DeclineCurrentTrade();
+                while (session.IsInPostTradeDialogue) session.AdvancePostTradeDialogue();
             }
         }
 
@@ -145,13 +146,17 @@ public sealed class EnginePrimitivesTests
         Assert.Equal("d1_closing", restoredSession.State.CurrentVisit?.VisitId);
         Assert.Equal("n1", restoredSession.ActiveDialogue?.CurrentNode.Id);
 
-        // Complete closing dialogue -> enters ClosingSettlement without incrementing CustomersServed.
+        // Complete closing dialogue -> pauses at Closing.Before awaiting explicit CloseShopForToday without incrementing CustomersServed.
         restoredSession.AdvanceDialogue();
         Assert.Equal("n2", restoredSession.ActiveDialogue?.CurrentNode.Id);
         restoredSession.AdvanceDialogue();
 
-        Assert.Equal(GamePhase.ClosingSettlement, restoredSession.State.Phase);
+        Assert.True(restoredSession.IsAwaitingCloseShop);
         Assert.True(restoredSession.State.Story.HasFlag("test_closing_done"));
+        Assert.Equal(daytimeCount, restoredSession.State.TodayLedger.CustomersServed);
+
+        restoredSession.CloseShopForToday();
+        Assert.Equal(GamePhase.ClosingSettlement, restoredSession.State.Phase);
         Assert.Equal(daytimeCount, restoredSession.State.TodayLedger.CustomersServed);
     }
 

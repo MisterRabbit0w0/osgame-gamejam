@@ -83,8 +83,11 @@ public sealed class GameSessionTests
         session.OpenShopForToday();
         FinishDayPassively(session);
         session.ProceedFromSettlement();
+        Assert.True(session.IsAwaitingEndDay);
+        session.EndDay();
 
         Assert.Equal(2, session.State.Day);
+        Assert.True(session.IsAwaitingOpenShop);
         Assert.Equal(1, session.Economy.GetItemCount(session.State, "cloth_shoes"));
 
         var delivered = Assert.Single(session.State.WarehouseItems, w => w.ItemId == "cloth_shoes");
@@ -176,6 +179,16 @@ public sealed class GameSessionTests
         var visitedCustomerIds = new List<string>();
         while (session.State.Phase == GamePhase.CustomerServe)
         {
+            if (session.IsAwaitingCloseShop)
+            {
+                session.CloseShopForToday();
+                break;
+            }
+            if (session.IsInPostTradeDialogue)
+            {
+                session.AdvancePostTradeDialogue();
+                continue;
+            }
             var visit = session.State.CurrentVisit!;
             visitedEventIds.Add(visit.ScheduledEventId);
             visitedCustomerIds.Add(visit.CustomerId);
@@ -207,7 +220,7 @@ public sealed class GameSessionTests
 
         while (session.State.Phase != GamePhase.GoodEnding &&
                session.State.Phase != GamePhase.Bankruptcy &&
-               safetyLoops++ < 2500)
+               safetyLoops++ < 6000)
         {
             if (session.State.Phase == GamePhase.MorningBriefing)
             {
@@ -226,6 +239,14 @@ public sealed class GameSessionTests
                 }
 
                 session.OpenShopForToday();
+            }
+            else if (session.IsAwaitingCloseShop)
+            {
+                session.CloseShopForToday();
+            }
+            else if (session.IsInPostTradeDialogue)
+            {
+                session.AdvancePostTradeDialogue();
             }
             else if (session.State.Phase == GamePhase.CustomerServe)
             {
@@ -282,6 +303,10 @@ public sealed class GameSessionTests
             else if (session.State.Phase == GamePhase.ClosingSettlement)
             {
                 session.ProceedFromSettlement();
+            }
+            else if (session.IsAwaitingEndDay)
+            {
+                session.EndDay();
             }
             else if (session.State.Phase == GamePhase.AfterHours)
             {
@@ -372,8 +397,18 @@ public sealed class GameSessionTests
     private static void FinishDayPassively(GameSession session)
     {
         int guard = 0;
-        while (session.State.Phase == GamePhase.CustomerServe && guard++ < 100)
+        while (session.State.Phase == GamePhase.CustomerServe && guard++ < 200)
         {
+            if (session.IsAwaitingCloseShop)
+            {
+                session.CloseShopForToday();
+                break;
+            }
+            if (session.IsInPostTradeDialogue)
+            {
+                session.AdvancePostTradeDialogue();
+                continue;
+            }
             var visit = session.State.CurrentVisit!;
             if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
             {

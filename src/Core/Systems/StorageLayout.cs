@@ -40,7 +40,7 @@ public sealed class StorageLayout(GameState state, Func<string, ItemDef?> findIt
         Entries.Clear();
 
         if (state.Phase == GamePhase.CustomerServe &&
-            state.CurrentVisit is { Kind: VisitKind.TradeSellToShop, OfferItemId: { Length: > 0 } offerItemId } visit)
+            state.CurrentVisit is { Kind: VisitKind.TradeSellToShop, TradeOutcome: TradeVisitOutcome.Pending, OfferItemId: { Length: > 0 } offerItemId } visit)
         {
             Entries.Add(new StorageEntry("offer:" + visit.VisitId, offerItemId, IsOffer: true));
         }
@@ -239,6 +239,7 @@ public sealed class StorageLayout(GameState state, Func<string, ItemDef?> findIt
     {
         if (visit is null ||
             visit.Kind != VisitKind.TradeBuyFromShop ||
+            visit.TradeOutcome != TradeVisitOutcome.Pending ||
             string.IsNullOrWhiteSpace(visit.RequestItemId) ||
             state.StoragePlacements is null)
         {

@@ -124,7 +124,7 @@ public class TimeflowMatrixTests
         var observedCells = new List<(DayPeriod Period, PhaseMoment Moment)>();
 
         int safety = 0;
-        while (session.State.Day == 1 && safety++ < 60)
+        while (session.State.Day == 1 && safety++ < 120)
         {
             if (session.State.CurrentVisit is { Kind: VisitKind.StoryDialogue } visit && session.ActiveDialogue is not null)
             {
@@ -132,11 +132,27 @@ public class TimeflowMatrixTests
                 Assert.Equal($"evt_{session.State.Period}_{session.State.Moment}", visit.ScheduledEventId);
                 session.AdvanceDialogue();
             }
-            else if (session.State.Phase == GamePhase.MorningBriefing)
+            else if (session.IsAwaitingOpenShop)
             {
                 Assert.Equal(DayPeriod.Morning, session.State.Period);
                 Assert.Equal(PhaseMoment.During, session.State.Moment);
                 session.OpenShopForToday();
+            }
+            else if (session.IsAwaitingCloseShop)
+            {
+                Assert.Equal(DayPeriod.Closing, session.State.Period);
+                Assert.Equal(PhaseMoment.Before, session.State.Moment);
+                session.CloseShopForToday();
+            }
+            else if (session.IsAwaitingEndDay)
+            {
+                Assert.Equal(DayPeriod.Night, session.State.Period);
+                Assert.Equal(PhaseMoment.After, session.State.Moment);
+                session.EndDay();
+            }
+            else if (session.IsInPostTradeDialogue)
+            {
+                session.AdvancePostTradeDialogue();
             }
             else if (session.State.Phase == GamePhase.CustomerServe && session.State.CurrentVisit is not null)
             {
@@ -258,7 +274,7 @@ public class TimeflowMatrixTests
             Assert.Equal(DayPeriod.Forenoon, session.State.Period);
             Assert.Equal(PhaseMoment.During, session.State.Moment);
             Assert.Equal(i, session.State.ForenoonServed);
-            session.DeclineCurrentTrade();
+            DeclineAndFinishVisit(session);
         }
 
         // Automatically transitions to Forenoon.After for the noon break event
@@ -281,20 +297,26 @@ public class TimeflowMatrixTests
             Assert.Equal(DayPeriod.Afternoon, session.State.Period);
             Assert.Equal(PhaseMoment.During, session.State.Moment);
             Assert.Equal(i, session.State.AfternoonServed);
-            session.DeclineCurrentTrade();
+            DeclineAndFinishVisit(session);
         }
 
-        // All 5 served -> Closing.During settlement
+        // All 5 served -> pauses at Closing.Before awaiting explicit CloseShopForToday()
         Assert.Equal(5, session.State.TodayLedger.CustomersServed);
         Assert.Equal(3, session.State.ForenoonServed);
         Assert.Equal(2, session.State.AfternoonServed);
+        Assert.True(session.IsAwaitingCloseShop);
+        Assert.Equal(GamePhase.CustomerServe, session.State.Phase);
+        Assert.Equal(DayPeriod.Closing, session.State.Period);
+        Assert.Equal(PhaseMoment.Before, session.State.Moment);
+
+        session.CloseShopForToday();
         Assert.Equal(GamePhase.ClosingSettlement, session.State.Phase);
         Assert.Equal(DayPeriod.Closing, session.State.Period);
         Assert.Equal(PhaseMoment.During, session.State.Moment);
     }
 
     [Fact]
-    public void Night_RunsAfterSettlement_BankruptcySkipsNight_SolventPausesOnNightEventAndResumesOnReload()
+    public void Night_RunsAfterSettlement_BankruptcySkipsNight_SolventPausesOnNightEventAndNightGate()
     {
         // 1. Bankrupt path: must NOT enter Night or trigger Night events / AfterHoursActivities.
         var bankruptRepo = LoadCleanRepoForDay1(quota: 2);
@@ -315,8 +337,10 @@ public class TimeflowMatrixTests
         bankruptSession.AfterHoursActivities.Add(spyActivity);
         bankruptSession.StartNewGame(1995);
         bankruptSession.OpenShopForToday();
-        bankruptSession.DeclineCurrentTrade();
-        bankruptSession.DeclineCurrentTrade();
+        DeclineAndFinishVisit(bankruptSession);
+        DeclineAndFinishVisit(bankruptSession);
+        Assert.True(bankruptSession.IsAwaitingCloseShop);
+        bankruptSession.CloseShopForToday();
 
         Assert.Equal(GamePhase.ClosingSettlement, bankruptSession.State.Phase);
         Assert.True(bankruptSession.State.Cash < bankruptRepo.Config.BankruptcyThreshold);
@@ -326,7 +350,7 @@ public class TimeflowMatrixTests
         Assert.False(spyActivity.Executed);
         Assert.False(bankruptSession.State.Story.HasFlag("flag_night_seen"));
 
-        // 2. Solvent path with Night event: pauses at Night.During, executes AfterHoursActivity, supports save/reload, then advances to Day 2.
+        // 2. Solvent path with Night event: pauses at Night.During, executes AfterHoursActivity, supports save/reload, then pauses at Night.After awaiting EndDay().
         var solventRepo = LoadCleanRepoForDay1(quota: 2);
         AddSimpleDialogue(solventRepo, "dlg_night_scene", "flag_night_seen", "夜深了，明天继续。");
         solventRepo.ScheduledVisits.Add(new ScheduledStoryVisitDef
@@ -343,8 +367,9 @@ public class TimeflowMatrixTests
         solventSession.AfterHoursActivities.Add(solventActivity);
         solventSession.StartNewGame(1995);
         solventSession.OpenShopForToday();
-        solventSession.DeclineCurrentTrade();
-        solventSession.DeclineCurrentTrade();
+        DeclineAndFinishVisit(solventSession);
+        DeclineAndFinishVisit(solventSession);
+        solventSession.CloseShopForToday();
 
         Assert.Equal(GamePhase.ClosingSettlement, solventSession.State.Phase);
         solventSession.ProceedFromSettlement();
@@ -373,26 +398,39 @@ public class TimeflowMatrixTests
         restored.AdvanceDialogue();
 
         Assert.True(restored.State.Story.HasFlag("flag_night_seen"));
+        Assert.Equal(1, restored.State.Day);
+        Assert.True(restored.IsAwaitingEndDay);
+        Assert.Equal(GamePhase.AfterHours, restored.State.Phase);
+        Assert.Equal(DayPeriod.Night, restored.State.Period);
+        Assert.Equal(PhaseMoment.After, restored.State.Moment);
+
+        restored.EndDay();
         Assert.Equal(2, restored.State.Day);
+        Assert.True(restored.IsAwaitingOpenShop);
         Assert.Equal(GamePhase.MorningBriefing, restored.State.Phase);
         Assert.Equal(DayPeriod.Morning, restored.State.Period);
         Assert.Equal(PhaseMoment.During, restored.State.Moment);
     }
 
     [Fact]
-    public void Night_FinalDay_WithNoNightEventSilentlyReachesGoodEnding_WithNightEventReachesGoodEndingAfterDialogue()
+    public void Night_FinalDay_PausesAtNightGate_ThenEndDayReachesGoodEnding()
     {
-        // No Night event -> silently glides to GoodEnding
+        // No Night event -> pauses at Night.After awaiting EndDay(), then reaches GoodEnding
         var repoNoNight = LoadCleanRepoForDay1(quota: 1, totalDays: 1);
         var sessionNoNight = new GameSession(repoNoNight);
         sessionNoNight.StartNewGame(1995);
         sessionNoNight.OpenShopForToday();
-        sessionNoNight.DeclineCurrentTrade();
+        DeclineAndFinishVisit(sessionNoNight);
+        Assert.True(sessionNoNight.IsAwaitingCloseShop);
+        sessionNoNight.CloseShopForToday();
         Assert.Equal(GamePhase.ClosingSettlement, sessionNoNight.State.Phase);
         sessionNoNight.ProceedFromSettlement();
+        Assert.True(sessionNoNight.IsAwaitingEndDay);
+        Assert.Equal(GamePhase.AfterHours, sessionNoNight.State.Phase);
+        sessionNoNight.EndDay();
         Assert.Equal(GamePhase.GoodEnding, sessionNoNight.State.Phase);
 
-        // With Night event on final day -> pauses on Night, then GoodEnding
+        // With Night event on final day -> pauses on Night event, then Night.After gate, then GoodEnding
         var repoWithNight = LoadCleanRepoForDay1(quota: 1, totalDays: 1);
         AddSimpleDialogue(repoWithNight, "dlg_final_night", "flag_final_night");
         repoWithNight.ScheduledVisits.Add(new ScheduledStoryVisitDef
@@ -407,15 +445,20 @@ public class TimeflowMatrixTests
         var sessionWithNight = new GameSession(repoWithNight);
         sessionWithNight.StartNewGame(1995);
         sessionWithNight.OpenShopForToday();
-        sessionWithNight.DeclineCurrentTrade();
+        DeclineAndFinishVisit(sessionWithNight);
+        sessionWithNight.CloseShopForToday();
         sessionWithNight.ProceedFromSettlement();
 
         Assert.Equal(GamePhase.AfterHours, sessionWithNight.State.Phase);
         Assert.Equal(DayPeriod.Night, sessionWithNight.State.Period);
         Assert.Equal(PhaseMoment.After, sessionWithNight.State.Moment);
+        Assert.NotNull(sessionWithNight.ActiveDialogue);
 
         sessionWithNight.AdvanceDialogue();
         Assert.True(sessionWithNight.State.Story.HasFlag("flag_final_night"));
+        Assert.True(sessionWithNight.IsAwaitingEndDay);
+
+        sessionWithNight.EndDay();
         Assert.Equal(GamePhase.GoodEnding, sessionWithNight.State.Phase);
     }
 
@@ -494,12 +537,24 @@ public class TimeflowMatrixTests
         int safety = 0;
         while (session.State.Phase != GamePhase.GoodEnding &&
                session.State.Phase != GamePhase.Bankruptcy &&
-               safety++ < 4000)
+               safety++ < 8000)
         {
-            if (session.State.Phase == GamePhase.MorningBriefing)
+            if (session.IsAwaitingOpenShop)
             {
                 EnsureQuestItemsForOptimalPath();
                 session.OpenShopForToday();
+            }
+            else if (session.IsAwaitingCloseShop)
+            {
+                session.CloseShopForToday();
+            }
+            else if (session.IsAwaitingEndDay)
+            {
+                session.EndDay();
+            }
+            else if (session.IsInPostTradeDialogue)
+            {
+                session.AdvancePostTradeDialogue();
             }
             else if (session.State.Phase is GamePhase.CustomerServe or GamePhase.AfterHours)
             {
@@ -579,6 +634,65 @@ public class TimeflowMatrixTests
             Assert.True(observed.TryGetValue(eventId, out var actualSlot), $"Event '{eventId}' did not trigger.");
             Assert.Equal(expectedSlot, actualSlot);
         }
+    }
+
+    private static void DeclineAndFinishVisit(GameSession session)
+    {
+        session.DeclineCurrentTrade();
+        int guard = 0;
+        while (session.IsInPostTradeDialogue && guard++ < 10)
+        {
+            session.AdvancePostTradeDialogue();
+        }
+    }
+
+    [Fact]
+    public void ExplicitDayGates_PersistAcrossSaveReloadWithoutAutoSkipping()
+    {
+        var repo = LoadCleanRepoForDay1(quota: 1);
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+
+        // Gate 1: Morning.During (IsAwaitingOpenShop) survives save/reload
+        Assert.True(session.IsAwaitingOpenShop);
+        var loadedMorning = SaveManager.Deserialize(SaveManager.Serialize(session.State), repo)!;
+        var restoredMorning = new GameSession(repo);
+        restoredMorning.LoadState(loadedMorning);
+        Assert.True(restoredMorning.IsAwaitingOpenShop);
+        Assert.Null(restoredMorning.State.CurrentVisit);
+
+        restoredMorning.OpenShopForToday();
+        Assert.Equal(GamePhase.CustomerServe, restoredMorning.State.Phase);
+        Assert.NotNull(restoredMorning.State.CurrentVisit);
+
+        // Finish single customer -> Gate 2: Closing.Before (IsAwaitingCloseShop) survives save/reload
+        DeclineAndFinishVisit(restoredMorning);
+        Assert.True(restoredMorning.IsAwaitingCloseShop);
+        Assert.True(restoredMorning.CanManageInventory);
+        var loadedClose = SaveManager.Deserialize(SaveManager.Serialize(restoredMorning.State), repo)!;
+        var restoredClose = new GameSession(repo);
+        restoredClose.LoadState(loadedClose);
+        Assert.True(restoredClose.IsAwaitingCloseShop);
+        Assert.Equal(GamePhase.CustomerServe, restoredClose.State.Phase);
+        Assert.Equal(DayPeriod.Closing, restoredClose.State.Period);
+        Assert.Equal(PhaseMoment.Before, restoredClose.State.Moment);
+
+        restoredClose.CloseShopForToday();
+        Assert.Equal(GamePhase.ClosingSettlement, restoredClose.State.Phase);
+        restoredClose.ProceedFromSettlement();
+
+        // Gate 3: Night.After (IsAwaitingEndDay) survives save/reload even with no night story
+        Assert.True(restoredClose.IsAwaitingEndDay);
+        Assert.False(restoredClose.CanManageInventory);
+        var loadedNight = SaveManager.Deserialize(SaveManager.Serialize(restoredClose.State), repo)!;
+        var restoredNight = new GameSession(repo);
+        restoredNight.LoadState(loadedNight);
+        Assert.True(restoredNight.IsAwaitingEndDay);
+        Assert.Equal(1, restoredNight.State.Day);
+
+        restoredNight.EndDay();
+        Assert.Equal(2, restoredNight.State.Day);
+        Assert.True(restoredNight.IsAwaitingOpenShop);
     }
 
     private sealed class SpyAfterHoursActivity : IAfterHoursActivity

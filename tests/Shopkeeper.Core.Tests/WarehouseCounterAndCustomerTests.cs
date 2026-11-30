@@ -304,7 +304,7 @@ public sealed class WarehouseCounterAndCustomerTests
         }, totalQuota: 2);
         int cashStart = session.State.Cash;
 
-        // 1. First buy succeeds -> item lands on COUNTER (NOT warehouse!), cash deducted, advances to visit 2
+        // 1. First buy succeeds -> item lands on COUNTER (NOT warehouse!), cash deducted, enters post-trade farewell before advancing
         var firstBuy = session.BuyFromCurrentCustomer();
         Assert.True(firstBuy.Success);
         Assert.Equal(cashStart - thermos.BuyPrice, session.State.Cash);
@@ -314,6 +314,14 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.NotNull(session.State.CounterItem);
         Assert.Equal(thermos.Id, session.State.CounterItem!.ItemId);
         Assert.Equal((1, 2), (session.State.CounterItem.Width, session.State.CounterItem.Height));
+        Assert.True(session.IsInPostTradeDialogue);
+        Assert.Equal(TradeVisitOutcome.AcceptedSellToShop, session.State.CurrentVisit!.TradeOutcome);
+        Assert.Equal(ActionErrorCode.InvalidVisitKind, session.BuyFromCurrentCustomer().ErrorCode);
+
+        while (session.IsInPostTradeDialogue)
+        {
+            session.AdvancePostTradeDialogue();
+        }
         Assert.Equal(1, session.State.TodayLedger.CustomersServed);
 
         // Set deterministic second visit (seller offering mug)
@@ -433,6 +441,13 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.Equal(cashBefore + thermosDef.SellPrice, session.State.Cash);
         Assert.Equal(thermosDef.SellPrice, session.State.TodayLedger.SalesIncome);
         Assert.Equal(1, session.State.TodayLedger.TradesCompleted);
+        Assert.True(session.IsInPostTradeDialogue);
+        Assert.Equal(TradeVisitOutcome.AcceptedBuyFromShop, session.State.CurrentVisit!.TradeOutcome);
+        Assert.Equal(ActionErrorCode.InvalidVisitKind, session.SellCounterItem().ErrorCode);
+        while (session.IsInPostTradeDialogue)
+        {
+            session.AdvancePostTradeDialogue();
+        }
         Assert.Equal(1, session.State.TodayLedger.CustomersServed);
         Assert.Equal(0, session.Economy.GetItemCount(session.State, "thermos"));
         Assert.Equal(1, session.Economy.GetItemCount(session.State, "enamel_mug"));
@@ -537,6 +552,14 @@ public sealed class WarehouseCounterAndCustomerTests
         });
 
         session.DeclineCurrentTrade();
+        Assert.True(session.IsInPostTradeDialogue);
+        Assert.Equal(TradeVisitOutcome.DeclinedSellToShop, session.State.CurrentVisit!.TradeOutcome);
+        while (session.IsInPostTradeDialogue)
+        {
+            session.AdvancePostTradeDialogue();
+        }
+        Assert.True(session.IsAwaitingCloseShop);
+        session.CloseShopForToday();
         Assert.Equal(GamePhase.ClosingSettlement, session.State.Phase);
         Assert.NotNull(session.State.CounterItem);
         Assert.Equal(candy.InstanceId, session.State.CounterItem!.InstanceId);

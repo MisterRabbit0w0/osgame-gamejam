@@ -538,6 +538,7 @@ public sealed class HardeningCoverageTests
             else
             {
                 session.DeclineCurrentTrade();
+                while (session.IsInPostTradeDialogue) session.AdvancePostTradeDialogue();
             }
         }
 

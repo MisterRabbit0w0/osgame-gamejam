@@ -43,7 +43,7 @@ public sealed class StoryProcessorTests
         session.State.Cash = 3000;
         var dates = new Dictionary<string, int>();
         bool reloaded = false;
-        for (int step = 0; step < 1500 && session.State.Phase != GamePhase.GoodEnding; step++)
+        for (int step = 0; step < 4000 && session.State.Phase != GamePhase.GoodEnding; step++)
         {
             if (session.State.Phase == GamePhase.MorningBriefing)
             {
@@ -59,6 +59,21 @@ public sealed class StoryProcessorTests
                     }
                 }
                 session.OpenShopForToday();
+                continue;
+            }
+            if (session.IsAwaitingCloseShop)
+            {
+                session.CloseShopForToday();
+                continue;
+            }
+            if (session.IsAwaitingEndDay)
+            {
+                session.EndDay();
+                continue;
+            }
+            if (session.IsInPostTradeDialogue)
+            {
+                session.AdvancePostTradeDialogue();
                 continue;
             }
             if (session.State.Phase == GamePhase.ClosingSettlement)
@@ -121,10 +136,13 @@ public sealed class StoryProcessorTests
                         var order = Assert.Single(orders);
                         var recipe = session.Data.GetCommission(order.RecipeId)!;
                         Assert.Equal(dates[id] + 1, order.DueDay);
-                        // Night.During completes -> immediately advances to Day+1 Morning and delivers the 2 lollipops.
+                        // Night.During completes -> pauses at Night.After awaiting EndDay(); Day+1 Morning delivers the 2 lollipops.
+                        Assert.True(session.IsAwaitingEndDay);
+                        Assert.False(order.Claimed);
+                        Assert.Equal(cashBefore - recipe.Fee, session.State.Cash);
+                        session.EndDay();
                         Assert.True(order.Claimed);
                         Assert.Equal(2, session.Economy.GetItemCount(session.State, "lollipop"));
-                        Assert.Equal(cashBefore - recipe.Fee, session.State.Cash);
                     }
                 }
             }
@@ -384,6 +402,7 @@ public sealed class StoryProcessorTests
         session.OpenShopForToday();
         FinishDayPassively(session);
         session.ProceedFromSettlement();
+        session.EndDay();
 
         Assert.Equal(2, session.State.Day);
         session.OpenShopForToday();
@@ -392,6 +411,7 @@ public sealed class StoryProcessorTests
         session.AdvanceDialogue();
         FinishDayPassively(session);
         session.ProceedFromSettlement();
+        session.EndDay();
 
         // Day 3 (only 1 day after flag/event -> MinDaysAfterFlag = 2 and MinDaysAfterEvent = 2 block mail & part2!)
         Assert.Equal(3, session.State.Day);
@@ -400,6 +420,7 @@ public sealed class StoryProcessorTests
         var day3Visits = CollectDayVisitsPassively(session);
         Assert.DoesNotContain(day3Visits, v => v.ScheduledEventId == "sq7_part2");
         session.ProceedFromSettlement();
+        session.EndDay();
 
         // Day 4 (2 days after -> sq7_part2 triggers in Slot #2 routing to promised_entry while mail delivery stays disabled!)
         Assert.Equal(4, session.State.Day);
@@ -498,6 +519,7 @@ public sealed class StoryProcessorTests
         fullSession.OpenShopForToday();
         FinishDayPassively(fullSession);
         fullSession.ProceedFromSettlement();
+        fullSession.EndDay();
 
         // Day 6 morning: commission is blocked by full warehouse (not lost!) and lollipops are not yet in inventory.
         Assert.Equal(6, fullSession.State.Day);
@@ -545,7 +567,9 @@ public sealed class StoryProcessorTests
         cliffOrder.AdvanceDialogue(); // start -> supplier
         cliffOrder.AdvanceDialogue(); // supplier -> hobby
         Assert.True(cliffOrder.ActiveDialogue!.Choices[0].IsAvailable);
-        cliffOrder.SelectDialogueChoice(0); // -¥2 -> ¥24, enters ClosingSettlement (-¥25 -> -¥1)
+        cliffOrder.SelectDialogueChoice(0); // -¥2 -> ¥24, pauses at Closing.Before awaiting CloseShopForToday
+        Assert.True(cliffOrder.IsAwaitingCloseShop);
+        cliffOrder.CloseShopForToday(); // enters ClosingSettlement (-¥25 -> -¥1)
         Assert.Equal(GamePhase.ClosingSettlement, cliffOrder.State.Phase);
         Assert.Equal(-1, cliffOrder.State.Cash);
         cliffOrder.ProceedFromSettlement();
@@ -572,11 +596,15 @@ public sealed class StoryProcessorTests
         cliffDecline.AdvanceDialogue(); // start -> supplier
         cliffDecline.AdvanceDialogue(); // supplier -> hobby
         cliffDecline.SelectDialogueChoice(1); // decline
+        Assert.True(cliffDecline.IsAwaitingCloseShop);
+        cliffDecline.CloseShopForToday();
         Assert.Equal(GamePhase.ClosingSettlement, cliffDecline.State.Phase);
         Assert.Equal(1, cliffDecline.State.Cash);
         Assert.True(cliffDecline.State.Story.HasFlag("sq3_snacks_declined"));
         Assert.False(cliffDecline.Commissions.IsUnlocked(cliffDecline.State, cliffDecline.Data.GetCommission("comm_snack_order")!, cliffDecline.Data));
         cliffDecline.ProceedFromSettlement();
+        Assert.True(cliffDecline.IsAwaitingEndDay);
+        cliffDecline.EndDay();
         Assert.Equal(GamePhase.MorningBriefing, cliffDecline.State.Phase);
         Assert.Equal(6, cliffDecline.State.Day);
 
@@ -622,6 +650,14 @@ public sealed class StoryProcessorTests
                 }
                 day6Session.OpenShopForToday();
             }
+            else if (day6Session.IsAwaitingCloseShop)
+            {
+                day6Session.CloseShopForToday();
+            }
+            else if (day6Session.IsInPostTradeDialogue)
+            {
+                day6Session.AdvancePostTradeDialogue();
+            }
             else if (day6Session.State.Phase == GamePhase.CustomerServe)
             {
                 var v = day6Session.State.CurrentVisit!;
@@ -661,6 +697,10 @@ public sealed class StoryProcessorTests
             {
                 if (day6Session.State.Day == 10) break;
                 day6Session.ProceedFromSettlement();
+            }
+            else if (day6Session.IsAwaitingEndDay)
+            {
+                day6Session.EndDay();
             }
             else if (day6Session.State.Phase == GamePhase.AfterHours && day6Session.ActiveDialogue is not null)
             {
@@ -746,7 +786,7 @@ public sealed class StoryProcessorTests
         int guard = 0;
         while (session.State.Phase != GamePhase.GoodEnding &&
                session.State.Phase != GamePhase.Bankruptcy &&
-               guard++ < 1500)
+               guard++ < 5000)
         {
             if (session.State.Phase == GamePhase.MorningBriefing)
             {
@@ -758,6 +798,14 @@ public sealed class StoryProcessorTests
                 Assert.Empty(session.State.Story.TodayTopics);
                 Assert.Empty(session.State.Story.DeliveredMailDays);
                 session.OpenShopForToday();
+            }
+            else if (session.IsAwaitingCloseShop)
+            {
+                session.CloseShopForToday();
+            }
+            else if (session.IsInPostTradeDialogue)
+            {
+                session.AdvancePostTradeDialogue();
             }
             else if (session.State.Phase == GamePhase.CustomerServe)
             {
@@ -812,6 +860,10 @@ public sealed class StoryProcessorTests
             else if (session.State.Phase == GamePhase.ClosingSettlement)
             {
                 session.ProceedFromSettlement();
+            }
+            else if (session.IsAwaitingEndDay)
+            {
+                session.EndDay();
             }
             else if (session.State.Phase == GamePhase.AfterHours && session.ActiveDialogue is not null)
             {
@@ -944,6 +996,7 @@ public sealed class StoryProcessorTests
 
         FinishDayPassively(sq2Session);
         sq2Session.ProceedFromSettlement();
+        sq2Session.EndDay();
 
         // Day 5 (after 1-day cooldown): sq2_du_stage_1 is STILL available so player isn't soft-locked!
         Assert.Equal(5, sq2Session.State.Day);
@@ -1469,6 +1522,7 @@ public sealed class StoryProcessorTests
         commSession.OpenShopForToday();
         FinishDayPassively(commSession);
         commSession.ProceedFromSettlement();
+        commSession.EndDay();
 
         Assert.Equal(4, commSession.State.Day);
         Assert.True(commSession.State.Story.HasFlag("secret_crafted_flag"));
@@ -1592,6 +1646,8 @@ public sealed class StoryProcessorTests
         Assert.Equal(5, lateSession.State.DayQuota);
         Assert.Same(lastVisitBefore, lateSession.State.CurrentVisit);
         StepPassivelyOnce(lateSession);
+        Assert.True(lateSession.IsAwaitingCloseShop);
+        lateSession.CloseShopForToday();
         Assert.Equal(GamePhase.ClosingSettlement, lateSession.State.Phase);
         Assert.False(lateSession.State.Story.HasFlag("test_topic_chat_1_done"));
 
@@ -1727,6 +1783,7 @@ public sealed class StoryProcessorTests
 
         // Step past Slot #2 (ordinary) -> Slot #3 opens directly on relayed_node!
         session.DeclineCurrentTrade();
+        while (session.IsInPostTradeDialogue) session.AdvancePostTradeDialogue();
         Assert.Equal(2, session.State.TodayLedger.CustomersServed);
         Assert.Equal(3, session.State.CurrentVisit?.QueueSlot);
         Assert.Equal("same_day_slot3", session.State.CurrentVisit?.ScheduledEventId);
@@ -1880,6 +1937,7 @@ public sealed class StoryProcessorTests
 
             // Step past Slot #2 into Slot #3: live_s3 fires on exact Slot #3 and routes using live flag live_s1_finished!
             reloaded.DeclineCurrentTrade();
+            while (reloaded.IsInPostTradeDialogue) reloaded.AdvancePostTradeDialogue();
             Assert.Equal(3, reloaded.State.CurrentVisit?.QueueSlot);
             Assert.Equal("live_s3", reloaded.State.CurrentVisit?.ScheduledEventId);
             Assert.Equal("live_routed", reloaded.ActiveDialogue?.CurrentNode.Id);
@@ -2020,6 +2078,8 @@ public sealed class StoryProcessorTests
         Assert.Equal(5, competeSession.State.CurrentVisit?.QueueSlot);
         Assert.Equal("pinned_high", competeSession.State.CurrentVisit?.ScheduledEventId);
         StepPassivelyOnce(competeSession); // day ends; pinned_low never runs
+        Assert.True(competeSession.IsAwaitingCloseShop);
+        competeSession.CloseShopForToday();
         Assert.Equal(GamePhase.ClosingSettlement, competeSession.State.Phase);
         Assert.False(competeSession.State.Story.HasCompletedEvent("pinned_low"));
     }
@@ -2066,12 +2126,26 @@ public sealed class StoryProcessorTests
             visits.Add(session.State.CurrentVisit);
             StepPassivelyOnce(session);
         }
+        if (session.IsAwaitingCloseShop)
+        {
+            session.CloseShopForToday();
+        }
         return visits;
     }
 
     private static void StepPassivelyOnce(GameSession session)
     {
         if (session.State.Phase != GamePhase.CustomerServe) return;
+        if (session.IsAwaitingCloseShop)
+        {
+            session.CloseShopForToday();
+            return;
+        }
+        if (session.IsInPostTradeDialogue)
+        {
+            while (session.IsInPostTradeDialogue) session.AdvancePostTradeDialogue();
+            return;
+        }
         var visit = session.State.CurrentVisit!;
         if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
         {
@@ -2095,6 +2169,7 @@ public sealed class StoryProcessorTests
         else
         {
             session.DeclineCurrentTrade();
+            while (session.IsInPostTradeDialogue) session.AdvancePostTradeDialogue();
         }
     }
 
@@ -2155,6 +2230,16 @@ public sealed class StoryProcessorTests
             string? lastTrackedVisitId = null;
             while (session.State.Phase == GamePhase.CustomerServe)
             {
+                if (session.IsAwaitingCloseShop)
+                {
+                    session.CloseShopForToday();
+                    break;
+                }
+                if (session.IsInPostTradeDialogue)
+                {
+                    session.AdvancePostTradeDialogue();
+                    continue;
+                }
                 var visit = session.State.CurrentVisit!;
                 if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
                 {
@@ -2232,6 +2317,10 @@ public sealed class StoryProcessorTests
                     session.AdvanceDialogue();
                 }
             }
+            if (session.IsAwaitingEndDay)
+            {
+                session.EndDay();
+            }
         }
 
         for (int s = 1; s <= 7; s++)
@@ -2304,6 +2393,14 @@ public sealed class StoryProcessorTests
                         session.StartCommission("comm_cloth_shoes");
                     }
                     session.OpenShopForToday();
+                }
+                else if (session.IsAwaitingCloseShop)
+                {
+                    session.CloseShopForToday();
+                }
+                else if (session.IsInPostTradeDialogue)
+                {
+                    session.AdvancePostTradeDialogue();
                 }
                 else if (session.State.Phase == GamePhase.CustomerServe)
                 {
@@ -2408,6 +2505,10 @@ public sealed class StoryProcessorTests
                     }
                     session.ProceedFromSettlement();
                 }
+                else if (session.IsAwaitingEndDay)
+                {
+                    session.EndDay();
+                }
                 else if (session.State.Phase == GamePhase.AfterHours && session.ActiveDialogue is not null)
                 {
                     if (session.ActiveDialogue.Choices.Count > 0)
@@ -2473,6 +2574,14 @@ public sealed class StoryProcessorTests
                 session.ReadTodayPaper();
                 session.OpenShopForToday();
             }
+            else if (session.IsAwaitingCloseShop)
+            {
+                session.CloseShopForToday();
+            }
+            else if (session.IsInPostTradeDialogue)
+            {
+                session.AdvancePostTradeDialogue();
+            }
             else if (session.State.Phase == GamePhase.CustomerServe)
             {
                 var visit = session.State.CurrentVisit!;
@@ -2516,6 +2625,10 @@ public sealed class StoryProcessorTests
             else if (session.State.Phase == GamePhase.ClosingSettlement)
             {
                 session.ProceedFromSettlement();
+            }
+            else if (session.IsAwaitingEndDay)
+            {
+                session.EndDay();
             }
             else if (session.State.Phase == GamePhase.AfterHours && session.ActiveDialogue is not null)
             {
@@ -2602,6 +2715,9 @@ public sealed class StoryProcessorTests
         Assert.Contains("n22", seenSold);
         Assert.DoesNotContain("n21_keep", seenSold);
         Assert.Equal(1, sold.State.Story.GetFlag("sq4_toy_sales"));
+        Assert.True(sold.IsAwaitingCloseShop);
+        Assert.Equal(cashBefore + 28, sold.State.Cash);
+        sold.CloseShopForToday();
         Assert.Equal(cashBefore + 28 - sold.Data.Config.DailyUtilityCost, sold.State.Cash);
         Assert.Equal(0, sold.Economy.GetItemCount(sold.State, "wooden_toy"));
 
@@ -2816,6 +2932,16 @@ public sealed class StoryProcessorTests
 
                 while (session.State.Phase == GamePhase.CustomerServe)
                 {
+                    if (session.IsAwaitingCloseShop)
+                    {
+                        session.CloseShopForToday();
+                        break;
+                    }
+                    if (session.IsInPostTradeDialogue)
+                    {
+                        session.AdvancePostTradeDialogue();
+                        continue;
+                    }
                     var visit = session.State.CurrentVisit!;
                     if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
                     {
@@ -2864,6 +2990,10 @@ public sealed class StoryProcessorTests
                     {
                         session.AdvanceDialogue();
                     }
+                }
+                if (session.IsAwaitingEndDay)
+                {
+                    session.EndDay();
                 }
             }
 
@@ -2920,6 +3050,16 @@ public sealed class StoryProcessorTests
             string? lastVisitId = null;
             while (session.State.Phase == GamePhase.CustomerServe)
             {
+                if (session.IsAwaitingCloseShop)
+                {
+                    session.CloseShopForToday();
+                    break;
+                }
+                if (session.IsInPostTradeDialogue)
+                {
+                    session.AdvancePostTradeDialogue();
+                    continue;
+                }
                 var visit = session.State.CurrentVisit!;
                 var evtId = visit.ScheduledEventId ?? string.Empty;
                 if (lastVisitId != visit.VisitId)
@@ -3013,6 +3153,10 @@ public sealed class StoryProcessorTests
                     session.AdvanceDialogue();
                 }
             }
+            if (session.IsAwaitingEndDay)
+            {
+                session.EndDay();
+            }
         }
 
         for (int s = 1; s <= 5; s++)
@@ -3071,6 +3215,16 @@ public sealed class StoryProcessorTests
             string? lastVisitId = null;
             while (session.State.Phase == GamePhase.CustomerServe)
             {
+                if (session.IsAwaitingCloseShop)
+                {
+                    session.CloseShopForToday();
+                    break;
+                }
+                if (session.IsInPostTradeDialogue)
+                {
+                    session.AdvancePostTradeDialogue();
+                    continue;
+                }
                 var visit = session.State.CurrentVisit!;
                 var evtId = visit.ScheduledEventId ?? string.Empty;
                 if (lastVisitId != visit.VisitId)
@@ -3133,6 +3287,10 @@ public sealed class StoryProcessorTests
                 {
                     session.AdvanceDialogue();
                 }
+            }
+            if (session.IsAwaitingEndDay)
+            {
+                session.EndDay();
             }
         }
 
@@ -3217,6 +3375,16 @@ public sealed class StoryProcessorTests
             string? lastVisitId = null;
             while (session.State.Phase == GamePhase.CustomerServe)
             {
+                if (session.IsAwaitingCloseShop)
+                {
+                    session.CloseShopForToday();
+                    break;
+                }
+                if (session.IsInPostTradeDialogue)
+                {
+                    session.AdvancePostTradeDialogue();
+                    continue;
+                }
                 var visit = session.State.CurrentVisit!;
                 var evtId = visit.ScheduledEventId ?? string.Empty;
                 if (lastVisitId != visit.VisitId)
@@ -3267,6 +3435,10 @@ public sealed class StoryProcessorTests
                 {
                     session.AdvanceDialogue();
                 }
+            }
+            if (session.IsAwaitingEndDay)
+            {
+                session.EndDay();
             }
         }
 
@@ -3368,6 +3540,16 @@ public sealed class StoryProcessorTests
             string? lastVisitId = null;
             while (session.State.Phase == GamePhase.CustomerServe)
             {
+                if (session.IsAwaitingCloseShop)
+                {
+                    session.CloseShopForToday();
+                    break;
+                }
+                if (session.IsInPostTradeDialogue)
+                {
+                    session.AdvancePostTradeDialogue();
+                    continue;
+                }
                 var visit = session.State.CurrentVisit!;
                 var evtId = visit.ScheduledEventId ?? string.Empty;
                 if (lastVisitId != visit.VisitId)
@@ -3428,6 +3610,10 @@ public sealed class StoryProcessorTests
                 {
                     session.AdvanceDialogue();
                 }
+            }
+            if (session.IsAwaitingEndDay)
+            {
+                session.EndDay();
             }
         }
 

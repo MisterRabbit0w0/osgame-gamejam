@@ -2,11 +2,19 @@ using Shopkeeper.Core.State;
 
 namespace Shopkeeper.Core.Models;
 
+public enum SaveSlotKind
+{
+    Auto,
+    Quick,
+    Manual
+}
+
 public sealed class SaveSlotMetadata
 {
     public string SlotId { get; set; } = string.Empty;
     public int SlotIndex { get; set; }
     public bool IsAutoSave { get; set; }
+    public bool IsQuickSave { get; set; }
     public DateTimeOffset SavedAtUtc { get; set; }
     public int Day { get; set; }
     public int TotalDays { get; set; } = 20;
@@ -28,7 +36,8 @@ public sealed class SaveSlotMetadata
         DateTimeOffset savedAtUtc,
         int totalDays = 20,
         GameDataRepository? data = null,
-        string? fallbackCustomerName = null)
+        string? fallbackCustomerName = null,
+        bool isQuickSave = false)
     {
         var visit = state.Phase is GamePhase.MorningBriefing
             or GamePhase.CustomerServe
@@ -68,6 +77,7 @@ public sealed class SaveSlotMetadata
             SlotId = slotId,
             SlotIndex = slotIndex,
             IsAutoSave = isAutoSave,
+            IsQuickSave = isQuickSave,
             SavedAtUtc = savedAtUtc,
             Day = Math.Max(1, state.Day),
             TotalDays = Math.Max(1, totalDays),
@@ -100,7 +110,13 @@ public sealed record SaveSlotSummary(
     bool HasSave,
     bool IsCorrupted,
     SaveSlotMetadata? Metadata,
-    bool IsIncompatibleVersion = false)
+    bool IsIncompatibleVersion = false,
+    bool IsQuickSave = false)
 {
+    public SaveSlotKind Kind => IsAutoSave
+        ? SaveSlotKind.Auto
+        : (IsQuickSave ? SaveSlotKind.Quick : SaveSlotKind.Manual);
+
+    public bool IsSpecialSlot => IsAutoSave || IsQuickSave;
     public bool IsUsable => HasSave && !IsCorrupted && Metadata is not null;
 }

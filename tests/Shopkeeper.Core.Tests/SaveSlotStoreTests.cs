@@ -90,7 +90,7 @@ public sealed class SaveSlotStoreTests
     }
 
     [Fact]
-    public void ListSlots_WhenEmpty_ReturnsAutoPlusSixManualSlots()
+    public void ListSlots_WhenEmpty_ReturnsAutoQuickAndSixManualSlots()
     {
         var root = CreateTempDir();
         try
@@ -98,10 +98,19 @@ public sealed class SaveSlotStoreTests
             var store = new SaveSlotStore(Path.Combine(root, "saves"));
             var slots = store.ListSlots();
 
-            Assert.Equal(SaveSlotStore.DefaultManualSlotCount + 1, slots.Count);
+            Assert.Equal(SaveSlotStore.DefaultManualSlotCount + 2, slots.Count);
             Assert.True(slots[0].IsAutoSave);
+            Assert.False(slots[0].IsQuickSave);
+            Assert.Equal(SaveSlotKind.Auto, slots[0].Kind);
             Assert.Equal(SaveSlotStore.AutoSaveSlotId, slots[0].SlotId);
             Assert.Equal(0, slots[0].SlotIndex);
+
+            Assert.False(slots[1].IsAutoSave);
+            Assert.True(slots[1].IsQuickSave);
+            Assert.Equal(SaveSlotKind.Quick, slots[1].Kind);
+            Assert.Equal(SaveSlotStore.QuickSaveSlotId, slots[1].SlotId);
+            Assert.Equal(SaveSlotStore.QuickSaveSlotIndex, slots[1].SlotIndex);
+
             Assert.All(slots, s =>
             {
                 Assert.False(s.HasSave);
@@ -112,12 +121,16 @@ public sealed class SaveSlotStoreTests
 
             for (int i = 1; i <= SaveSlotStore.DefaultManualSlotCount; i++)
             {
-                Assert.False(slots[i].IsAutoSave);
-                Assert.Equal(i, slots[i].SlotIndex);
-                Assert.Equal($"slot_{i}", slots[i].SlotId);
+                var manual = slots[i + 1];
+                Assert.False(manual.IsAutoSave);
+                Assert.False(manual.IsQuickSave);
+                Assert.Equal(SaveSlotKind.Manual, manual.Kind);
+                Assert.Equal(i, manual.SlotIndex);
+                Assert.Equal($"slot_{i}", manual.SlotId);
             }
 
             Assert.Null(store.GetMostRecentSlot());
+            Assert.Null(store.ResolveQuickLoadSlot());
             Assert.False(store.HasAnyValidSave());
         }
         finally
@@ -148,13 +161,14 @@ public sealed class SaveSlotStoreTests
             store.SaveManual(4, slot4State);
 
             var slots = store.ListSlots();
-            Assert.True(slots[0].IsUsable);
-            Assert.True(slots[1].IsUsable);
-            Assert.False(slots[2].HasSave);
-            Assert.True(slots[4].IsUsable);
+            Assert.True(slots.Single(s => s.SlotId == SaveSlotStore.AutoSaveSlotId).IsUsable);
+            Assert.False(slots.Single(s => s.SlotId == SaveSlotStore.QuickSaveSlotId).HasSave);
+            Assert.True(slots.Single(s => s.SlotId == "slot_1").IsUsable);
+            Assert.False(slots.Single(s => s.SlotId == "slot_2").HasSave);
+            Assert.True(slots.Single(s => s.SlotId == "slot_4").IsUsable);
 
             // Verify metadata extraction (2 warehouse + 1 counter + 1 pending = 4 stock)
-            var slot1Meta = slots[1].Metadata!;
+            var slot1Meta = slots.Single(s => s.SlotId == "slot_1").Metadata!;
             Assert.Equal(5, slot1Meta.Day);
             Assert.Equal(215, slot1Meta.Cash);
             Assert.Equal(4, slot1Meta.StockCount);
@@ -235,6 +249,7 @@ public sealed class SaveSlotStoreTests
             Assert.False(store.HasAnyValidSave());
 
             Assert.Throws<ArgumentException>(() => store.SaveManual(SaveSlotStore.AutoSaveSlotId, MakeState(1, 100)));
+            Assert.Throws<ArgumentException>(() => store.SaveManual(SaveSlotStore.QuickSaveSlotId, MakeState(1, 100)));
             Assert.Throws<ArgumentOutOfRangeException>(() => store.SaveManual(0, MakeState(1, 100)));
             Assert.Throws<ArgumentOutOfRangeException>(() => store.SaveManual(7, MakeState(1, 100)));
             Assert.Throws<ArgumentException>(() => store.LoadSlot("slot_99"));
@@ -332,27 +347,30 @@ public sealed class SaveSlotStoreTests
             SaveManager.SaveToFile(MakeState(day: 6, cash: 210), store.GetSlotFilePath("slot_4"));
 
             var slots = store.ListSlots();
-            Assert.True(slots[1].IsUsable);
+            Assert.True(slots.Single(s => s.SlotId == "slot_1").IsUsable);
 
-            Assert.True(slots[2].HasSave);
-            Assert.True(slots[2].IsCorrupted);
-            Assert.False(slots[2].IsUsable);
+            var slot2 = slots.Single(s => s.SlotId == "slot_2");
+            Assert.True(slot2.HasSave);
+            Assert.True(slot2.IsCorrupted);
+            Assert.False(slot2.IsUsable);
             Assert.Null(store.LoadSlot("slot_2"));
 
-            Assert.True(slots[3].HasSave);
-            Assert.True(slots[3].IsCorrupted);
+            var slot3 = slots.Single(s => s.SlotId == "slot_3");
+            Assert.True(slot3.HasSave);
+            Assert.True(slot3.IsCorrupted);
             Assert.Null(store.LoadSlot("slot_3"));
 
             // Raw unwrapped GameState (v1 format) is strictly rejected under v5 gate
-            Assert.True(slots[4].HasSave);
-            Assert.True(slots[4].IsCorrupted);
-            Assert.False(slots[4].IsUsable);
+            var slot4 = slots.Single(s => s.SlotId == "slot_4");
+            Assert.True(slot4.HasSave);
+            Assert.True(slot4.IsCorrupted);
+            Assert.False(slot4.IsUsable);
             Assert.Null(store.LoadSlot("slot_4"));
 
             // Corrupted slot can be deleted cleanly
             Assert.True(store.DeleteSlot("slot_2"));
-            Assert.False(store.ListSlots()[2].HasSave);
-            Assert.False(store.ListSlots()[2].IsCorrupted);
+            Assert.False(store.ListSlots().Single(s => s.SlotId == "slot_2").HasSave);
+            Assert.False(store.ListSlots().Single(s => s.SlotId == "slot_2").IsCorrupted);
         }
         finally
         {
@@ -416,21 +434,21 @@ public sealed class SaveSlotStoreTests
             Assert.Equal(0, writerStore.SummaryDiskReadCount);
             var cachedSlots = writerStore.ListSlots();
             Assert.Equal(0, writerStore.SummaryDiskReadCount);
-            Assert.Equal(DayPeriod.Afternoon, cachedSlots[1].Metadata!.Period);
-            Assert.Equal(PhaseMoment.During, cachedSlots[1].Metadata!.Moment);
+            Assert.Equal(DayPeriod.Afternoon, cachedSlots.Single(s => s.SlotId == "slot_1").Metadata!.Period);
+            Assert.Equal(PhaseMoment.During, cachedSlots.Single(s => s.SlotId == "slot_1").Metadata!.Moment);
 
             // A fresh store reads the existing slot once from disk, then serves subsequent calls from cache.
             var readerStore = new SaveSlotStore(savesDir);
             var firstRead = readerStore.ListSlots();
             Assert.Equal(1, readerStore.SummaryDiskReadCount);
-            Assert.Equal(195, firstRead[1].Metadata!.Cash);
-            Assert.Equal(DayPeriod.Afternoon, firstRead[1].Metadata!.Period);
+            Assert.Equal(195, firstRead.Single(s => s.SlotId == "slot_1").Metadata!.Cash);
+            Assert.Equal(DayPeriod.Afternoon, firstRead.Single(s => s.SlotId == "slot_1").Metadata!.Period);
 
             var secondRead = readerStore.ListSlots();
             var thirdRead = readerStore.ListSlots();
             Assert.Equal(1, readerStore.SummaryDiskReadCount);
-            Assert.Equal(195, secondRead[1].Metadata!.Cash);
-            Assert.Equal(195, thirdRead[1].Metadata!.Cash);
+            Assert.Equal(195, secondRead.Single(s => s.SlotId == "slot_1").Metadata!.Cash);
+            Assert.Equal(195, thirdRead.Single(s => s.SlotId == "slot_1").Metadata!.Cash);
 
             // External disk write invalidates the cached summary via length/mtime check.
             var state2 = MakeState(day: 9, cash: 410, phase: GamePhase.AfterHours);
@@ -442,16 +460,16 @@ public sealed class SaveSlotStoreTests
 
             var afterExternalWrite = readerStore.ListSlots();
             Assert.Equal(2, readerStore.SummaryDiskReadCount);
-            Assert.Equal(9, afterExternalWrite[1].Metadata!.Day);
-            Assert.Equal(410, afterExternalWrite[1].Metadata!.Cash);
-            Assert.Equal(DayPeriod.Night, afterExternalWrite[1].Metadata!.Period);
-            Assert.Equal(PhaseMoment.After, afterExternalWrite[1].Metadata!.Moment);
+            Assert.Equal(9, afterExternalWrite.Single(s => s.SlotId == "slot_1").Metadata!.Day);
+            Assert.Equal(410, afterExternalWrite.Single(s => s.SlotId == "slot_1").Metadata!.Cash);
+            Assert.Equal(DayPeriod.Night, afterExternalWrite.Single(s => s.SlotId == "slot_1").Metadata!.Period);
+            Assert.Equal(PhaseMoment.After, afterExternalWrite.Single(s => s.SlotId == "slot_1").Metadata!.Moment);
 
             // External file deletion invalidates cache back to empty.
             File.Delete(readerStore.GetSlotFilePath("slot_1"));
             var afterDelete = readerStore.ListSlots();
-            Assert.False(afterDelete[1].HasSave);
-            Assert.Null(afterDelete[1].Metadata);
+            Assert.False(afterDelete.Single(s => s.SlotId == "slot_1").HasSave);
+            Assert.Null(afterDelete.Single(s => s.SlotId == "slot_1").Metadata);
         }
         finally
         {
@@ -497,6 +515,148 @@ public sealed class SaveSlotStoreTests
             Assert.Equal(275, fallbackSummary.Metadata!.Cash);
             Assert.Equal(DayPeriod.Closing, fallbackSummary.Metadata!.Period);
             Assert.Equal(PhaseMoment.Before, fallbackSummary.Metadata!.Moment);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SaveQuick_IsolatesFromAutoAndManualSlots_AndRoundTripsState()
+    {
+        var root = CreateTempDir();
+        try
+        {
+            var now = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+            var store = new SaveSlotStore(Path.Combine(root, "saves"), utcNowProvider: () => now);
+
+            store.SaveAuto(MakeState(day: 2, cash: 140, phase: GamePhase.MorningBriefing));
+            now = now.AddMinutes(3);
+            store.SaveManual(1, MakeState(day: 4, cash: 210, phase: GamePhase.CustomerServe));
+            now = now.AddMinutes(3);
+
+            var quickState = MakeState(day: 5, cash: 295, phase: GamePhase.CustomerServe, customerName: "杜子隐");
+            quickState.Period = DayPeriod.Afternoon;
+            quickState.Moment = PhaseMoment.During;
+            var quickSummary = store.SaveQuick(quickState);
+
+            Assert.Equal(SaveSlotStore.QuickSaveSlotId, quickSummary.SlotId);
+            Assert.Equal(SaveSlotStore.QuickSaveSlotIndex, quickSummary.SlotIndex);
+            Assert.True(quickSummary.IsQuickSave);
+            Assert.False(quickSummary.IsAutoSave);
+            Assert.True(quickSummary.IsSpecialSlot);
+            Assert.Equal(SaveSlotKind.Quick, quickSummary.Kind);
+            Assert.True(quickSummary.Metadata!.IsQuickSave);
+            Assert.False(quickSummary.Metadata.IsAutoSave);
+
+            // Auto & manual slots remain untouched
+            Assert.Equal(140, store.LoadSlot(SaveSlotStore.AutoSaveSlotId)!.Cash);
+            Assert.Equal(210, store.LoadSlot("slot_1")!.Cash);
+
+            var loadedQuick = store.LoadSlot(SaveSlotStore.QuickSaveSlotId);
+            Assert.NotNull(loadedQuick);
+            Assert.Equal(5, loadedQuick!.Day);
+            Assert.Equal(295, loadedQuick.Cash);
+            Assert.Equal(DayPeriod.Afternoon, loadedQuick.Period);
+            Assert.Equal(PhaseMoment.During, loadedQuick.Moment);
+
+            // Most recent resolves to quick (newest timestamp)
+            Assert.Equal(SaveSlotStore.QuickSaveSlotId, store.GetMostRecentSlot()!.SlotId);
+
+            // Tie-breaker prefers Quick over Manual and Auto on identical timestamp
+            store.SaveManual(2, MakeState(day: 6, cash: 330));
+            Assert.Equal(SaveSlotStore.QuickSaveSlotId, store.GetMostRecentSlot()!.SlotId);
+
+            // Delete quick slot leaves auto & manual intact
+            Assert.True(store.DeleteSlot(SaveSlotStore.QuickSaveSlotId));
+            Assert.False(store.DeleteSlot(SaveSlotStore.QuickSaveSlotId));
+            Assert.Null(store.LoadSlot(SaveSlotStore.QuickSaveSlotId));
+            Assert.Equal(140, store.LoadSlot(SaveSlotStore.AutoSaveSlotId)!.Cash);
+            Assert.Equal(210, store.LoadSlot("slot_1")!.Cash);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ResolveQuickLoadSlot_ReturnsOnlyUsableQuickSlot_AndNullWhenMissingOrCorrupted()
+    {
+        var root = CreateTempDir();
+        try
+        {
+            var now = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+            var store = new SaveSlotStore(Path.Combine(root, "saves"), utcNowProvider: () => now);
+
+            // Even with valid auto and manual saves, ResolveQuickLoadSlot must return null when quick is absent.
+            store.SaveAuto(MakeState(day: 2, cash: 150));
+            now = now.AddMinutes(5);
+            store.SaveManual(1, MakeState(day: 4, cash: 260));
+            Assert.Null(store.ResolveQuickLoadSlot());
+            Assert.Null(SaveSlotStore.ResolveQuickLoadSlot(store.ListSlots()));
+
+            // Once quick is saved, ResolveQuickLoadSlot returns quick even if a newer manual save is written later.
+            now = now.AddMinutes(5);
+            store.SaveQuick(MakeState(day: 3, cash: 185));
+            now = now.AddMinutes(5);
+            store.SaveManual(2, MakeState(day: 8, cash: 400));
+
+            var resolved = store.ResolveQuickLoadSlot();
+            Assert.NotNull(resolved);
+            Assert.Equal(SaveSlotStore.QuickSaveSlotId, resolved!.SlotId);
+            Assert.Equal(185, resolved.Metadata!.Cash);
+            Assert.Equal("slot_2", store.GetMostRecentSlot()!.SlotId);
+
+            // Corrupted quick file -> ResolveQuickLoadSlot returns null (does NOT fall back to auto/manual).
+            File.WriteAllText(store.GetSlotFilePath(SaveSlotStore.QuickSaveSlotId), "{corrupt!!!");
+            File.SetLastWriteTimeUtc(store.GetSlotFilePath(SaveSlotStore.QuickSaveSlotId), DateTime.UtcNow.AddSeconds(5));
+            var quickInfo = store.GetSlot(SaveSlotStore.QuickSaveSlotId);
+            Assert.True(quickInfo.HasSave);
+            Assert.True(quickInfo.IsCorrupted);
+            Assert.False(quickInfo.IsUsable);
+            Assert.Null(store.ResolveQuickLoadSlot());
+            Assert.Null(SaveSlotStore.ResolveQuickLoadSlot(store.ListSlots()));
+
+            // Incompatible version in quick.json -> rejected and returns null.
+            var stateJson = SaveManager.Serialize(MakeState(day: 4, cash: 200));
+            File.WriteAllText(store.GetSlotFilePath(SaveSlotStore.QuickSaveSlotId), $"{{\"Version\":4,\"State\":{stateJson}}}");
+            File.SetLastWriteTimeUtc(store.GetSlotFilePath(SaveSlotStore.QuickSaveSlotId), DateTime.UtcNow.AddSeconds(10));
+            var badVersionQuick = store.GetSlot(SaveSlotStore.QuickSaveSlotId);
+            Assert.True(badVersionQuick.IsIncompatibleVersion);
+            Assert.False(badVersionQuick.IsUsable);
+            Assert.Null(store.ResolveQuickLoadSlot());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void QuickSlot_UsesSummaryCache_AndInvalidatesOnExternalDiskChange()
+    {
+        var root = CreateTempDir();
+        try
+        {
+            var savesDir = Path.Combine(root, "saves");
+            var writer = new SaveSlotStore(savesDir);
+            writer.SaveQuick(MakeState(day: 3, cash: 175));
+            Assert.Equal(0, writer.SummaryDiskReadCount);
+            Assert.Equal(175, writer.ResolveQuickLoadSlot()!.Metadata!.Cash);
+            Assert.Equal(0, writer.SummaryDiskReadCount);
+
+            var reader = new SaveSlotStore(savesDir);
+            Assert.Equal(175, reader.ResolveQuickLoadSlot()!.Metadata!.Cash);
+            Assert.Equal(1, reader.SummaryDiskReadCount);
+            Assert.Equal(175, reader.ResolveQuickLoadSlot()!.Metadata!.Cash);
+            Assert.Equal(1, reader.SummaryDiskReadCount);
+
+            writer.SaveQuick(MakeState(day: 7, cash: 325));
+            File.SetLastWriteTimeUtc(reader.GetSlotFilePath(SaveSlotStore.QuickSaveSlotId), DateTime.UtcNow.AddSeconds(5));
+            Assert.Equal(325, reader.ResolveQuickLoadSlot()!.Metadata!.Cash);
+            Assert.Equal(2, reader.SummaryDiskReadCount);
         }
         finally
         {

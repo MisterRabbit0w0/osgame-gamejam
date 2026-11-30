@@ -117,19 +117,19 @@ public partial class ShopView
             if (_session.IsAwaitingOpenShop)
             {
                 ResetDeclineConfirmation();
-                Sfx.Play("paper", -6f);
+                Sfx.Play(SfxId.ShutterOpen);
                 _session.OpenShopForToday();
             }
             else if (_session.IsAwaitingCloseShop)
             {
                 ResetDeclineConfirmation();
-                Sfx.Play("paper", -6f);
+                Sfx.Play(SfxId.ShutterClose);
                 _session.CloseShopForToday();
             }
             else if (_session.IsAwaitingEndDay)
             {
                 ResetDeclineConfirmation();
-                Sfx.Play("paper", -6f);
+                Sfx.Play(SfxId.DayEnd);
                 _session.EndDay();
             }
             else if (_session.IsInPostTradeDialogue || _session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue)
@@ -166,7 +166,7 @@ public partial class ShopView
                 {
                     _declineConfirmArmed = true;
                     _declineConfirmTimer = 3.0f;
-                    Sfx.Play("paper", -10f);
+                    Sfx.Play(SfxId.UiArm);
                     RefreshCounterButtons();
                     return;
                 }
@@ -374,7 +374,6 @@ public partial class ShopView
             }
             else
             {
-                Sfx.Play("coin", -4f);
                 // Ensure the item physically taken off the counter is the one whose placement disappears,
                 // regardless of whether StorageLayout keys are instance-bound or ordinal-indexed.
                 var survivingKeys = _storage.Layout.Entries
@@ -415,7 +414,6 @@ public partial class ShopView
         var result = _session.AcceptCurrentTrade();
         if (result.Success)
         {
-            Sfx.Play("coin", -4f);
             if (offeredId is not null && offerPlace is not null)
             {
                 var acquired = _storage.Layout.Entries

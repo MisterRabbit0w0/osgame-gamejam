@@ -53,6 +53,11 @@ internal sealed class SmokeTestRunner
         var (assetsLoaded, assetsExpected) = AssetCatalog.VerifyAllGameAssets(Session.Data);
         if (!_ctx.AssertCheck(assetsLoaded == assetsExpected, $"Asset count {assetsLoaded}/{assetsExpected}")) return;
 
+        var (sfxLoaded, sfxExpected, sfxMissing) = Sfx.VerifyAllAudioAssets();
+        if (!_ctx.AssertCheck(
+                sfxLoaded == sfxExpected && sfxExpected == 24,
+                $"SFX asset count {sfxLoaded}/{sfxExpected} (missing: {string.Join(", ", sfxMissing)})")) return;
+
         foreach (var expression in new[] { "neutral", "serious", "smile", "somber" })
         {
             var (t1Tex, t1Key) = AssetCatalog.GetCharacterPortraitWithKey("t1_older", expression, "t1_older");
@@ -131,9 +136,11 @@ internal sealed class SmokeTestRunner
         ShopView.SetActiveOverlay(OverlayMode.None);
 
         // Click '开门' to open shop into Forenoon.During
+        Sfx.ClearRecentPlayed();
         counterTradeBtnEarly.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
 
+        if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.ShutterOpen), "Clicking '开门' triggers ShutterOpen SFX")) return;
         if (!_ctx.AssertCheck(
                 Session.State.Phase == GamePhase.CustomerServe &&
                 Session.State.Period == DayPeriod.Forenoon &&
@@ -172,9 +179,13 @@ internal sealed class SmokeTestRunner
                 ShopView.CurrentLightingVeilColor == ShopTheme.DuskVeil,
                 $"Closing.Before pauses awaiting '打烊' at 17:45 DuskVeil (btn='{counterTradeBtnEarly.Text}', time='{ShopView.DisplayedTime}')")) return;
 
+        Sfx.ClearRecentPlayed();
         counterTradeBtnEarly.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
         var settlementBtn = OverlaysView.FindChild("SettlementProceedButton", owned: false) as Button;
+        if (!_ctx.AssertCheck(
+                Sfx.RecentPlayed.Contains(SfxId.ShutterClose) && Sfx.RecentPlayed.Contains(SfxId.SettlementTally),
+                "Clicking '打烊' triggers ShutterClose and SettlementTally SFX")) return;
         if (!_ctx.AssertCheck(
                 Session.State.Phase == GamePhase.ClosingSettlement &&
                 OverlaysView.IsOpen &&
@@ -193,8 +204,10 @@ internal sealed class SmokeTestRunner
                 ShopView.CurrentLightingVeilColor == ShopTheme.NightVeil,
                 $"Settlement proceeds to Night gate '结束一天' at 21:30 NightVeil (btn='{counterTradeBtnEarly.Text}', time='{ShopView.DisplayedTime}')")) return;
 
+        Sfx.ClearRecentPlayed();
         counterTradeBtnEarly.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.DayEnd), "Clicking '结束一天' triggers DayEnd SFX")) return;
         if (!_ctx.AssertCheck(
                 Session.State.Day == 2 &&
                 Session.IsAwaitingOpenShop &&
@@ -391,7 +404,7 @@ internal sealed class SmokeTestRunner
         // 7. Verify SettingsView, SaveLoadView (including IconActionButton margin >= 30), EndingView, and TitleView bookmarks
         if (!await VerifyModalsSaveLoadEndingAndTitleAsync()) return;
 
-        GD.Print($"[SmokeTest] PASS! Day={Session.State.Day}, Cash={Session.State.Cash}, Quota={Session.State.DayQuota}, ItemsLoaded={Session.Data.Items.Count}, AssetsLoaded={assetsLoaded}/{assetsExpected}");
+        GD.Print($"[SmokeTest] PASS! Day={Session.State.Day}, Cash={Session.State.Cash}, Quota={Session.State.DayQuota}, ItemsLoaded={Session.Data.Items.Count}, AssetsLoaded={assetsLoaded}/{assetsExpected}, SfxLoaded={sfxLoaded}/{sfxExpected}");
         _ctx.CleanupTempRunSaveDir();
         _ctx.Host.GetTree().Quit(0);
     }
@@ -453,12 +466,18 @@ internal sealed class SmokeTestRunner
         ShopView.SetActiveOverlay(OverlayMode.None);
 
         // Re-initiate drag cleanly after modal close (since SetActiveOverlay cancels active drag)
+        Sfx.ClearRecentPlayed();
         if (!_ctx.AssertCheck(cabinet.SimulateBeginDragAt(grabPoint), "Start thermos drag after modal close")) return false;
         counter.SimulateHoverAt(counterTargetLocal);
         _ctx.PushKeyPress(Key.R);
         await _ctx.WaitFrames(1);
         if (!_ctx.AssertCheck(counter.Interaction.Rotated, "Key.R rotates active dragged item")) return false;
         if (!_ctx.AssertCheck(counter.SimulateDropAt(counterTargetLocal), "Drop rotated thermos onto counter (4,1)")) return false;
+        if (!_ctx.AssertCheck(
+                Sfx.RecentPlayed.Contains(SfxId.ItemPick) &&
+                Sfx.RecentPlayed.Contains(SfxId.ItemRotate) &&
+                Sfx.RecentPlayed.Contains(SfxId.ItemPlace),
+                "Storage drag, rotate, and valid drop trigger ItemPick/ItemRotate/ItemPlace SFX")) return false;
 
         var moved = Session.State.StoragePlacements[key];
         if (!_ctx.AssertCheck(
@@ -472,7 +491,9 @@ internal sealed class SmokeTestRunner
         var mugGrab = cabinet.ItemRect(mugKey).Position + new Vector2(20, 20);
         if (!_ctx.AssertCheck(cabinet.SimulateBeginDragAt(mugGrab), "Start enamel_mug drag")) return false;
         counter.SimulateHoverAt(counterTargetLocal);
+        Sfx.ClearRecentPlayed();
         bool occupiedAccepted = counter.SimulateDropAt(counterTargetLocal);
+        if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.UiInvalid), "Invalid storage drop triggers UiInvalid SFX")) return false;
         var mugAfter = Session.State.StoragePlacements[mugKey];
         if (!_ctx.AssertCheck(
                 !occupiedAccepted &&
@@ -534,9 +555,44 @@ internal sealed class SmokeTestRunner
                 "Unpurchased offer item cannot be dragged")) return false;
 
         int candyBefore = Session.Economy.GetItemCount(Session.State, "milk_candy");
+        int candyBuyPrice = Session.Data.GetItem("milk_candy")!.BuyPrice;
         var keysBeforeBuy = counter.Interaction.Layout.Entries.Where(e => !e.IsOffer).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
+        Sfx.ClearRecentPlayed();
         tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
+
+        if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.TradeBuy), "Buying customer item triggers TradeBuy SFX")) return false;
+        if (!_ctx.AssertCheck(
+                ShopView.VisibleTradeFeedCount >= 1 &&
+                !ShopView.TradeFeedGlobalRect.Intersects(ShopView.CabinetHeaderGlobalRect),
+                $"Trade feed shows visible unoccluded entry left of CabinetHeader (count={ShopView.VisibleTradeFeedCount}, feed={ShopView.TradeFeedGlobalRect}, header={ShopView.CabinetHeaderGlobalRect})")) return false;
+        if (!_ctx.AssertCheck(
+                ShopView.LastCashDeltaText == ShopTheme.FormatSignedMoney(-candyBuyPrice),
+                $"Buying candy emits cash delta popup '{ShopTheme.FormatSignedMoney(-candyBuyPrice)}' (got '{ShopView.LastCashDeltaText}')")) return false;
+
+        // Verify clicking FloatingCash opens Ledger, workbench tabs reach Backlog with trade log, and WheelUp works during trade visits
+        var cashPlaque = ShopView.FindChild("FloatingCash", owned: false) as Control;
+        if (!_ctx.AssertCheck(cashPlaque is not null, "FloatingCash plaque exists")) return false;
+        _ctx.PushMouseClick(cashPlaque!.GetGlobalRect().GetCenter(), MouseButton.Left);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(OverlaysView.IsOpen && OverlaysView.CurrentMode == OverlayMode.Ledger, "Clicking FloatingCash opens Ledger overlay")) return false;
+        var backlogTab = OverlaysView.FindChild("OverlayTab_Backlog", owned: false) as Button;
+        if (!_ctx.AssertCheck(backlogTab is not null, "Workbench exposes Backlog tab")) return false;
+        backlogTab!.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                OverlaysView.CurrentMode == OverlayMode.Backlog && History.Entries.Any(e => e.Kind == LogEntryKind.Trade),
+                "Workbench Backlog tab exposes recorded trade logs")) return false;
+        OverlaysView.Close();
+        ShopView.SetActiveOverlay(OverlayMode.None);
+        await _ctx.WaitFrames(1);
+
+        _ctx.PushMouseClick(new Vector2(400, 220), MouseButton.WheelUp);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(OverlaysView.IsOpen && OverlaysView.CurrentMode == OverlayMode.Backlog, "WheelUp on stage during ordinary trade opens Backlog")) return false;
+        OverlaysView.Close();
+        ShopView.SetActiveOverlay(OverlayMode.None);
+        await _ctx.WaitFrames(1);
 
         if (!_ctx.AssertCheck(
                 Session.IsInPostTradeDialogue &&
@@ -587,16 +643,20 @@ internal sealed class SmokeTestRunner
         Session.LoadState(Session.State);
         await _ctx.WaitFrames(2);
 
+        Sfx.ClearRecentPlayed();
         declineBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.UiArm), "First decline click triggers UiArm SFX")) return false;
         if (!_ctx.AssertCheck(
                 declineBtn.Text == "确认拒绝" &&
                 !Session.IsInPostTradeDialogue &&
                 Session.State.CurrentVisit?.VisitId == "smoke_decline_confirm",
                 $"First decline click arms '确认拒绝' without dismissing customer (got '{declineBtn.Text}')")) return false;
 
+        Sfx.ClearRecentPlayed();
         declineBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.TradeDecline), "Second decline click triggers TradeDecline SFX")) return false;
         if (!_ctx.AssertCheck(
                 Session.IsInPostTradeDialogue &&
                 Session.State.CurrentVisit?.TradeOutcome == TradeVisitOutcome.DeclinedSellToShop,
@@ -631,16 +691,21 @@ internal sealed class SmokeTestRunner
 
         if (!_ctx.AssertCheck(!tradeBtn.Disabled && tradeBtn.Text == "交易（+37 元）", $"CounterTradeButton enabled for thermos sale (got '{tradeBtn.Text}')")) return false;
         int cashBeforeSale = Session.State.Cash;
+        Sfx.ClearRecentPlayed();
         tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.TradeSell), "Selling thermos triggers TradeSell (ca-ching) SFX")) return false;
+        if (!_ctx.AssertCheck(ShopView.LastCashDeltaText == "+¥37", $"Selling thermos emits cash delta '+¥37' (got '{ShopView.LastCashDeltaText}')")) return false;
         if (!_ctx.AssertCheck(
                 Session.State.Cash == cashBeforeSale + 37 && Session.IsInPostTradeDialogue,
                 $"Selling thermos from counter adds ¥37 ({cashBeforeSale} -> {Session.State.Cash}) and enters farewell")) return false;
+        Sfx.ClearRecentPlayed();
         while (Session.IsInPostTradeDialogue)
         {
             tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
             await _ctx.WaitFrames(1);
         }
+        if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.DoorLeave), "Completing farewell triggers DoorLeave SFX")) return false;
         return _ctx.AssertCheck(!Session.IsInPostTradeDialogue, "Selling thermos farewell finishes cleanly");
     }
 
@@ -747,7 +812,9 @@ internal sealed class SmokeTestRunner
                 slot1Action.Text == "存入",
                 $"SaveLoadView icon buttons preserve ContentMarginLeft >= 30 (tab={saveTabBtn?.GetThemeStylebox("normal").ContentMarginLeft}, slot1={slot1Action?.GetThemeStylebox("normal").ContentMarginLeft})")) return false;
 
+        Sfx.ClearRecentPlayed();
         slot1Action!.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.Stamp), "Manual save triggers Stamp SFX")) return false;
         Session.State.Day = 3;
         Session.State.Period = DayPeriod.Afternoon;
         Session.State.Moment = PhaseMoment.During;

@@ -206,7 +206,11 @@ public partial class EndingView : Control
             minHeight: 34,
             iconSize: 14f,
             tooltip: "查看街坊近况");
-        _epilogueToggle.Pressed += () => SetDrawersExpanded(!_epilogueExpanded, _memorialExpanded);
+        _epilogueToggle.Pressed += () =>
+        {
+            Sfx.Play(SfxId.Paper);
+            SetDrawersExpanded(!_epilogueExpanded, _memorialExpanded);
+        };
         _drawerToggleRow.AddChild(_epilogueToggle);
 
         _memorialToggle = ShopIcons.CreateActionButton(
@@ -221,7 +225,11 @@ public partial class EndingView : Control
             minHeight: 34,
             iconSize: 14f,
             tooltip: "查看留念库");
-        _memorialToggle.Pressed += () => SetDrawersExpanded(_epilogueExpanded, !_memorialExpanded);
+        _memorialToggle.Pressed += () =>
+        {
+            Sfx.Play(SfxId.Paper);
+            SetDrawersExpanded(_epilogueExpanded, !_memorialExpanded);
+        };
         _drawerToggleRow.AddChild(_memorialToggle);
 
         _drawerScroll = new ScrollContainer
@@ -340,7 +348,11 @@ public partial class EndingView : Control
             minWidth: 148,
             minHeight: 40,
             iconSize: 16f);
-        backBtn.Pressed += () => ReturnToTitleRequested?.Invoke();
+        backBtn.Pressed += () =>
+        {
+            Sfx.Play(SfxId.UiClick);
+            ReturnToTitleRequested?.Invoke();
+        };
         footerRow.AddChild(backBtn);
 
         Resized += UpdateDrawerLayout;

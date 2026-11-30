@@ -55,6 +55,7 @@ public partial class SettingsView : Control
     private float _confirmReturnTimer;
     private bool _confirmQuit;
     private float _confirmQuitTimer;
+    private ulong _lastVolumePreviewMsec;
 
     public bool IsOpen => Visible;
 #if DEBUG
@@ -121,7 +122,7 @@ public partial class SettingsView : Control
 
         _closeBtn = new Button { Name = "SettingsCloseButton", Text = "×", CustomMinimumSize = new Vector2(36, 32), TooltipText = "关闭" };
         StylePaperControl(_closeBtn);
-        _closeBtn.Pressed += Close;
+        _closeBtn.Pressed += () => CloseWithSfx();
         header.AddChild(_closeBtn);
 
         root.AddChild(new PaperInkLine());
@@ -153,9 +154,17 @@ public partial class SettingsView : Control
 
         // Section 2: 声音
         var audioSection = MakeSection(root, ShopIconKind.Speaker, "声音");
-        (_masterSlider, _masterValueLabel) = MakeVolumeRow(audioSection, ShopIconKind.Speaker, "主音量", "MasterVolumeSlider", v => UpdateSetting(s => s.MasterVolume = v));
+        (_masterSlider, _masterValueLabel) = MakeVolumeRow(audioSection, ShopIconKind.Speaker, "主音量", "MasterVolumeSlider", v =>
+        {
+            UpdateSetting(s => s.MasterVolume = v);
+            PlayVolumePreview(v);
+        });
         (_bgmSlider, _bgmValueLabel) = MakeVolumeRow(audioSection, ShopIconKind.Music, "音乐", "BgmVolumeSlider", v => UpdateSetting(s => s.BgmVolume = v));
-        (_sfxSlider, _sfxValueLabel) = MakeVolumeRow(audioSection, ShopIconKind.Bell, "音效", "SfxVolumeSlider", v => UpdateSetting(s => s.SfxVolume = v));
+        (_sfxSlider, _sfxValueLabel) = MakeVolumeRow(audioSection, ShopIconKind.Bell, "音效", "SfxVolumeSlider", v =>
+        {
+            UpdateSetting(s => s.SfxVolume = v);
+            PlayVolumePreview(v);
+        });
 
         root.AddChild(new PaperInkLine());
 
@@ -205,6 +214,7 @@ public partial class SettingsView : Control
             iconSize: 14f);
         _resetBtn.Pressed += () =>
         {
+            Sfx.Play(SfxId.UiClick);
             ResetConfirmations();
             _settingsService?.ResetToDefaults();
         };
@@ -314,12 +324,12 @@ public partial class SettingsView : Control
 
         if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
         {
-            Close();
+            CloseWithSfx();
             GetViewport().SetInputAsHandled();
         }
         else if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
         {
-            Close();
+            CloseWithSfx();
             GetViewport().SetInputAsHandled();
         }
     }
@@ -356,11 +366,27 @@ public partial class SettingsView : Control
         Closed?.Invoke();
     }
 
+    private void CloseWithSfx()
+    {
+        if (!Visible) return;
+        Sfx.Play(SfxId.UiClick);
+        Close();
+    }
+
+    private void PlayVolumePreview(int volumePercent)
+    {
+        if (_syncingUi || !Visible || volumePercent <= 0) return;
+        ulong now = Time.GetTicksMsec();
+        if (now >= _lastVolumePreviewMsec && (now - _lastVolumePreviewMsec) < 180) return;
+        _lastVolumePreviewMsec = now;
+        Sfx.Play(SfxId.Coin);
+    }
+
     private void OnScrimGuiInput(InputEvent @event)
     {
         if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
         {
-            Close();
+            CloseWithSfx();
             AcceptEvent();
         }
     }
@@ -446,9 +472,11 @@ public partial class SettingsView : Control
             _confirmReturnTimer = 3.0f;
             _returnTitleBtn.Text = "确认返回";
             StylePaperControl(_returnTitleBtn, active: true);
+            Sfx.Play(SfxId.UiArm);
             return;
         }
 
+        Sfx.Play(SfxId.UiClick);
         Close();
         ReturnToTitleRequested?.Invoke();
     }
@@ -462,9 +490,11 @@ public partial class SettingsView : Control
             _confirmQuitTimer = 3.0f;
             _quitBtn.Text = "确认退出";
             StylePaperControl(_quitBtn, active: true);
+            Sfx.Play(SfxId.UiArm);
             return;
         }
 
+        Sfx.Play(SfxId.UiClick);
         Close();
         QuitRequested?.Invoke();
     }
@@ -606,7 +636,11 @@ public partial class SettingsView : Control
             MouseDefaultCursorShape = CursorShape.PointingHand
         };
         StyleSegment(btn, active: false);
-        btn.Pressed += onPressed;
+        btn.Pressed += () =>
+        {
+            Sfx.Play(SfxId.UiClick);
+            onPressed();
+        };
         return btn;
     }
 

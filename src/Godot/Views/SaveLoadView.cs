@@ -142,7 +142,7 @@ public partial class SaveLoadView : Control
 
         _closeBtn = ShopIcons.IconButton(ShopIconKind.Close, "SaveLoadCloseButton", "关闭", useStagePalette: true, width: 36f, height: 32f);
         _closeBtn.HasNotice = true;
-        _closeBtn.Pressed += Close;
+        _closeBtn.Pressed += CloseWithSfx;
         header.AddChild(_closeBtn);
 
         root.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
@@ -208,12 +208,12 @@ public partial class SaveLoadView : Control
 
         if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
         {
-            Close();
+            CloseWithSfx();
             GetViewport().SetInputAsHandled();
         }
         else if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
         {
-            Close();
+            CloseWithSfx();
             GetViewport().SetInputAsHandled();
         }
     }
@@ -236,6 +236,13 @@ public partial class SaveLoadView : Control
         ClearFlash();
         Visible = false;
         Closed?.Invoke();
+    }
+
+    private void CloseWithSfx()
+    {
+        if (!Visible) return;
+        Sfx.Play(SfxId.UiClick);
+        Close();
     }
 
     public void NotifySlotSaved(string slotId)
@@ -316,6 +323,7 @@ public partial class SaveLoadView : Control
         _mode = target;
         ClearArmedAction();
         ClearFlash();
+        Sfx.Play(SfxId.UiClick);
         Refresh(reloadSlots: false);
     }
 
@@ -803,6 +811,7 @@ public partial class SaveLoadView : Control
         _armedSlotId = slotId;
         _armedAction = action;
         _armedTimer = 3.0f;
+        Sfx.Play(SfxId.UiArm);
         UpdateActionButtonStates();
     }
 
@@ -823,7 +832,7 @@ public partial class SaveLoadView : Control
     {
         if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
         {
-            Close();
+            CloseWithSfx();
             AcceptEvent();
         }
     }

@@ -74,7 +74,11 @@ public partial class TitleView : Control
         {
             int index = i;
             float y = RibbonPosition(i).Y;
-            var button = AddButton(_closeup, $"BookmarkButton_{i + 1}", "", new Rect2(399, y - 3, 151, 22), () => SelectBookmark(index), 9);
+            var button = AddButton(_closeup, $"BookmarkButton_{i + 1}", "", new Rect2(399, y - 3, 151, 22), () =>
+            {
+                Sfx.Play(SfxId.UiClick);
+                SelectBookmark(index);
+            }, 9);
             var detail = ShopTheme.MakeLabel("", 9 * TextScale, new Color("392318"));
             detail.Name = $"BookmarkDetails_{i + 1}";
             detail.Position = new Vector2(34, 0) * TextScale;
@@ -163,7 +167,7 @@ public partial class TitleView : Control
     private void ShowBookmarks(bool show)
     {
         if (IsStarting) return;
-        Sfx.Play("paper", -8f);
+        Sfx.Play(SfxId.Paper);
         if (show) _previousSelection = _selected;
         ResetDeleteButton();
         _lookingAtBookmarks = show;
@@ -199,6 +203,7 @@ public partial class TitleView : Control
         {
             _deleteArmed = true;
             _delete.Text = "确认删除";
+            Sfx.Play(SfxId.UiArm);
             return;
         }
         ResetDeleteButton();
@@ -240,7 +245,7 @@ public partial class TitleView : Control
     {
         int index = Math.Clamp(bookmarkIndex, 0, _slots.Length - 1);
         IsStarting = true;
-        Sfx.Play("paper", -6f);
+        Sfx.Play(SfxId.BookFlip);
         _fade.MouseFilter = MouseFilterEnum.Stop;
         _cover.Hide();
         _closeup.Hide();

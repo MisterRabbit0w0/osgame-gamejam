@@ -287,6 +287,7 @@ internal sealed class ScreenshotCaptureRunner
         // Showcase multi-cell items in 6x8 wooden cabinet: comic_book (2x1), flashlight (1x2), thermos (1x2), working_radio (2x2), radio_parts (1x1)
         EndingView.Visible = false;
         ShopView.Visible = true;
+        ShopView.ResetSceneState();
         Session.StartNewGame(1995);
         Session.State.Story.SetFlag("main_opening_done", 1);
         Session.State.Cash = 220;
@@ -321,6 +322,13 @@ internal sealed class ScreenshotCaptureRunner
         Session.LoadState(Session.State);
         await _ctx.WaitFrames(3);
         SaveScreenshot(outDir, "14_showcase_footprints.png");
+
+        if (ShopView.FindChild("CounterTradeButton", owned: false) is Button showcaseTradeBtn && !showcaseTradeBtn.Disabled)
+        {
+            showcaseTradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+            await _ctx.WaitFrames(2);
+            SaveScreenshot(outDir, "14b_trade_feedback.png");
+        }
 
         // Simin pure narration composition book scene
         Session.State.CurrentVisit = new CustomerVisit

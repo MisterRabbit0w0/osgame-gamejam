@@ -349,7 +349,7 @@ public partial class ShopView
                 HandleDialogueClickOrAdvance();
                 AcceptEvent();
             }
-            else if (mb.ButtonIndex == MouseButton.WheelUp && IsStoryDialogueActive())
+            else if (mb.ButtonIndex == MouseButton.WheelUp && IsInteractiveStageActive)
             {
                 DisableAutoSkip();
                 OpenBacklogRequested?.Invoke();
@@ -367,17 +367,21 @@ public partial class ShopView
     {
         if (_isTyping)
         {
+            Sfx.Play(SfxId.DialogueAdvance, -3f);
             FinishTypingCurrentLine();
             return;
         }
 
         if (IsStoryDialogueActive())
         {
+            Sfx.Play(SfxId.DialogueAdvance);
             _autoWaitTimer = 0f;
             AdvanceLinearStory();
         }
         else if (_session.IsInPostTradeDialogue)
         {
+            bool isDeparting = _session.State.CurrentVisit is { HasMorePostTradeLines: false };
+            Sfx.Play(isDeparting ? SfxId.DoorLeave : SfxId.DialogueAdvance);
             _session.AdvancePostTradeDialogue();
         }
     }

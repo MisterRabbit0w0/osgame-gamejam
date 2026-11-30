@@ -51,13 +51,13 @@ public partial class GameRoot : Control
         _titleView.LoadSaveRequested += LoadSaveSlot;
         _titleView.OpenAllSavesRequested += () =>
         {
-            Sfx.Play("paper", -8f);
+            Sfx.Play(SfxId.Paper);
             _saveLoadView.Open(SaveLoadContext.Title, SaveLoadMode.Load);
         };
         _titleView.DeleteSaveRequested += DeleteSaveSlot;
         _titleView.OpenSettingsRequested += () =>
         {
-            Sfx.Play("paper", -8f);
+            Sfx.Play(SfxId.Paper);
             _settingsView.Open(SettingsContext.Title);
         };
         _titleView.QuitRequested += () => GetTree().Quit();
@@ -93,6 +93,7 @@ public partial class GameRoot : Control
         _settingsService.SettingsChanged += _shopView.ApplySettings;
         _shopView.OpenCommissionsRequested += () => OpenOverlay(OverlayMode.Commissions);
         _shopView.OpenStorageOverflowRequested += () => OpenOverlay(OverlayMode.Inventory);
+        _shopView.OpenLedgerRequested += () => OpenOverlay(OverlayMode.Ledger);
         _shopView.OpenBacklogRequested += () => OpenOverlay(OverlayMode.Backlog);
         _shopView.OpenSettingsRequested += OpenInGameSettings;
         _shopView.ChoiceSelectedForLog += text =>
@@ -103,12 +104,12 @@ public partial class GameRoot : Control
         _endingView.ReturnToTitleRequested += ShowTitle;
         _endingView.OpenSettingsRequested += () =>
         {
-            Sfx.Play("paper", -8f);
+            Sfx.Play(SfxId.Paper);
             _settingsView.Open(SettingsContext.Ending);
         };
         _endingView.OpenLoadSlotsRequested += () =>
         {
-            Sfx.Play("paper", -8f);
+            Sfx.Play(SfxId.Paper);
             _saveLoadView.Open(SaveLoadContext.Ending, SaveLoadMode.Load);
         };
         AddChild(_endingView);
@@ -152,6 +153,7 @@ public partial class GameRoot : Control
     {
         _saveService.SlotsChanged -= RefreshSaveEntryPoints;
         _saveService.FlushPendingWrites();
+        Sfx.Shutdown();
 #if DEBUG
         _debugHarness?.CleanupTempRunSaveDir();
 #endif
@@ -210,7 +212,7 @@ public partial class GameRoot : Control
 
     private void OpenInGameSettings()
     {
-        Sfx.Play("paper", -8f);
+        Sfx.Play(SfxId.Paper);
         _shopView.ResetPlaybackModes();
         bool canSave = CanSaveCurrentPhase();
         bool canLoad = _saveService.HasAnySlotEntry(_session.Data.Config.TotalDays);
@@ -219,7 +221,7 @@ public partial class GameRoot : Control
 
     private void OpenInGameSaveLoad(SaveLoadMode mode)
     {
-        Sfx.Play("paper", -8f);
+        Sfx.Play(SfxId.Paper);
         _shopView.ResetPlaybackModes();
         _settingsView.Close();
         _saveLoadView.Open(SaveLoadContext.InGame, mode, canSave: CanSaveCurrentPhase());
@@ -227,7 +229,7 @@ public partial class GameRoot : Control
 
     private void OpenOverlay(OverlayMode mode)
     {
-        Sfx.Play("paper", -8f);
+        Sfx.Play(SfxId.Paper);
         _overlaysView.Open(mode);
         _shopView.SetActiveOverlay(_overlaysView.IsOpen ? _overlaysView.CurrentMode : OverlayMode.None);
     }
@@ -255,9 +257,15 @@ public partial class GameRoot : Control
             or SessionNotificationKind.ItemDelivered
             or SessionNotificationKind.ItemDiscarded
             or SessionNotificationKind.MemorialAcquired
-            or SessionNotificationKind.CashAdjusted)
+            or SessionNotificationKind.CashAdjusted
+            or SessionNotificationKind.CommissionStarted
+            or SessionNotificationKind.CommissionClaimed)
         {
             _history.RecordLine(_session.State.Day, "柜台", notification.Text, LogEntryKind.Trade);
+        }
+        else if (notification.Kind == SessionNotificationKind.Milestone)
+        {
+            _history.RecordLine(_session.State.Day, "小铺", notification.Text, LogEntryKind.Notice);
         }
     }
 
@@ -361,6 +369,7 @@ public partial class GameRoot : Control
 
             case GamePhase.Bankruptcy:
             case GamePhase.GoodEnding:
+                bool enteringEnding = !_endingView.Visible;
                 _saveLoadView.Close();
                 _titleView.Visible = false;
                 _shopView.Visible = false;
@@ -368,6 +377,10 @@ public partial class GameRoot : Control
                 _shopView.SetActiveOverlay(OverlayMode.None);
                 _endingView.Visible = true;
                 _endingView.ShowEnding(_session);
+                if (enteringEnding)
+                {
+                    Sfx.Play(phase == GamePhase.GoodEnding ? SfxId.EndingGood : SfxId.EndingBankruptcy);
+                }
                 RefreshSaveEntryPoints();
                 break;
         }
@@ -381,7 +394,7 @@ public partial class GameRoot : Control
     private void SaveToManualSlot(int slotIndex)
     {
         if (!CanSaveCurrentPhase()) return;
-        Sfx.Play("stamp", -4f);
+        Sfx.Play(SfxId.Stamp);
         var saved = _saveService.SaveManual(slotIndex, _session.State, _session.Data.Config.TotalDays);
         if (saved is not null)
         {
@@ -399,6 +412,11 @@ public partial class GameRoot : Control
             return;
         }
 
+        if (!_titleView.Visible)
+        {
+            Sfx.Play(SfxId.BookFlip);
+        }
+
         _saveLoadView.Close();
         _settingsView.Close();
         _overlaysView.ForceClose();
@@ -411,6 +429,7 @@ public partial class GameRoot : Control
 
     private void DeleteSaveSlot(string slotId)
     {
+        Sfx.Play(SfxId.TradeDecline);
         _saveService.DeleteSlot(slotId);
         _saveLoadView.Refresh();
     }

@@ -6,7 +6,11 @@ namespace Shopkeeper.GodotUI.Views;
 
 public partial class ShopView
 {
+    private const int MaxTradeFeedItems = 3;
+
     // Top HUD & right-bottom footer buttons
+    private PanelContainer _cashPlaque = null!;
+    private PanelContainer _cabinetHeader = null!;
     private Label _dayLabel = null!;
     private ShopClock _clock = null!;
     private Label _cashLabel = null!;
@@ -14,14 +18,16 @@ public partial class ShopView
     private ColorRect _commDot = null!;
     private Button _settingsBtn = null!;
 
-    // Shrink-wrapped quiet toast
-    private PanelContainer _toastPanel = null!;
-    private Label _toastLabel = null!;
-    private Tween? _toastTween;
+    // Visible left-stage stacked trade feed & floating cash delta
+    private VBoxContainer _tradeFeed = null!;
+    private Control _cashDeltaHost = null!;
+    private Tween? _cashPulseTween;
+    private int? _lastKnownCash;
+    private string _lastCashDeltaText = string.Empty;
 
     private void BuildTopHud()
     {
-        var hudBar = new PanelContainer
+        _cashPlaque = new PanelContainer
         {
             Name = "FloatingCash",
             AnchorLeft = 0f,
@@ -31,14 +37,18 @@ public partial class ShopView
             OffsetLeft = 20,
             OffsetRight = 154,
             OffsetTop = 20,
-            OffsetBottom = 68
+            OffsetBottom = 68,
+            MouseFilter = MouseFilterEnum.Stop,
+            MouseDefaultCursorShape = CursorShape.PointingHand,
+            TooltipText = "流水"
         };
-        hudBar.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("786149"), 20, 6));
-        _uiRoot.AddChild(hudBar);
+        _cashPlaque.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("786149"), 20, 6));
+        _cashPlaque.GuiInput += OnCashPlaqueGuiInput;
+        _uiRoot.AddChild(_cashPlaque);
 
-        var hbox = new HBoxContainer();
+        var hbox = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         hbox.AddThemeConstantOverride("separation", 14);
-        hudBar.AddChild(hbox);
+        _cashPlaque.AddChild(hbox);
 
         _dayLabel = ShopTheme.MakeHeading("第 1 / 20 日", 15, ShopTheme.StageInk);
         _dayLabel.VerticalAlignment = VerticalAlignment.Center;
@@ -46,6 +56,7 @@ public partial class ShopView
 
         _cashLabel = ShopTheme.MakeHeading("¥150", 18, ShopTheme.StageInkBrass);
         _cashLabel.VerticalAlignment = VerticalAlignment.Center;
+        _cashLabel.MouseFilter = MouseFilterEnum.Ignore;
         hbox.AddChild(_cashLabel);
 
         var tools = new HBoxContainer();
@@ -96,20 +107,35 @@ public partial class ShopView
         tools.AddChild(_settingsBtn);
     }
 
+    private void OnCashPlaqueGuiInput(InputEvent @event)
+    {
+        if (!Visible || _session is null || _isUiHidden) return;
+        if (IsOverlayBlockingInput?.Invoke() == true) return;
+        if (IsStorageDragging) return;
+
+        if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+        {
+            DisableAutoSkip();
+            OpenLedgerRequested?.Invoke();
+            AcceptEvent();
+        }
+    }
+
     private void ConfigureWoodenHudAndFooter()
     {
-        var cabinetHeader = new PanelContainer
+        _cabinetHeader = new PanelContainer
         {
+            Name = "CabinetHeader",
             AnchorLeft = 0.67f,
             AnchorRight = 1,
             AnchorTop = 0,
             AnchorBottom = 0.15f
         };
-        cabinetHeader.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("AE9272"), 16, 5));
-        _uiRoot.AddChild(cabinetHeader);
+        _cabinetHeader.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("AE9272"), 16, 5));
+        _uiRoot.AddChild(_cabinetHeader);
 
         var headerRow = new HBoxContainer();
-        cabinetHeader.AddChild(headerRow);
+        _cabinetHeader.AddChild(headerRow);
 
         _clock = new ShopClock
         {
@@ -147,67 +173,254 @@ public partial class ShopView
         }
     }
 
-    private void BuildFloatingToast()
+    private void BuildFloatingFeed()
     {
-        var toastAnchor = new HBoxContainer
+        // Positioned in the open upper band of the left 67% stage, strictly after CabinetHeader so it is never occluded.
+        _tradeFeed = new VBoxContainer
         {
+            Name = "TradeFeed",
             AnchorLeft = 0f,
-            AnchorRight = 1f,
+            AnchorRight = 0.67f,
             AnchorTop = 0f,
             AnchorBottom = 0f,
-            OffsetLeft = 20,
-            OffsetRight = -20,
-            OffsetTop = 50,
-            OffsetBottom = 94,
-            Alignment = BoxContainer.AlignmentMode.End,
+            OffsetLeft = 172,
+            OffsetRight = -18,
+            OffsetTop = 18,
+            OffsetBottom = 170,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _uiRoot.AddChild(toastAnchor);
+        _tradeFeed.AddThemeConstantOverride("separation", 6);
+        _uiRoot.AddChild(_tradeFeed);
 
-        _toastPanel = new PanelContainer
+        _cashDeltaHost = new Control
         {
-            SizeFlagsHorizontal = SizeFlags.ShrinkEnd,
-            SizeFlagsVertical = SizeFlags.ShrinkBegin,
-            MouseFilter = MouseFilterEnum.Ignore,
-            Visible = false
+            Name = "CashDeltaHost",
+            MouseFilter = MouseFilterEnum.Ignore
         };
-        _toastPanel.AddThemeStyleboxOverride(
-            "panel",
-            ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRule, 12, 6, 6, 12, 1, ShopTheme.RadiusSmall));
-        toastAnchor.AddChild(_toastPanel);
+        _uiRoot.AddChild(_cashDeltaHost);
+        ShopTheme.FillParent(_cashDeltaHost);
+    }
 
-        _toastLabel = ShopTheme.MakeLabel("", 13, ShopTheme.StageInk);
-        _toastLabel.MouseFilter = MouseFilterEnum.Ignore;
-        _toastPanel.AddChild(_toastLabel);
+    private void ResetHudFeedbackState()
+    {
+        _lastKnownCash = null;
+        _lastCashDeltaText = string.Empty;
+        _cashPulseTween?.Kill();
+        if (_cashLabel is not null && IsInstanceValid(_cashLabel))
+        {
+            _cashLabel.Modulate = Colors.White;
+        }
+        ShopTheme.ClearChildrenImmediate(_tradeFeed);
+        ShopTheme.ClearChildrenImmediate(_cashDeltaHost);
     }
 
     private void OnNotificationRaised(SessionNotification notification)
     {
-        if (!IsInsideTree() || _toastPanel is null || string.IsNullOrWhiteSpace(notification.Text)) return;
+        if (!IsInsideTree() || _tradeFeed is null || string.IsNullOrWhiteSpace(notification.Text)) return;
         if (notification.Kind == SessionNotificationKind.MailDelivered) return;
-        if (notification.Kind == SessionNotificationKind.TradeDeclined)
+
+        PlayNotificationSfx(notification);
+        PushTradeFeedEntry(notification);
+    }
+
+    private static void PlayNotificationSfx(SessionNotification notification)
+    {
+        switch (notification.Kind)
         {
-            Sfx.Play("paper", -10f);
+            case SessionNotificationKind.TradeSold:
+                Sfx.Play(SfxId.TradeSell);
+                break;
+            case SessionNotificationKind.TradeBought:
+                Sfx.Play(SfxId.TradeBuy);
+                break;
+            case SessionNotificationKind.TradeDeclined:
+            case SessionNotificationKind.ItemDiscarded:
+                Sfx.Play(SfxId.TradeDecline);
+                break;
+            case SessionNotificationKind.CashAdjusted:
+                if (notification.Text.Contains("+¥", StringComparison.Ordinal))
+                {
+                    if (!Sfx.WasPlayedWithin(SfxId.TradeSell, 160))
+                    {
+                        Sfx.Play(SfxId.TradeSell);
+                    }
+                }
+                else if (notification.Text.Contains("-¥", StringComparison.Ordinal))
+                {
+                    if (!Sfx.WasPlayedWithin(SfxId.TradeBuy, 160))
+                    {
+                        Sfx.Play(SfxId.TradeBuy);
+                    }
+                }
+                break;
+            case SessionNotificationKind.MemorialAcquired:
+            case SessionNotificationKind.Milestone:
+                Sfx.Play(SfxId.MemorialGain);
+                break;
+            case SessionNotificationKind.CommissionStarted:
+                Sfx.Play(SfxId.Stamp);
+                break;
+            case SessionNotificationKind.CommissionClaimed:
+                Sfx.Play(SfxId.CommissionArrive);
+                break;
+            case SessionNotificationKind.ItemAcquired:
+            case SessionNotificationKind.ItemDelivered:
+                if (!Sfx.WasPlayedWithin(SfxId.TradeBuy, 160) &&
+                    !Sfx.WasPlayedWithin(SfxId.TradeSell, 160) &&
+                    !Sfx.WasPlayedWithin(SfxId.CommissionArrive, 200))
+                {
+                    Sfx.Play(SfxId.ItemPlace);
+                }
+                break;
+            case SessionNotificationKind.Warning:
+                Sfx.Play(SfxId.UiInvalid);
+                break;
+        }
+    }
+
+    private void PushTradeFeedEntry(SessionNotification notification)
+    {
+        while (_tradeFeed.GetChildCount() >= MaxTradeFeedItems)
+        {
+            var oldest = _tradeFeed.GetChild(0);
+            _tradeFeed.RemoveChild(oldest);
+            oldest.QueueFree();
         }
 
-        var message = notification.Text;
-        bool wrap = message.Length > 28;
-        _toastLabel.AutowrapMode = wrap ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
-        _toastLabel.CustomMinimumSize = wrap ? new Vector2(320, 0) : Vector2.Zero;
-        _toastLabel.Text = message;
+        var (accentColor, textColor) = ResolveFeedColors(notification);
 
-        _toastPanel.Size = Vector2.Zero;
-        _toastPanel.Visible = true;
-        _toastPanel.Modulate = Colors.White;
-
-        _toastTween?.Kill();
-        _toastTween = CreateTween();
-        _toastTween.TweenInterval(2.0f);
-        _toastTween.TweenProperty(_toastPanel, "modulate:a", 0f, 0.35f);
-        _toastTween.TweenCallback(Callable.From(() =>
+        var row = new HBoxContainer
         {
-            if (IsInstanceValid(_toastPanel)) _toastPanel.Visible = false;
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            Alignment = BoxContainer.AlignmentMode.End,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+
+        var card = new PanelContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ShrinkEnd,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        var style = ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRule, 12, 5, 5, 12, 1, ShopTheme.RadiusSmall);
+        style.BorderWidthLeft = 3;
+        style.BorderColor = accentColor;
+        card.AddThemeStyleboxOverride("panel", style);
+        row.AddChild(card);
+
+        var message = notification.Text.Trim();
+        var lbl = ShopTheme.MakeLabel(message, 13, textColor);
+        lbl.MouseFilter = MouseFilterEnum.Ignore;
+        if (message.Length > 26)
+        {
+            lbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            lbl.CustomMinimumSize = new Vector2(310, 0);
+        }
+        card.AddChild(lbl);
+
+        _tradeFeed.AddChild(row);
+
+        if (!IsInstantTextForced)
+        {
+            row.Modulate = new Color(1f, 1f, 1f, 0f);
+            var enterTween = CreateTween();
+            enterTween.TweenProperty(row, "modulate:a", 1f, 0.12f);
+            enterTween.TweenInterval(2.6f);
+            enterTween.TweenProperty(row, "modulate:a", 0f, 0.35f);
+            enterTween.TweenCallback(Callable.From(() =>
+            {
+                if (IsInstanceValid(row))
+                {
+                    row.GetParent()?.RemoveChild(row);
+                    row.QueueFree();
+                }
+            }));
+        }
+        else
+        {
+            var holdTween = CreateTween();
+            holdTween.TweenInterval(2.6f);
+            holdTween.TweenProperty(row, "modulate:a", 0f, 0.35f);
+            holdTween.TweenCallback(Callable.From(() =>
+            {
+                if (IsInstanceValid(row))
+                {
+                    row.GetParent()?.RemoveChild(row);
+                    row.QueueFree();
+                }
+            }));
+        }
+    }
+
+    private static (Color Accent, Color Text) ResolveFeedColors(SessionNotification notification)
+    {
+        return notification.Kind switch
+        {
+            SessionNotificationKind.TradeSold => (new Color("7CC485"), ShopTheme.StageInk),
+            SessionNotificationKind.TradeBought => (ShopTheme.StageInkBrass, ShopTheme.StageInk),
+            SessionNotificationKind.CashAdjusted => notification.Text.Contains("+¥", StringComparison.Ordinal)
+                ? (new Color("7CC485"), ShopTheme.StageInk)
+                : (new Color("E07A66"), ShopTheme.StageInk),
+            SessionNotificationKind.MemorialAcquired or SessionNotificationKind.Milestone => (new Color("E6C47A"), ShopTheme.StageInkBrass),
+            SessionNotificationKind.CommissionStarted or SessionNotificationKind.CommissionClaimed => (ShopTheme.StageInkBrass, ShopTheme.StageInk),
+            SessionNotificationKind.Warning => (new Color("D86452"), new Color("F6CFC7")),
+            SessionNotificationKind.TradeDeclined or SessionNotificationKind.ItemDiscarded => (ShopTheme.StageRuleStrong, ShopTheme.StageInkMuted),
+            _ => (ShopTheme.StageRuleStrong, ShopTheme.StageInk)
+        };
+    }
+
+    private void SpawnCashDelta(int delta)
+    {
+        if (_cashDeltaHost is null || !IsInsideTree()) return;
+
+        while (_cashDeltaHost.GetChildCount() >= 3)
+        {
+            var oldest = _cashDeltaHost.GetChild(0);
+            _cashDeltaHost.RemoveChild(oldest);
+            oldest.QueueFree();
+        }
+
+        var text = ShopTheme.FormatSignedMoney(delta);
+        _lastCashDeltaText = text;
+
+        float startY = 32f + _cashDeltaHost.GetChildCount() * 24f;
+        var color = delta > 0 ? new Color("A8E6AB") : new Color("F28C78");
+        var popup = ShopTheme.MakeHeading(text, 18, color);
+        popup.Name = "CashDeltaPopup";
+        popup.MouseFilter = MouseFilterEnum.Ignore;
+        popup.Position = new Vector2(164f, startY);
+        popup.AddThemeColorOverride("font_outline_color", new Color("1D120B"));
+        popup.AddThemeConstantOverride("outline_size", 3);
+        popup.AddThemeColorOverride("font_shadow_color", new Color("1D120B"));
+        popup.AddThemeConstantOverride("shadow_offset_x", 1);
+        popup.AddThemeConstantOverride("shadow_offset_y", 1);
+        _cashDeltaHost.AddChild(popup);
+
+        var tween = CreateTween();
+        tween.SetParallel(true);
+        tween.TweenProperty(popup, "position:y", startY - 14f, 0.95f)
+            .SetTrans(Tween.TransitionType.Cubic)
+            .SetEase(Tween.EaseType.Out);
+        tween.TweenProperty(popup, "modulate:a", 0f, 0.45f)
+            .SetDelay(0.50f);
+        tween.Chain().TweenCallback(Callable.From(() =>
+        {
+            if (IsInstanceValid(popup))
+            {
+                popup.QueueFree();
+            }
         }));
+
+        if (_cashLabel is not null && IsInstanceValid(_cashLabel))
+        {
+            _cashPulseTween?.Kill();
+            _cashLabel.Modulate = delta > 0
+                ? new Color(1.18f, 1.28f, 1.08f, 1f)
+                : new Color(1.26f, 0.96f, 0.92f, 1f);
+            _cashPulseTween = CreateTween();
+            _cashPulseTween.TweenProperty(_cashLabel, "modulate", Colors.White, 0.28f)
+                .SetTrans(Tween.TransitionType.Quad)
+                .SetEase(Tween.EaseType.Out);
+        }
     }
 
     private void RefreshTopHud(GameState st, SessionChangeKind changes)
@@ -224,6 +437,12 @@ public partial class ShopView
 
         if (full || (changes & SessionChangeKind.Economy) != 0)
         {
+            if (_lastKnownCash is { } prevCash && prevCash != st.Cash && Visible)
+            {
+                SpawnCashDelta(st.Cash - prevCash);
+            }
+            _lastKnownCash = st.Cash;
+
             int util = _session.Data.Config.DailyUtilityCost;
             _cashLabel.Text = ShopTheme.FormatMoney(st.Cash);
             _cashLabel.AddThemeColorOverride("font_color", st.Cash < util ? new Color("E06B58") : ShopTheme.StageInkBrass);

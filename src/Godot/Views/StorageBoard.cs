@@ -160,6 +160,7 @@ public partial class StorageBoard : Control
 
         if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
         {
+            Sfx.Play(SfxId.ItemPick, -3f, 0.88f);
             Interaction.Cancel();
             GetViewport().GuiCancelDrag();
             GetViewport().SetInputAsHandled();
@@ -172,6 +173,7 @@ public partial class StorageBoard : Control
         {
             Interaction.Rotated = !Interaction.Rotated;
             Interaction.GrabCell = new Vector2I(Interaction.GrabCell.Y, Interaction.GrabCell.X);
+            Sfx.Play(SfxId.ItemRotate);
             Interaction.Redraw();
             GetViewport().SetInputAsHandled();
         }
@@ -197,6 +199,7 @@ public partial class StorageBoard : Control
         {
             SetDragPreview(new StorageDragPreview { Board = this, Entry = entry, MouseFilter = MouseFilterEnum.Ignore });
         }
+        Sfx.Play(SfxId.ItemPick);
         Interaction.Redraw();
         return entry.Key;
     }
@@ -212,10 +215,9 @@ public partial class StorageBoard : Control
 
     public override void _DropData(Vector2 atPosition, Variant data)
     {
-        if (_CanDropData(atPosition, data))
-        {
-            Interaction.Layout.TryMove(data.AsString(), Proposed(atPosition));
-        }
+        bool moved = _CanDropData(atPosition, data) &&
+                     Interaction.Layout.TryMove(data.AsString(), Proposed(atPosition));
+        Sfx.Play(moved ? SfxId.ItemPlace : SfxId.UiInvalid);
         Interaction.Cancel();
         foreach (var board in Interaction.Boards) board.RefreshSize();
         Interaction.LayoutChanged?.Invoke();

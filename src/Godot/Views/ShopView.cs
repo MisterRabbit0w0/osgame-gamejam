@@ -10,6 +10,7 @@ public partial class ShopView : Control
 {
     public event Action? OpenCommissionsRequested;
     public event Action? OpenStorageOverflowRequested;
+    public event Action? OpenLedgerRequested;
     public event Action? OpenBacklogRequested;
     public event Action? OpenSettingsRequested;
     public event Action<string>? ChoiceSelectedForLog;
@@ -32,6 +33,10 @@ public partial class ShopView : Control
     internal Rect2 CharacterStageGlobalRect => _characterStage?.GetGlobalRect() ?? new Rect2();
     internal Rect2 ChoiceOverlayGlobalRect => _choiceList?.GetGlobalRect() ?? new Rect2();
     internal Rect2 ChoiceViewportGlobalRect => _choiceScroll?.GetGlobalRect() ?? new Rect2();
+    internal Rect2 TradeFeedGlobalRect => _tradeFeed?.GetGlobalRect() ?? new Rect2();
+    internal Rect2 CabinetHeaderGlobalRect => _cabinetHeader?.GetGlobalRect() ?? new Rect2();
+    internal int VisibleTradeFeedCount => _tradeFeed?.GetChildren().OfType<Control>().Count(c => c.Visible) ?? 0;
+    internal string LastCashDeltaText => _lastCashDeltaText;
     internal int RenderedChoiceCount => _choiceList?.GetChildCount() ?? 0;
     internal StorageBoard CabinetBoard => _cabinetBoard;
     internal StorageBoard CounterBoard => _counterBoard;
@@ -82,6 +87,8 @@ public partial class ShopView : Control
     private Control _uiRoot = null!;
     private bool _isUiHidden;
     private OverlayMode _activeOverlay = OverlayMode.None;
+    private string? _lastObservedVisitId;
+    private bool _suppressNextDoorEnter;
 
     public void Bind(GameSession session)
     {
@@ -142,12 +149,12 @@ public partial class ShopView : Control
         ShopTheme.FillParent(_uiRoot);
 
         BuildTopHud();
-        BuildFloatingToast();
         BuildCabinetRack();
         BuildMorningDesk();
         BuildFloatingChoices();
         BuildAvgDialogueLayer();
         BuildWoodenShopLayout();
+        BuildFloatingFeed();
     }
 
     private void BuildWoodenShopLayout()
@@ -174,9 +181,10 @@ public partial class ShopView : Control
         DisableAutoSkip();
         ResetDeclineConfirmation();
         _storage.Cancel();
-        _toastTween?.Kill();
-        if (_toastPanel is not null) _toastPanel.Visible = false;
+        ResetHudFeedbackState();
         ResetPortraitContinuity();
+        _lastObservedVisitId = null;
+        _suppressNextDoorEnter = true;
         _lastAnimToken = string.Empty;
         _lastTextSignature = string.Empty;
         _isTyping = false;
@@ -252,15 +260,16 @@ public partial class ShopView : Control
             return;
         }
 
-        if (IsInteractiveStageActive &&
-            @event is InputEventMouseButton { Pressed: true } mb)
+        if (@event is InputEventMouseButton { Pressed: true } mb)
         {
-            if (mb.ButtonIndex == MouseButton.Right && IsStoryDialogueActive())
+            if (mb.ButtonIndex == MouseButton.Right && IsInteractiveStageActive && IsStoryDialogueActive())
             {
                 SetUiHidden(true);
                 GetViewport().SetInputAsHandled();
             }
-            else if (mb.ButtonIndex == MouseButton.WheelUp && IsStoryDialogueActive())
+            else if (mb.ButtonIndex == MouseButton.WheelUp &&
+                     _session.State.Phase is GamePhase.MorningBriefing or GamePhase.CustomerServe or GamePhase.ClosingSettlement or GamePhase.AfterHours &&
+                     mb.Position.X <= Size.X * 0.67f)
             {
                 DisableAutoSkip();
                 OpenBacklogRequested?.Invoke();
@@ -357,6 +366,19 @@ public partial class ShopView : Control
             _avgLayer.Visible = true;
 
             var v = st.CurrentVisit;
+            bool isNewVisit = !string.Equals(_lastObservedVisitId, v.VisitId, StringComparison.Ordinal);
+            if (isNewVisit)
+            {
+                if (!_suppressNextDoorEnter &&
+                    st.Phase == GamePhase.CustomerServe &&
+                    !Sfx.WasPlayedWithin(SfxId.ShutterOpen, 450))
+                {
+                    Sfx.Play(SfxId.DoorEnter);
+                }
+                _lastObservedVisitId = v.VisitId;
+            }
+            _suppressNextDoorEnter = false;
+
             bool isStory = v.Kind == VisitKind.StoryDialogue && _session.ActiveDialogue is not null;
             string nextPortraitKey = isStory && !string.IsNullOrWhiteSpace(_session.ActiveDialogue!.CurrentNode.PortraitKey)
                 ? _session.ActiveDialogue.CurrentNode.PortraitKey
@@ -385,19 +407,21 @@ public partial class ShopView : Control
             _choiceOverlay.Visible = false;
             _avgLayer.Visible = false;
             _morningDesk.Visible = true;
+            _lastObservedVisitId = null;
+            _suppressNextDoorEnter = false;
             ResetPortraitContinuity();
             RefreshMorningDesk(st);
         }
         else
         {
             DisableAutoSkip();
-            _toastTween?.Kill();
-            if (_toastPanel is not null) _toastPanel.Visible = false;
             _characterStage.Visible = false;
             _wallRack.Visible = true;
             _morningDesk.Visible = false;
             _choiceOverlay.Visible = false;
             _avgLayer.Visible = false;
+            _lastObservedVisitId = null;
+            _suppressNextDoorEnter = false;
             ResetPortraitContinuity();
         }
     }

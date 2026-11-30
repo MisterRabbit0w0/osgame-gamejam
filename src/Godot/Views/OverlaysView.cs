@@ -212,6 +212,7 @@ public partial class OverlaysView : Control
     public void Open(OverlayMode mode)
     {
         if (mode is OverlayMode.Newspaper or OverlayMode.Letters or OverlayMode.PaperAndMail) return;
+        bool enteringSettlement = mode == OverlayMode.Settlement && _mode != OverlayMode.Settlement;
         if (_mode != mode)
         {
             ClearCommissionConfirmation();
@@ -221,6 +222,10 @@ public partial class OverlaysView : Control
         _scroll.ScrollVertical = 0;
         if (Visible)
         {
+            if (enteringSettlement)
+            {
+                Sfx.Play(SfxId.SettlementTally);
+            }
             Opened?.Invoke();
         }
         Refresh();
@@ -233,6 +238,7 @@ public partial class OverlaysView : Control
         ClearCommissionConfirmation();
         _mode = OverlayMode.None;
         Visible = false;
+        Sfx.Play(SfxId.UiClick);
         Closed?.Invoke();
     }
 
@@ -271,7 +277,7 @@ public partial class OverlaysView : Control
         _footerBox.Visible = isSettlement;
 
         bool isAvgDark = _mode == OverlayMode.Backlog;
-        bool isTabbedWorkbench = _mode is OverlayMode.Inventory or OverlayMode.Commissions or OverlayMode.Ledger;
+        bool isTabbedWorkbench = _mode is OverlayMode.Inventory or OverlayMode.Commissions or OverlayMode.Ledger or OverlayMode.Backlog;
 
         if (isAvgDark)
         {
@@ -353,35 +359,52 @@ public partial class OverlaysView : Control
         var stockSnapshot = st.Inventory;
         int stockCount = stockSnapshot.Values.Sum();
         int activeComm = st.ActiveCommissions.Count(c => !c.Claimed);
-        AddTabButton($"货架 {stockCount}", OverlayMode.Inventory);
-        AddTabButton(activeComm > 0 ? $"委托 {activeComm}" : "委托", OverlayMode.Commissions);
+        bool isAvgDark = _mode == OverlayMode.Backlog;
+        AddTabButton($"货架 {stockCount}", OverlayMode.Inventory, isAvgDark);
+        AddTabButton(activeComm > 0 ? $"委托 {activeComm}" : "委托", OverlayMode.Commissions, isAvgDark);
+        AddTabButton("流水", OverlayMode.Ledger, isAvgDark);
+        AddTabButton("记录", OverlayMode.Backlog, isAvgDark);
     }
 
-    private void AddTabButton(string label, OverlayMode targetMode)
+    private void AddTabButton(string label, OverlayMode targetMode, bool isAvgDark)
     {
         bool active = _mode == targetMode;
         var btn = new Button
         {
+            Name = $"OverlayTab_{targetMode}",
             Text = label,
-            CustomMinimumSize = new Vector2(104, 34),
+            CustomMinimumSize = new Vector2(88, 34),
             FocusMode = FocusModeEnum.None
         };
         if (active)
         {
+            var bg = isAvgDark ? new Color("35241A") : ShopTheme.Ink;
+            var border = isAvgDark ? ShopTheme.StageInkBrass : ShopTheme.Ink;
             btn.AddThemeFontOverride("font", ShopTheme.FontSemibold);
             btn.AddThemeFontSizeOverride("font_size", 14);
-            btn.AddThemeStyleboxOverride("normal", ShopTheme.MakeBox(ShopTheme.Ink, ShopTheme.Ink, ShopTheme.RadiusSmall, 14, 5, 1));
-            btn.AddThemeStyleboxOverride("hover", ShopTheme.MakeBox(ShopTheme.Ink, ShopTheme.Ink, ShopTheme.RadiusSmall, 14, 5, 1));
-            btn.AddThemeStyleboxOverride("pressed", ShopTheme.MakeBox(ShopTheme.Ink, ShopTheme.Ink, ShopTheme.RadiusSmall, 14, 5, 1));
-            btn.AddThemeStyleboxOverride("focus", ShopTheme.MakeBox(ShopTheme.Ink, ShopTheme.StampRed, ShopTheme.RadiusSmall, 14, 5, 1));
+            btn.AddThemeStyleboxOverride("normal", ShopTheme.MakeBox(bg, border, ShopTheme.RadiusSmall, 14, 5, 1));
+            btn.AddThemeStyleboxOverride("hover", ShopTheme.MakeBox(bg, border, ShopTheme.RadiusSmall, 14, 5, 1));
+            btn.AddThemeStyleboxOverride("pressed", ShopTheme.MakeBox(bg, border, ShopTheme.RadiusSmall, 14, 5, 1));
+            btn.AddThemeStyleboxOverride("focus", ShopTheme.MakeBox(bg, ShopTheme.StampRed, ShopTheme.RadiusSmall, 14, 5, 1));
             btn.AddThemeColorOverride("font_color", ShopTheme.StageInk);
             btn.AddThemeColorOverride("font_hover_color", ShopTheme.StageInk);
+        }
+        else if (isAvgDark)
+        {
+            ShopTheme.StyleStageButton(btn, active: false, hasNotice: true, padH: 14, padV: 5, fontSize: 14);
         }
         else
         {
             ShopTheme.StylePaperButton(btn, 14, 5, 14);
         }
-        btn.Pressed += () => Open(targetMode);
+        btn.Pressed += () =>
+        {
+            if (_mode != targetMode)
+            {
+                Sfx.Play(SfxId.Paper);
+                Open(targetMode);
+            }
+        };
         _tabBar.AddChild(btn);
     }
 
@@ -702,17 +725,13 @@ public partial class OverlaysView : Control
                 {
                     _armedCommissionRecipeId = id;
                     _armedCommissionTimer = 3.0f;
-                    Sfx.Play("paper", -10f);
+                    Sfx.Play(SfxId.UiArm);
                     Refresh();
                     return;
                 }
 
                 ClearCommissionConfirmation();
-                var res = _session.StartCommission(id);
-                if (res.Success)
-                {
-                    Sfx.Play("stamp", -6f);
-                }
+                _session.StartCommission(id);
             };
             mainRow.AddChild(btn);
         }
@@ -1000,7 +1019,7 @@ public partial class OverlaysView : Control
         ShopTheme.FillParent(outline);
         proceedBtn.Pressed += () =>
         {
-            Sfx.Play("paper", -8f);
+            Sfx.Play(SfxId.Paper);
             _mode = OverlayMode.None;
             Visible = false;
             Closed?.Invoke();

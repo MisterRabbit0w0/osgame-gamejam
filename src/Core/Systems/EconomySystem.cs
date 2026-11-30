@@ -641,12 +641,60 @@ public sealed class EconomySystem
         }
 
         int remaining = quantity;
+        var placements = state.StoragePlacements;
 
-        // Consume from warehouse first, then counter, then pending overflow, then memorial vault.
+        bool IsPlacedOnCounter(string key) =>
+            placements is not null &&
+            !string.IsNullOrWhiteSpace(key) &&
+            placements.TryGetValue(key, out var place) &&
+            place is not null &&
+            string.Equals(place.Area, "counter", StringComparison.Ordinal);
+
+        // 1. Prefer consuming items physically placed on the counter so cabinet stock keeps its layout.
+        for (int i = state.WarehouseItems.Count - 1; i >= 0 && remaining > 0; i--)
+        {
+            var w = state.WarehouseItems[i];
+            if (string.Equals(w.ItemId, itemId, StringComparison.Ordinal) && IsPlacedOnCounter(w.InstanceId))
+            {
+                placements?.Remove(w.InstanceId);
+                state.WarehouseItems.RemoveAt(i);
+                remaining--;
+            }
+        }
+
+        if (remaining > 0 && placements is not null && state.PendingDeliveryItemIds.Count > 0)
+        {
+            var pendingCounterIndices = new List<(int ListIndex, string Key)>();
+            int ordinal = 0;
+            for (int i = 0; i < state.PendingDeliveryItemIds.Count; i++)
+            {
+                if (!string.Equals(state.PendingDeliveryItemIds[i], itemId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                string key = $"pending:{itemId}#{ordinal++}";
+                if (IsPlacedOnCounter(key))
+                {
+                    pendingCounterIndices.Add((i, key));
+                }
+            }
+
+            for (int i = pendingCounterIndices.Count - 1; i >= 0 && remaining > 0; i--)
+            {
+                var (listIdx, key) = pendingCounterIndices[i];
+                placements.Remove(key);
+                state.PendingDeliveryItemIds.RemoveAt(listIdx);
+                remaining--;
+            }
+        }
+
+        // 2. Consume from warehouse first, then counter, then pending overflow, then memorial vault.
         for (int i = state.WarehouseItems.Count - 1; i >= 0 && remaining > 0; i--)
         {
             if (string.Equals(state.WarehouseItems[i].ItemId, itemId, StringComparison.Ordinal))
             {
+                placements?.Remove(state.WarehouseItems[i].InstanceId);
                 state.WarehouseItems.RemoveAt(i);
                 remaining--;
             }
@@ -656,6 +704,7 @@ public sealed class EconomySystem
             state.CounterItem is not null &&
             string.Equals(state.CounterItem.ItemId, itemId, StringComparison.Ordinal))
         {
+            placements?.Remove(state.CounterItem.InstanceId);
             state.CounterItem = null;
             remaining--;
         }

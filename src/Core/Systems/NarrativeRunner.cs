@@ -34,6 +34,22 @@ public sealed class ActiveDialogueState
     public List<EvaluatedChoice> Choices { get; set; } = new();
 }
 
+public enum StoryTradeDirection
+{
+    None = 0,
+    BuyFromNpc,
+    SellToNpc
+}
+
+public sealed record StoryTradeBinding(
+    StoryTradeDirection Direction,
+    string ItemId,
+    int Quantity,
+    int CashDelta,
+    EvaluatedChoice AcceptChoice,
+    EvaluatedChoice DeclineChoice,
+    string OfferKey);
+
 public sealed class NarrativeRunner
 {
     private const int MaxRouterHops = 16;
@@ -423,5 +439,121 @@ public sealed class NarrativeRunner
         }
 
         return result;
+    }
+
+    public static StoryTradeBinding? TryResolveStoryTrade(ActiveDialogueState? dialogue, string? visitId = null)
+    {
+        if (dialogue is null || dialogue.Choices.Count != 2)
+        {
+            return null;
+        }
+
+        StoryTradeBinding? candidate = null;
+        for (int i = 0; i < 2; i++)
+        {
+            var accept = dialogue.Choices[i];
+            var decline = dialogue.Choices[1 - i];
+
+            if (!TryMatchTradeAccept(accept, out var direction, out var itemId, out var quantity, out var cashDelta))
+            {
+                continue;
+            }
+            if (!IsPlainDeclineChoice(decline))
+            {
+                continue;
+            }
+            if (candidate is not null)
+            {
+                return null;
+            }
+
+            string offerKey = $"story_offer:{(string.IsNullOrWhiteSpace(visitId) ? "dialogue" : visitId)}:{dialogue.CurrentNode.Id}";
+            candidate = new StoryTradeBinding(direction, itemId, quantity, cashDelta, accept, decline, offerKey);
+        }
+
+        return candidate;
+    }
+
+    private static bool TryMatchTradeAccept(
+        EvaluatedChoice choice,
+        out StoryTradeDirection direction,
+        out string itemId,
+        out int quantity,
+        out int cashDelta)
+    {
+        direction = StoryTradeDirection.None;
+        itemId = string.Empty;
+        quantity = 0;
+        cashDelta = 0;
+
+        if (choice.IsFallback)
+        {
+            return false;
+        }
+
+        var actions = choice.Definition.Actions;
+        if (actions.Any(a => a.Type == DialogueActionType.StartCommission))
+        {
+            return false;
+        }
+
+        cashDelta = actions
+            .Where(a => a.Type == DialogueActionType.AdjustCash)
+            .Sum(a => a.Amount);
+        if (cashDelta == 0)
+        {
+            return false;
+        }
+
+        var given = actions
+            .Where(a => a.Type == DialogueActionType.GivePlayerItem && !string.IsNullOrWhiteSpace(a.Target))
+            .ToList();
+        var taken = actions
+            .Where(a => a.Type == DialogueActionType.TakePlayerItem && !string.IsNullOrWhiteSpace(a.Target))
+            .ToList();
+
+        if (cashDelta < 0 && given.Count > 0 && taken.Count == 0)
+        {
+            var distinctIds = given.Select(a => a.Target).Distinct(StringComparer.Ordinal).ToList();
+            if (distinctIds.Count != 1)
+            {
+                return false;
+            }
+
+            direction = StoryTradeDirection.BuyFromNpc;
+            itemId = distinctIds[0];
+            quantity = given.Sum(a => Math.Max(1, a.Amount));
+            return quantity > 0;
+        }
+
+        if (cashDelta > 0 && taken.Count > 0 && given.Count == 0)
+        {
+            var distinctIds = taken.Select(a => a.Target).Distinct(StringComparer.Ordinal).ToList();
+            if (distinctIds.Count != 1)
+            {
+                return false;
+            }
+
+            direction = StoryTradeDirection.SellToNpc;
+            itemId = distinctIds[0];
+            quantity = taken.Sum(a => Math.Max(1, a.Amount));
+            return quantity > 0;
+        }
+
+        return false;
+    }
+
+    private static bool IsPlainDeclineChoice(EvaluatedChoice choice)
+    {
+        if (choice.IsFallback)
+        {
+            return true;
+        }
+
+        return !choice.Definition.Actions.Any(a => a.Type is
+            DialogueActionType.GivePlayerItem or
+            DialogueActionType.TakePlayerItem or
+            DialogueActionType.AdjustCash or
+            DialogueActionType.StartCommission);
     }
 }

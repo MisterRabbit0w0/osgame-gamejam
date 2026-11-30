@@ -7,18 +7,19 @@ namespace Shopkeeper.Core.Systems;
 public sealed record StorageEntry(string Key, string ItemId, bool IsOffer = false);
 
 /// <summary>
-/// Continuous cabinet (6x8) and counter (12x3) placement solver.
+/// Continuous cabinet (6x8) and counter (3x3) placement solver.
 /// Economic inventory quantities remain authoritative on <see cref="GameState"/>.
 /// </summary>
 public sealed class StorageLayout(GameState state, Func<string, ItemDef?> findItem)
 {
-    public const int CounterColumns = 12;
+    public const int CounterColumns = 3;
     public const int CounterRows = 3;
     public const int CabinetColumns = 6;
     public const int CabinetRowCount = 8;
 
     public List<StorageEntry> Entries { get; } = new();
     public GameState State => state;
+    public (string Key, string ItemId)? ActiveStoryOffer { get; set; }
     public int CabinetRows => CabinetRowCount;
     public List<StorageEntry> UnplacedEntries =>
         Entries.Where(e => state.StoragePlacements is null || !state.StoragePlacements.ContainsKey(e.Key)).ToList();
@@ -43,6 +44,10 @@ public sealed class StorageLayout(GameState state, Func<string, ItemDef?> findIt
             state.CurrentVisit is { Kind: VisitKind.TradeSellToShop, TradeOutcome: TradeVisitOutcome.Pending, OfferItemId: { Length: > 0 } offerItemId } visit)
         {
             Entries.Add(new StorageEntry("offer:" + visit.VisitId, offerItemId, IsOffer: true));
+        }
+        else if (ActiveStoryOffer is { Key.Length: > 0, ItemId.Length: > 0 } storyOffer)
+        {
+            Entries.Add(new StorageEntry(storyOffer.Key, storyOffer.ItemId, IsOffer: true));
         }
 
         var economy = new EconomySystem();
@@ -235,13 +240,19 @@ public sealed class StorageLayout(GameState state, Func<string, ItemDef?> findIt
         return true;
     }
 
-    public StorageEntry? GetMatchingCounterSale(CustomerVisit visit)
+    public List<StorageEntry>? GetMatchingCounterItems(string requiredItemId, int requiredQuantity = 1)
     {
-        if (visit is null ||
-            visit.Kind != VisitKind.TradeBuyFromShop ||
-            visit.TradeOutcome != TradeVisitOutcome.Pending ||
-            string.IsNullOrWhiteSpace(visit.RequestItemId) ||
+        if (string.IsNullOrWhiteSpace(requiredItemId) ||
+            requiredQuantity <= 0 ||
             state.StoragePlacements is null)
+        {
+            return null;
+        }
+
+        var item = findItem(requiredItemId);
+        if (item is null ||
+            item.IsNonSellableKeepsake ||
+            state.Inventory.GetValueOrDefault(requiredItemId) < requiredQuantity)
         {
             return null;
         }
@@ -252,25 +263,36 @@ public sealed class StorageLayout(GameState state, Func<string, ItemDef?> findIt
                         p is not null &&
                         p.Area == "counter")
             .ToList();
-        if (counter.Count != 1)
+        if (counter.Count != requiredQuantity)
         {
             return null;
         }
 
-        var entry = counter[0];
-        var item = findItem(entry.ItemId);
-        if (entry.IsOffer ||
-            IsMemorialEntry(entry) ||
-            item is null ||
-            item.IsNonSellableKeepsake ||
-            state.Inventory.GetValueOrDefault(entry.ItemId) <= 0)
+        foreach (var entry in counter)
+        {
+            if (entry.IsOffer ||
+                IsMemorialEntry(entry) ||
+                !string.Equals(entry.ItemId, requiredItemId, StringComparison.Ordinal))
+            {
+                return null;
+            }
+        }
+
+        return counter;
+    }
+
+    public StorageEntry? GetMatchingCounterSale(CustomerVisit visit)
+    {
+        if (visit is null ||
+            visit.Kind != VisitKind.TradeBuyFromShop ||
+            visit.TradeOutcome != TradeVisitOutcome.Pending ||
+            string.IsNullOrWhiteSpace(visit.RequestItemId))
         {
             return null;
         }
 
-        return string.Equals(visit.RequestItemId, entry.ItemId, StringComparison.Ordinal)
-            ? entry
-            : null;
+        var matched = GetMatchingCounterItems(visit.RequestItemId, 1);
+        return matched is { Count: 1 } ? matched[0] : null;
     }
 
     public StoragePlacement? FindSpace(

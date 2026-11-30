@@ -76,6 +76,15 @@ public sealed class DialogueHistory
                     $"dlg|{st.Day}|{visit.VisitId}|{node.Id}");
             }
         }
+        else if (visit.IsInPostTradeDialogue && visit.CurrentPostTradeLine is { } farewellLine)
+        {
+            RecordLine(
+                st.Day,
+                visit.DisplayName,
+                ShopTheme.QuoteSpeech(farewellLine),
+                LogEntryKind.Dialogue,
+                $"farewell|{st.Day}|{visit.VisitId}|{visit.PostTradeLineIndex}");
+        }
         else
         {
             RecordLine(

@@ -86,12 +86,52 @@ internal sealed class SmokeTestRunner
         if (!_ctx.AssertCheck(ShopTheme.CompactCommissionReason(CommissionUnavailableKind.WarehouseFull) == "仓库已满", "CompactCommissionReason warehouse full")) return;
         if (!_ctx.AssertCheck(ShopTheme.QuoteSpeech("家里闲着件「铁皮暖水瓶」") == "「家里闲着件『铁皮暖水瓶』」", "QuoteSpeech nested")) return;
 
-        // 1. Verify Morning auto-open, Period x Moment ShopClock & LightingVeil
+        // 1. Verify Morning explicit gate, Period x Moment ShopClock & LightingVeil
         ShopView.InstantTextMode = true;
-        _ctx.SetHoldMorningForChecks(false);
         SaveService.ClearActiveManualSlot();
         History.Clear();
         Session.StartNewGame(1995);
+        await _ctx.WaitFrames(2);
+
+        var counterTradeBtnEarly = (Button)ShopView.FindChild("CounterTradeButton", owned: false);
+        var counterDeclineBtnEarly = (Button)ShopView.FindChild("CounterDeclineButton", owned: false);
+        if (!_ctx.AssertCheck(
+                Session.IsAwaitingOpenShop &&
+                Session.State.Phase == GamePhase.MorningBriefing &&
+                Session.State.Period == DayPeriod.Morning &&
+                Session.State.Moment == PhaseMoment.During &&
+                Session.State.CurrentVisit is null &&
+                counterTradeBtnEarly.Text == "开门" &&
+                !counterTradeBtnEarly.Disabled &&
+                counterDeclineBtnEarly.Disabled,
+                $"New game pauses at MorningBriefing awaiting '开门' (btn='{counterTradeBtnEarly.Text}')")) return;
+        if (!_ctx.AssertCheck(ShopView.DisplayedTime == "08:00", $"Morning.During starts at 08:00 (got {ShopView.DisplayedTime})")) return;
+        if (!_ctx.AssertCheck(ShopView.CurrentLightingVeilColor == ShopTheme.MorningVeil, "Morning uses MorningVeil")) return;
+
+        // Pressing Space at Morning gate must NOT accidentally open shop
+        _ctx.PushKeyPress(Key.Space);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(Session.IsAwaitingOpenShop, "Pressing Space does not bypass Morning '开门' gate")) return;
+
+        // Verify Commission two-click confirmation during Morning prep
+        OverlaysView.Open(OverlayMode.Commissions);
+        await _ctx.WaitFrames(1);
+        var shoesDispatchBtn = OverlaysView.FindChild("CommissionDispatchButton_comm_cloth_shoes", owned: false) as Button;
+        if (!_ctx.AssertCheck(shoesDispatchBtn is not null && !shoesDispatchBtn.Disabled, "Commission dispatch button ready in Morning")) return;
+        int cashBeforeCommArm = Session.State.Cash;
+        shoesDispatchBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(1);
+        var shoesArmedBtn = OverlaysView.FindChild("CommissionDispatchButton_comm_cloth_shoes", owned: false) as Button;
+        if (!_ctx.AssertCheck(
+                shoesArmedBtn?.Text == "确认派发" &&
+                Session.State.Cash == cashBeforeCommArm &&
+                Session.State.ActiveCommissions.Count == 0,
+                $"First commission click arms '确认派发' without spending resources (text='{shoesArmedBtn?.Text}')")) return;
+        OverlaysView.Close();
+        ShopView.SetActiveOverlay(OverlayMode.None);
+
+        // Click '开门' to open shop into Forenoon.During
+        counterTradeBtnEarly.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
 
         if (!_ctx.AssertCheck(
@@ -100,7 +140,7 @@ internal sealed class SmokeTestRunner
                 Session.State.Moment == PhaseMoment.During &&
                 Session.State.TodayLedger.CustomersServed == 0 &&
                 Session.State.CurrentVisit is not null,
-                "New game immediately opens shop into Forenoon.During and serves first customer")) return;
+                "Clicking '开门' opens shop into Forenoon.During and serves first customer")) return;
         if (!_ctx.AssertCheck(ShopView.DisplayedTime == "08:30", $"Forenoon.During starts at 08:30 (got {ShopView.DisplayedTime})")) return;
         if (!_ctx.AssertCheck(ShopView.CurrentLightingVeilColor == ShopTheme.ClearVeil, "Forenoon uses ClearVeil")) return;
         if (!_ctx.AssertCheck(ShopClock.FormatTime(DayPeriod.Morning, PhaseMoment.During, 0, 3) == "08:00", "Morning.During clock is 08:00")) return;
@@ -118,27 +158,64 @@ internal sealed class SmokeTestRunner
                 Session.State.WarehouseHeight == StorageLayout.CabinetRowCount,
                 $"Warehouse dimensions align with 6x8 cabinet (got {Session.State.WarehouseWidth}x{Session.State.WarehouseHeight})")) return;
 
-        Session.State.Phase = GamePhase.ClosingSettlement;
-        Session.ProceedFromSettlement();
-        await _ctx.WaitFrames(1);
+        // Verify full Close -> Settlement ('进入夜晚') -> Night ('结束一天') -> Day 2 Morning ('开门') gates
+        Session.State.Period = DayPeriod.Closing;
+        Session.State.Moment = PhaseMoment.Before;
+        Session.State.Phase = GamePhase.CustomerServe;
+        Session.State.CurrentVisit = null;
+        Session.LoadState(Session.State);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                Session.IsAwaitingCloseShop &&
+                counterTradeBtnEarly.Text == "打烊" &&
+                ShopView.DisplayedTime == "17:45" &&
+                ShopView.CurrentLightingVeilColor == ShopTheme.DuskVeil,
+                $"Closing.Before pauses awaiting '打烊' at 17:45 DuskVeil (btn='{counterTradeBtnEarly.Text}', time='{ShopView.DisplayedTime}')")) return;
+
+        counterTradeBtnEarly.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        var settlementBtn = OverlaysView.FindChild("SettlementProceedButton", owned: false) as Button;
+        if (!_ctx.AssertCheck(
+                Session.State.Phase == GamePhase.ClosingSettlement &&
+                OverlaysView.IsOpen &&
+                OverlaysView.CurrentMode == OverlayMode.Settlement &&
+                settlementBtn?.Text == "进入夜晚",
+                $"Clicking '打烊' opens Settlement with '进入夜晚' button (got '{settlementBtn?.Text}')")) return;
+
+        settlementBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                Session.IsAwaitingEndDay &&
+                Session.State.Day == 1 &&
+                Session.State.Phase == GamePhase.AfterHours &&
+                counterTradeBtnEarly.Text == "结束一天" &&
+                ShopView.DisplayedTime == "21:30" &&
+                ShopView.CurrentLightingVeilColor == ShopTheme.NightVeil,
+                $"Settlement proceeds to Night gate '结束一天' at 21:30 NightVeil (btn='{counterTradeBtnEarly.Text}', time='{ShopView.DisplayedTime}')")) return;
+
+        counterTradeBtnEarly.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
         if (!_ctx.AssertCheck(
                 Session.State.Day == 2 &&
-                Session.State.Phase == GamePhase.CustomerServe &&
-                Session.State.Period == DayPeriod.Forenoon &&
-                Session.State.TodayLedger.CustomersServed == 0,
-                "Next day immediately serves its first customer")) return;
-        if (!_ctx.AssertCheck(ShopView.DisplayedTime == "08:30", $"Clock resets to 08:30 on the next day (got {ShopView.DisplayedTime})")) return;
+                Session.IsAwaitingOpenShop &&
+                Session.State.Phase == GamePhase.MorningBriefing &&
+                Session.State.Period == DayPeriod.Morning &&
+                Session.State.TodayLedger.CustomersServed == 0 &&
+                counterTradeBtnEarly.Text == "开门",
+                "Clicking '结束一天' enters Day 2 MorningBriefing awaiting '开门'")) return;
+        if (!_ctx.AssertCheck(ShopView.DisplayedTime == "08:00", $"Clock resets to 08:00 on next day morning (got {ShopView.DisplayedTime})")) return;
 
         Session.LoadState(new GameState { Day = 3, Cash = 180, Phase = GamePhase.MorningBriefing });
         await _ctx.WaitFrames(1);
         if (!_ctx.AssertCheck(
-                Session.State.Phase == GamePhase.CustomerServe && Session.State.CurrentVisit is not null,
-                "Loading a MorningBriefing save enters CustomerServe automatically")) return;
+                Session.IsAwaitingOpenShop && Session.State.Phase == GamePhase.MorningBriefing && Session.State.CurrentVisit is null,
+                "Loading a MorningBriefing save stays paused awaiting '开门'")) return;
 
         // 2. Verify multi-cell item footprints & deterministic StorageBoard drag, rotation, right-click cancel, and modal block
         SaveService.ClearActiveManualSlot();
         History.Clear();
         Session.StartNewGame(1995);
+        Session.OpenShopForToday();
         await _ctx.WaitFrames(2);
         if (!await VerifyStorageDragAndRotationAsync()) return;
 
@@ -461,6 +538,12 @@ internal sealed class SmokeTestRunner
         tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
 
+        if (!_ctx.AssertCheck(
+                Session.IsInPostTradeDialogue &&
+                (tradeBtn.Text == "继续" || tradeBtn.Text == "送客") &&
+                declineBtn.Disabled,
+                $"Buying customer item enters post-trade farewell (btn='{tradeBtn.Text}')")) return false;
+
         var acquiredCandy = counter.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "milk_candy" && !keysBeforeBuy.Contains(e.Key));
         if (!_ctx.AssertCheck(
                 Session.Economy.GetItemCount(Session.State, "milk_candy") == candyBefore + 1 &&
@@ -468,6 +551,17 @@ internal sealed class SmokeTestRunner
                 Session.State.StoragePlacements.TryGetValue(acquiredCandy.Key, out var candyPlaced) &&
                 candyPlaced.Area == "counter" && candyPlaced.X == offeredPos.X && candyPlaced.Y == offeredPos.Y,
                 "Buying customer item preserves its counter placement")) return false;
+
+        // Advance through post-trade farewell via Space/button until customer departs
+        int farewellGuard = 0;
+        while (Session.IsInPostTradeDialogue && farewellGuard++ < 6)
+        {
+            _ctx.PushKeyPress(Key.Space);
+            await _ctx.WaitFrames(1);
+        }
+        if (!_ctx.AssertCheck(
+                !Session.IsInPostTradeDialogue && Session.State.TodayLedger.CustomersServed == 1,
+                "Advancing post-trade farewell completes Visit A")) return false;
 
         // Move bought candy into cabinet so counter is clear for selling thermos
         var freeCab = Enumerable.Range(0, StorageLayout.CabinetRowCount)
@@ -477,7 +571,43 @@ internal sealed class SmokeTestRunner
         ShopView.Refresh();
         await _ctx.WaitFrames(1);
 
-        // Visit B: Customer requests thermos -> move thermos to counter -> sell succeeds & adds +¥37
+        // Visit B: Verify Decline two-click confirmation (arms '确认拒绝', second click enters decline farewell)
+        Session.State.Period = DayPeriod.Forenoon;
+        Session.State.Moment = PhaseMoment.During;
+        Session.State.TodayLedger.CustomersServed = 1;
+        Session.State.ForenoonServed = 1;
+        Session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = "smoke_decline_confirm",
+            QueueSlot = 2,
+            CustomerId = "npc_male_002",
+            Kind = VisitKind.TradeSellToShop,
+            OfferItemId = "enamel_mug"
+        };
+        Session.LoadState(Session.State);
+        await _ctx.WaitFrames(2);
+
+        declineBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                declineBtn.Text == "确认拒绝" &&
+                !Session.IsInPostTradeDialogue &&
+                Session.State.CurrentVisit?.VisitId == "smoke_decline_confirm",
+                $"First decline click arms '确认拒绝' without dismissing customer (got '{declineBtn.Text}')")) return false;
+
+        declineBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                Session.IsInPostTradeDialogue &&
+                Session.State.CurrentVisit?.TradeOutcome == TradeVisitOutcome.DeclinedSellToShop,
+                "Second decline click enters decline polite farewell")) return false;
+        while (Session.IsInPostTradeDialogue)
+        {
+            tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+            await _ctx.WaitFrames(1);
+        }
+
+        // Visit C: Customer requests thermos -> move thermos to counter -> sell succeeds, adds +¥37, enters farewell
         Session.State.Period = DayPeriod.Forenoon;
         Session.State.Moment = PhaseMoment.During;
         Session.State.TodayLedger.CustomersServed = 1;
@@ -503,9 +633,15 @@ internal sealed class SmokeTestRunner
         int cashBeforeSale = Session.State.Cash;
         tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
-        return _ctx.AssertCheck(
-            Session.State.Cash == cashBeforeSale + 37,
-            $"Selling thermos from counter adds ¥37 ({cashBeforeSale} -> {Session.State.Cash})");
+        if (!_ctx.AssertCheck(
+                Session.State.Cash == cashBeforeSale + 37 && Session.IsInPostTradeDialogue,
+                $"Selling thermos from counter adds ¥37 ({cashBeforeSale} -> {Session.State.Cash}) and enters farewell")) return false;
+        while (Session.IsInPostTradeDialogue)
+        {
+            tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+            await _ctx.WaitFrames(1);
+        }
+        return _ctx.AssertCheck(!Session.IsInPostTradeDialogue, "Selling thermos farewell finishes cleanly");
     }
 
     private async System.Threading.Tasks.Task<bool> VerifyModalsSaveLoadEndingAndTitleAsync()

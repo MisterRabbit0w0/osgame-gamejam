@@ -12,7 +12,6 @@ internal sealed class DebugHarnessSession
     private string? _tempRunSaveDir;
 
     public bool SuppressAutoSave { get; private set; }
-    public bool HoldMorningForChecks { get; set; }
 
     private DebugHarnessSession(bool isSmokeTest, string? captureDir, string tempRunSaveDir)
     {
@@ -113,7 +112,6 @@ internal sealed class DebugHarnessContext
     public Action RefreshSaveEntryPoints { get; }
     public Action OpenInGameSettings { get; }
     public Action<SaveLoadMode> OpenInGameSaveLoad { get; }
-    public Action<bool> SetHoldMorningForChecks { get; }
     public Action CleanupTempRunSaveDir { get; }
 
     public DebugHarnessContext(
@@ -132,7 +130,6 @@ internal sealed class DebugHarnessContext
         Action refreshSaveEntryPoints,
         Action openInGameSettings,
         Action<SaveLoadMode> openInGameSaveLoad,
-        Action<bool> setHoldMorningForChecks,
         Action cleanupTempRunSaveDir)
     {
         Host = host;
@@ -150,7 +147,6 @@ internal sealed class DebugHarnessContext
         RefreshSaveEntryPoints = refreshSaveEntryPoints;
         OpenInGameSettings = openInGameSettings;
         OpenInGameSaveLoad = openInGameSaveLoad;
-        SetHoldMorningForChecks = setHoldMorningForChecks;
         CleanupTempRunSaveDir = cleanupTempRunSaveDir;
     }
 

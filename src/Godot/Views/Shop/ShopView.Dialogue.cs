@@ -376,6 +376,10 @@ public partial class ShopView
             _autoWaitTimer = 0f;
             AdvanceLinearStory();
         }
+        else if (_session.IsInPostTradeDialogue)
+        {
+            _session.AdvancePostTradeDialogue();
+        }
     }
 
     private void DisableAutoSkip()

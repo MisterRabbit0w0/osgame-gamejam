@@ -3,6 +3,13 @@ using Shopkeeper.GodotUI.Views;
 
 namespace Shopkeeper.GodotUI;
 
+public enum WoodButtonTone
+{
+    Standard = 0,
+    Gate,
+    ConfirmDanger
+}
+
 /// <summary>Hand-drawn timber grain shared by the shop furniture and its controls.</summary>
 public static class WoodSurface
 {
@@ -73,7 +80,7 @@ public static class WoodSurface
         };
     }
 
-    public static void StyleButton(Button button, int fontSize = 15)
+    public static void StyleButton(Button button, int fontSize = 15, WoodButtonTone tone = WoodButtonTone.Standard)
     {
         float existingLeft = button.HasThemeStyleboxOverride("normal") &&
                              button.GetThemeStylebox("normal") is StyleBox existingSb
@@ -90,13 +97,36 @@ public static class WoodSurface
             leftMargin = MathF.Max(30f, existingLeft);
         }
 
+        var (normalTint, hoverTint, pressedTint, fontColor, font) = tone switch
+        {
+            WoodButtonTone.Gate => (
+                new Color("C4965C"),
+                new Color("E6BD82"),
+                new Color("9C7240"),
+                Colors.White,
+                ShopTheme.FontSemibold),
+            WoodButtonTone.ConfirmDanger => (
+                new Color("B84A38"),
+                new Color("D15B47"),
+                new Color("8F3526"),
+                Colors.White,
+                ShopTheme.FontSemibold),
+            _ => (
+                new Color("A58A70"),
+                new Color("DCC09A"),
+                new Color("82684F"),
+                ShopTheme.StageInk,
+                ShopTheme.FontRegular)
+        };
+
+        button.AddThemeFontOverride("font", font);
         button.AddThemeFontSizeOverride("font_size", fontSize);
-        button.AddThemeStyleboxOverride("normal", MakeMargins(new Color("A58A70"), leftMargin, 12f, 8f, 8f));
-        button.AddThemeStyleboxOverride("hover", MakeMargins(new Color("DCC09A"), leftMargin, 12f, 8f, 8f));
-        button.AddThemeStyleboxOverride("pressed", MakeMargins(new Color("82684F"), leftMargin, 12f, 8f, 8f));
-        button.AddThemeStyleboxOverride("focus", MakeMargins(new Color("DCC09A"), leftMargin, 12f, 8f, 8f));
+        button.AddThemeStyleboxOverride("normal", MakeMargins(normalTint, leftMargin, 12f, 8f, 8f));
+        button.AddThemeStyleboxOverride("hover", MakeMargins(hoverTint, leftMargin, 12f, 8f, 8f));
+        button.AddThemeStyleboxOverride("pressed", MakeMargins(pressedTint, leftMargin, 12f, 8f, 8f));
+        button.AddThemeStyleboxOverride("focus", MakeMargins(hoverTint, leftMargin, 12f, 8f, 8f));
         button.AddThemeStyleboxOverride("disabled", MakeMargins(new Color("746A5C"), leftMargin, 12f, 8f, 8f));
-        button.AddThemeColorOverride("font_color", ShopTheme.StageInk);
+        button.AddThemeColorOverride("font_color", fontColor);
         button.AddThemeColorOverride("font_hover_color", Colors.White);
         button.AddThemeColorOverride("font_pressed_color", ShopTheme.StageInkBrass);
     }

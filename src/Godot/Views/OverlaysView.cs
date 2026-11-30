@@ -38,6 +38,8 @@ public partial class OverlaysView : Control
     private HBoxContainer _splitHost = null!;
     private VBoxContainer _staticBox = null!;
     private VBoxContainer _footerBox = null!;
+    private string? _armedCommissionRecipeId;
+    private float _armedCommissionTimer;
 
     public OverlayMode CurrentMode => _mode;
     public bool IsOpen => Visible && _mode != OverlayMode.None;
@@ -159,6 +161,20 @@ public partial class OverlaysView : Control
         vbox.AddChild(_footerBox);
     }
 
+    public override void _Process(double delta)
+    {
+        if (!Visible || _armedCommissionRecipeId is null) return;
+        _armedCommissionTimer -= (float)delta;
+        if (_armedCommissionTimer <= 0f)
+        {
+            ClearCommissionConfirmation();
+            if (_mode == OverlayMode.Commissions)
+            {
+                Refresh();
+            }
+        }
+    }
+
     public override void _Input(InputEvent @event)
     {
         if (!Visible || _mode == OverlayMode.Settlement) return;
@@ -196,6 +212,10 @@ public partial class OverlaysView : Control
     public void Open(OverlayMode mode)
     {
         if (mode is OverlayMode.Newspaper or OverlayMode.Letters or OverlayMode.PaperAndMail) return;
+        if (_mode != mode)
+        {
+            ClearCommissionConfirmation();
+        }
         _mode = mode;
         Visible = mode != OverlayMode.None;
         _scroll.ScrollVertical = 0;
@@ -210,6 +230,7 @@ public partial class OverlaysView : Control
     {
         if (_mode == OverlayMode.Settlement) return;
         if (!Visible && _mode == OverlayMode.None) return;
+        ClearCommissionConfirmation();
         _mode = OverlayMode.None;
         Visible = false;
         Closed?.Invoke();
@@ -218,12 +239,19 @@ public partial class OverlaysView : Control
     public void ForceClose()
     {
         bool wasOpen = Visible || _mode != OverlayMode.None;
+        ClearCommissionConfirmation();
         _mode = OverlayMode.None;
         Visible = false;
         if (wasOpen)
         {
             Closed?.Invoke();
         }
+    }
+
+    private void ClearCommissionConfirmation()
+    {
+        _armedCommissionRecipeId = null;
+        _armedCommissionTimer = 0f;
     }
 
     public void Refresh()
@@ -488,6 +516,11 @@ public partial class OverlaysView : Control
     private void RenderCommissions()
     {
         var st = _session.State;
+        bool canManage = _session.CanManageInventory;
+        if (!canManage)
+        {
+            ClearCommissionConfirmation();
+        }
         var active = st.ActiveCommissions.Where(c => !c.Claimed).ToList();
 
         if (active.Count > 0)
@@ -526,7 +559,11 @@ public partial class OverlaysView : Control
 
                 if (remain == 0)
                 {
-                    var claim = new Button { Text = "领取" };
+                    var claim = new Button
+                    {
+                        Text = canManage ? "领取" : "已打烊",
+                        Disabled = !canManage
+                    };
                     ShopTheme.StyleStageButton(claim, fontSize: 14);
                     var instanceId = c.InstanceId;
                     claim.Pressed += () => _session.ClaimCommission(instanceId);
@@ -627,17 +664,56 @@ public partial class OverlaysView : Control
                 reqCol.AddChild(feeLine);
             }
 
-            // Right: Dispatch CTA
+            // Right: Dispatch CTA (two-click inline confirmation)
+            bool canDispatch = canManage && check.Success;
+            bool isArmed = canDispatch && string.Equals(_armedCommissionRecipeId, recipe.Id, StringComparison.Ordinal);
             var btn = new Button
             {
-                Text = check.Success ? $"派发  -¥{recipe.Fee}" : ShopTheme.CompactCommissionReason(check.UnavailableKind),
-                Disabled = !check.Success,
+                Name = $"CommissionDispatchButton_{recipe.Id}",
+                Text = !canManage
+                    ? "已打烊"
+                    : !check.Success
+                        ? ShopTheme.CompactCommissionReason(check.UnavailableKind)
+                        : isArmed
+                            ? "确认派发"
+                            : $"派发  -¥{recipe.Fee}",
+                Disabled = !canDispatch,
                 CustomMinimumSize = new Vector2(120, 38),
-                SizeFlagsVertical = SizeFlags.ShrinkCenter
+                SizeFlagsVertical = SizeFlags.ShrinkCenter,
+                FocusMode = FocusModeEnum.None
             };
-            ShopTheme.StyleStampButton(btn, 12, 6, 14);
+            if (isArmed)
+            {
+                ShopTheme.StyleStampButton(btn, 12, 6, 14);
+            }
+            else if (canDispatch)
+            {
+                ShopTheme.StylePaperButton(btn, 12, 6, 14);
+            }
+            else
+            {
+                ShopTheme.StyleStampButton(btn, 12, 6, 14);
+            }
             var id = recipe.Id;
-            btn.Pressed += () => _session.StartCommission(id);
+            btn.Pressed += () =>
+            {
+                if (!_session.CanManageInventory) return;
+                if (!string.Equals(_armedCommissionRecipeId, id, StringComparison.Ordinal))
+                {
+                    _armedCommissionRecipeId = id;
+                    _armedCommissionTimer = 3.0f;
+                    Sfx.Play("paper", -10f);
+                    Refresh();
+                    return;
+                }
+
+                ClearCommissionConfirmation();
+                var res = _session.StartCommission(id);
+                if (res.Success)
+                {
+                    Sfx.Play("stamp", -6f);
+                }
+            };
             mainRow.AddChild(btn);
         }
     }
@@ -902,16 +978,7 @@ public partial class OverlaysView : Control
         }
 
         bool bankrupt = st.Cash < _session.Data.Config.BankruptcyThreshold;
-        bool hasNightEvent = !bankrupt && _session.HasPendingPostSettlementEvents();
-        bool lastDay = st.Day >= _session.Data.Config.TotalDays && !bankrupt;
-
-        var nextText = bankrupt
-            ? "查看结局"
-            : hasNightEvent
-                ? "进入夜晚"
-                : lastDay
-                    ? "满二十日 迎接父亲归来"
-                    : $"进入第 {st.Day + 1} 日";
+        var nextText = bankrupt ? "查看结局" : "进入夜晚";
 
         var proceedBtn = new Button
         {

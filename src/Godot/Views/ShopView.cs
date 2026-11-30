@@ -172,6 +172,7 @@ public partial class ShopView : Control
     public void ResetSceneState()
     {
         DisableAutoSkip();
+        ResetDeclineConfirmation();
         _storage.Cancel();
         _toastTween?.Kill();
         if (_toastPanel is not null) _toastPanel.Visible = false;
@@ -208,6 +209,7 @@ public partial class ShopView : Control
         if (mode != OverlayMode.None)
         {
             _storage.Cancel();
+            ResetDeclineConfirmation();
         }
     }
 
@@ -225,10 +227,12 @@ public partial class ShopView : Control
     public override void _Process(double delta)
     {
         if (!Visible || _session is null || _isUiHidden) return;
+        float dt = (float)delta;
+        ProcessTradeConfirmations(dt);
         AlignPortraitToFloor();
         if (IsOverlayBlockingInput?.Invoke() == true) return;
         if (IsStorageDragging) return;
-        ProcessDialogueStep((float)delta);
+        ProcessDialogueStep(dt);
     }
 
     public override void _Input(InputEvent @event)
@@ -325,6 +329,7 @@ public partial class ShopView : Control
         if ((changes & (SessionChangeKind.Phase | SessionChangeKind.Customer | SessionChangeKind.Dialogue)) != 0)
         {
             SetUiHidden(false);
+            ResetDeclineConfirmation();
         }
 
         if ((changes & HudChangeMask) != 0)
@@ -385,6 +390,7 @@ public partial class ShopView : Control
         }
         else
         {
+            DisableAutoSkip();
             _toastTween?.Kill();
             if (_toastPanel is not null) _toastPanel.Visible = false;
             _characterStage.Visible = false;
@@ -392,6 +398,7 @@ public partial class ShopView : Control
             _morningDesk.Visible = false;
             _choiceOverlay.Visible = false;
             _avgLayer.Visible = false;
+            ResetPortraitContinuity();
         }
     }
 

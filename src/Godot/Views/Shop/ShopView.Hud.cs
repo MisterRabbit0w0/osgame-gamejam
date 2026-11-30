@@ -237,9 +237,10 @@ public partial class ShopView
                 .Any(r => _session.Commissions.CanStartCommission(st, _session.Data, r.Id).Success);
             bool hasReadyComm = _session.GetReadyToClaimCommissions().Count > 0;
 
+            bool canOperateComm = _session.CanManageInventory;
             _commBtn.Text = activeComm > 0 ? $"委托 {activeComm}" : "委托";
-            _commDot.Visible = canCraftAny || hasReadyComm;
-            ShopTheme.StyleStageButton(_commBtn, hasNotice: canCraftAny || activeComm > 0, padH: 10, padV: 3, fontSize: 13);
+            _commDot.Visible = canOperateComm && (canCraftAny || hasReadyComm);
+            ShopTheme.StyleStageButton(_commBtn, hasNotice: canOperateComm && (canCraftAny || activeComm > 0), padH: 10, padV: 3, fontSize: 13);
             WoodSurface.StyleButton(_commBtn, 22);
         }
     }

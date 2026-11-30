@@ -45,7 +45,6 @@ internal sealed class ScreenshotCaptureRunner
     {
         Directory.CreateDirectory(outDir);
         ShopView.InstantTextMode = true;
-        _ctx.SetHoldMorningForChecks(false);
 
         // Seed realistic save slots in the isolated temp directory so Title & SaveLoad screenshots show rich data
         var sampleAuto = new GameState { Day = 5, Cash = 214, Phase = GamePhase.MorningBriefing };
@@ -97,10 +96,13 @@ internal sealed class ScreenshotCaptureRunner
         SaveScreenshot(outDir, "01c_title_load_slots.png");
         SaveLoadView.Close();
 
-        // Day 1 auto-opened shop: shows initial stock (including radio_parts) and Wang Aunt's opening dialogue
+        // Day 1 morning gate + opened shop
         SaveService.ClearActiveManualSlot();
         History.Clear();
         Session.StartNewGame(1995);
+        await _ctx.WaitFrames(2);
+        SaveScreenshot(outDir, "02_morning.png");
+        Session.OpenShopForToday();
         await _ctx.WaitFrames(2);
         SaveScreenshot(outDir, "02_day1_open.png");
 
@@ -201,10 +203,22 @@ internal sealed class ScreenshotCaptureRunner
         OverlaysView.Close();
         ShopView.SetActiveOverlay(OverlayMode.None);
 
-        // Finish Day 1 to capture torn-paper Settlement receipt + Day 2 Ledger
+        // Finish Day 1 through CloseShop -> torn-paper Settlement receipt -> Night -> Day 2 Ledger
         int finishGuard = 0;
-        while (Session.State.Phase == GamePhase.CustomerServe && finishGuard++ < 30)
+        while (Session.State.Phase == GamePhase.CustomerServe && finishGuard++ < 60)
         {
+            if (Session.IsAwaitingCloseShop)
+            {
+                await _ctx.WaitFrames(2);
+                SaveScreenshot(outDir, "08b_closing_gate.png");
+                Session.CloseShopForToday();
+                break;
+            }
+            if (Session.IsInPostTradeDialogue)
+            {
+                Session.AdvancePostTradeDialogue();
+                continue;
+            }
             if (Session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue && Session.ActiveDialogue is not null)
             {
                 var avail = Session.ActiveDialogue.Choices.FirstOrDefault(c => c.IsAvailable);
@@ -220,6 +234,12 @@ internal sealed class ScreenshotCaptureRunner
         SaveScreenshot(outDir, "09_settlement.png");
 
         Session.ProceedFromSettlement();
+        await _ctx.WaitFrames(2);
+        SaveScreenshot(outDir, "09b_night_gate.png");
+        if (Session.IsAwaitingEndDay)
+        {
+            Session.EndDay();
+        }
         OverlaysView.Open(OverlayMode.Ledger);
         await _ctx.WaitFrames(2);
         SaveScreenshot(outDir, "10_workbench_ledger.png");

@@ -148,7 +148,6 @@ public partial class GameRoot : Control
                 refreshSaveEntryPoints: () => RefreshSaveEntryPoints(chooseTitleSlot: false),
                 openInGameSettings: OpenInGameSettings,
                 openInGameSaveLoad: OpenInGameSaveLoad,
-                setHoldMorningForChecks: hold => _debugHarness.HoldMorningForChecks = hold,
                 cleanupTempRunSaveDir: _debugHarness.CleanupTempRunSaveDir));
         }
 #endif
@@ -300,21 +299,6 @@ public partial class GameRoot : Control
         {
             _lastAutoSavedDay = _session.State.Day;
             SaveAutoGame();
-        }
-
-        bool holdMorning = false;
-#if DEBUG
-        holdMorning = _debugHarness?.HoldMorningForChecks == true;
-#endif
-        if (phase == GamePhase.MorningBriefing &&
-            _session.State.Period == DayPeriod.Morning &&
-            _session.State.Moment == PhaseMoment.During &&
-            _session.State.CurrentVisit is null &&
-            _session.ActiveDialogue is null &&
-            !holdMorning)
-        {
-            _session.OpenShopForToday();
-            return;
         }
 
         if ((changes & (SessionChangeKind.Phase | SessionChangeKind.Customer | SessionChangeKind.Dialogue)) != 0)

@@ -13,6 +13,29 @@ public partial class ShopView
     private StorageBoard _counterBoard = null!;
     private Button _tradeButton = null!;
     private Button _declineButton = null!;
+    private bool _declineConfirmArmed;
+    private float _declineConfirmTimer;
+
+    private void ResetDeclineConfirmation()
+    {
+        bool wasArmed = _declineConfirmArmed;
+        _declineConfirmArmed = false;
+        _declineConfirmTimer = 0f;
+        if (wasArmed && _declineButton is not null && IsInstanceValid(_declineButton))
+        {
+            RefreshCounterButtons();
+        }
+    }
+
+    private void ProcessTradeConfirmations(float dt)
+    {
+        if (!_declineConfirmArmed) return;
+        _declineConfirmTimer -= dt;
+        if (_declineConfirmTimer <= 0f)
+        {
+            ResetDeclineConfirmation();
+        }
+    }
 
     private void BuildMorningDesk()
     {
@@ -91,16 +114,32 @@ public partial class ShopView
         WoodSurface.StyleButton(_tradeButton);
         _tradeButton.Pressed += () =>
         {
-            if (_session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue)
+            if (_session.IsAwaitingOpenShop)
             {
-                HandleDialogueClickOrAdvance();
-            }
-            else if (_session.State.Phase == GamePhase.MorningBriefing)
-            {
+                ResetDeclineConfirmation();
+                Sfx.Play("paper", -6f);
                 _session.OpenShopForToday();
+            }
+            else if (_session.IsAwaitingCloseShop)
+            {
+                ResetDeclineConfirmation();
+                Sfx.Play("paper", -6f);
+                _session.CloseShopForToday();
+            }
+            else if (_session.IsAwaitingEndDay)
+            {
+                ResetDeclineConfirmation();
+                Sfx.Play("paper", -6f);
+                _session.EndDay();
+            }
+            else if (_session.IsInPostTradeDialogue || _session.State.CurrentVisit?.Kind == VisitKind.StoryDialogue)
+            {
+                ResetDeclineConfirmation();
+                HandleDialogueClickOrAdvance();
             }
             else if (_session.State.Phase == GamePhase.CustomerServe)
             {
+                ResetDeclineConfirmation();
                 AcceptCounterTrade();
             }
         };
@@ -120,8 +159,19 @@ public partial class ShopView
             {
                 HandleDialogueClickOrAdvance();
             }
-            else
+            else if (_session.State.Phase == GamePhase.CustomerServe &&
+                     _session.State.CurrentVisit is { Kind: VisitKind.TradeSellToShop or VisitKind.TradeBuyFromShop, TradeOutcome: TradeVisitOutcome.Pending })
             {
+                if (!_declineConfirmArmed)
+                {
+                    _declineConfirmArmed = true;
+                    _declineConfirmTimer = 3.0f;
+                    Sfx.Play("paper", -10f);
+                    RefreshCounterButtons();
+                    return;
+                }
+
+                ResetDeclineConfirmation();
                 _session.DeclineCurrentTrade();
             }
         };
@@ -137,13 +187,26 @@ public partial class ShopView
             string.IsNullOrEmpty(visit.DisplayName) ? "客" : visit.DisplayName[..1],
             isProtagonistSpeaking: false,
             animToken: $"trade|{visit.VisitId}");
-        SetAvgBoxContent(
-            speaker: visit.DisplayName,
-            isProtagonist: false,
-            text: ShopTheme.QuoteSpeech(visit.Greeting),
-            signature: $"trade_greet|{visit.VisitId}",
-            allowsClickAdvance: false,
-            ctcSymbol: "");
+        if (visit.IsInPostTradeDialogue && visit.CurrentPostTradeLine is { } farewellLine)
+        {
+            SetAvgBoxContent(
+                speaker: visit.DisplayName,
+                isProtagonist: false,
+                text: ShopTheme.QuoteSpeech(farewellLine),
+                signature: $"trade_farewell|{visit.VisitId}|{visit.PostTradeLineIndex}",
+                allowsClickAdvance: true,
+                ctcSymbol: visit.HasMorePostTradeLines ? "▼" : "▸");
+        }
+        else
+        {
+            SetAvgBoxContent(
+                speaker: visit.DisplayName,
+                isProtagonist: false,
+                text: ShopTheme.QuoteSpeech(visit.Greeting),
+                signature: $"trade_greet|{visit.VisitId}",
+                allowsClickAdvance: false,
+                ctcSymbol: "");
+        }
     }
 
     private int CalculateChoiceCashDelta(EvaluatedChoice choice)
@@ -172,14 +235,81 @@ public partial class ShopView
             or GamePhase.AfterHours
             ? state.CurrentVisit
             : null;
-        _tradeButton.Disabled = visit is null && state.Phase != GamePhase.MorningBriefing;
+
+        bool isPendingOrdinaryTrade = state.Phase == GamePhase.CustomerServe &&
+                                      visit is { Kind: VisitKind.TradeSellToShop or VisitKind.TradeBuyFromShop, TradeOutcome: TradeVisitOutcome.Pending };
+        if (!isPendingOrdinaryTrade)
+        {
+            _declineConfirmArmed = false;
+            _declineConfirmTimer = 0f;
+        }
+
+        _tradeButton.TooltipText = "";
+        _declineButton.TooltipText = "";
+
+        if (_session.IsAwaitingOpenShop)
+        {
+            _tradeButton.Disabled = false;
+            _tradeButton.Text = "开门";
+            WoodSurface.StyleButton(_tradeButton, 16, WoodButtonTone.Gate);
+            _declineButton.Disabled = true;
+            _declineButton.Text = "拒绝";
+            WoodSurface.StyleButton(_declineButton, 15, WoodButtonTone.Standard);
+            return;
+        }
+
+        if (_session.IsAwaitingCloseShop)
+        {
+            _tradeButton.Disabled = false;
+            _tradeButton.Text = "打烊";
+            WoodSurface.StyleButton(_tradeButton, 16, WoodButtonTone.Gate);
+            _declineButton.Disabled = true;
+            _declineButton.Text = "拒绝";
+            WoodSurface.StyleButton(_declineButton, 15, WoodButtonTone.Standard);
+            return;
+        }
+
+        if (_session.IsAwaitingEndDay)
+        {
+            _tradeButton.Disabled = false;
+            _tradeButton.Text = state.Day >= _session.Data.Config.TotalDays ? "迎接归来" : "结束一天";
+            WoodSurface.StyleButton(_tradeButton, 16, WoodButtonTone.Gate);
+            _declineButton.Disabled = true;
+            _declineButton.Text = "拒绝";
+            WoodSurface.StyleButton(_declineButton, 15, WoodButtonTone.Standard);
+            return;
+        }
+
+        if (_session.IsInPostTradeDialogue && visit is not null)
+        {
+            _tradeButton.Disabled = false;
+            _tradeButton.Text = visit.HasMorePostTradeLines ? "继续" : "送客";
+            WoodSurface.StyleButton(_tradeButton, 15, WoodButtonTone.Gate);
+            _declineButton.Disabled = true;
+            _declineButton.Text = "拒绝";
+            WoodSurface.StyleButton(_declineButton, 15, WoodButtonTone.Standard);
+            return;
+        }
+
+        _tradeButton.Disabled = visit is null;
         bool allStoryChoicesUnavailable = visit?.Kind == VisitKind.StoryDialogue &&
                                           _session.ActiveDialogue is { Choices.Count: > 0 } dlgCheck &&
                                           dlgCheck.Choices.All(c => !c.IsAvailable || c.IsFallback);
         _declineButton.Disabled = visit is null || (visit.Kind == VisitKind.StoryDialogue && !allStoryChoicesUnavailable);
-        _tradeButton.TooltipText = "";
         _tradeButton.Text = "交易";
-        _tradeButton.AddThemeFontSizeOverride("font_size", 14);
+        WoodSurface.StyleButton(_tradeButton, 14, WoodButtonTone.Standard);
+
+        if (!_declineButton.Disabled && _declineConfirmArmed)
+        {
+            _declineButton.Text = "确认拒绝";
+            WoodSurface.StyleButton(_declineButton, 15, WoodButtonTone.ConfirmDanger);
+        }
+        else
+        {
+            _declineButton.Text = "拒绝";
+            WoodSurface.StyleButton(_declineButton, 15, WoodButtonTone.Standard);
+        }
+
         if (visit is null) return;
 
         if (visit.Kind == VisitKind.TradeSellToShop && visit.OfferItemId is { } offeredId)

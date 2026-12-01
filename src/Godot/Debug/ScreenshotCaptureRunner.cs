@@ -357,6 +357,25 @@ internal sealed class ScreenshotCaptureRunner
         await _ctx.WaitFrames(3);
         SaveScreenshot(outDir, "14_showcase_footprints.png");
 
+        // Capture left-click item detail card on cabinet (with commission hint) and on counter offer
+        var showcaseRadioParts = cabinet.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "radio_parts");
+        if (showcaseRadioParts is not null)
+        {
+            var radioCenter = cabinet.GetGlobalRect().Position + cabinet.ItemRect(showcaseRadioParts.Key).GetCenter();
+            _ctx.PushMouseClick(radioCenter, MouseButton.Left);
+            await _ctx.WaitFrames(2);
+            SaveScreenshot(outDir, "04d_item_detail_cabinet.png");
+        }
+
+        var showcaseOffer = counter.Interaction.Layout.Entries.FirstOrDefault(e => e.IsOffer && e.ItemId == "malted_milk");
+        if (showcaseOffer is not null)
+        {
+            var offerCenter = counter.GetGlobalRect().Position + counter.ItemRect(showcaseOffer.Key).GetCenter();
+            _ctx.PushMouseClick(offerCenter, MouseButton.Left);
+            await _ctx.WaitFrames(2);
+            SaveScreenshot(outDir, "04e_item_detail_counter_offer.png");
+        }
+
         if (ShopView.FindChild("CounterTradeButton", owned: false) is Button showcaseTradeBtn && !showcaseTradeBtn.Disabled)
         {
             showcaseTradeBtn.EmitSignal(BaseButton.SignalName.Pressed);

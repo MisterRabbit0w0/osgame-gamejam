@@ -86,6 +86,14 @@ public partial class ShopView
             MouseFilter = MouseFilterEnum.Stop
         };
         counter.AddThemeStyleboxOverride("panel", WoodSurface.Make(Colors.White, 14, 12));
+        counter.GuiInput += @event =>
+        {
+            if (IsItemDetailOpen && @event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+            {
+                DismissItemDetail(playSfx: true);
+                counter.AcceptEvent();
+            }
+        };
         _uiRoot.AddChild(counter);
 
         var row = new HBoxContainer();

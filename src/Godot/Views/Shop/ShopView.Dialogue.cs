@@ -350,6 +350,12 @@ public partial class ShopView
         {
             if (mb.ButtonIndex == MouseButton.Left)
             {
+                if (IsItemDetailOpen)
+                {
+                    DismissItemDetail(playSfx: true);
+                    AcceptEvent();
+                    return;
+                }
                 HandleDialogueClickOrAdvance();
                 AcceptEvent();
             }
@@ -418,6 +424,7 @@ public partial class ShopView
         _isUiHidden = hidden;
         if (hidden)
         {
+            DismissItemDetail(playSfx: false);
             _storage.Cancel();
         }
         if (_uiRoot is not null)

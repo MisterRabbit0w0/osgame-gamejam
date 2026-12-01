@@ -17,6 +17,7 @@ public partial class ShopView : Control
 
     public Func<bool>? IsOverlayBlockingInput { get; set; }
     internal bool IsUiHidden => _isUiHidden;
+    internal bool IsItemDetailOpen => _itemDetailCard?.IsOpen == true;
 
 #if DEBUG
     internal bool InstantTextMode { get; set; }
@@ -41,6 +42,10 @@ public partial class ShopView : Control
     internal int RenderedChoiceCount => _choiceList?.GetChildCount() ?? 0;
     internal StorageBoard CabinetBoard => _cabinetBoard;
     internal StorageBoard CounterBoard => _counterBoard;
+    internal string? InspectedItemId => _itemDetailCard?.InspectedItemId;
+    internal string? InspectedEntryKey => _itemDetailCard?.InspectedEntryKey;
+    internal ItemDetailCard ItemDetailCard => _itemDetailCard;
+    internal Rect2 ItemDetailGlobalRect => _itemDetailCard?.GetGlobalRect() ?? new Rect2();
 
     internal void SetSkipForTest(bool enabled) => SetSkipMode(enabled);
 
@@ -157,6 +162,7 @@ public partial class ShopView : Control
         BuildAvgDialogueLayer();
         BuildWoodenShopLayout();
         BuildFloatingFeed();
+        BuildItemDetailCard();
     }
 
     private void BuildWoodenShopLayout()
@@ -169,6 +175,9 @@ public partial class ShopView : Control
             RefreshWallRack(_session.State);
             RefreshCounterButtons();
         };
+        _storage.ItemClicked = OnStorageItemClicked;
+        _storage.EmptyClicked = () => DismissItemDetail(playSfx: true);
+        _storage.DragStarted = () => DismissItemDetail(playSfx: false);
 
         ConfigureWoodenHudAndFooter();
         ConfigureStageAndDialogueWood();
@@ -182,6 +191,7 @@ public partial class ShopView : Control
     {
         DisableAutoSkip();
         ResetDeclineConfirmation();
+        DismissItemDetail(playSfx: false);
         _storage.Cancel();
         ResetHudFeedbackState();
         ResetPortraitContinuity();
@@ -218,6 +228,7 @@ public partial class ShopView : Control
         _activeOverlay = mode;
         if (mode != OverlayMode.None)
         {
+            DismissItemDetail(playSfx: false);
             _storage.Cancel();
             ResetDeclineConfirmation();
         }
@@ -240,7 +251,14 @@ public partial class ShopView : Control
         float dt = (float)delta;
         ProcessTradeConfirmations(dt);
         AlignPortraitToFloor();
-        if (IsOverlayBlockingInput?.Invoke() == true) return;
+        if (IsOverlayBlockingInput?.Invoke() == true)
+        {
+            if (IsItemDetailOpen)
+            {
+                DismissItemDetail(playSfx: false);
+            }
+            return;
+        }
         if (IsStorageDragging) return;
         ProcessDialogueStep(dt);
     }
@@ -260,6 +278,17 @@ public partial class ShopView : Control
                 GetViewport().SetInputAsHandled();
             }
             return;
+        }
+
+        if (IsItemDetailOpen)
+        {
+            if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } ||
+                @event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
+            {
+                DismissItemDetail(playSfx: true);
+                GetViewport().SetInputAsHandled();
+                return;
+            }
         }
 
         if (@event is InputEventMouseButton { Pressed: true } mb)
@@ -286,11 +315,20 @@ public partial class ShopView : Control
         if (IsOverlayBlockingInput?.Invoke() == true) return;
         if (IsStorageDragging) return;
 
-        if (IsInteractiveStageActive &&
-            @event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+        if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
         {
-            HandleDialogueClickOrAdvance();
-            AcceptEvent();
+            if (IsItemDetailOpen)
+            {
+                DismissItemDetail(playSfx: true);
+                AcceptEvent();
+                return;
+            }
+
+            if (IsInteractiveStageActive)
+            {
+                HandleDialogueClickOrAdvance();
+                AcceptEvent();
+            }
         }
     }
 
@@ -311,20 +349,38 @@ public partial class ShopView : Control
             return;
         }
 
-        if (IsInteractiveStageActive &&
-            @event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+        if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
         {
-            HandleDialogueClickOrAdvance();
-            GetViewport().SetInputAsHandled();
-            return;
+            if (IsItemDetailOpen)
+            {
+                DismissItemDetail(playSfx: true);
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
+            if (IsInteractiveStageActive)
+            {
+                HandleDialogueClickOrAdvance();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
         }
 
         if (@event is InputEventKey { Pressed: true, Echo: false } keyEvent &&
-            IsInteractiveStageActive &&
             keyEvent.Keycode is Key.Space or Key.Enter or Key.KpEnter)
         {
-            HandleDialogueClickOrAdvance();
-            GetViewport().SetInputAsHandled();
+            if (IsItemDetailOpen)
+            {
+                DismissItemDetail(playSfx: true);
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
+            if (IsInteractiveStageActive)
+            {
+                HandleDialogueClickOrAdvance();
+                GetViewport().SetInputAsHandled();
+            }
         }
     }
 
@@ -336,6 +392,10 @@ public partial class ShopView : Control
         if ((changes & (SessionChangeKind.Phase | SessionChangeKind.Inventory | SessionChangeKind.Customer | SessionChangeKind.Dialogue)) != 0)
         {
             _storage.Cancel();
+        }
+        if ((changes & (SessionChangeKind.Phase | SessionChangeKind.Customer)) != 0)
+        {
+            DismissItemDetail(playSfx: false);
         }
         if ((changes & (SessionChangeKind.Phase | SessionChangeKind.Customer | SessionChangeKind.Dialogue)) != 0)
         {
@@ -352,6 +412,7 @@ public partial class ShopView : Control
         {
             RefreshWallRack(st);
         }
+        SyncItemDetailAfterRefresh();
 
         RefreshCounterButtons();
         ClearContainer(_choiceList);

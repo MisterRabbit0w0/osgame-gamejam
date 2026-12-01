@@ -9,10 +9,14 @@ public sealed class StorageInteraction
     public StorageLayout Layout { get; set; } = null!;
     public List<StorageBoard> Boards { get; } = new();
     public string? DragKey { get; set; }
+    public string? InspectedKey { get; set; }
     public bool Rotated { get; set; }
     public Vector2I GrabCell { get; set; }
     public Func<bool>? IsBlocked { get; set; }
     public Action? LayoutChanged { get; set; }
+    public Action<StorageBoard, StorageEntry, Rect2>? ItemClicked { get; set; }
+    public Action? EmptyClicked { get; set; }
+    public Action? DragStarted { get; set; }
 
     public void Redraw()
     {
@@ -25,12 +29,13 @@ public sealed class StorageInteraction
     public void Cancel()
     {
         DragKey = null;
-#if DEBUG
         foreach (var board in Boards)
         {
+            board.ResetPressTracking();
+#if DEBUG
             board.SimulatedLocalPointer = null;
-        }
 #endif
+        }
         Redraw();
     }
 }
@@ -70,7 +75,9 @@ public partial class StorageBoard : Control
         if (Interaction.DragKey is null)
         {
             var entry = HitTest(localPosition);
-            TooltipText = entry is null ? "" : TooltipFor(entry);
+            TooltipText = entry is null || string.Equals(entry.Key, Interaction.InspectedKey, StringComparison.Ordinal)
+                ? ""
+                : TooltipFor(entry);
         }
         Interaction.Redraw();
     }
@@ -88,8 +95,20 @@ public partial class StorageBoard : Control
     }
 #endif
 
+    private const float ClickMaxDistancePx = 10f;
     private readonly StyleBoxTexture _wood = WoodSurface.Make(new Color("C9AD88"), 0, 0);
     private static readonly Dictionary<string, Texture2D?> Cutouts = new();
+    private bool _hasLeftPress;
+    private bool _dragStartedSincePress;
+    private Vector2 _pressLocalPos;
+    private string? _pressedEntryKey;
+
+    internal void ResetPressTracking()
+    {
+        _hasLeftPress = false;
+        _dragStartedSincePress = false;
+        _pressedEntryKey = null;
+    }
 
     private int Columns => Area == "counter" ? StorageLayout.CounterColumns : StorageLayout.CabinetColumns;
     private int Rows => Area == "counter" ? StorageLayout.CounterRows : Interaction.Layout.CabinetRows;
@@ -149,7 +168,9 @@ public partial class StorageBoard : Control
         else
         {
             var entry = HitTest(GetEffectiveLocalMousePosition());
-            TooltipText = entry is null ? "" : TooltipFor(entry);
+            TooltipText = entry is null || string.Equals(entry.Key, Interaction.InspectedKey, StringComparison.Ordinal)
+                ? ""
+                : TooltipFor(entry);
         }
     }
 
@@ -181,7 +202,42 @@ public partial class StorageBoard : Control
 
     public override void _GuiInput(InputEvent @event)
     {
-        if (@event is InputEventMouseButton { ButtonIndex: MouseButton.Left }) AcceptEvent();
+        if (@event is not InputEventMouseButton { ButtonIndex: MouseButton.Left } mb) return;
+        AcceptEvent();
+
+        if (Interaction.IsBlocked?.Invoke() == true)
+        {
+            ResetPressTracking();
+            return;
+        }
+
+        if (mb.Pressed)
+        {
+            _hasLeftPress = true;
+            _pressLocalPos = mb.Position;
+            _pressedEntryKey = HitTest(mb.Position)?.Key;
+            _dragStartedSincePress = false;
+            return;
+        }
+
+        bool hadPress = _hasLeftPress;
+        string? pressedKey = _pressedEntryKey;
+        Vector2 pressPos = _pressLocalPos;
+        bool dragged = _dragStartedSincePress;
+        ResetPressTracking();
+
+        if (!hadPress || dragged || Interaction.DragKey is not null) return;
+        if (mb.Position.DistanceTo(pressPos) > ClickMaxDistancePx) return;
+
+        var releasedEntry = HitTest(mb.Position);
+        if (releasedEntry is not null && string.Equals(releasedEntry.Key, pressedKey, StringComparison.Ordinal))
+        {
+            Interaction.ItemClicked?.Invoke(this, releasedEntry, ItemRect(releasedEntry.Key));
+        }
+        else if (pressedKey is null && releasedEntry is null)
+        {
+            Interaction.EmptyClicked?.Invoke();
+        }
     }
 
     public override Variant _GetDragData(Vector2 atPosition)
@@ -189,6 +245,10 @@ public partial class StorageBoard : Control
         if (Interaction.IsBlocked?.Invoke() == true) return default;
         var entry = HitTest(atPosition);
         if (entry is null || entry.IsOffer) return default;
+        _dragStartedSincePress = true;
+        _hasLeftPress = false;
+        _pressedEntryKey = null;
+        Interaction.DragStarted?.Invoke();
         var p = Interaction.Layout.State.StoragePlacements[entry.Key];
         Interaction.DragKey = entry.Key;
         Interaction.Rotated = p.Rotated;
@@ -287,14 +347,22 @@ public partial class StorageBoard : Control
         {
             if (!Interaction.Layout.State.StoragePlacements.TryGetValue(entry.Key, out var p) || p.Area != Area) continue;
             var rect = ItemRect(entry.Key).Grow(-3);
-            float alpha = entry.Key == Interaction.DragKey ? 0.25f : 1f;
-            DrawRect(rect, new Color(0.96f, 0.81f, 0.56f, 0.10f * alpha));
+            bool isDragged = entry.Key == Interaction.DragKey;
+            bool isInspected = !isDragged && string.Equals(entry.Key, Interaction.InspectedKey, StringComparison.Ordinal);
+            float alpha = isDragged ? 0.25f : 1f;
+            DrawRect(rect, isInspected
+                ? new Color(0.98f, 0.88f, 0.64f, 0.28f)
+                : new Color(0.96f, 0.81f, 0.56f, 0.10f * alpha));
             DrawRect(rect, new Color(0.34f, 0.22f, 0.12f, 0.40f * alpha), false, 1);
             PaintItem(this, entry.ItemId, rect.Grow(-4), p.Rotated, alpha);
             if (entry.IsOffer)
             {
                 DrawRect(rect, new Color("E1BC6E"), false, 2);
                 DrawCircle(rect.Position + new Vector2(7, 7), 3, new Color("E1BC6E"));
+            }
+            if (isInspected)
+            {
+                DrawRect(rect, ShopTheme.StageInkBrass, false, 2.5f);
             }
         }
 

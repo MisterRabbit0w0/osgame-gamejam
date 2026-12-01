@@ -12,6 +12,7 @@ public partial class ShopView
     private VBoxContainer _rackBody = null!;
     private Button _overflowButton = null!;
     private StorageBoard _cabinetBoard = null!;
+    private ItemDetailCard _itemDetailCard = null!;
     private readonly StorageInteraction _storage = new();
 
     private void BuildCabinetRack()
@@ -26,6 +27,14 @@ public partial class ShopView
         _wallRack.AddThemeStyleboxOverride(
             "panel",
             ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRule, 12, 10, 10, 10, 1, ShopTheme.RadiusPanel));
+        _wallRack.GuiInput += @event =>
+        {
+            if (IsItemDetailOpen && @event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+            {
+                DismissItemDetail(playSfx: true);
+                _wallRack.AcceptEvent();
+            }
+        };
         _uiRoot.AddChild(_wallRack);
 
         var vbox = new VBoxContainer();
@@ -116,5 +125,149 @@ public partial class ShopView
         int overflowCount = _storage.Layout.UnplacedEntries.Count(e => !e.IsOffer);
         _overflowButton.Visible = overflowCount > 0;
         _overflowButton.Text = $"待整理 {overflowCount}";
+    }
+
+    private void BuildItemDetailCard()
+    {
+        _itemDetailCard = new ItemDetailCard();
+        _itemDetailCard.CloseRequested += () => DismissItemDetail(playSfx: true);
+        _uiRoot.AddChild(_itemDetailCard);
+    }
+
+    internal void DismissItemDetail(bool playSfx = false)
+    {
+        bool wasOpen = _itemDetailCard is { Visible: true } || _storage.InspectedKey is not null;
+        _storage.InspectedKey = null;
+        _itemDetailCard?.HideCard();
+        if (wasOpen)
+        {
+            _storage.Redraw();
+            if (playSfx)
+            {
+                Sfx.Play(SfxId.UiClick);
+            }
+        }
+    }
+
+    private void OnStorageItemClicked(StorageBoard board, StorageEntry entry, Rect2 itemLocalRect)
+    {
+        if (!Visible || _session is null || _isUiHidden) return;
+        if (IsOverlayBlockingInput?.Invoke() == true) return;
+        if (IsStorageDragging) return;
+
+        if (_itemDetailCard.IsOpen &&
+            string.Equals(_itemDetailCard.InspectedEntryKey, entry.Key, StringComparison.Ordinal))
+        {
+            DismissItemDetail(playSfx: true);
+            return;
+        }
+
+        var model = BuildItemDetailViewModel(entry);
+        if (model is null)
+        {
+            DismissItemDetail(playSfx: false);
+            return;
+        }
+
+        bool wasOpen = _itemDetailCard.IsOpen;
+        _storage.InspectedKey = entry.Key;
+        _storage.Redraw();
+
+        var anchorItemGlobalRect = new Rect2(board.GetGlobalRect().Position + itemLocalRect.Position, itemLocalRect.Size);
+        _itemDetailCard.Present(model, anchorItemGlobalRect, board.Area);
+
+        if (wasOpen)
+        {
+            Sfx.Play(SfxId.UiClick);
+        }
+        else
+        {
+            Sfx.Play(SfxId.Paper, -3f, 1.08f);
+        }
+    }
+
+    private void SyncItemDetailAfterRefresh()
+    {
+        if (_itemDetailCard is not { IsOpen: true } || _itemDetailCard.InspectedEntryKey is not { } key)
+        {
+            return;
+        }
+
+        var entry = _storage.Layout.Entries.FirstOrDefault(e => string.Equals(e.Key, key, StringComparison.Ordinal));
+        if (entry is null || !_session.State.StoragePlacements.ContainsKey(key))
+        {
+            DismissItemDetail(playSfx: false);
+            return;
+        }
+
+        var model = BuildItemDetailViewModel(entry);
+        if (model is null)
+        {
+            DismissItemDetail(playSfx: false);
+            return;
+        }
+
+        _itemDetailCard.RefreshContent(model);
+    }
+
+    private ItemDetailViewModel? BuildItemDetailViewModel(StorageEntry entry)
+    {
+        var def = _session.Data.GetItem(entry.ItemId);
+        if (def is null) return null;
+
+        var st = _session.State;
+        bool isKeepsake = def.IsNonSellableKeepsake;
+        int ownedCount = isKeepsake
+            ? (st.MemorialIds.Contains(def.Id) ? 1 : 0)
+            : _session.Economy.GetItemCount(st, def.Id);
+
+        var storyTrade = ResolveActiveStoryTrade();
+        bool isRequested = !entry.IsOffer &&
+                           !isKeepsake &&
+                           ((st.Phase == GamePhase.CustomerServe &&
+                             st.CurrentVisit is { Kind: VisitKind.TradeBuyFromShop, TradeOutcome: TradeVisitOutcome.Pending } visit &&
+                             string.Equals(visit.RequestItemId, def.Id, StringComparison.Ordinal)) ||
+                            (storyTrade is { Direction: StoryTradeDirection.SellToNpc } &&
+                             string.Equals(storyTrade.ItemId, def.Id, StringComparison.Ordinal)));
+
+        int buyPrice = def.BuyPrice;
+        bool isCustomOfferPrice = false;
+        if (entry.IsOffer &&
+            storyTrade is { Direction: StoryTradeDirection.BuyFromNpc } &&
+            string.Equals(storyTrade.OfferKey, entry.Key, StringComparison.Ordinal))
+        {
+            int storyCost = Math.Abs(storyTrade.CashDelta);
+            if (storyCost != def.BuyPrice)
+            {
+                buyPrice = storyCost;
+                isCustomOfferPrice = true;
+            }
+        }
+
+        var (gridW, gridH) = _storage.Layout.Footprint(entry, rotated: false);
+
+        var commissionOutputs = _session.Commissions
+            .GetAvailableRecipes(st, _session.Data)
+            .Where(r => r.Inputs.Any(inp => string.Equals(inp.ItemId, def.Id, StringComparison.Ordinal)))
+            .Select(r => _session.Data.GetItem(r.OutputItemId)?.Name ?? r.Title)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        return new ItemDetailViewModel(
+            EntryKey: entry.Key,
+            ItemId: def.Id,
+            Name: def.Name,
+            CategoryLabel: CategoryLabel(def.Category),
+            Description: def.Description,
+            BuyPrice: buyPrice,
+            SellPrice: def.SellPrice,
+            GridWidth: gridW,
+            GridHeight: gridH,
+            OwnedCount: ownedCount,
+            IsOffer: entry.IsOffer,
+            IsKeepsake: isKeepsake,
+            IsRequestedByVisitor: isRequested,
+            IsCustomOfferPrice: isCustomOfferPrice,
+            CommissionOutputs: commissionOutputs);
     }
 }

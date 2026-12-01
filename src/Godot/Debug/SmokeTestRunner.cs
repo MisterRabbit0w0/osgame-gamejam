@@ -231,6 +231,7 @@ internal sealed class SmokeTestRunner
         Session.OpenShopForToday();
         await _ctx.WaitFrames(2);
         if (!await VerifyStorageDragAndRotationAsync()) return;
+        if (!await VerifyItemDetailInspectionAsync()) return;
 
         // 3. Verify Newspaper/Letters overlays are disabled and PR #11 UI omits removed buttons
         OverlaysView.Open(OverlayMode.Newspaper);
@@ -791,6 +792,163 @@ internal sealed class SmokeTestRunner
             "Thermos returned to cabinet unrotated");
     }
 
+    private async System.Threading.Tasks.Task<bool> VerifyItemDetailInspectionAsync()
+    {
+        var cabinet = ShopView.CabinetBoard;
+        var card = ShopView.ItemDetailCard;
+
+        var clothEntry = cabinet.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "cloth_bundle");
+        var thermosEntry = cabinet.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "thermos");
+        if (!_ctx.AssertCheck(clothEntry is not null && thermosEntry is not null, "Cabinet contains cloth_bundle and thermos for detail inspection")) return false;
+
+        string clothKey = clothEntry!.Key;
+        string thermosKey = thermosEntry!.Key;
+        string? dialogueNodeBefore = Session.ActiveDialogue?.CurrentNode.Id;
+
+        // 1. Left-click cabinet item with commission output -> opens torn-paper card outside cabinet
+        Sfx.ClearRecentPlayed();
+        var clothGlobalRect = new Rect2(cabinet.GetGlobalRect().Position + cabinet.ItemRect(clothKey).Position, cabinet.ItemRect(clothKey).Size);
+        var clothGlobalCenter = clothGlobalRect.GetCenter();
+        _ctx.PushMouseClick(clothGlobalCenter, MouseButton.Left);
+        await _ctx.WaitFrames(2);
+
+        if (!_ctx.AssertCheck(
+                ShopView.IsItemDetailOpen &&
+                ShopView.InspectedItemId == "cloth_bundle" &&
+                cabinet.Interaction.InspectedKey == clothKey &&
+                Sfx.RecentPlayed.Contains(SfxId.Paper) &&
+                card.DisplayedName == "粗布与麻线卷" &&
+                card.DisplayedCategory == "原料配件" &&
+                card.IsPriceSectionVisible &&
+                card.DisplayedBuyPrice == "¥14" &&
+                card.DisplayedSellPrice == "¥22" &&
+                card.DisplayedCommission.Contains("千层底手工布鞋", StringComparison.Ordinal) &&
+                !string.IsNullOrWhiteSpace(card.DisplayedDescription) &&
+                Session.ActiveDialogue?.CurrentNode.Id == dialogueNodeBefore,
+                $"Left-clicking cloth_bundle opens ItemDetailCard with buy/sell/desc/commission (open={ShopView.IsItemDetailOpen}, name='{card.DisplayedName}', comm='{card.DisplayedCommission}')")) return false;
+
+        // Verify no margin ("差价") label is rendered inside the card
+        var cardLabels = new List<string>();
+        void CollectCardTexts(Node n)
+        {
+            if (n is Label l && !string.IsNullOrEmpty(l.Text)) cardLabels.Add(l.Text);
+            for (int i = 0; i < n.GetChildCount(); i++) CollectCardTexts(n.GetChild(i));
+        }
+        CollectCardTexts(card);
+        if (!_ctx.AssertCheck(!cardLabels.Any(t => t.Contains("差价", StringComparison.Ordinal)), $"ItemDetailCard omits margin label (labels='{string.Join(" | ", cardLabels)}')")) return false;
+
+        // Hover tooltip suppressed for currently inspected item to avoid overlapping double paper
+        cabinet.SimulateHoverAt(cabinet.ItemRect(clothKey).GetCenter());
+        if (!_ctx.AssertCheck(string.IsNullOrEmpty(cabinet.TooltipText), $"Hover tooltip suppressed for inspected item (got '{cabinet.TooltipText}')")) return false;
+
+        var cardRect = ShopView.ItemDetailGlobalRect;
+        var viewportSize = ShopView.GetViewportRect().Size;
+        if (!_ctx.AssertCheck(
+                cardRect.Position.X >= 0f &&
+                cardRect.Position.Y >= 0f &&
+                cardRect.End.X <= clothGlobalRect.Position.X + 1f &&
+                !cardRect.Intersects(clothGlobalRect) &&
+                MathF.Abs(cardRect.Position.Y - clothGlobalRect.Position.Y) <= 2f &&
+                cardRect.End.Y <= viewportSize.Y,
+                $"Cabinet ItemDetailCard positioned left of item and top-aligned (card={cardRect}, item={clothGlobalRect})")) return false;
+
+        // 2. Directly left-click another item -> seamlessly switches without closing first
+        Sfx.ClearRecentPlayed();
+        var thermosGlobalCenter = cabinet.GetGlobalRect().Position + cabinet.ItemRect(thermosKey).GetCenter();
+        _ctx.PushMouseClick(thermosGlobalCenter, MouseButton.Left);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                ShopView.IsItemDetailOpen &&
+                ShopView.InspectedItemId == "thermos" &&
+                Sfx.RecentPlayed.Contains(SfxId.UiClick) &&
+                card.DisplayedName == "铁皮暖水瓶" &&
+                card.DisplayedBuyPrice == "¥24" &&
+                card.DisplayedSellPrice == "¥37" &&
+                string.IsNullOrEmpty(card.DisplayedCommission),
+                $"Clicking thermos switches ItemDetailCard seamlessly (item='{ShopView.InspectedItemId}', name='{card.DisplayedName}')")) return false;
+
+        // 3. Re-clicking the same item toggles detail card closed
+        _ctx.PushMouseClick(thermosGlobalCenter, MouseButton.Left);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                !ShopView.IsItemDetailOpen && cabinet.Interaction.InspectedKey is null,
+                "Clicking the same item again toggles ItemDetailCard closed")) return false;
+
+        // 4. Esc, Right-click, dialogue Left-click, and Space close ItemDetailCard without triggering Settings/HideUI/Advance
+        _ctx.PushMouseClick(thermosGlobalCenter, MouseButton.Left);
+        await _ctx.WaitFrames(1);
+        _ctx.PushKeyPress(Key.Escape);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(!ShopView.IsItemDetailOpen && !SettingsView.IsOpen, "Esc closes ItemDetailCard without opening Settings")) return false;
+
+        _ctx.PushMouseClick(thermosGlobalCenter, MouseButton.Left);
+        await _ctx.WaitFrames(1);
+        _ctx.PushMouseClick(new Vector2(400, 220), MouseButton.Right);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(!ShopView.IsItemDetailOpen && !ShopView.IsUiHidden, "Right-click closes ItemDetailCard without hiding ShopView UI")) return false;
+
+        _ctx.PushMouseClick(thermosGlobalCenter, MouseButton.Left);
+        await _ctx.WaitFrames(1);
+        _ctx.PushMouseClick(ShopView.DialogueWindowGlobalRect.GetCenter(), MouseButton.Left);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                !ShopView.IsItemDetailOpen && Session.ActiveDialogue?.CurrentNode.Id == dialogueNodeBefore,
+                "Left-clicking dialogue box dismisses ItemDetailCard without advancing dialogue")) return false;
+
+        _ctx.PushMouseClick(thermosGlobalCenter, MouseButton.Left);
+        await _ctx.WaitFrames(1);
+        _ctx.PushKeyPress(Key.Space);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                !ShopView.IsItemDetailOpen && Session.ActiveDialogue?.CurrentNode.Id == dialogueNodeBefore,
+                "Pressing Space dismisses ItemDetailCard without advancing dialogue")) return false;
+
+        // 5. Starting a drag auto-dismisses open ItemDetailCard
+        _ctx.PushMouseClick(thermosGlobalCenter, MouseButton.Left);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(cabinet.SimulateBeginDragAt(cabinet.ItemRect(thermosKey).GetCenter()), "Begin drag while ItemDetailCard open")) return false;
+        if (!_ctx.AssertCheck(!ShopView.IsItemDetailOpen && cabinet.Interaction.DragKey == thermosKey, "Starting item drag auto-dismisses ItemDetailCard")) return false;
+        cabinet.Interaction.Cancel();
+        await _ctx.WaitFrames(1);
+
+        // 6. Close button & opening modal overlay dismiss ItemDetailCard
+        _ctx.PushMouseClick(thermosGlobalCenter, MouseButton.Left);
+        await _ctx.WaitFrames(1);
+        var closeBtn = card.FindChild("ItemDetailCloseButton", owned: false) as Button;
+        if (!_ctx.AssertCheck(closeBtn is not null, "ItemDetailCloseButton exists")) return false;
+        closeBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(!ShopView.IsItemDetailOpen, "Clicking close button dismisses ItemDetailCard")) return false;
+
+        _ctx.PushMouseClick(thermosGlobalCenter, MouseButton.Left);
+        await _ctx.WaitFrames(1);
+        OverlaysView.Open(OverlayMode.Commissions);
+        ShopView.SetActiveOverlay(OverlayMode.Commissions);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(!ShopView.IsItemDetailOpen, "Opening overlay auto-dismisses ItemDetailCard")) return false;
+        OverlaysView.Close();
+        ShopView.SetActiveOverlay(OverlayMode.None);
+        await _ctx.WaitFrames(1);
+
+        // 7. Clicking an empty cabinet cell dismisses ItemDetailCard
+        var emptyCell = Enumerable.Range(0, StorageLayout.CabinetRowCount)
+            .SelectMany(y => Enumerable.Range(0, StorageLayout.CabinetColumns).Select(x => new Vector2I(x, y)))
+            .FirstOrDefault(cell =>
+            {
+                var p = cabinet.GridRect.Position + (new Vector2(cell.X, cell.Y) + Vector2.One * 0.5f) * cabinet.CellSize;
+                return !cabinet.Interaction.Layout.Entries.Any(e =>
+                    Session.State.StoragePlacements.TryGetValue(e.Key, out var sp) &&
+                    sp.Area == "cabinet" &&
+                    cabinet.ItemRect(e.Key).HasPoint(p));
+            });
+        _ctx.PushMouseClick(thermosGlobalCenter, MouseButton.Left);
+        await _ctx.WaitFrames(1);
+        var emptyGlobal = cabinet.GetGlobalRect().Position + cabinet.GridRect.Position + (new Vector2(emptyCell.X, emptyCell.Y) + Vector2.One * 0.5f) * cabinet.CellSize;
+        _ctx.PushMouseClick(emptyGlobal, MouseButton.Left);
+        await _ctx.WaitFrames(1);
+        return _ctx.AssertCheck(!ShopView.IsItemDetailOpen, "Clicking empty cabinet wood dismisses ItemDetailCard");
+    }
+
     private async System.Threading.Tasks.Task<bool> VerifyCounterTransactionsAsync()
     {
         var cabinet = ShopView.CabinetBoard;
@@ -829,12 +987,40 @@ internal sealed class SmokeTestRunner
                 counter._GetDragData(counter.ItemRect(offered.Key).Position + new Vector2(15, 15)).VariantType == Variant.Type.Nil,
                 "Unpurchased offer item cannot be dragged")) return false;
 
+        // Left-clicking an unpurchased counter offer opens ItemDetailCard beside the item (right side) with '客售' tag,
+        // and clicking the same offer again toggles it closed
+        var offerLocalRect = counter.ItemRect(offered.Key);
+        var offerGlobalRect = new Rect2(counter.GetGlobalRect().Position + offerLocalRect.Position, offerLocalRect.Size);
+        var offerGlobalCenter = offerGlobalRect.GetCenter();
+        _ctx.PushMouseClick(offerGlobalCenter, MouseButton.Left);
+        await _ctx.WaitFrames(2);
+        var offerCard = ShopView.ItemDetailCard;
+        if (!_ctx.AssertCheck(
+                ShopView.IsItemDetailOpen &&
+                ShopView.InspectedItemId == "milk_candy" &&
+                offerCard.DisplayedStatusTag == "客售" &&
+                offerCard.DisplayedBuyPrice == "¥11" &&
+                offerCard.DisplayedSellPrice == "¥19" &&
+                ShopView.ItemDetailGlobalRect.Position.X >= offerGlobalRect.End.X - 1f &&
+                !ShopView.ItemDetailGlobalRect.Intersects(offerGlobalRect),
+                $"Left-clicking counter offer shows detail card right beside item (open={ShopView.IsItemDetailOpen}, tag='{offerCard.DisplayedStatusTag}', card={ShopView.ItemDetailGlobalRect}, item={offerGlobalRect})")) return false;
+
+        _ctx.PushMouseClick(offerGlobalCenter, MouseButton.Left);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(!ShopView.IsItemDetailOpen, "Clicking open counter offer item a second time closes ItemDetailCard")) return false;
+
+        // Reopen before buying to verify buy auto-closes detail card
+        _ctx.PushMouseClick(offerGlobalCenter, MouseButton.Left);
+        await _ctx.WaitFrames(1);
+
         int candyBefore = Session.Economy.GetItemCount(Session.State, "milk_candy");
         int candyBuyPrice = Session.Data.GetItem("milk_candy")!.BuyPrice;
         var keysBeforeBuy = counter.Interaction.Layout.Entries.Where(e => !e.IsOffer).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
         Sfx.ClearRecentPlayed();
         tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
+
+        if (!_ctx.AssertCheck(!ShopView.IsItemDetailOpen, "Completing counter buy auto-closes offer ItemDetailCard")) return false;
 
         if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.TradeBuy), "Buying customer item triggers TradeBuy SFX")) return false;
         if (!_ctx.AssertCheck(
@@ -960,6 +1146,36 @@ internal sealed class SmokeTestRunner
 
         if (!_ctx.AssertCheck(tradeBtn.Disabled, "CounterTradeButton disabled while counter has no matching item")) return false;
         var thermosEntry = cabinet.Interaction.Layout.Entries.First(e => !e.IsOffer && e.ItemId == "thermos");
+
+        // Left-clicking requested thermos shows '客求' tag; clicking memorial keepsake hides price section
+        var thermosReqCenter = cabinet.GetGlobalRect().Position + cabinet.ItemRect(thermosEntry.Key).GetCenter();
+        _ctx.PushMouseClick(thermosReqCenter, MouseButton.Left);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                ShopView.IsItemDetailOpen && ShopView.ItemDetailCard.DisplayedStatusTag == "客求",
+                $"Left-clicking requested item shows '客求' status (got '{ShopView.ItemDetailCard.DisplayedStatusTag}')")) return false;
+
+        Session.Economy.AddMemorial(Session.State, "memorial_snow_globe");
+        ShopView.Refresh();
+        await _ctx.WaitFrames(1);
+        var snowGlobeEntry = cabinet.Interaction.Layout.Entries.FirstOrDefault(e => e.ItemId == "memorial_snow_globe");
+        if (!_ctx.AssertCheck(snowGlobeEntry is not null, "Snow globe memorial placed in cabinet")) return false;
+        var snowGlobeCenter = cabinet.GetGlobalRect().Position + cabinet.ItemRect(snowGlobeEntry!.Key).GetCenter();
+        _ctx.PushMouseClick(snowGlobeCenter, MouseButton.Left);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                ShopView.IsItemDetailOpen &&
+                ShopView.ItemDetailCard.DisplayedName == "雪景球" &&
+                ShopView.ItemDetailCard.DisplayedStatusTag == "留念" &&
+                !ShopView.ItemDetailCard.IsPriceSectionVisible &&
+                ShopView.ItemDetailCard.DisplayedMeta.Contains("非卖留念", StringComparison.Ordinal) &&
+                ShopView.ItemDetailCard.DisplayedDescription.Contains("大雪纷飞", StringComparison.Ordinal),
+                $"Memorial keepsake hides price section and shows keepsake flavor text (name='{ShopView.ItemDetailCard.DisplayedName}', meta='{ShopView.ItemDetailCard.DisplayedMeta}')")) return false;
+        ShopView.DismissItemDetail(playSfx: false);
+        Session.State.MemorialItems.RemoveAll(m => m.ItemId == "memorial_snow_globe");
+        ShopView.Refresh();
+        await _ctx.WaitFrames(1);
+
         counter.Interaction.Layout.TryMove(thermosEntry.Key, new StoragePlacement { Area = "counter", X = 1, Y = 0 });
         ShopView.Refresh();
         await _ctx.WaitFrames(1);

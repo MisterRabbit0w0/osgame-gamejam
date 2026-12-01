@@ -1326,7 +1326,7 @@ internal sealed class SmokeTestRunner
         slot1Armed.EmitSignal(BaseButton.SignalName.Pressed);
         var slot1CardLabels = CollectDescendantLabelTexts(SaveLoadView.FindChild("ManualSlotCard_1", owned: false));
         if (!_ctx.AssertCheck(
-                SaveService.LoadSlot("slot_1")?.Cash == 222 &&
+                (await SaveService.LoadSlotAsync("slot_1"))?.Cash == 222 &&
                 slot1CardLabels.Contains("下午") &&
                 slot1CardLabels.All(t => !t.Contains("杜子隐") && !t.Contains('·')),
                 "Second click overwrites slot 1 and renders pure time-matrix label without spoilers")) return false;
@@ -1343,8 +1343,7 @@ internal sealed class SmokeTestRunner
             Phase = GamePhase.CustomerServe,
             Period = DayPeriod.Forenoon,
             Moment = PhaseMoment.During
-        }, Session.Data.Config.TotalDays);
-        SaveService.FlushPendingWrites();
+        });
         _ctx.PushMouseClick(new Vector2(640, 360), MouseButton.Right);
         if (!_ctx.AssertCheck(!SaveLoadView.IsOpen, "Right-click closes SaveLoadView")) return false;
 
@@ -1354,6 +1353,7 @@ internal sealed class SmokeTestRunner
         loadSlot1.EmitSignal(BaseButton.SignalName.Pressed);
         var loadSlot1Armed = (Button)SaveLoadView.FindChild("ManualSlotActionButton_1", owned: false);
         loadSlot1Armed.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitUntil(() => !SaveLoadView.IsOpen);
         if (!_ctx.AssertCheck(!SaveLoadView.IsOpen && Session.State.Day == 3 && Session.State.Cash == 222, "In-game load restores slot 1")) return false;
 
         // Qload strict AVG/SL rule: when quick is absent (even with valid auto + slot_1 + slot_2), F9 does nothing!
@@ -1389,7 +1389,7 @@ internal sealed class SmokeTestRunner
         SettingsView.Close();
         await _ctx.WaitFrames(1);
 
-        // In-game F5 Qsave isolates from auto/manual/ActiveManualSlotId, F9 arms 3s confirm, state change disarms, double-F9 loads memory snapshot
+        // F5 isolates the quick slot. F9 confirms before replacing the live state.
         Session.State.Day = 5;
         Session.State.Period = DayPeriod.Afternoon;
         Session.State.Moment = PhaseMoment.During;
@@ -1403,9 +1403,9 @@ internal sealed class SmokeTestRunner
         if (!_ctx.AssertCheck(
                 Sfx.RecentPlayed.Contains(SfxId.Stamp) &&
                 SaveService.ActiveManualSlotId == "slot_1" &&
-                SaveService.LoadSlot("slot_1")?.Cash == 222 &&
-                SaveService.LoadSlot(SaveSlotStore.AutoSaveSlotId)?.Cash == 260 &&
-                SaveService.GetQuickLoadTarget(Session.Data.Config.TotalDays)?.Metadata?.Cash == 512 &&
+                (await SaveService.LoadSlotAsync("slot_1"))?.Cash == 222 &&
+                (await SaveService.LoadSlotAsync(SaveSlotStore.AutoSaveSlotId))?.Cash == 260 &&
+                SaveService.GetQuickLoadTarget()?.Metadata?.Cash == 512 &&
                 _ctx.GetLastQuickToastText().Contains("已快存"),
                 "F5 quick-saves into dedicated quick slot without overwriting auto, manual slots, or ActiveManualSlotId")) return false;
 
@@ -1427,13 +1427,13 @@ internal sealed class SmokeTestRunner
         await _ctx.WaitFrames(1);
         if (!_ctx.AssertCheck(!_ctx.IsQuickLoadArmed(), "State transition automatically disarms pending F9 confirmation")) return false;
 
-        // Double-tap F9 loads immediately from in-memory snapshot without needing disk flush
+        // Double-tap F9 restores the quick save without flushing the write queue on the scene thread.
         Sfx.ClearRecentPlayed();
         _ctx.PushKeyPress(Key.F9);
         await _ctx.WaitFrames(1);
         if (!_ctx.AssertCheck(_ctx.IsQuickLoadArmed(), "Re-arming F9 sets armed flag")) return false;
         _ctx.PushKeyPress(Key.F9);
-        await _ctx.WaitFrames(2);
+        await _ctx.WaitUntil(() => Session.State.Cash == 512);
         if (!_ctx.AssertCheck(
                 !_ctx.IsQuickLoadArmed() &&
                 Sfx.RecentPlayed.Contains(SfxId.BookFlip) &&
@@ -1454,7 +1454,7 @@ internal sealed class SmokeTestRunner
                 SettingsView.IsOpen && settingsQLoadBtn.Text == "确认读档" && Sfx.RecentPlayed.Contains(SfxId.UiArm) && Session.State.Cash == 401,
                 "First Settings QuickLoad click arms '确认读档'")) return false;
         settingsQLoadBtn.EmitSignal(BaseButton.SignalName.Pressed);
-        await _ctx.WaitFrames(2);
+        await _ctx.WaitUntil(() => Session.State.Cash == 512);
         if (!_ctx.AssertCheck(!SettingsView.IsOpen && Session.State.Day == 5 && Session.State.Cash == 512,
                 "Second Settings QuickLoad click closes Settings and restores quick save")) return false;
 
@@ -1480,7 +1480,7 @@ internal sealed class SmokeTestRunner
         await _ctx.WaitFrames(1);
         if (!_ctx.AssertCheck(_ctx.IsQuickLoadArmed(), "First F9 during Settlement arms quick-load")) return false;
         _ctx.PushKeyPress(Key.F9);
-        await _ctx.WaitFrames(2);
+        await _ctx.WaitUntil(() => Session.State.Cash == 512);
         if (!_ctx.AssertCheck(
                 !_ctx.IsQuickLoadArmed() &&
                 Session.State.Phase == GamePhase.ClosingSettlement &&
@@ -1526,7 +1526,6 @@ internal sealed class SmokeTestRunner
         Session.State.Moment = PhaseMoment.During;
         Session.State.Cash = 388;
         ((Button)SaveLoadView.FindChild("ManualSlotActionButton_4", owned: false)).EmitSignal(BaseButton.SignalName.Pressed);
-        SaveService.FlushPendingWrites();
         SaveLoadView.Close();
         await _ctx.WaitFrames(1);
 
@@ -1572,40 +1571,31 @@ internal sealed class SmokeTestRunner
 
         // Single-click Ending QuickLoad restores quick save directly
         endingQuickLoadBtn!.EmitSignal(BaseButton.SignalName.Pressed);
-        await _ctx.WaitFrames(2);
+        await _ctx.WaitUntil(() => !EndingView.Visible);
         if (!_ctx.AssertCheck(
                 ShopView.Visible && !EndingView.Visible && Session.State.Day == 5 && Session.State.Cash == 512,
                 "EndingView QuickLoad single-click restores quick save directly")) return false;
 
-        // TitleView: verify ContinueButton, single-press F9, StartButton fresh run, and 3-page in-place bookmark paging
+        // TitleView offers a fresh start, bookmark selection, and the F9 quick-load shortcut.
         _ctx.ShowTitle();
         await _ctx.WaitFrames(1);
         if (!_ctx.AssertCheck(TitleView.FindChild("BookmarkAllSavesButton", owned: false) is null,
                 "TitleView removes modal '全部' button in favor of in-place bookmark paging")) return false;
 
-        var titleContinueBtn = TitleView.FindChild("ContinueButton", owned: false) as Button;
         var titleStartBtn = (Button)TitleView.FindChild("StartButton", owned: false);
         var titleLoadBtn = (Button)TitleView.FindChild("LoadSlotsButton", owned: false);
-        if (!_ctx.AssertCheck(titleContinueBtn is { Visible: true, Disabled: false },
-                "TitleView shows ContinueButton when usable saves exist")) return false;
+        if (!_ctx.AssertCheck(
+                titleStartBtn is { Visible: true, Disabled: false } &&
+                titleLoadBtn is { Visible: true, Disabled: false } &&
+                TitleView.FindChild("ContinueButton", owned: false) is null,
+                "TitleView offers Start and the save list when usable saves exist")) return false;
 
         // Single-press F9 on TitleView directly loads quick save (Day 5, Cash 512)
         _ctx.PushKeyPress(Key.F9);
-        await _ctx.WaitFrames(2);
+        await _ctx.WaitUntil(() => !TitleView.Visible);
         if (!_ctx.AssertCheck(
                 ShopView.Visible && !TitleView.Visible && Session.State.Day == 5 && Session.State.Cash == 512,
                 "TitleView single-press F9 loads quick save immediately")) return false;
-
-        // TitleView ContinueButton flips book and loads most recent save overall (slot_4: Day 8, Cash 388)
-        _ctx.ShowTitle();
-        await _ctx.WaitFrames(1);
-        titleContinueBtn = (Button)TitleView.FindChild("ContinueButton", owned: false);
-        titleContinueBtn.EmitSignal(BaseButton.SignalName.Pressed);
-        if (!_ctx.AssertCheck(TitleView.IsStarting && TitleView.Visible, "ContinueButton triggers book flip animation")) return false;
-        await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(1.5), SceneTreeTimer.SignalName.Timeout);
-        if (!_ctx.AssertCheck(
-                ShopView.Visible && !TitleView.Visible && Session.State.Day == 8 && Session.State.Cash == 388,
-                $"ContinueButton loads most recent save slot_4 (Day={Session.State.Day}, Cash={Session.State.Cash})")) return false;
 
         // TitleView StartButton ALWAYS starts a fresh Day 1 game without loading or clobbering existing saves
         _ctx.ShowTitle();
@@ -1613,13 +1603,13 @@ internal sealed class SmokeTestRunner
         titleStartBtn.EmitSignal(BaseButton.SignalName.Pressed);
         if (!_ctx.AssertCheck(TitleView.IsStarting && TitleView.Visible, "StartButton triggers book flip animation")) return false;
         await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(1.5), SceneTreeTimer.SignalName.Timeout);
+        var savedSlot1 = await SaveService.LoadSlotAsync("slot_1");
         if (!_ctx.AssertCheck(
                 ShopView.Visible && !TitleView.Visible &&
                 Session.State.Day == 1 &&
                 Session.State.Cash == Session.Data.Config.StartingCash &&
                 SaveService.ActiveManualSlotId is null &&
-                SaveService.LoadSlot("slot_1")?.Day == 3 &&
-                SaveService.LoadSlot("slot_1")?.Cash == 222,
+                savedSlot1 is { Day: 3, Cash: 222 },
                 $"StartButton starts fresh Day 1 run without loading or overwriting slot_1 (Day={Session.State.Day}, Cash={Session.State.Cash})")) return false;
 
         // TitleView bookmarks: in-place 3-page flip (Page 1: 1-3, Page 2: 4-6, Page 3: Quick/Auto)
@@ -1677,7 +1667,7 @@ internal sealed class SmokeTestRunner
         if (!_ctx.AssertCheck(deleteBookmarkBtn.Text == "确认删除", "First bookmark delete click arms '确认删除' on quick")) return false;
         deleteBookmarkBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(1);
-        if (!_ctx.AssertCheck(SaveService.GetQuickLoadTarget(Session.Data.Config.TotalDays) is null, "Second click deletes quick slot from TitleView Page 3")) return false;
+        if (!_ctx.AssertCheck(SaveService.GetQuickLoadTarget() is null, "Second click deletes quick slot from TitleView Page 3")) return false;
 
         Sfx.ClearRecentPlayed();
         _ctx.PushKeyPress(Key.F9);
@@ -1702,13 +1692,13 @@ internal sealed class SmokeTestRunner
         deleteBookmarkBtn.EmitSignal(BaseButton.SignalName.Pressed);
         if (!_ctx.AssertCheck(deleteBookmarkBtn.Text == "确认删除", "First bookmark delete click arms '确认删除'")) return false;
         deleteBookmarkBtn.EmitSignal(BaseButton.SignalName.Pressed);
-        if (!_ctx.AssertCheck(SaveService.LoadSlot("slot_2") is null, "Second bookmark delete click deletes slot_2")) return false;
+        if (!_ctx.AssertCheck(await SaveService.LoadSlotAsync("slot_2") is null, "Second bookmark delete click deletes slot_2")) return false;
 
         slot1Bookmark.EmitSignal(BaseButton.SignalName.Pressed);
         if (!_ctx.AssertCheck(loadBookmarkBtn.Text == "读取" && !loadBookmarkBtn.Disabled, $"Bookmark primary button reads '读取' (got '{loadBookmarkBtn.Text}')")) return false;
         loadBookmarkBtn.EmitSignal(BaseButton.SignalName.Pressed);
         if (!_ctx.AssertCheck(TitleView.IsStarting && TitleView.Visible, "Bookmark '读取' directly triggers book flip animation")) return false;
-        await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(1.5), SceneTreeTimer.SignalName.Timeout);
+        await _ctx.WaitUntil(() => !TitleView.Visible);
         return _ctx.AssertCheck(
             ShopView.Visible && !TitleView.Visible && SaveService.ActiveManualSlotId == "slot_1" &&
             Session.State.Day == 3 && Session.State.Cash == 222,

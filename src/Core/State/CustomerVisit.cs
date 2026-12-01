@@ -68,6 +68,13 @@ public sealed class CustomerVisit
     public bool HasMorePostTradeLines =>
         IsInPostTradeDialogue && PostTradeLineIndex + 1 < PostTradeLines.Count;
 
+    internal CustomerVisit Copy()
+    {
+        var copy = (CustomerVisit)MemberwiseClone();
+        copy.PostTradeLines = new List<string>(PostTradeLines);
+        return copy;
+    }
+
     public void Hydrate(GameDataRepository data, int day)
     {
         var customer = data.GetCustomer(CustomerId);

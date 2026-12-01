@@ -227,5 +227,14 @@ internal sealed class DebugHarnessContext
             RenderingServer.ForceDraw(false);
         }
     }
+
+    public async Task WaitUntil(Func<bool> condition)
+    {
+        ulong deadline = Time.GetTicksMsec() + 3000;
+        while (!condition() && Time.GetTicksMsec() < deadline)
+        {
+            await Host.ToSignal(Host.GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+    }
 }
 #endif

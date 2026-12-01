@@ -105,6 +105,29 @@ public sealed class GameState
     public int TotalOwnedItemCount =>
         WarehouseItems.Count + (CounterItem is not null ? 1 : 0) + PendingDeliveryItemIds.Count;
 
+    public GameState CreateSaveSnapshot()
+    {
+        // The save worker owns this copy while the session continues mutating the live state.
+        var snapshot = (GameState)MemberwiseClone();
+        snapshot.StoragePlacements = StoragePlacements.ToDictionary(
+            entry => entry.Key, entry => entry.Value?.Copy()!, StoragePlacements.Comparer);
+        snapshot.WarehouseItems = WarehouseItems.ConvertAll(item => item?.Copy()!);
+        snapshot.CounterItem = CounterItem?.Copy();
+        snapshot.PendingDeliveryItemIds = new List<string>(PendingDeliveryItemIds);
+        snapshot.MemorialItems = MemorialItems.ConvertAll(item => item?.Copy()!);
+        snapshot.ActiveCommissions = ActiveCommissions.ConvertAll(commission => commission?.Copy()!);
+        snapshot.Story = Story.Copy();
+        snapshot.TodayLedger = TodayLedger.Copy();
+        snapshot.LedgerHistory = LedgerHistory.ConvertAll(ledger => ledger?.Copy()!);
+        snapshot.CurrentVisit = CurrentVisit?.Copy();
+        snapshot.TodayVisitedCustomerIds = new HashSet<string>(TodayVisitedCustomerIds, TodayVisitedCustomerIds.Comparer);
+        snapshot.TodayVisitedOrdinaryCustomerIds = new HashSet<string>(TodayVisitedOrdinaryCustomerIds, TodayVisitedOrdinaryCustomerIds.Comparer);
+        snapshot.TodayTriggeredEventIds = new HashSet<string>(TodayTriggeredEventIds, TodayTriggeredEventIds.Comparer);
+        snapshot.TodayOfferedItemIds = new HashSet<string>(TodayOfferedItemIds, TodayOfferedItemIds.Comparer);
+        snapshot.TodayRequestedItemIds = new HashSet<string>(TodayRequestedItemIds, TodayRequestedItemIds.Comparer);
+        return snapshot;
+    }
+
     public void ResetDailyVisitorTracking()
     {
         CurrentVisit = null;

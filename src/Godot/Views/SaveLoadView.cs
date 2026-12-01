@@ -67,8 +67,8 @@ public partial class SaveLoadView : Control
     private PanelContainer _autoSlotHost = null!;
     private GridContainer _manualGrid = null!;
 
-    private IReadOnlyList<SaveSlotSummary> _cachedSlots = Array.Empty<SaveSlotSummary>();
     private readonly Dictionary<string, SlotVisualRefs> _slotVisuals = new(StringComparer.Ordinal);
+    private SaveLoadMode? _renderedMode;
 
     private string? _armedSlotId;
     private PendingSlotAction _armedAction;
@@ -197,15 +197,12 @@ public partial class SaveLoadView : Control
         if (!Visible) return;
 
         float dt = (float)delta;
-        bool stateChanged = false;
-
         if (_armedAction != PendingSlotAction.None && _armedTimer > 0f)
         {
             _armedTimer -= dt;
             if (_armedTimer <= 0f)
             {
                 ClearArmedAction();
-                stateChanged = true;
             }
         }
 
@@ -214,15 +211,8 @@ public partial class SaveLoadView : Control
             _flashTimer -= dt;
             if (_flashTimer <= 0f)
             {
-                _flashedSlotId = null;
-                _flashTimer = 0f;
-                stateChanged = true;
+                ClearFlash();
             }
-        }
-
-        if (stateChanged)
-        {
-            UpdateActionButtonStates();
         }
     }
 
@@ -249,7 +239,7 @@ public partial class SaveLoadView : Control
         _mode = _canSave ? initialMode : SaveLoadMode.Load;
         ClearArmedAction();
         ClearFlash();
-        Refresh(reloadSlots: true);
+        Refresh();
         Visible = true;
     }
 
@@ -272,15 +262,13 @@ public partial class SaveLoadView : Control
     public void NotifySlotSaved(string slotId)
     {
         ClearArmedAction();
+        ClearFlash();
         _flashedSlotId = slotId;
         _flashTimer = 1.2f;
-        if (Visible)
-        {
-            Refresh(reloadSlots: true);
-        }
+        UpdateSlotStyle(slotId);
     }
 
-    public void Refresh(bool reloadSlots = true)
+    public void Refresh()
     {
         if (_saveService is null || _session is null || _manualGrid is null) return;
 
@@ -304,18 +292,17 @@ public partial class SaveLoadView : Control
             _currentChip.Visible = false;
         }
 
-        int totalDays = _session.Data.Config.TotalDays;
-        if (reloadSlots || _cachedSlots.Count == 0)
+        if (_renderedMode != _mode)
         {
-            _cachedSlots = _saveService.ListSlots(totalDays);
+            _renderedMode = _mode;
+            _slotVisuals.Clear();
+            ShopTheme.ClearChildrenImmediate(_manualGrid);
         }
 
-        var slots = _cachedSlots;
+        var slots = _saveService.ListSlots();
         var mostRecent = SaveSlotStore.ResolveMostRecentSlot(slots);
         var mostRecentId = mostRecent?.SlotId;
         var activeManualId = _context == SaveLoadContext.InGame ? _saveService.ActiveManualSlotId : null;
-
-        _slotVisuals.Clear();
 
         var quickSlot = slots.FirstOrDefault(s => s.IsQuickSave);
         var autoSlot = slots.FirstOrDefault(s => s.IsAutoSave);
@@ -325,29 +312,32 @@ public partial class SaveLoadView : Control
         _specialGrid.Columns = showQuick && showAuto ? 2 : 1;
 
         _quickSlotHost.Visible = showQuick;
-        if (showQuick && quickSlot is not null)
+        if (quickSlot is not null)
         {
-            BuildSpecialSlotContent(
-                _quickSlotHost,
-                quickSlot,
-                isMostRecent: string.Equals(quickSlot.SlotId, mostRecentId, StringComparison.Ordinal));
+            RefreshSpecialSlot(_quickSlotHost, quickSlot, quickSlot.SlotId == mostRecentId);
         }
 
         _autoSlotHost.Visible = showAuto;
         if (showAuto && autoSlot is not null)
         {
-            BuildSpecialSlotContent(
-                _autoSlotHost,
-                autoSlot,
-                isMostRecent: string.Equals(autoSlot.SlotId, mostRecentId, StringComparison.Ordinal));
+            RefreshSpecialSlot(_autoSlotHost, autoSlot, autoSlot.SlotId == mostRecentId);
         }
 
-        ShopTheme.ClearChildrenImmediate(_manualGrid);
         foreach (var slot in slots.Where(s => !s.IsSpecialSlot))
         {
-            bool isActive = string.Equals(slot.SlotId, activeManualId, StringComparison.Ordinal);
-            bool isMostRecent = string.Equals(slot.SlotId, mostRecentId, StringComparison.Ordinal);
-            _manualGrid.AddChild(BuildManualSlotCard(slot, isActive, isMostRecent));
+            bool isActive = slot.SlotId == activeManualId;
+            bool isMostRecent = _mode == SaveLoadMode.Load && slot.SlotId == mostRecentId;
+            if (CanReuseCard(slot, isActive, isMostRecent, out var visual)) continue;
+
+            if (visual is not null)
+            {
+                _manualGrid.RemoveChild(visual.Card);
+                visual.Card.QueueFree();
+            }
+
+            var card = BuildManualSlotCard(slot, isActive, isMostRecent);
+            _manualGrid.AddChild(card);
+            _manualGrid.MoveChild(card, slot.SlotIndex - 1);
         }
 
         _card.Size = new Vector2(780, 0);
@@ -361,29 +351,43 @@ public partial class SaveLoadView : Control
         ClearArmedAction();
         ClearFlash();
         Sfx.Play(SfxId.UiClick);
-        Refresh(reloadSlots: false);
+        Refresh();
     }
 
-    private void UpdateActionButtonStates()
+    private void RefreshSpecialSlot(PanelContainer host, SaveSlotSummary slot, bool isMostRecent)
     {
-        if (_slotVisuals.Count == 0) return;
-
-        foreach (var visual in _slotVisuals.Values)
+        if (!CanReuseCard(slot, isActive: false, isMostRecent, out _))
         {
-            ApplyCardBorderStyle(visual);
+            BuildSpecialSlotContent(host, slot, isMostRecent);
+        }
+    }
 
-            if (visual.SaveButton is { } saveBtn && IsInstanceValid(saveBtn))
-            {
-                StyleSaveButton(saveBtn, visual.Slot);
-            }
-            if (visual.LoadButton is { } loadBtn && IsInstanceValid(loadBtn))
-            {
-                StyleLoadButton(loadBtn, visual.Slot);
-            }
-            if (visual.DeleteButton is { } delBtn && IsInstanceValid(delBtn))
-            {
-                StyleDeleteButton(delBtn, visual.Slot);
-            }
+    private bool CanReuseCard(SaveSlotSummary slot, bool isActive, bool isMostRecent, out SlotVisualRefs? visual)
+    {
+        if (!_slotVisuals.TryGetValue(slot.SlotId, out visual)) return false;
+        if (visual.Slot != slot && _armedSlotId == slot.SlotId) ClearArmedAction();
+        if (visual.Slot != slot || visual.IsActive != isActive || visual.IsMostRecent != isMostRecent) return false;
+
+        if (visual.SaveButton is { } button) button.Disabled = !_saveService.IsCatalogReady;
+        return true;
+    }
+
+    private void UpdateSlotStyle(string? slotId)
+    {
+        if (slotId is null || !_slotVisuals.TryGetValue(slotId, out var visual)) return;
+
+        ApplyCardBorderStyle(visual);
+        if (visual.SaveButton is { } saveBtn && IsInstanceValid(saveBtn))
+        {
+            StyleSaveButton(saveBtn, visual.Slot);
+        }
+        if (visual.LoadButton is { } loadBtn && IsInstanceValid(loadBtn))
+        {
+            StyleLoadButton(loadBtn, visual.Slot);
+        }
+        if (visual.DeleteButton is { } delBtn && IsInstanceValid(delBtn))
+        {
+            StyleDeleteButton(delBtn, visual.Slot);
         }
     }
 
@@ -709,6 +713,7 @@ public partial class SaveLoadView : Control
 
     private void StyleSaveButton(ShopIcons.IconActionButton btn, SaveSlotSummary slot)
     {
+        btn.Disabled = !_saveService.IsCatalogReady;
         bool isFlashed = string.Equals(_flashedSlotId, slot.SlotId, StringComparison.Ordinal);
         bool isArmed = _armedAction == PendingSlotAction.Overwrite &&
                        string.Equals(_armedSlotId, slot.SlotId, StringComparison.Ordinal);
@@ -804,7 +809,7 @@ public partial class SaveLoadView : Control
 
     private void OnSaveSlotClicked(SaveSlotSummary slot)
     {
-        if (!_canSave || slot.IsAutoSave) return;
+        if (!_canSave || slot.IsAutoSave || !_saveService.IsCatalogReady) return;
 
         bool needsConfirm = slot.HasSave || slot.IsCorrupted;
         if (needsConfirm && !IsArmed(slot.SlotId, PendingSlotAction.Overwrite))
@@ -859,24 +864,29 @@ public partial class SaveLoadView : Control
     private void ArmAction(string slotId, PendingSlotAction action)
     {
         ClearFlash();
+        ClearArmedAction();
         _armedSlotId = slotId;
         _armedAction = action;
         _armedTimer = 3.0f;
         Sfx.Play(SfxId.UiArm);
-        UpdateActionButtonStates();
+        UpdateSlotStyle(slotId);
     }
 
     private void ClearArmedAction()
     {
+        var slotId = _armedSlotId;
         _armedSlotId = null;
         _armedAction = PendingSlotAction.None;
         _armedTimer = 0f;
+        UpdateSlotStyle(slotId);
     }
 
     private void ClearFlash()
     {
+        var slotId = _flashedSlotId;
         _flashedSlotId = null;
         _flashTimer = 0f;
+        UpdateSlotStyle(slotId);
     }
 
     private void OnScrimGuiInput(InputEvent @event)

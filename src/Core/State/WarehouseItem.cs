@@ -9,6 +9,8 @@ public sealed class WarehouseItem
     public int Width { get; set; } = 1;
     public int Height { get; set; } = 1;
 
+    internal WarehouseItem Copy() => (WarehouseItem)MemberwiseClone();
+
     public bool OccupiesCell(int cellX, int cellY) =>
         cellX >= X && cellX < X + Width &&
         cellY >= Y && cellY < Y + Height;
@@ -20,4 +22,6 @@ public sealed class CounterItem
     public string ItemId { get; set; } = "";
     public int Width { get; set; } = 1;
     public int Height { get; set; } = 1;
+
+    internal CounterItem Copy() => (CounterItem)MemberwiseClone();
 }

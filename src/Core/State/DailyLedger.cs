@@ -15,4 +15,14 @@ public sealed class DailyLedger
     public List<string> CompletedCommissionOutputs { get; set; } = new();
 
     public int NetChange => SalesIncome - PurchaseExpense - CommissionExpense - UtilityCost + OtherDelta;
+
+    internal DailyLedger Copy()
+    {
+        var copy = (DailyLedger)MemberwiseClone();
+        if (CompletedCommissionOutputs is not null)
+        {
+            copy.CompletedCommissionOutputs = new List<string>(CompletedCommissionOutputs);
+        }
+        return copy;
+    }
 }

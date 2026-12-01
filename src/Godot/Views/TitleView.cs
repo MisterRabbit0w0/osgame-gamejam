@@ -17,7 +17,7 @@ public partial class TitleView : Control
     private const int SlotsPerPage = 3;
 
     public event Action? StartNewGameRequested;
-    public event Action<string>? LoadSaveRequested;
+    public event Action<string, Task>? LoadSaveRequested;
     public event Action<string>? DeleteSaveRequested;
     public event Action? OpenSettingsRequested;
     public event Action? QuitRequested;
@@ -28,13 +28,11 @@ public partial class TitleView : Control
     private readonly Button[] _bookmarkButtons = new Button[SlotsPerPage];
     private readonly Label[] _details = new Label[SlotsPerPage];
     private readonly Tween?[] _ribbonMoves = new Tween?[SlotsPerPage];
-    private SaveSlotSummary? _mostRecentSlot;
 
     private Control _stage = null!, _world = null!, _cover = null!, _closeup = null!;
     private TextureRect _desk = null!;
     private TextureRect _closedBook = null!, _flip = null!;
     private ColorRect _fade = null!;
-    private Button _coverContinue = null!, _coverStart = null!, _coverLoad = null!, _coverSettings = null!, _coverQuit = null!;
     private Button _prevPageBtn = null!, _nextPageBtn = null!;
     private Label _pageLabel = null!;
     private Button _loadBookmark = null!, _delete = null!;
@@ -92,12 +90,10 @@ public partial class TitleView : Control
         _flip.Hide();
 
         _cover = AddGroup(_world);
-        _coverContinue = AddButton(_cover, "ContinueButton", "继续游戏", new Rect2(255, 132, 114, 16), ContinueMostRecentSave, 11);
-        _coverContinue.Visible = false;
-        _coverStart = AddButton(_cover, "StartButton", "开始游戏", new Rect2(255, 133, 114, 20), StartNewGame, 13);
-        _coverLoad = AddButton(_cover, "LoadSlotsButton", "存档", new Rect2(255, 153, 114, 20), () => ShowBookmarks(true), 13);
-        _coverSettings = AddButton(_cover, "SettingsButton", "设置", new Rect2(255, 173, 114, 20), () => OpenSettingsRequested?.Invoke(), 13);
-        _coverQuit = AddButton(_cover, "QuitButton", "退出", new Rect2(255, 193, 114, 20), () => QuitRequested?.Invoke(), 13);
+        AddButton(_cover, "StartButton", "开始游戏", new Rect2(255, 133, 114, 20), StartNewGame, 13);
+        AddButton(_cover, "LoadSlotsButton", "存档", new Rect2(255, 153, 114, 20), () => ShowBookmarks(true), 13);
+        AddButton(_cover, "SettingsButton", "设置", new Rect2(255, 173, 114, 20), () => OpenSettingsRequested?.Invoke(), 13);
+        AddButton(_cover, "QuitButton", "退出", new Rect2(255, 193, 114, 20), () => QuitRequested?.Invoke(), 13);
 
         _closeup = AddGroup(_world);
 
@@ -214,12 +210,10 @@ public partial class TitleView : Control
         _pages[2, 1] = slots.FirstOrDefault(s => s.IsAutoSave);
         _pages[2, 2] = null;
 
-        _mostRecentSlot = SaveSlotStore.ResolveMostRecentSlot(slots);
-        LayoutCoverButtons(_mostRecentSlot is { IsUsable: true });
-
         if (chooseDefault)
         {
-            if (_mostRecentSlot is { IsUsable: true } latest && TryFindSlotLocation(latest.SlotId, out int page, out int row))
+            var latest = SaveSlotStore.ResolveMostRecentSlot(slots);
+            if (latest is not null && TryFindSlotLocation(latest.SlotId, out int page, out int row))
             {
                 _currentPage = page;
                 _selected = row;
@@ -240,31 +234,6 @@ public partial class TitleView : Control
         if (!_lookingAtBookmarks) return false;
         CancelBookmarks();
         return true;
-    }
-
-    private void LayoutCoverButtons(bool hasContinue)
-    {
-        if (_coverContinue is null) return;
-        _coverContinue.Visible = hasContinue;
-        _coverContinue.Disabled = !hasContinue;
-        _coverContinue.TooltipText = hasContinue && _mostRecentSlot is not null
-            ? GameSaveService.FormatTitleContinueSummary(_mostRecentSlot)
-            : string.Empty;
-
-        Button[] ordered = hasContinue
-            ? [_coverContinue, _coverStart, _coverLoad, _coverSettings, _coverQuit]
-            : [_coverStart, _coverLoad, _coverSettings, _coverQuit];
-        float startY = hasContinue ? 132f : 133f;
-        float stepY = hasContinue ? 16f : 20f;
-        int fontSize = hasContinue ? 11 : 13;
-
-        for (int i = 0; i < ordered.Length; i++)
-        {
-            var btn = ordered[i];
-            btn.Position = new Vector2(255f, startY + i * stepY);
-            btn.Size = new Vector2(114f, stepY) * TextScale;
-            btn.AddThemeFontSizeOverride("font_size", fontSize * TextScale);
-        }
     }
 
     private bool TryFindSlotLocation(string slotId, out int page, out int row)
@@ -436,7 +405,6 @@ public partial class TitleView : Control
         int visibleCount = GetSlotCountForPage(_currentPage);
         _selected = Math.Clamp(index, 0, Math.Max(0, visibleCount - 1));
         UpdateRibbonColors();
-        _coverStart.Disabled = false;
         _loadBookmark.Disabled = _pages[_currentPage, _selected] is not { IsUsable: true };
         ResetDeleteButton();
     }
@@ -486,27 +454,25 @@ public partial class TitleView : Control
     private void StartNewGame()
     {
         if (IsStarting) return;
-        StartBook(bookmarkIndex: 0, onFinished: () => StartNewGameRequested?.Invoke());
-    }
-
-    private void ContinueMostRecentSave()
-    {
-        if (IsStarting || _mostRecentSlot is not { IsUsable: true } slot) return;
-        int bookmarkIndex = slot.Kind == SaveSlotKind.Manual && slot.SlotIndex is >= 1 and <= 3
-            ? slot.SlotIndex - 1
-            : 0;
-        string slotId = slot.SlotId;
-        StartBook(bookmarkIndex, onFinished: () => LoadSaveRequested?.Invoke(slotId));
+        StartBook(bookmarkIndex: 0, onFinished: () =>
+        {
+            StartNewGameRequested?.Invoke();
+            if (Visible) ResetBook();
+        });
     }
 
     private void LoadSelectedSave()
     {
         if (IsStarting || _pages[_currentPage, _selected] is not { IsUsable: true } slot) return;
-        string slotId = slot.SlotId;
-        StartBook(bookmarkIndex: _selected, onFinished: () => LoadSaveRequested?.Invoke(slotId));
+        var load = LoadSaveRequested;
+        if (load is null) return;
+
+        var transition = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        StartBook(_selected, () => transition.SetResult(), speed: 1.5f);
+        load(slot.SlotId, transition.Task);
     }
 
-    private void StartBook(int bookmarkIndex, Action onFinished)
+    private void StartBook(int bookmarkIndex, Action onFinished, float speed = 1f)
     {
         int index = Math.Clamp(bookmarkIndex, 0, SlotsPerPage - 1);
         IsStarting = true;
@@ -534,7 +500,7 @@ public partial class TitleView : Control
             MoveRibbon(i, false, 0.76 / 11);
         }
 
-        _motion = CreateTween();
+        _motion = CreateTween().SetSpeedScale(speed);
         Vector2 initialFocus = _focus;
         float initialZoom = _zoom;
         Vector2 spreadCenter = _flip.Position + new Vector2(197, 185);
@@ -556,11 +522,7 @@ public partial class TitleView : Control
             foreach (var ribbon in _ribbons) ribbon.Hide();
         }), 0f, 11f, 0.76);
         _motion.TweenProperty(_fade, "color", Colors.Black, 0.42);
-        _motion.TweenCallback(Callable.From(() =>
-        {
-            onFinished();
-            if (Visible) ResetBook();
-        }));
+        _motion.TweenCallback(Callable.From(onFinished));
     }
 
     private void TweenCamera(Tween tween, Vector2 focus, float zoom, double duration)

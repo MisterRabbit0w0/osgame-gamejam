@@ -9,198 +9,156 @@ public sealed class GameSaveService
 {
     public const string SavesUserDir = "user://saves";
 
-    private readonly object _ioLock = new();
-    private readonly Dictionary<string, PreparedSaveEnvelope> _pendingSnapshots = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, SaveSlotSummary> _memoryOverrides = new(StringComparer.Ordinal);
-    private Task _writeQueue = Task.CompletedTask;
-    private SaveSlotStore? _store;
+    // The scene thread owns the slot catalog and queue. Workers only touch snapshots and the store.
+    private readonly Dictionary<string, SaveSlotSummary> _slots = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Task> _slotWrites = new(StringComparer.Ordinal);
+    private Task _diskQueue = Task.CompletedTask;
+    private SaveSlotStore _store = null!;
+    private int _totalDays;
+    private bool _refreshing;
 
 #if DEBUG
     internal string? OverrideSaveDirectory { get; set; }
 #endif
     public string? ActiveManualSlotId { get; private set; }
+    public bool IsCatalogReady { get; private set; }
 
     public event Action? SlotsChanged;
+    public event Action<string>? SlotWriteFailed;
 
-    public void Initialize()
+    public void Initialize(int totalDays)
     {
-        EnsureStore();
-    }
+#if DEBUG
+        var saveDir = !string.IsNullOrWhiteSpace(OverrideSaveDirectory)
+            ? OverrideSaveDirectory!
+            : ProjectSettings.GlobalizePath(SavesUserDir);
+#else
+        var saveDir = ProjectSettings.GlobalizePath(SavesUserDir);
+#endif
 
-    public void ClearActiveManualSlot()
-    {
-        ActiveManualSlotId = null;
-    }
-
-    public void FlushPendingWrites()
-    {
-        while (true)
+        _store = new SaveSlotStore(saveDir);
+        _totalDays = totalDays;
+        _slots.Add(SaveSlotStore.AutoSaveSlotId, _store.GetEmptySlot(SaveSlotStore.AutoSaveSlotId));
+        _slots.Add(SaveSlotStore.QuickSaveSlotId, _store.GetEmptySlot(SaveSlotStore.QuickSaveSlotId));
+        for (int index = 1; index <= _store.ManualSlotCount; index++)
         {
-            Task currentQueue;
-            lock (_ioLock)
-            {
-                currentQueue = _writeQueue;
-            }
-
-            try
-            {
-                currentQueue.GetAwaiter().GetResult();
-            }
-            catch (Exception ex)
-            {
-                GD.PushWarning($"Failed while flushing save writes: {ex.Message}");
-            }
-
-            lock (_ioLock)
-            {
-                if (ReferenceEquals(_writeQueue, currentQueue))
-                {
-                    return;
-                }
-            }
+            string slotId = SaveSlotStore.GetManualSlotId(index);
+            _slots.Add(slotId, _store.GetEmptySlot(slotId));
         }
     }
 
-    public IReadOnlyList<SaveSlotSummary> ListSlots(int totalDays = 20)
+    public void ClearActiveManualSlot() => ActiveManualSlotId = null;
+
+    public void SetActiveLoadedSlot(string slotId) =>
+        ActiveManualSlotId = _slots[slotId].Kind == SaveSlotKind.Manual ? slotId : null;
+
+    public void FlushPendingWrites()
     {
-        EnsureStore();
         try
         {
-            var baseSlots = _store!.ListSlots(totalDays);
-            lock (_ioLock)
+            _diskQueue.GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"Failed while flushing save writes: {ex.Message}");
+        }
+    }
+
+    public IReadOnlyList<SaveSlotSummary> ListSlots() => _slots.Values.ToArray();
+
+    public SaveSlotSummary? GetQuickLoadTarget()
+    {
+        var quick = _slots[SaveSlotStore.QuickSaveSlotId];
+        return quick.IsUsable ? quick : null;
+    }
+
+    public bool HasAnySlotEntry() => _slots.Values.Any(slot => slot.HasSave || slot.IsCorrupted);
+
+    public async Task RefreshSlotsAsync()
+    {
+        if (_refreshing) return;
+        _refreshing = true;
+        var writesAtStart = new Dictionary<string, Task>(_slotWrites, StringComparer.Ordinal);
+        bool changed = !IsCatalogReady;
+        try
+        {
+            var slots = await EnqueueDisk(() => _store.ListSlots(_totalDays));
+            foreach (var slot in slots)
             {
-                if (_memoryOverrides.Count == 0)
+                // A save or delete queued after this scan already has a newer summary.
+                if (!ReferenceEquals(writesAtStart.GetValueOrDefault(slot.SlotId), _slotWrites.GetValueOrDefault(slot.SlotId)))
                 {
-                    return baseSlots;
+                    continue;
                 }
 
-                var merged = new List<SaveSlotSummary>(baseSlots.Count);
-                foreach (var slot in baseSlots)
+                if (_slots[slot.SlotId] != slot)
                 {
-                    merged.Add(_memoryOverrides.TryGetValue(slot.SlotId, out var pending) ? pending : slot);
+                    _slots[slot.SlotId] = slot;
+                    changed = true;
                 }
-                return merged;
             }
         }
         catch (Exception ex)
         {
             GD.PushWarning($"Failed to list save slots: {ex.Message}");
-            return Array.Empty<SaveSlotSummary>();
         }
+        finally
+        {
+            IsCatalogReady = true;
+            _refreshing = false;
+        }
+
+        if (changed) SlotsChanged?.Invoke();
     }
 
-    public SaveSlotSummary? GetMostRecentSlot(int totalDays = 20) =>
-        SaveSlotStore.ResolveMostRecentSlot(ListSlots(totalDays));
+    public SaveSlotSummary? SaveAuto(GameState state) => Save(SaveSlotStore.AutoSaveSlotId, state);
 
-    public SaveSlotSummary? GetQuickSlot(int totalDays = 20)
+    public SaveSlotSummary? SaveQuick(GameState state, bool requireOverwriteConfirmation = false) =>
+        Save(SaveSlotStore.QuickSaveSlotId, state, requireOverwriteConfirmation);
+
+    public SaveSlotSummary? SaveManual(int slotIndex, GameState state) =>
+        Save(SaveSlotStore.GetManualSlotId(slotIndex), state, requireOverwriteConfirmation: true);
+
+    private SaveSlotSummary? Save(string slotId, GameState state, bool requireOverwriteConfirmation = false)
     {
-        EnsureStore();
+        GameState snapshot;
+        SaveSlotSummary summary;
         try
         {
-            lock (_ioLock)
+            snapshot = state.CreateSaveSnapshot();
+            summary = _store.DescribeSave(slotId, snapshot, _totalDays);
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"Failed to capture save slot '{slotId}': {ex.Message}");
+            return null;
+        }
+
+        if (summary.Kind == SaveSlotKind.Manual)
+        {
+            ActiveManualSlotId = slotId;
+        }
+        // The catalog can be a frame behind a file imported by another process.
+        bool overwrite = !requireOverwriteConfirmation || _slots[slotId].HasSave;
+        QueueSlotWrite(summary, () => _store.WriteSnapshotAtomic(snapshot, summary, _totalDays, overwrite));
+        return summary;
+    }
+
+    public async Task<GameState?> LoadSlotAsync(string slotId, GameDataRepository? data = null)
+    {
+        _slotWrites.TryGetValue(slotId, out var pendingWrite);
+        try
+        {
+            return await Task.Run(async () =>
             {
-                if (_memoryOverrides.TryGetValue(SaveSlotStore.QuickSaveSlotId, out var pending))
+                if (pendingWrite is not null)
                 {
-                    return pending;
+                    // A failed write leaves the last committed file available for loading.
+                    await pendingWrite.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 }
-            }
-            return _store!.GetSlot(SaveSlotStore.QuickSaveSlotId, totalDays);
-        }
-        catch (Exception ex)
-        {
-            GD.PushWarning($"Failed to inspect quick save slot: {ex.Message}");
-            return null;
-        }
-    }
 
-    public SaveSlotSummary? GetQuickLoadTarget(int totalDays = 20)
-    {
-        var quick = GetQuickSlot(totalDays);
-        return quick is { IsUsable: true } ? quick : null;
-    }
-
-    public bool HasAnySlotEntry(int totalDays = 20) =>
-        ListSlots(totalDays).Any(s => s.HasSave || s.IsCorrupted);
-
-    public bool HasAnyUsableSave(int totalDays = 20) =>
-        ListSlots(totalDays).Any(s => s.IsUsable);
-
-    public int GetUsableSaveCount(int totalDays = 20) =>
-        ListSlots(totalDays).Count(s => s.IsUsable);
-
-    public SaveSlotSummary? SaveAuto(GameState state, int totalDays = 20)
-    {
-        EnsureStore();
-        try
-        {
-            var prepared = _store!.PrepareAuto(state, totalDays);
-            EnqueuePreparedWrite(_store, prepared);
-            SlotsChanged?.Invoke();
-            return prepared.Summary;
-        }
-        catch (Exception ex)
-        {
-            GD.PushWarning($"Failed to auto-save game: {ex.Message}");
-            return null;
-        }
-    }
-
-    public SaveSlotSummary? SaveQuick(GameState state, int totalDays = 20)
-    {
-        EnsureStore();
-        try
-        {
-            var prepared = _store!.PrepareQuick(state, totalDays);
-            EnqueuePreparedWrite(_store, prepared);
-            SlotsChanged?.Invoke();
-            return prepared.Summary;
-        }
-        catch (Exception ex)
-        {
-            GD.PushWarning($"Failed to quick-save game: {ex.Message}");
-            return null;
-        }
-    }
-
-    public SaveSlotSummary? SaveManual(int slotIndex, GameState state, int totalDays = 20)
-    {
-        EnsureStore();
-        try
-        {
-            var prepared = _store!.PrepareManual(slotIndex, state, totalDays);
-            EnqueuePreparedWrite(_store, prepared);
-            ActiveManualSlotId = prepared.SlotId;
-            SlotsChanged?.Invoke();
-            return prepared.Summary;
-        }
-        catch (Exception ex)
-        {
-            GD.PushWarning($"Failed to save game to slot {slotIndex}: {ex.Message}");
-            return null;
-        }
-    }
-
-    public GameState? LoadSlot(string slotId, GameDataRepository? data = null)
-    {
-        EnsureStore();
-        try
-        {
-            PreparedSaveEnvelope? pending = null;
-            lock (_ioLock)
-            {
-                _pendingSnapshots.TryGetValue(slotId, out pending);
-            }
-
-            var state = pending is not null
-                ? SaveSlotStore.DeserializeEnvelopeJson(pending.Json, data)
-                : _store!.LoadSlot(slotId, data);
-            if (state is not null)
-            {
-                ActiveManualSlotId = slotId is SaveSlotStore.AutoSaveSlotId or SaveSlotStore.QuickSaveSlotId
-                    ? null
-                    : slotId;
-            }
-            return state;
+                return _store.LoadSlot(slotId, data);
+            });
         }
         catch (Exception ex)
         {
@@ -209,35 +167,14 @@ public sealed class GameSaveService
         }
     }
 
-    public bool DeleteSlot(string slotId)
+    public void DeleteSlot(string slotId)
     {
-        EnsureStore();
-        try
+        var empty = _store.GetEmptySlot(slotId);
+        QueueSlotWrite(empty, () =>
         {
-            bool hadPending;
-            lock (_ioLock)
-            {
-                hadPending = _pendingSnapshots.Remove(slotId);
-                _memoryOverrides.Remove(slotId);
-            }
-
-            FlushPendingWrites();
-            bool deleted = _store!.DeleteSlot(slotId) || hadPending;
-            if (deleted)
-            {
-                if (string.Equals(ActiveManualSlotId, slotId, StringComparison.Ordinal))
-                {
-                    ActiveManualSlotId = null;
-                }
-                SlotsChanged?.Invoke();
-            }
-            return deleted;
-        }
-        catch (Exception ex)
-        {
-            GD.PushWarning($"Failed to delete save slot '{slotId}': {ex.Message}");
-            return false;
-        }
+            _store.DeleteSlot(slotId);
+            return empty;
+        });
     }
 
     public static string FormatSlotTitle(SaveSlotSummary slot) => slot.Kind switch
@@ -257,7 +194,7 @@ public sealed class GameSaveService
     public static string FormatDayPhaseDigest(SaveSlotMetadata meta) =>
         $"第 {meta.Day} 日 {FormatPhaseLabel(meta)}";
 
-    public static string FormatTitleContinueSummary(SaveSlotSummary slot)
+    public static string FormatSlotDigest(SaveSlotSummary slot)
     {
         if (slot.Metadata is null) return string.Empty;
         return $"{FormatShortSlotTag(slot)} {FormatDayPhaseDigest(slot.Metadata)}";
@@ -304,65 +241,53 @@ public sealed class GameSaveService
             : local.ToString("yyyy-MM-dd HH:mm");
     }
 
-    private void EnqueuePreparedWrite(SaveSlotStore store, PreparedSaveEnvelope prepared)
+    private Task<T> EnqueueDisk<T>(Func<T> work)
     {
-        lock (_ioLock)
-        {
-            _pendingSnapshots[prepared.SlotId] = prepared;
-            _memoryOverrides[prepared.SlotId] = prepared.Summary;
-            var slotId = prepared.SlotId;
-            _writeQueue = _writeQueue.ContinueWith(
-                _ => DrainPendingSlotWrite(store, slotId),
-                CancellationToken.None,
-                TaskContinuationOptions.None,
-                TaskScheduler.Default);
-        }
+        var task = _diskQueue.ContinueWith(
+            _ => work(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        _diskQueue = task;
+        return task;
     }
 
-    private void DrainPendingSlotWrite(SaveSlotStore store, string slotId)
+    private void QueueSlotWrite(SaveSlotSummary optimistic, Func<SaveSlotSummary> work)
     {
-        PreparedSaveEnvelope? toWrite;
-        lock (_ioLock)
-        {
-            if (!_pendingSnapshots.TryGetValue(slotId, out toWrite))
-            {
-                return;
-            }
-        }
+        string slotId = optimistic.SlotId;
+        var write = EnqueueDisk(work);
+        _slotWrites[slotId] = write;
+        _slots[slotId] = optimistic;
+        SlotsChanged?.Invoke();
+        _ = ObserveSlotWriteAsync(slotId, write, optimistic.HasSave);
+    }
 
+    private async Task ObserveSlotWriteAsync(string slotId, Task write, bool isSave)
+    {
         try
         {
-            store.WritePreparedAtomic(toWrite);
+            await write;
+            if (!isSave && ActiveManualSlotId == slotId && ReferenceEquals(_slotWrites[slotId], write))
+            {
+                ClearActiveManualSlot();
+            }
         }
         catch (Exception ex)
         {
-            GD.PushWarning($"Failed to persist save slot '{slotId}': {ex.Message}");
-        }
-        finally
-        {
-            lock (_ioLock)
+            GD.PushWarning($"Failed to update save slot '{slotId}': {ex.Message}");
+            if (!ReferenceEquals(_slotWrites[slotId], write)) return;
+
+            try
             {
-                if (_pendingSnapshots.TryGetValue(slotId, out var current) && ReferenceEquals(current, toWrite))
-                {
-                    _pendingSnapshots.Remove(slotId);
-                    _memoryOverrides.Remove(slotId);
-                }
+                var actual = await EnqueueDisk(() => _store.GetSlot(slotId, _totalDays));
+                if (!ReferenceEquals(_slotWrites[slotId], write)) return;
+
+                _slots[slotId] = actual;
+                if (ActiveManualSlotId == slotId && !actual.IsUsable) ClearActiveManualSlot();
+                SlotsChanged?.Invoke();
             }
+            catch (Exception refreshError)
+            {
+                GD.PushWarning($"Failed to refresh save slot '{slotId}': {refreshError.Message}");
+            }
+            SlotWriteFailed?.Invoke(isSave ? "存档失败" : "删除存档失败");
         }
-    }
-
-    private void EnsureStore()
-    {
-        if (_store is not null) return;
-
-#if DEBUG
-        var saveDir = !string.IsNullOrWhiteSpace(OverrideSaveDirectory)
-            ? OverrideSaveDirectory!
-            : ProjectSettings.GlobalizePath(SavesUserDir);
-#else
-        var saveDir = ProjectSettings.GlobalizePath(SavesUserDir);
-#endif
-
-        _store = new SaveSlotStore(saveDir);
     }
 }

@@ -50,7 +50,7 @@ internal sealed class ScreenshotCaptureRunner
         var sampleAuto = new GameState { Day = 5, Cash = 214, Phase = GamePhase.MorningBriefing };
         Session.Economy.TryAddItemToWarehouse(sampleAuto, Session.Data, "comic_book", out _);
         Session.Economy.TryAddItemToWarehouse(sampleAuto, Session.Data, "thermos", out _);
-        SaveService.SaveAuto(sampleAuto, Session.Data.Config.TotalDays);
+        SaveService.SaveAuto(sampleAuto);
 
         var sampleQuick = new GameState
         {
@@ -62,7 +62,7 @@ internal sealed class ScreenshotCaptureRunner
         };
         Session.Economy.TryAddItemToWarehouse(sampleQuick, Session.Data, "flashlight", out _);
         Session.Economy.TryAddItemToWarehouse(sampleQuick, Session.Data, "thermos", out _);
-        SaveService.SaveQuick(sampleQuick, Session.Data.Config.TotalDays);
+        SaveService.SaveQuick(sampleQuick);
 
         var sampleSlot1 = new GameState { Day = 2, Cash = 168, Phase = GamePhase.CustomerServe, DayQuota = 3 };
         Session.Economy.TryAddItemToWarehouse(sampleSlot1, Session.Data, "cloth_bundle", out _);
@@ -76,14 +76,14 @@ internal sealed class ScreenshotCaptureRunner
             DialogueId = "sq1_day2"
         };
         sampleSlot1.CurrentVisit.Hydrate(Session.Data, sampleSlot1.Day);
-        SaveService.SaveManual(1, sampleSlot1, Session.Data.Config.TotalDays);
+        SaveService.SaveManual(1, sampleSlot1);
 
         var sampleSlot3 = new GameState { Day = 14, Cash = 342, Phase = GamePhase.ClosingSettlement };
         Session.Economy.TryAddItemToWarehouse(sampleSlot3, Session.Data, "working_radio", out _);
         Session.Economy.TryAddItemToWarehouse(sampleSlot3, Session.Data, "cloth_shoes", out _);
         Session.Economy.AddMemorial(sampleSlot3, "memorial_snow_globe");
         Session.Economy.AddMemorial(sampleSlot3, "simin_essay");
-        SaveService.SaveManual(3, sampleSlot3, Session.Data.Config.TotalDays);
+        SaveService.SaveManual(3, sampleSlot3);
 
         var sampleSlot4 = new GameState
         {
@@ -94,7 +94,7 @@ internal sealed class ScreenshotCaptureRunner
             Moment = PhaseMoment.During
         };
         Session.Economy.TryAddItemToWarehouse(sampleSlot4, Session.Data, "comic_book", out _);
-        SaveService.SaveManual(4, sampleSlot4, Session.Data.Config.TotalDays);
+        SaveService.SaveManual(4, sampleSlot4);
 
         _ctx.ShowTitle();
         await _ctx.WaitFrames(2);

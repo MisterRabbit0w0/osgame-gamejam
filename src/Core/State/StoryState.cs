@@ -5,6 +5,8 @@ public sealed class StoryEventRecord
     public int CompletedDay { get; set; }
     public int LastTriggeredDay { get; set; }
     public bool IsCompleted { get; set; }
+
+    internal StoryEventRecord Copy() => (StoryEventRecord)MemberwiseClone();
 }
 
 public sealed class StoryState
@@ -21,6 +23,22 @@ public sealed class StoryState
     public Dictionary<string, int> FlagSetDay { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string, StoryEventRecord> EventRecords { get; set; } = new(StringComparer.Ordinal);
     public Dictionary<string, int> DeliveredMailDays { get; set; } = new(StringComparer.Ordinal);
+
+    internal StoryState Copy()
+    {
+        var copy = (StoryState)MemberwiseClone();
+        copy.Flags = new Dictionary<string, int>(Flags, Flags.Comparer);
+        copy.ReadPaperDays = new HashSet<int>(ReadPaperDays, ReadPaperDays.Comparer);
+        copy.ReadMailIds = new HashSet<string>(ReadMailIds, ReadMailIds.Comparer);
+        copy.ClaimedMailAttachments = new HashSet<string>(ClaimedMailAttachments, ClaimedMailAttachments.Comparer);
+        copy.TodayTopics = new HashSet<string>(TodayTopics, TodayTopics.Comparer);
+        copy.UnlockedIds = new HashSet<string>(UnlockedIds, UnlockedIds.Comparer);
+        copy.FlagSetDay = new Dictionary<string, int>(FlagSetDay, FlagSetDay.Comparer);
+        copy.EventRecords = EventRecords.ToDictionary(
+            entry => entry.Key, entry => entry.Value?.Copy()!, EventRecords.Comparer);
+        copy.DeliveredMailDays = new Dictionary<string, int>(DeliveredMailDays, DeliveredMailDays.Comparer);
+        return copy;
+    }
 
     public void EnsureNormalized()
     {

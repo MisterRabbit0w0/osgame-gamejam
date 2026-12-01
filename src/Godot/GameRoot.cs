@@ -26,6 +26,8 @@ public partial class GameRoot : Control
     private CenterContainer _systemToastHost = null!;
     private Tween? _systemToastTween;
     private int _lastAutoSavedDay;
+    private bool _isLoadingSave;
+    private bool _selectInitialTitleSlot;
     private string? _quickLoadArmedSlotId;
     private float _quickLoadArmedTimer;
     private string _lastQuickToastText = string.Empty;
@@ -53,12 +55,14 @@ public partial class GameRoot : Control
         _session = new GameSession(data);
         _session.StateChanged += OnStateChanged;
         _session.NotificationRaised += OnSessionNotification;
-        _saveService.Initialize();
-        _saveService.SlotsChanged += RefreshSaveEntryPoints;
+        _saveService.Initialize(data.Config.TotalDays);
+        _ = _saveService.RefreshSlotsAsync();
+        _saveService.SlotsChanged += OnSaveSlotsChanged;
+        _saveService.SlotWriteFailed += OnSlotWriteFailed;
 
         _titleView = new TitleView();
         _titleView.StartNewGameRequested += StartFreshGame;
-        _titleView.LoadSaveRequested += slotId => LoadSaveSlot(slotId);
+        _titleView.LoadSaveRequested += (slotId, transition) => _ = LoadSaveSlotAsync(slotId, transition: transition);
         _titleView.DeleteSaveRequested += DeleteSaveSlot;
         _titleView.OpenSettingsRequested += () =>
         {
@@ -81,7 +85,7 @@ public partial class GameRoot : Control
         _saveLoadView.Bind(_saveService, _session);
         _saveLoadView.QuickSaveRequested += SaveQuickFromModal;
         _saveLoadView.SaveToManualSlotRequested += SaveToManualSlot;
-        _saveLoadView.LoadFromSlotRequested += slotId => LoadSaveSlot(slotId);
+        _saveLoadView.LoadFromSlotRequested += slotId => _ = LoadSaveSlotAsync(slotId);
         _saveLoadView.DeleteSlotRequested += DeleteSaveSlot;
 
         _overlaysView = new OverlaysView
@@ -95,7 +99,7 @@ public partial class GameRoot : Control
         _shopView = new ShopView
         {
             Visible = false,
-            IsOverlayBlockingInput = () => _overlaysView.IsOpen || _settingsView.IsOpen || _saveLoadView.IsOpen
+            IsOverlayBlockingInput = () => _isLoadingSave || _overlaysView.IsOpen || _settingsView.IsOpen || _saveLoadView.IsOpen
         };
         _shopView.Bind(_session);
         _settingsService.SettingsChanged += _shopView.ApplySettings;
@@ -119,6 +123,7 @@ public partial class GameRoot : Control
         {
             Sfx.Play(SfxId.Paper);
             _saveLoadView.Open(SaveLoadContext.Ending, SaveLoadMode.Load);
+            _ = _saveService.RefreshSlotsAsync();
         };
         _endingView.QuickLoadRequested += () => TryQuickLoad(requireConfirmInGame: false);
         AddChild(_endingView);
@@ -175,7 +180,8 @@ public partial class GameRoot : Control
 
     public override void _ExitTree()
     {
-        _saveService.SlotsChanged -= RefreshSaveEntryPoints;
+        _saveService.SlotsChanged -= OnSaveSlotsChanged;
+        _saveService.SlotWriteFailed -= OnSlotWriteFailed;
         _saveService.FlushPendingWrites();
         Sfx.Shutdown();
 #if DEBUG
@@ -287,7 +293,7 @@ public partial class GameRoot : Control
 
     private string? GetQuickLoadDigest()
     {
-        var quick = _saveService.GetQuickLoadTarget(_session.Data.Config.TotalDays);
+        var quick = _saveService.GetQuickLoadTarget();
         return quick?.Metadata is { } meta ? GameSaveService.FormatDayPhaseDigest(meta) : null;
     }
 
@@ -357,8 +363,9 @@ public partial class GameRoot : Control
         Sfx.Play(SfxId.Paper);
         _shopView.ResetPlaybackModes();
         bool canSave = CanSaveCurrentPhase();
-        bool canLoad = _saveService.HasAnySlotEntry(_session.Data.Config.TotalDays);
+        bool canLoad = _saveService.HasAnySlotEntry();
         _settingsView.Open(SettingsContext.InGame, canSave, canLoad, GetQuickLoadDigest());
+        _ = _saveService.RefreshSlotsAsync();
     }
 
     private void OpenInGameSaveLoad(SaveLoadMode mode)
@@ -368,6 +375,7 @@ public partial class GameRoot : Control
         _shopView.ResetPlaybackModes();
         _settingsView.Close();
         _saveLoadView.Open(SaveLoadContext.InGame, mode, canSave: CanSaveCurrentPhase());
+        _ = _saveService.RefreshSlotsAsync();
     }
 
     private void OpenOverlay(OverlayMode mode)
@@ -428,7 +436,27 @@ public partial class GameRoot : Control
         _endingView.Visible = false;
 
         _titleView.ResetBook();
+        _selectInitialTitleSlot = !_saveService.IsCatalogReady;
         RefreshSaveEntryPoints(chooseTitleSlot: true);
+        _ = _saveService.RefreshSlotsAsync();
+    }
+
+    private void OnSaveSlotsChanged()
+    {
+        bool chooseTitleSlot = _selectInitialTitleSlot && _saveService.IsCatalogReady && _titleView.Visible;
+        if (_saveService.IsCatalogReady) _selectInitialTitleSlot = false;
+        RefreshSaveEntryPoints(chooseTitleSlot);
+        if (_saveLoadView.IsOpen) _saveLoadView.Refresh();
+        if (_settingsView.IsOpen && _shopView.Visible)
+        {
+            _settingsView.UpdateQuickState(CanSaveCurrentPhase(), GetQuickLoadDigest(), canLoad: _saveService.HasAnySlotEntry());
+        }
+    }
+
+    private void OnSlotWriteFailed(string message)
+    {
+        Sfx.Play(SfxId.UiInvalid);
+        ShowQuickToast(message, SessionNotificationKind.Warning);
     }
 
     private void RefreshSaveEntryPoints() => RefreshSaveEntryPoints(chooseTitleSlot: false);
@@ -439,8 +467,7 @@ public partial class GameRoot : Control
         bool needEnding = _endingView is not null && _endingView.Visible;
         if (!needTitle && !needEnding) return;
 
-        int totalDays = _session.Data.Config.TotalDays;
-        var slots = _saveService.ListSlots(totalDays);
+        var slots = _saveService.ListSlots();
         if (needTitle)
         {
             _titleView!.SetSlots(slots, chooseTitleSlot);
@@ -448,7 +475,7 @@ public partial class GameRoot : Control
         if (needEnding)
         {
             var quick = SaveSlotStore.ResolveQuickLoadSlot(slots);
-            string? quickTooltip = quick is not null ? GameSaveService.FormatTitleContinueSummary(quick) : null;
+            string? quickTooltip = quick is not null ? GameSaveService.FormatSlotDigest(quick) : null;
             _endingView!.SetCanLoadSlots(slots.Any(slot => slot.HasSave || slot.IsCorrupted), quickTooltip);
         }
     }
@@ -538,14 +565,14 @@ public partial class GameRoot : Control
 
     private void SaveAutoGame()
     {
-        _saveService.SaveAuto(_session.State, _session.Data.Config.TotalDays);
+        _saveService.SaveAuto(_session.State);
     }
 
     private void TryQuickSave()
     {
         if (!CanSaveCurrentPhase()) return;
         ClearQuickLoadArmed();
-        var saved = _saveService.SaveQuick(_session.State, _session.Data.Config.TotalDays);
+        var saved = _saveService.SaveQuick(_session.State);
         if (saved?.Metadata is { } meta)
         {
             Sfx.Play(SfxId.Stamp);
@@ -562,7 +589,7 @@ public partial class GameRoot : Control
         if (!CanSaveCurrentPhase()) return;
         ClearQuickLoadArmed();
         Sfx.Play(SfxId.Stamp);
-        var saved = _saveService.SaveQuick(_session.State, _session.Data.Config.TotalDays);
+        var saved = _saveService.SaveQuick(_session.State, requireOverwriteConfirmation: true);
         if (saved is not null)
         {
             _saveLoadView.NotifySlotSaved(saved.SlotId);
@@ -573,7 +600,7 @@ public partial class GameRoot : Control
     {
         if (!CanSaveCurrentPhase()) return;
         ClearQuickLoadArmed();
-        var saved = _saveService.SaveQuick(_session.State, _session.Data.Config.TotalDays);
+        var saved = _saveService.SaveQuick(_session.State);
         if (saved?.Metadata is { } meta)
         {
             Sfx.Play(SfxId.Stamp);
@@ -591,7 +618,7 @@ public partial class GameRoot : Control
 
     private void TryQuickLoad(bool requireConfirmInGame)
     {
-        var target = _saveService.GetQuickLoadTarget(_session.Data.Config.TotalDays);
+        var target = _saveService.GetQuickLoadTarget();
         if (target?.Metadata is not { } meta)
         {
             ClearQuickLoadArmed();
@@ -612,7 +639,7 @@ public partial class GameRoot : Control
         }
 
         ClearQuickLoadArmed();
-        LoadSaveSlot(target.SlotId, quickLoadedDigest: $"快存 {digest}");
+        _ = LoadSaveSlotAsync(target.SlotId, quickLoadedDigest: $"快存 {digest}");
     }
 
     private void SaveToManualSlot(int slotIndex)
@@ -620,39 +647,58 @@ public partial class GameRoot : Control
         if (!CanSaveCurrentPhase()) return;
         ClearQuickLoadArmed();
         Sfx.Play(SfxId.Stamp);
-        var saved = _saveService.SaveManual(slotIndex, _session.State, _session.Data.Config.TotalDays);
+        var saved = _saveService.SaveManual(slotIndex, _session.State);
         if (saved is not null)
         {
             _saveLoadView.NotifySlotSaved(saved.SlotId);
         }
     }
 
-    private void LoadSaveSlot(string slotId, string? quickLoadedDigest = null)
+    private async Task LoadSaveSlotAsync(string slotId, string? quickLoadedDigest = null, Task? transition = null)
     {
+        if (_isLoadingSave) return;
+        _isLoadingSave = true;
         ClearQuickLoadArmed();
-        if (GetViewport().GuiIsDragging())
+        var viewport = GetViewport();
+        if (viewport.GuiIsDragging())
         {
-            GetViewport().GuiCancelDrag();
+            viewport.GuiCancelDrag();
         }
 
-        var loaded = _saveService.LoadSlot(slotId, _session.Data);
-        if (loaded is null)
+        bool wasInputDisabled = viewport.GuiDisableInput;
+        viewport.GuiDisableInput = true;
+        try
         {
-            if (!string.IsNullOrWhiteSpace(quickLoadedDigest))
+            var read = _saveService.LoadSlotAsync(slotId, _session.Data);
+            if (transition is null) Sfx.Play(SfxId.BookFlip);
+            var loaded = await read;
+            if (transition is not null) await transition;
+            if (!IsInstanceValid(this) || !IsInsideTree()) return;
+
+            if (loaded is null)
             {
+                if (transition is not null) _titleView.ResetBook();
                 Sfx.Play(SfxId.UiInvalid);
                 ShowQuickToast("存档读取失败", SessionNotificationKind.Warning);
+                _ = _saveService.RefreshSlotsAsync();
+                return;
             }
-            _saveLoadView.Refresh();
-            RefreshSaveEntryPoints();
-            return;
-        }
 
-        if (!_titleView.Visible || !string.IsNullOrWhiteSpace(quickLoadedDigest))
+            ApplyLoadedSave(slotId, loaded);
+            if (!string.IsNullOrWhiteSpace(quickLoadedDigest))
+            {
+                ShowQuickToast($"已读档  {quickLoadedDigest}", SessionNotificationKind.Info);
+            }
+        }
+        finally
         {
-            Sfx.Play(SfxId.BookFlip);
+            if (IsInstanceValid(viewport)) viewport.GuiDisableInput = wasInputDisabled;
+            _isLoadingSave = false;
         }
+    }
 
+    private void ApplyLoadedSave(string slotId, GameState loaded)
+    {
         ClearSystemToast();
         _saveLoadView.Close();
         _settingsView.Close();
@@ -661,12 +707,8 @@ public partial class GameRoot : Control
         _shopView.ResetSceneState();
         _history.Clear();
         _lastAutoSavedDay = loaded.Day;
+        _saveService.SetActiveLoadedSlot(slotId);
         _session.LoadState(loaded);
-
-        if (!string.IsNullOrWhiteSpace(quickLoadedDigest))
-        {
-            ShowQuickToast($"已读档  {quickLoadedDigest}", SessionNotificationKind.Info);
-        }
     }
 
     private void DeleteSaveSlot(string slotId)
@@ -674,6 +716,5 @@ public partial class GameRoot : Control
         ClearQuickLoadArmed();
         Sfx.Play(SfxId.TradeDecline);
         _saveService.DeleteSlot(slotId);
-        _saveLoadView.Refresh();
     }
 }

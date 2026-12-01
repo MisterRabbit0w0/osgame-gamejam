@@ -90,6 +90,55 @@ public sealed class SaveSlotStoreTests
     }
 
     [Fact]
+    public void SaveSnapshot_PersistsCapturedStateAfterLiveStateChanges()
+    {
+        var root = CreateTempDir();
+        try
+        {
+            var store = new SaveSlotStore(root);
+            var state = MakeState(day: 3, cash: 220, GamePhase.CustomerServe, customerName: "老客");
+            state.StoragePlacements["item_1"] = new StoragePlacement { X = 2 };
+            state.ActiveCommissions.Add(new ActiveCommission { RecipeId = "recipe", DueDay = 5 });
+            state.Story.SetFlag("visited", 1, day: 3);
+            state.Story.RecordEventVisit("event", 3);
+            state.LedgerHistory.Add(new DailyLedger { CompletedCommissionOutputs = { "output" } });
+            state.TodayVisitedCustomerIds.Add("customer_oldman");
+            state.EnsureNormalized();
+
+            string captured = SaveManager.Serialize(state);
+            var snapshot = state.CreateSaveSnapshot();
+            var summary = store.DescribeSave("slot_1", snapshot, 20);
+
+            state.Cash = 5;
+            state.StoragePlacements["item_1"].X++;
+            state.WarehouseItems[0].X++;
+            state.CounterItem!.Width++;
+            state.MemorialItems[0].AcquiredDay++;
+            state.ActiveCommissions[0].Claimed = true;
+            state.Story.ClearFlag("visited");
+            state.Story.RecordEventVisit("event", 4);
+            state.LedgerHistory[0].CompletedCommissionOutputs.Clear();
+            state.TodayLedger.CustomersServed++;
+            state.TodayVisitedCustomerIds.Clear();
+            state.CurrentVisit!.QueueSlot++;
+
+            Assert.Equal(captured, SaveManager.Serialize(snapshot));
+            store.WriteSnapshotAtomic(snapshot, summary, 20, overwrite: false);
+
+            var newerSummary = store.DescribeSave("slot_1", state, 20);
+            Assert.Throws<IOException>(() => store.WriteSnapshotAtomic(state, newerSummary, 20, overwrite: false));
+
+            var reopenedStore = new SaveSlotStore(root);
+            Assert.Equal(220, reopenedStore.GetSlot("slot_1").Metadata!.Cash);
+            Assert.Equal(captured, SaveManager.Serialize(reopenedStore.LoadSlot("slot_1")!));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ListSlots_WhenEmpty_ReturnsAutoQuickAndSixManualSlots()
     {
         var root = CreateTempDir();

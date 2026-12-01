@@ -159,6 +159,16 @@ public sealed class SaveSlotStore
         return ReadSlotSummary(slotId, slotIndex, kind, totalDays);
     }
 
+    public SaveSlotSummary GetEmptySlot(string slotId)
+    {
+        if (!TryParseSlotId(slotId, out int slotIndex, out SaveSlotKind kind))
+        {
+            throw new ArgumentException($"Invalid save slot ID '{slotId}'.", nameof(slotId));
+        }
+
+        return EmptySlot(slotId, slotIndex, kind);
+    }
+
     public static SaveSlotSummary? ResolveQuickLoadSlot(IReadOnlyList<SaveSlotSummary> slots)
     {
         var quick = slots.FirstOrDefault(s => s.IsQuickSave);
@@ -219,7 +229,22 @@ public sealed class SaveSlotStore
         return PrepareManual(slotIndex, state, totalDays);
     }
 
-    public SaveSlotSummary WritePreparedAtomic(PreparedSaveEnvelope prepared)
+    public SaveSlotSummary DescribeSave(string slotId, GameState snapshot, int totalDays)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (!TryParseSlotId(slotId, out int slotIndex, out SaveSlotKind kind))
+        {
+            throw new ArgumentException($"Invalid save slot ID '{slotId}'.", nameof(slotId));
+        }
+
+        return DescribeSave(slotId, slotIndex, kind, snapshot, _utcNow(), totalDays);
+    }
+
+    public SaveSlotSummary WriteSnapshotAtomic(
+        GameState snapshot, SaveSlotSummary summary, int totalDays, bool overwrite) =>
+        WritePreparedAtomic(BuildPreparedEnvelope(snapshot, summary, totalDays), overwrite);
+
+    public SaveSlotSummary WritePreparedAtomic(PreparedSaveEnvelope prepared, bool overwrite = true)
     {
         ArgumentNullException.ThrowIfNull(prepared);
         Directory.CreateDirectory(_saveDirectory);
@@ -230,7 +255,7 @@ public sealed class SaveSlotStore
         try
         {
             File.WriteAllText(tempPath, prepared.Json);
-            File.Move(tempPath, path, overwrite: true);
+            File.Move(tempPath, path, overwrite);
         }
         finally
         {
@@ -363,7 +388,24 @@ public sealed class SaveSlotStore
         SaveSlotKind kind,
         GameState state,
         DateTimeOffset savedAtUtc,
-        int totalDays)
+        int totalDays) =>
+        BuildPreparedEnvelope(state, DescribeSave(slotId, slotIndex, kind, state, savedAtUtc, totalDays), totalDays);
+
+    private static PreparedSaveEnvelope BuildPreparedEnvelope(
+        GameState state, SaveSlotSummary summary, int totalDays)
+    {
+        var envelope = new SaveSlotFile
+        {
+            Metadata = summary.Metadata!,
+            State = state
+        };
+        var json = JsonSerializer.Serialize(envelope, WriteOptions);
+        return new PreparedSaveEnvelope(
+            summary.SlotId, summary.SlotIndex, summary.IsAutoSave, totalDays, json, summary, summary.IsQuickSave);
+    }
+
+    private static SaveSlotSummary DescribeSave(
+        string slotId, int slotIndex, SaveSlotKind kind, GameState state, DateTimeOffset savedAtUtc, int totalDays)
     {
         bool isAutoSave = kind == SaveSlotKind.Auto;
         bool isQuickSave = kind == SaveSlotKind.Quick;
@@ -375,15 +417,7 @@ public sealed class SaveSlotStore
             savedAtUtc,
             totalDays,
             isQuickSave: isQuickSave);
-        var envelope = new SaveSlotFile
-        {
-            Version = SaveSlotFile.CurrentVersion,
-            Metadata = metadata,
-            State = state
-        };
-
-        var json = JsonSerializer.Serialize(envelope, WriteOptions);
-        var summary = new SaveSlotSummary(
+        return new SaveSlotSummary(
             slotId,
             slotIndex,
             isAutoSave,
@@ -392,8 +426,11 @@ public sealed class SaveSlotStore
             Metadata: metadata,
             IsIncompatibleVersion: false,
             IsQuickSave: isQuickSave);
-        return new PreparedSaveEnvelope(slotId, slotIndex, isAutoSave, totalDays, json, summary, isQuickSave);
     }
+
+    private static SaveSlotSummary EmptySlot(string slotId, int slotIndex, SaveSlotKind kind) =>
+        new(slotId, slotIndex, kind == SaveSlotKind.Auto, HasSave: false, IsCorrupted: false, Metadata: null,
+            IsQuickSave: kind == SaveSlotKind.Quick);
 
     private SaveSlotSummary ReadSlotSummary(string slotId, int slotIndex, SaveSlotKind kind, int totalDays)
     {
@@ -420,15 +457,7 @@ public sealed class SaveSlotStore
         SaveSlotSummary summary;
         if (!exists)
         {
-            summary = new SaveSlotSummary(
-                slotId,
-                slotIndex,
-                isAutoSave,
-                HasSave: false,
-                IsCorrupted: false,
-                Metadata: null,
-                IsIncompatibleVersion: false,
-                IsQuickSave: isQuickSave);
+            summary = EmptySlot(slotId, slotIndex, kind);
         }
         else
         {

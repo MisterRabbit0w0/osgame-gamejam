@@ -7,4 +7,6 @@ public sealed class ActiveCommission
     public int StartDay { get; set; }
     public int DueDay { get; set; }
     public bool Claimed { get; set; }
+
+    internal ActiveCommission Copy() => (ActiveCommission)MemberwiseClone();
 }

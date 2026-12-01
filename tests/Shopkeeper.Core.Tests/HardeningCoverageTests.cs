@@ -189,9 +189,9 @@ public sealed class HardeningCoverageTests
         Assert.False(StoryProcessor.IsLastChanceToday(evenOnly, emptyLock, currentDay: 4, repo));
         Assert.True(StoryProcessor.IsLastChanceToday(evenOnly, emptyLock, currentDay: 6, repo));
 
-        // Day 12 has 'color_tv' paper topic; no later day up to 20 has 'color_tv' -> last chance today on Day 12
+        // Day 12 has 'color_tv' paper topic; no later day up to 15 has 'color_tv' -> last chance today on Day 12
         var topicLock = new StoryPrerequisiteLockDef { RequiredTodayTopics = new() { "color_tv" } };
-        var openWindow = new StoryTimeTriggerDef { MinDay = 1, MaxDay = 20 };
+        var openWindow = new StoryTimeTriggerDef { MinDay = 1, MaxDay = 15 };
         Assert.True(StoryProcessor.IsLastChanceToday(openWindow, topicLock, currentDay: 12, repo));
         Assert.False(StoryProcessor.IsLastChanceToday(openWindow, topicLock, currentDay: 11, repo));
 
@@ -347,7 +347,7 @@ public sealed class HardeningCoverageTests
         session.Story.EvaluateMilestones(session.State, repo, notes);
         Assert.True(session.State.Story.HasFlag("custom_tea_milestone"));
         Assert.Equal(1, session.State.Story.NeighborHelpCount);
-        Assert.Equal(1, session.State.Story.SonPerspective); // Explicit "day>=7 || help>=1" fires immediately!
+        Assert.Equal(0, session.State.Story.SonPerspective); // "day>=7 || (day>=5 && help>=5)" does not fire prematurely on Day 1 with help=1
         Assert.Contains(notes, n => n.Kind == SessionNotificationKind.Milestone && n.Text == "已奉茶 2 杯");
 
         // Idempotent re-evaluation does not double-grant NeighborHelpCount or toast
@@ -355,6 +355,12 @@ public sealed class HardeningCoverageTests
         session.Story.EvaluateMilestones(session.State, repo, notes);
         Assert.Equal(1, session.State.Story.NeighborHelpCount);
         Assert.Empty(notes);
+
+        // Explicit data-driven perspective condition "(day>=5 && help>=5)" fires immediately before Day 7
+        session.State.Day = 5;
+        session.State.Story.NeighborHelpCount = 5;
+        session.Story.EvaluateMilestones(session.State, repo, notes);
+        Assert.Equal(1, session.State.Story.SonPerspective);
 
         // Validator rejects bad generic milestones, empty perspective condition, and operators in Lock flags
         var badRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());

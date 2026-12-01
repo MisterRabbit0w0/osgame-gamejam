@@ -7,7 +7,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "一瓶白酒",
+      "text": "一瓶白酒。",
       "branches": [
         {
           "condition": "sq2_day3_intro_seen",
@@ -18,10 +18,10 @@
     },
     "curious_question": {
       "id": "curious_question",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "curious",
-      "text": "杜先生，我有个问题比较好奇",
+      "text": "杜先生，我有个问题比较好奇。",
       "nextNodeId": "go_ahead"
     },
     "go_ahead": {
@@ -29,15 +29,15 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "你说",
+      "text": "你说。",
       "nextNodeId": "ask_father_shop"
     },
     "ask_father_shop": {
       "id": "ask_father_shop",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "在我爸在这里时，他也会像这样给你卖酒吗？",
+      "text": "我爷爷在店里的时候，您也常来买酒吗？",
       "nextNodeId": "liked_other_shop"
     },
     "liked_other_shop": {
@@ -45,7 +45,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "之前我没在这里买过酒，我喜欢去另一家",
+      "text": "之前我没在这里买过酒，我喜欢去另一家。",
       "nextNodeId": "other_shop_closed"
     },
     "other_shop_closed": {
@@ -53,7 +53,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "somber",
-      "text": "不过另一家现在关门了，所以我只能到这里来买酒",
+      "text": "不过另一家现在关门了，所以我只能到这里来买酒。",
       "onEnterActions": [
         { "type": "SetFlag", "target": "sq2_day3_intro_seen", "amount": 1 }
       ],
@@ -70,7 +70,7 @@
           ]
         },
         {
-          "text": "抱歉店里的白酒今天还没补上",
+          "text": "告知杜子隐白酒暂时缺货",
           "nextNodeId": "no_stock"
         }
       ]
@@ -80,7 +80,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "今天有白酒了吗？来一瓶吧",
+      "text": "今天有白酒了吗？来一瓶吧。",
       "choices": [
         {
           "text": "拿出一瓶白酒卖给杜子隐",
@@ -94,17 +94,17 @@
           ]
         },
         {
-          "text": "抱歉店里的白酒今天还没补上",
+          "text": "告知杜子隐白酒暂时缺货",
           "nextNodeId": "no_stock"
         }
       ]
     },
     "no_stock": {
       "id": "no_stock",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "nervous",
-      "text": "抱歉，杜先生，店里的白酒还没补上",
+      "text": "抱歉，杜先生，店里的白酒还没补上。",
       "nextNodeId": "no_stock_leave"
     },
     "no_stock_leave": {
@@ -112,22 +112,22 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "somber",
-      "text": "……这样啊。那我过两天再来"
+      "text": "……这样啊。那我过两天再来。"
     },
     "empty_feeling": {
       "id": "empty_feeling",
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "somber",
-      "text": "你不觉得有种空落落的感觉吗",
+      "text": "你不觉得心里有种空落落的感觉吗？",
       "nextNodeId": "describe_more"
     },
     "describe_more": {
       "id": "describe_more",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "详细描述一下？",
+      "text": "这话怎么说？",
       "nextNodeId": "fading_ties"
     },
     "fading_ties": {
@@ -135,7 +135,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "somber",
-      "text": "之前的朋友关系会变淡，过去喜欢的店会关门",
+      "text": "之前的朋友关系会变淡，过去喜欢的店会关门。",
       "nextNodeId": "red_fruit_trees"
     },
     "red_fruit_trees": {
@@ -143,7 +143,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "warm",
-      "text": "以前这里种过一片红果子树，那个果子是我吃过最好吃的",
+      "text": "以前这里种过一片红果子树，那个果子是我吃过最好吃的。",
       "nextNodeId": "yellow_spots"
     },
     "yellow_spots": {
@@ -151,23 +151,23 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "somber",
-      "text": "但在一个春天，它们的叶子上都起了黄斑，到了立夏它们就全不见了",
+      "text": "但在一个春天，它们的叶子上都起了黄斑，到了立夏它们就全不见了。",
       "nextNodeId": "hard_to_erase"
     },
     "hard_to_erase": {
       "id": "hard_to_erase",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "somber",
-      "text": "我懂你说的是什么感觉了。这种感觉很难消除",
+      "text": "我懂你说的是什么感觉了。有些东西空了以后，确实很难补上。",
       "nextNodeId": "tried_anything"
     },
     "tried_anything": {
       "id": "tried_anything",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "你尝试过做一些事情，让自己不再去想这种感觉吗？",
+      "text": "您尝试过做些别的事情，让自己不再去想这些吗？",
       "nextNodeId": "start_drinking"
     },
     "start_drinking": {
@@ -175,12 +175,12 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "somber",
-      "text": "我尝试过。所以每当这种时候我就会开始喝酒",
+      "text": "试过了，没什么用。每到心里泛起这种念头的时候，最后还是会端起酒杯。",
       "nextNodeId": "silence"
     },
     "silence": {
       "id": "silence",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "somber",
       "text": "……",
@@ -188,10 +188,10 @@
     },
     "is_it_habit": {
       "id": "is_it_habit",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "somber",
-      "text": "这是一种习惯，对吗？",
+      "text": "到头来，还是靠喝酒撑着吧。",
       "nextNodeId": "what_else"
     },
     "what_else": {
@@ -199,7 +199,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "somber",
-      "text": "不这么做我还能做什么呢？"
+      "text": "不这么做，我还能做什么呢？"
     }
   }
 }

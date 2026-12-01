@@ -24,7 +24,7 @@ public class TimeflowMatrixTests
         throw new DirectoryNotFoundException("Could not locate data/ directory.");
     }
 
-    private static GameDataRepository LoadCleanRepoForDay1(int quota = 4, int totalDays = 20)
+    private static GameDataRepository LoadCleanRepoForDay1(int quota = 4, int totalDays = 15)
     {
         var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
         repo.ScheduledVisits.Clear();
@@ -44,7 +44,7 @@ public class TimeflowMatrixTests
             nodes["n1"] = new DialogueNodeDef
             {
                 Id = "n1",
-                Speaker = "阿林",
+                Speaker = "李霏",
                 PortraitKey = "town_aunt",
                 Text = $"节点 {dialogueId}",
                 OnEnterActions = new List<DialogueActionDef>
@@ -58,7 +58,7 @@ public class TimeflowMatrixTests
             nodes["n1"] = new DialogueNodeDef
             {
                 Id = "n1",
-                Speaker = "阿林",
+                Speaker = "李霏",
                 PortraitKey = "town_aunt",
                 Text = $"第一句 {dialogueId}",
                 NextNodeId = "n2"
@@ -66,7 +66,7 @@ public class TimeflowMatrixTests
             nodes["n2"] = new DialogueNodeDef
             {
                 Id = "n2",
-                Speaker = "阿林",
+                Speaker = "李霏",
                 PortraitKey = "town_aunt",
                 Text = secondNodeText,
                 OnEnterActions = new List<DialogueActionDef>
@@ -485,11 +485,11 @@ public class TimeflowMatrixTests
     }
 
     [Fact]
-    public void OptimalPlaythrough_All32ScheduledEvents_TriggerOnExact16DayAndDay20TimingMatrix()
+    public void OptimalPlaythrough_All32ScheduledEvents_TriggerOnExact15DayTimingMatrix()
     {
         var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
         Assert.Empty(GameDataValidator.Validate(repo));
-        Assert.Equal(20, repo.Config.TotalDays);
+        Assert.Equal(15, repo.Config.TotalDays);
 
         var session = new GameSession(repo);
         session.StartNewGame(1995);
@@ -623,8 +623,8 @@ public class TimeflowMatrixTests
             ["sq2_du_stage_5"] = (14, DayPeriod.Afternoon, PhaseMoment.During),
             ["sq1_stage_7"] = (15, DayPeriod.Forenoon, PhaseMoment.During),
             ["sq3_simin_essay"] = (15, DayPeriod.Afternoon, PhaseMoment.During),
-            ["sq4_yy_stage_7"] = (16, DayPeriod.Closing, PhaseMoment.Before),
-            ["main_day20_inheritance"] = (20, DayPeriod.Forenoon, PhaseMoment.During),
+            ["sq4_yy_stage_7"] = (14, DayPeriod.Closing, PhaseMoment.Before),
+            ["main_day20_inheritance"] = (15, DayPeriod.Forenoon, PhaseMoment.During),
         };
 
         Assert.Equal(repo.ScheduledVisits.Count, expected.Count);

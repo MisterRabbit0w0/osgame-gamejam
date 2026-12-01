@@ -4,21 +4,21 @@
   "nodes": {
     "start": {
       "id": "start",
-      "speaker": "余思敏",
+      "speaker": "丰菜甲",
       "portraitKey": "t3",
       "expression": "smile",
-      "text": "老板你看，我考了 90 分！妈妈这次给了我买棒棒糖的钱！",
+      "text": "大哥哥你看，我又考了90分！妈妈这次给了我买棒棒糖的零花钱！",
       "nextNodeId": "stock"
     },
     "stock": {
       "id": "stock",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "neutral",
-      "text": "不错。让我看看店里有没有棒棒糖",
+      "text": "不错。让我看看店里还有没有棒棒糖。",
       "choices": [
         {
-          "text": "把一根棒棒糖卖给余思敏",
+          "text": "把柜台上留着的棒棒糖卖给丰菜甲",
           "requireItemId": "lollipop",
           "nextNodeId": "sale",
           "actions": [
@@ -27,22 +27,22 @@
           ]
         },
         {
-          "text": "告诉余思敏店里的棒棒糖已经卖完了",
+          "text": "“真不巧，店里的棒棒糖刚好断货了。”",
           "nextNodeId": "sold_out"
         }
       ]
     },
     "sold_out": {
       "id": "sold_out",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "surprised",
-      "text": "不过，店里的棒棒糖卖完了。我下次再卖给你好吗？",
+      "text": "真不巧，店里这会儿刚好断了货，上次留的糖没能留住。",
       "nextNodeId": "quiet"
     },
     "quiet": {
       "id": "quiet",
-      "speaker": "余思敏",
+      "speaker": "丰菜甲",
       "portraitKey": "t3",
       "expression": "somber",
       "text": "……",
@@ -50,7 +50,7 @@
     },
     "disappointed": {
       "id": "disappointed",
-      "speaker": "余思敏",
+      "speaker": "丰菜甲",
       "portraitKey": "t3",
       "expression": "somber",
       "text": "……好吧……",
@@ -58,17 +58,17 @@
     },
     "leave": {
       "id": "leave",
-      "speaker": "余思敏",
+      "speaker": "丰菜甲",
       "portraitKey": "t3",
       "expression": "somber",
-      "text": "那我先走了……",
+      "text": "没关系……那我再去别处看看吧，大哥哥再见。",
       "onEnterActions": [
         { "type": "SetFlag", "target": "sq3_simin_ended", "amount": 1 }
       ]
     },
     "sale": {
       "id": "sale",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "smile",
       "text": "这根棒棒糖给你。",
@@ -76,7 +76,7 @@
     },
     "reading": {
       "id": "reading",
-      "speaker": "余思敏",
+      "speaker": "丰菜甲",
       "portraitKey": "t3",
       "expression": "smile",
       "text": "我要把这根棒棒糖留到晚上看书的时候吃！",
@@ -84,7 +84,7 @@
     },
     "goodbye": {
       "id": "goodbye",
-      "speaker": "余思敏",
+      "speaker": "丰菜甲",
       "portraitKey": "t3",
       "expression": "smile",
       "text": "再见啦！",

@@ -202,7 +202,7 @@ public sealed class GameSaveService
 
     public static string FormatPhaseLabel(SaveSlotMetadata meta) => meta.Phase switch
     {
-        GamePhase.GoodEnding => "二十日终",
+        GamePhase.GoodEnding => "十五日终",
         GamePhase.Bankruptcy => "资金断裂",
         GamePhase.MorningBriefing
             or GamePhase.CustomerServe

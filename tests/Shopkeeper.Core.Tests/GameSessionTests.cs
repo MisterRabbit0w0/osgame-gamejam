@@ -36,7 +36,7 @@ public sealed class GameSessionTests
     {
         var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
 
-        Assert.Equal(20, repo.Config.TotalDays);
+        Assert.Equal(15, repo.Config.TotalDays);
         Assert.Equal(6, repo.Config.WarehouseWidth);
         Assert.Equal(8, repo.Config.WarehouseHeight);
         Assert.Equal(1, repo.Config.StartingInventory["radio_parts"]);
@@ -213,7 +213,7 @@ public sealed class GameSessionTests
     }
 
     [Fact]
-    public void Full20DayPlaythrough_ReachesGoodEndingAndTriggersSideQuests()
+    public void Full15DayPlaythrough_ReachesGoodEndingAndTriggersSideQuests()
     {
         var session = CreateSession(2026);
         int safetyLoops = 0;
@@ -326,14 +326,14 @@ public sealed class GameSessionTests
         }
 
         Assert.Equal(GamePhase.GoodEnding, session.State.Phase);
-        Assert.Equal(20, session.State.Day);
+        Assert.Equal(15, session.State.Day);
         Assert.True(session.State.Cash >= 0);
         Assert.True(session.State.Story.HasFlag("sq1_completed"));
         Assert.Contains("memorial_snow_globe", session.State.MemorialIds);
         Assert.True(session.State.Story.HasFlag("sq3_simin_ended") || session.State.Story.HasFlag("sq3_essay_received"));
         Assert.True(session.State.Story.HasFlag("sq5_city_1"));
         var ending = session.BuildEndingPresentation();
-        Assert.Equal("二十日期满 · 灯火照常", ending.Title);
+        Assert.Equal("十五日期满 · 灯火照常", ending.Title);
         Assert.Equal(5, ending.Notes.Count);
 
         // Verify JSON save/load roundtrip preserves exact grid state and counter

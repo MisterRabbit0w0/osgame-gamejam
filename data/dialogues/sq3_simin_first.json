@@ -12,10 +12,10 @@
     },
     "welcome": {
       "id": "welcome",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "neutral",
-      "text": "他去县医院治老寒腿去了，这里暂时归我管。你想要买什么？",
+      "text": "他是我爷爷李霖，出门给老朋友庆生去了，这十五天店里暂时由我照看。你想买什么？",
       "nextNodeId": "blue_bottle"
     },
     "blue_bottle": {
@@ -28,10 +28,10 @@
     },
     "mouthwash": {
       "id": "mouthwash",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "surprised",
-      "text": "是漱口水，不是什么好喝的东西",
+      "text": "是漱口水，不是什么好喝的东西。",
       "nextNodeId": "ask_candy"
     },
     "ask_candy": {
@@ -42,17 +42,17 @@
       "text": "那我要买棒棒糖！",
       "choices": [
         {
-          "text": "告诉小女孩店里还没进棒棒糖",
+          "text": "“真不巧，货架上还没进棒棒糖。”",
           "nextNodeId": "sold_out"
         }
       ]
     },
     "sold_out": {
       "id": "sold_out",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "nervous",
-      "text": "棒棒糖……现在店里没有棒棒糖",
+      "text": "店里这会儿确实还没进棒棒糖。",
       "nextNodeId": "disappointed"
     },
     "disappointed": {
@@ -65,10 +65,10 @@
     },
     "grandpa": {
       "id": "grandpa",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "nervous",
-      "text": "之前坐在这里的那个老爷爷会给你卖棒棒糖吗？",
+      "text": "我爷爷以前也会给你卖棒棒糖吗？",
       "nextNodeId": "saved_for_kids"
     },
     "saved_for_kids": {
@@ -76,15 +76,15 @@
       "speaker": "小女孩",
       "portraitKey": "t3",
       "expression": "smile",
-      "text": "会！他和我说会为小朋友专门存一些棒棒糖卖",
+      "text": "会！他和我说过，会专门给小朋友留几根棒棒糖。",
       "nextNodeId": "promise"
     },
     "promise": {
       "id": "promise",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "neutral",
-      "text": "那我去找找他从哪里弄到这些的，下次你来应该就能见到了",
+      "text": "那我回头找找他是从哪儿进的货，下回你来没准就能见到了。",
       "nextNodeId": "goodbye"
     },
     "goodbye": {

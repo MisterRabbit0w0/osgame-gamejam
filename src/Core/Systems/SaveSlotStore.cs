@@ -133,7 +133,7 @@ public sealed class SaveSlotStore
         return Path.Combine(_saveDirectory, fileName);
     }
 
-    public IReadOnlyList<SaveSlotSummary> ListSlots(int totalDays = 20)
+    public IReadOnlyList<SaveSlotSummary> ListSlots(int totalDays = 15)
     {
         var result = new List<SaveSlotSummary>(ManualSlotCount + 2)
         {
@@ -149,7 +149,7 @@ public sealed class SaveSlotStore
         return result;
     }
 
-    public SaveSlotSummary GetSlot(string slotId, int totalDays = 20)
+    public SaveSlotSummary GetSlot(string slotId, int totalDays = 15)
     {
         if (!TryParseSlotId(slotId, out int slotIndex, out SaveSlotKind kind))
         {
@@ -183,31 +183,31 @@ public sealed class SaveSlotStore
             .ThenBy(s => s.SlotIndex)
             .FirstOrDefault();
 
-    public SaveSlotSummary? ResolveQuickLoadSlot(int totalDays = 20)
+    public SaveSlotSummary? ResolveQuickLoadSlot(int totalDays = 15)
     {
         var quick = ReadSlotSummary(QuickSaveSlotId, QuickSaveSlotIndex, SaveSlotKind.Quick, totalDays);
         return quick.IsUsable ? quick : null;
     }
 
-    public SaveSlotSummary? GetMostRecentSlot(int totalDays = 20) =>
+    public SaveSlotSummary? GetMostRecentSlot(int totalDays = 15) =>
         ResolveMostRecentSlot(ListSlots(totalDays));
 
-    public bool HasAnyValidSave(int totalDays = 20) =>
+    public bool HasAnyValidSave(int totalDays = 15) =>
         ListSlots(totalDays).Any(s => s.IsUsable);
 
-    public PreparedSaveEnvelope PrepareAuto(GameState state, int totalDays = 20)
+    public PreparedSaveEnvelope PrepareAuto(GameState state, int totalDays = 15)
     {
         ArgumentNullException.ThrowIfNull(state);
         return BuildPreparedEnvelope(AutoSaveSlotId, AutoSaveSlotIndex, SaveSlotKind.Auto, state, _utcNow(), totalDays);
     }
 
-    public PreparedSaveEnvelope PrepareQuick(GameState state, int totalDays = 20)
+    public PreparedSaveEnvelope PrepareQuick(GameState state, int totalDays = 15)
     {
         ArgumentNullException.ThrowIfNull(state);
         return BuildPreparedEnvelope(QuickSaveSlotId, QuickSaveSlotIndex, SaveSlotKind.Quick, state, _utcNow(), totalDays);
     }
 
-    public PreparedSaveEnvelope PrepareManual(int slotIndex, GameState state, int totalDays = 20)
+    public PreparedSaveEnvelope PrepareManual(int slotIndex, GameState state, int totalDays = 15)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (slotIndex < 1 || slotIndex > ManualSlotCount)
@@ -219,7 +219,7 @@ public sealed class SaveSlotStore
         return BuildPreparedEnvelope(slotId, slotIndex, SaveSlotKind.Manual, state, _utcNow(), totalDays);
     }
 
-    public PreparedSaveEnvelope PrepareManual(string slotId, GameState state, int totalDays = 20)
+    public PreparedSaveEnvelope PrepareManual(string slotId, GameState state, int totalDays = 15)
     {
         if (!TryParseSlotId(slotId, out int slotIndex, out SaveSlotKind kind) || kind != SaveSlotKind.Manual)
         {
@@ -286,25 +286,25 @@ public sealed class SaveSlotStore
         return prepared.Summary;
     }
 
-    public SaveSlotSummary SaveAuto(GameState state, int totalDays = 20)
+    public SaveSlotSummary SaveAuto(GameState state, int totalDays = 15)
     {
         var prepared = PrepareAuto(state, totalDays);
         return WritePreparedAtomic(prepared);
     }
 
-    public SaveSlotSummary SaveQuick(GameState state, int totalDays = 20)
+    public SaveSlotSummary SaveQuick(GameState state, int totalDays = 15)
     {
         var prepared = PrepareQuick(state, totalDays);
         return WritePreparedAtomic(prepared);
     }
 
-    public SaveSlotSummary SaveManual(int slotIndex, GameState state, int totalDays = 20)
+    public SaveSlotSummary SaveManual(int slotIndex, GameState state, int totalDays = 15)
     {
         var prepared = PrepareManual(slotIndex, state, totalDays);
         return WritePreparedAtomic(prepared);
     }
 
-    public SaveSlotSummary SaveManual(string slotId, GameState state, int totalDays = 20)
+    public SaveSlotSummary SaveManual(string slotId, GameState state, int totalDays = 15)
     {
         var prepared = PrepareManual(slotId, state, totalDays);
         return WritePreparedAtomic(prepared);
@@ -323,7 +323,7 @@ public sealed class SaveSlotStore
             return null;
         }
 
-        return TryReadSlotFile(path, slotId, slotIndex, kind, totalDays: 20, data, out _, out var state, out _)
+        return TryReadSlotFile(path, slotId, slotIndex, kind, totalDays: 15, data, out _, out var state, out _)
             ? state
             : null;
     }

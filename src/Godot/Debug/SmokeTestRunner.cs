@@ -76,7 +76,7 @@ internal sealed class SmokeTestRunner
             if (!_ctx.AssertCheck(texture is not null && key == $"t3_{expression}", $"Simin portrait: {expression}")) return;
 
             var (linanTex, linanKey) = AssetCatalog.GetCharacterPortraitWithKey("t5", expression);
-            if (!_ctx.AssertCheck(linanTex is not null && linanKey == $"t5_{expression}", $"Li Nan portrait: {expression}")) return;
+            if (!_ctx.AssertCheck(linanTex is not null && linanKey == $"t5_{expression}", $"Lin Wangyang portrait: {expression}")) return;
         }
 
         // Verify Simplified Chinese glyph coverage & theme helpers
@@ -383,8 +383,21 @@ internal sealed class SmokeTestRunner
         await _ctx.WaitFrames(2);
         if (!_ctx.AssertCheck(
                 Session.ActiveDialogue?.CurrentNode.Id == "found" &&
+                Session.Economy.GetItemCount(Session.State, "lollipop") == 1,
+                "Clicking 0-cash handoff choice advances to 'found' before 'reward' consumes lollipop")) return;
+
+        int rewardGuard = 0;
+        while (Session.ActiveDialogue is { Choices.Count: 0 } &&
+               Session.ActiveDialogue.CurrentNode.Id != "reward" &&
+               rewardGuard++ < 30)
+        {
+            Session.AdvanceDialogue();
+        }
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                Session.ActiveDialogue?.CurrentNode.Id == "reward" &&
                 Session.Economy.GetItemCount(Session.State, "lollipop") == 0,
-                "Clicking 0-cash handoff choice consumes lollipop and advances to 'found'")) return;
+                "Advancing to 'reward' consumes lollipop")) return;
 
         // Dialogue commission choice (sq3_simin_shop::hobby) renders in top-right overlay with -¥2 tag
         Session.State.Cash = 200;
@@ -1253,7 +1266,7 @@ internal sealed class SmokeTestRunner
         var hiddenNameMeta = new SaveSlotMetadata
         {
             Day = 5,
-            TotalDays = 20,
+            TotalDays = 15,
             Phase = GamePhase.AfterHours,
             Period = DayPeriod.Night,
             Moment = PhaseMoment.During,
@@ -1262,7 +1275,7 @@ internal sealed class SmokeTestRunner
         var duMeta = new SaveSlotMetadata
         {
             Day = 4,
-            TotalDays = 20,
+            TotalDays = 15,
             Phase = GamePhase.CustomerServe,
             Period = DayPeriod.Afternoon,
             Moment = PhaseMoment.During,
@@ -1276,7 +1289,7 @@ internal sealed class SmokeTestRunner
                 GameSaveService.FormatPhaseLabel(new SaveSlotMetadata { Phase = GamePhase.MorningBriefing, Period = DayPeriod.Morning, Moment = PhaseMoment.During }) == "清晨" &&
                 GameSaveService.FormatPhaseLabel(new SaveSlotMetadata { Phase = GamePhase.CustomerServe, Period = DayPeriod.Closing, Moment = PhaseMoment.Before }) == "打烊前" &&
                 GameSaveService.FormatPhaseLabel(new SaveSlotMetadata { Phase = GamePhase.AfterHours, Period = DayPeriod.Night, Moment = PhaseMoment.After }) == "夜晚后" &&
-                GameSaveService.FormatPhaseLabel(new SaveSlotMetadata { Phase = GamePhase.GoodEnding }) == "二十日终" &&
+                GameSaveService.FormatPhaseLabel(new SaveSlotMetadata { Phase = GamePhase.GoodEnding }) == "十五日终" &&
                 GameSaveService.FormatPhaseLabel(new SaveSlotMetadata { Phase = GamePhase.Bankruptcy }) == "资金断裂" &&
                 !GameSaveService.FormatPhaseLabel(hiddenNameMeta).Contains('·') &&
                 !GameSaveService.FormatPhaseLabel(duMeta).Contains("杜子隐"),
@@ -1531,7 +1544,7 @@ internal sealed class SmokeTestRunner
 
         // EndingView: verify icon button margin >= 30, drawers expand, Esc collapses drawers, QuickLoad button & single-press F9
         Session.StartNewGame(1995);
-        Session.State.Day = 20;
+        Session.State.Day = 15;
         Session.State.Cash = 328;
         Session.State.Phase = GamePhase.GoodEnding;
         Session.Economy.AddMemorial(Session.State, "memorial_snow_globe");

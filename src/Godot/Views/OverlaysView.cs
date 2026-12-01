@@ -923,7 +923,7 @@ public partial class OverlaysView : Control
             var spkColor = entry.Kind switch
             {
                 LogEntryKind.Trade or LogEntryKind.Notice => ShopTheme.StageInkMuted,
-                _ => entry.Speaker == "阿林" ? ShopTheme.StageInkBrass : ShopTheme.StageInk
+                _ => entry.Speaker == "李霏" ? ShopTheme.StageInkBrass : ShopTheme.StageInk
             };
 
             var spk = ShopTheme.MakeHeading(entry.Speaker, 15, spkColor);

@@ -78,7 +78,7 @@ public sealed class EnginePrimitivesTests
                 ["n2"] = new()
                 {
                     Id = "n2",
-                    Speaker = "阿林",
+                    Speaker = "李霏",
                     PortraitKey = "town_aunt",
                     Text = "多谢王婶。",
                     OnEnterActions = new List<DialogueActionDef>
@@ -193,7 +193,7 @@ public sealed class EnginePrimitivesTests
             Time = new StoryTimeTriggerDef
             {
                 MinDay = 1,
-                MaxDay = 20,
+                MaxDay = 15,
                 Repeatable = false,
                 DaysAfterEvent = new Dictionary<string, int>(StringComparer.Ordinal) { ["test_exact_parent"] = 2 }
             }

@@ -7,7 +7,7 @@
       "speaker": "旁白",
       "portraitKey": "npc_male_001",
       "expression": "neutral",
-      "text": "（走进商店，你想起今天白天来的、想要棒棒糖的小妹妹）",
+      "text": "（走进商店，你想起今天白天来的、想要棒棒糖的小妹妹。）",
       "nextNodeId": "supplier"
     },
     "supplier": {
@@ -20,10 +20,10 @@
     },
     "hobby": {
       "id": "hobby",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "npc_male_001",
       "expression": "smile",
-      "text": "个人爱好",
+      "text": "个人爱好。",
       "onEnterActions": [
         { "type": "UnlockCommission", "target": "comm_snack_order", "amount": 1 },
         { "type": "SetFlag", "target": "sq3_snacks_open", "amount": 1 }
@@ -36,7 +36,7 @@
           ]
         },
         {
-          "text": "今晚先不进棒棒糖",
+          "text": "算了，这阵子不专门进棒棒糖了",
           "actions": [
             { "type": "SetFlag", "target": "sq3_snacks_declined", "amount": 1 }
           ]

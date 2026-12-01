@@ -4,7 +4,7 @@ entry: n59
 ---
 
 ## n59
-- speaker: 杨易
+- speaker: 秦相守
 - portrait: t4
 - expression: nervous
 - enter: SetFlag sq4_stage_3 1, ClearFlag sq4_day3_traded
@@ -13,23 +13,23 @@ entry: n59
 ……
 
 ## n60
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t4
 - expression: neutral
 - next: n61
 
-看来你有问题想问
+看来你有问题想问。
 
 ## n61
-- speaker: 杨易
+- speaker: 秦相守
 - portrait: t4
 - expression: neutral
 - next: n62
 
-既然你是店主的儿子，你知道他写过的小说是什么样的吗
+既然你是李爷爷的孙子，你知道他年轻时写过的小说是什么样的吗？
 
 ## n62
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t4
 - expression: surprised
 - next: n63
@@ -37,128 +37,128 @@ entry: n59
 他居然还写过小说？！
 
 ## n63
-- speaker: 杨易
+- speaker: 秦相守
 - portrait: t4
 - expression: nervous
 - next: n64
 
-他也只和我提过一次，当时我在向他抱怨有些人不再要我的画了，他邀请我为他年轻时的小说配图
+他也只和我提过一次。那时我正跟他抱怨好些人不再买我的画了，他就邀请我为他年轻时写的小说配图。
 
 ## n64
-- speaker: 杨易
+- speaker: 秦相守
 - portrait: t4
 - expression: neutral
 - next: n65
 
-当时我答应下来空闲时一定拜读一下，但到现在都没找到机会
+当时我答应下来得空了一定拜读，结果到现在还没找到机会。
 
 ## n65
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t4
 - expression: nervous
 - next: n66
 
-我知道他干过很多事情，但没想到他连小说都写过
+我知道他折腾过不少新鲜事，可真没想到他连小说都写过。
 
 ## n66
-- speaker: 杨易
+- speaker: 秦相守
 - portrait: t4
 - expression: serious
 - next: n67
 
-你和他似乎不太一样
+你和他性子好像不太一样。
 
 ## n67
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t4
 - expression: neutral
 - next: n68
 
-在来这里之前，我的人生都是在城里度过的。而我住的房子年龄很可能没有他大
+来这里之前，我一直都在城里待着。我住的那片楼房，年头怕是还没他年纪大。
 
 ## n68
-- speaker: 杨易
+- speaker: 秦相守
 - portrait: t4
 - expression: serious
 - next: n69
 
-不是这种问题。他似乎更加乐意与他人聊天一些
+倒不是说这个。他好像更愿意跟人闲聊搭话。
 
 ## n69
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t4
 - expression: serious
 - next: n70
 
-在酒店大堂里，你可以看见失意的老板，争吵的情侣，以及无时无刻都在跑步的保洁
+在酒店大堂里，天天能看见失意的老板、拌嘴的情侣，还有整天脚不沾地、一刻不停忙活的服务员。
 
 ## n70
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t4
 - expression: serious
 - next: n71
 
-每个人都有自己的事情要忙，而他人通常是一件不太稳定的工具
+人人都有自己的事要赶，旁人往往是最靠不住的那一环。
 
 ## n71
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t4
 - expression: serious
 - next: n72
 
-在这种环境下呆久了，你很可能会认为稳定的东西只有钱
+在那样的地方待久了，难免会觉得唯一靠得住的东西只有钱。
 
 ## n72
-- speaker: 杨易
+- speaker: 秦相守
 - portrait: t4
 - expression: neutral
 - next: n73
 
-我知道了……这不是什么很奇怪的想法
+我明白……这也不是什么奇怪的想法。
 
 ## n73
-- speaker: 杨易
+- speaker: 秦相守
 - portrait: t4
 - expression: nervous
 - next: n74
 
-虽然这可能算不上什么好消息，但你在这里赚的钱显然是不多的
+虽然听着不太像好话，不过你守这间小铺赚的钱，显然算不上多。
 
 ## n74
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t4
 - expression: nervous
 - next: n75
 
-我知道。这也是为什么我之前对这份工作有点抗拒的原因
+我知道。这也是我最开始对看店有点抗拒的原因。
 
 ## n75
-- speaker: 杨易
+- speaker: 秦相守
 - portrait: t4
 - expression: neutral
 - next: n76
 
-之前和现在有什么区别吗？
+那最开始和现在比，有什么不一样吗？
 
 ## n76
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t4
 - expression: nervous
 - next: n77
 
-我不知道。我没有这种把所有事情理清的能力
+说不好。我还没有把这些事全都理顺的本事。
 
 ## n77
-- speaker: 杨易
+- speaker: 秦相守
 - portrait: t4
 - expression: neutral
 - branch: item:wooden_toy>=1 -> n79
 - next: n78_none
 
-那至少你能帮我理清这件事情：现在店里有木头玩具吗？
+那至少你能先帮我理清这一件事：现在店里有木头玩具吗？
 
 ## n78_none
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t4
 - expression: nervous
 - next: n78_none_reply
@@ -166,108 +166,116 @@ entry: n59
 今天货架上暂时还没收到木头玩具。
 
 ## n78_none_reply
-- speaker: 杨易
+- speaker: 秦相守
 - portrait: t4
 - expression: neutral
 - next: n92
 
-这样啊，没关系，下次再来碰碰运气。对了，顺便问你个问题——
+这样啊，没关系，下回再来碰碰运气。对了，顺便问你个问题——
 
 ## n79
-- speaker: 杨易
+- speaker: 李霏
+- portrait: t4
+- expression: neutral
+- next: n89
+
+货架上刚好摆着一件木头玩具。
+
+## n89
+- speaker: 秦相守
+- portrait: t4
+- expression: smile
+
+真的？那这件能转手卖给我吗？
+
+### Choices
+- [把这件木头玩具卖给秦相守] -> n90_sold
+  - requireItem: wooden_toy
+  - do: TakePlayerItem wooden_toy 1, AdjustCash +28, AddFlagCounter sq4_toy_sales 1, SetFlag sq4_day3_traded 1, RecordNeighborHelp 1
+- [今天先留着木头玩具，暂不出售] -> n90_pass
+
+## n90_sold
+- speaker: 秦相守
 - portrait: t4
 - expression: smile
 - next: n81
 
-你并没有看上去那么冷冰冰
+太好了！那我就心怀感激地收下啦！
 
 ## n81
-- speaker: 阿林
+- speaker: 秦相守
 - portrait: t4
-- expression: surprised
+- expression: smile
 - next: n82
 
-怎么说？
+说起来，你并没有看上去那么冷冰冰的嘛。
 
 ## n82
-- speaker: 杨易
+- speaker: 李霏
 - portrait: t4
-- expression: smile
+- expression: surprised
 - next: n83
 
-这些玩具是你刻意留下来的对吗
+怎么突然这么说？
 
 ## n83
-- speaker: 阿林
+- speaker: 秦相守
 - portrait: t4
-- expression: nervous
+- expression: smile
 - next: n84
 
-你之前说过……
+这件木头玩具，是你特意替我留着的吧？
 
 ## n84
-- speaker: 杨易
+- speaker: 李霏
 - portrait: t4
-- expression: smile
+- expression: nervous
 - next: n85
 
-我知道我说过。但说过和你记下来了是两码事
+你先前托我留意过……
 
 ## n85
-- speaker: 阿林
+- speaker: 秦相守
 - portrait: t4
-- expression: nervous
+- expression: smile
 - next: n86
 
-或许吧。我之前没考虑过这点
+嘴上应承是一回事，真放在心上替人留着又是另一回事。
 
 ## n86
-- speaker: 杨易
-- portrait: t4
-- expression: smile
-- next: n87
-
-我在想如果我不是画家，我也可以去当个侦探
-
-## n87
-- speaker: 阿林
-- portrait: t4
-- expression: neutral
-- next: n88
-
-那这个小镇可能会平静到让你失望
-
-## n88
-- speaker: 杨易
-- portrait: t4
-- expression: smile
-- next: n89
-
-帮人找猫和查清一桩谋杀案是同样有趣的！
-
-## n89
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t4
 - expression: nervous
+- next: n87
 
-呃……也许只是我无法理解
+或许吧，我也没想那么多。
 
-### Choices
-- [把留下的木头玩具卖给杨易] -> n90_sold
-  - requireItem: wooden_toy
-  - do: TakePlayerItem wooden_toy 1, AdjustCash +28, AddFlagCounter sq4_toy_sales 1, SetFlag sq4_day3_traded 1, RecordNeighborHelp 1
-- [今天先留着木头玩具，不进行交易] -> n90_pass
+## n87
+- speaker: 秦相守
+- portrait: t4
+- expression: smile
+- next: n88
 
-## n90_sold
-- speaker: 杨易
+我在想，要是我不画画了，兴许也能去当个侦探！
+
+## n88
+- speaker: 李霏
+- portrait: t4
+- expression: neutral
+- next: n88_reply
+
+那这个小镇怕是要平静得让你失望。
+
+## n88_reply
+- speaker: 秦相守
 - portrait: t4
 - expression: smile
 - next: n100
 
-太好了！那我就心怀感激地收下啦！
+帮人找猫和查清一桩案子，在我这儿可是同样有趣的！
 
 ## n90_pass
-- speaker: 杨易
+- speaker: 秦相守
 - portrait: t4
 - expression: nervous
 - next: n100
@@ -275,7 +283,7 @@ entry: n59
 好吧，那就先寄存在你这儿，等你哪天愿意转手我再来拿！
 
 ## n92
-- speaker: 杨易
+- speaker: 秦相守
 - portrait: t4
 - expression: neutral
 - next: n93
@@ -283,72 +291,72 @@ entry: n59
 城里有什么值得你怀恋的东西吗？
 
 ## n93
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t4
 - expression: nervous
 - next: n94
 
-没有太多，你能做很多事情，但你又不会做其中的大多数
+没有太多。城里看着什么都能做，可多数事其实跟你没多大关系。
 
 ## n94
-- speaker: 杨易
+- speaker: 秦相守
 - portrait: t4
 - expression: nervous
 - next: n95
 
-所以为什么你不搬到这个小镇上生活呢？这里赚的是少些，但花的也少
+那为什么不干脆留在镇上生活呢？这里挣得是少些，可花销也少。
 
 ## n95
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t4
 - expression: nervous
 - next: n96
 
-我不知道……很大程度上我只是习惯了一种生活模式而已
+说不上来……大概只是习惯了原先那套过法而已。
 
 ## n96
-- speaker: 杨易
+- speaker: 秦相守
 - portrait: t4
 - expression: serious
 - next: n97
 
-我在想，很多人想到城里去，似乎城市能满足他们的所有愿望
+我在想，很多人总想去城里，好像城里能装下他们所有的盼头。
 
 ## n97
-- speaker: 杨易
+- speaker: 秦相守
 - portrait: t4
 - expression: serious
 - next: n98
 
-但城市里很少有人会想到这个小镇上来。即使这个小镇也发生了很多的故事，即使这个小镇也值得人认真生活而不是得过且过
+可城里很少有人愿意反过来看看这种小镇。哪怕这里也有那么多故事在发生，哪怕这里的日子同样值得人认真去过。
 
 ## n98
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t4
 - expression: nervous
 - next: n100
 
-可能只有城市才能容纳这么多人的愿望吧
+兴许只有大地方，才装得下那么多人的心气吧。
 
 ## n100
-- speaker: 杨易
+- speaker: 秦相守
 - portrait: t4
 - expression: smile
 - branch: sq4_day3_traded -> n102_traded
 - next: n104_not_traded
 
-我要走了，今天我想看看糖醋排骨如果全用老抽会怎么样
+我要走啦，今天想试试糖醋排骨要是不放生抽全用老抽会是什么味儿。
 
 ## n102_traded
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t4
 - expression: smile
 
-下次再见，侦探小姐
+下次再见，侦探小姐。
 
 ## n104_not_traded
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t4
 - expression: neutral
 
-下次再见
+下次再见。

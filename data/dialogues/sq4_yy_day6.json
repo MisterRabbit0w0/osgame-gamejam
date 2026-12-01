@@ -4,10 +4,10 @@
   "nodes": {
     "n148": {
       "id": "n148",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "下午好！虽然感觉已经到你的关门时间了，我还是想进来看看",
+      "text": "晚上好！虽说早过了平时关门的点，瞧见里头还亮着灯，我还是想进来看看。",
       "onEnterActions": [
         { "type": "SetFlag", "target": "sq4_stage_6", "amount": 1 },
         { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
@@ -16,71 +16,71 @@
     },
     "n149": {
       "id": "n149",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "啊，你来了",
+      "text": "啊，你来了。",
       "nextNodeId": "n150"
     },
     "n150": {
       "id": "n150",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "surprised",
-      "text": "你今天看起来灰蒙蒙的",
+      "text": "你今天整个人看着灰蒙蒙的。",
       "nextNodeId": "n151"
     },
     "n151": {
       "id": "n151",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "我还从来没被这么说过",
+      "text": "我还是头一回听人这么形容我。",
       "nextNodeId": "n152"
     },
     "n152": {
       "id": "n152",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "平时你的脸上虽然没什么表情，但我能感受到你的心情是很多彩的",
+      "text": "平日里你脸上虽说不怎么显山露水，可我总觉得你心里装着不少鲜活的颜色。",
       "nextNodeId": "n153"
     },
     "n153": {
       "id": "n153",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "而今天你的心情好像只有悲伤",
+      "text": "可今天看你，好像只剩下一层压得低低的灰。",
       "nextNodeId": "n154"
     },
     "n154": {
       "id": "n154",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "这件事情挺困扰我的，我不想让它也困扰你",
+      "text": "是件我自己没理清的事，不想平白拿来烦你。",
       "nextNodeId": "n155"
     },
     "n155": {
       "id": "n155",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "所以我的做法就是假装什么都没发生，只是自己心情有点没来由的低落",
+      "text": "所以我打算只当什么都没发生，算自己没来由地心情不好。",
       "nextNodeId": "n156"
     },
     "n156": {
       "id": "n156",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "你知道你的伪装技术很差吗",
+      "text": "你晓得自己装得一点都不像吗？",
       "nextNodeId": "n157"
     },
     "n157": {
       "id": "n157",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "serious",
       "text": "……",
@@ -88,15 +88,15 @@
     },
     "n158": {
       "id": "n158",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "拜托告诉我嘛！我和你年龄也没差几岁",
+      "text": "说说看嘛！咱俩年纪差不了几岁，跟我讲讲没关系的。",
       "nextNodeId": "n159"
     },
     "n159": {
       "id": "n159",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "nervous",
       "text": "简单来说……",
@@ -104,55 +104,55 @@
     },
     "n160": {
       "id": "n160",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "一个我不太熟但是对我很友善的老爷爷去世了，我甚至不知道他举行过葬礼",
+      "text": "一位我才认识没多久、却待我很和善的老爷爷突然走了，我甚至没赶上送他一程。",
       "nextNodeId": "n161"
     },
     "n161": {
       "id": "n161",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "我知道这件事，还是因为他的儿子送过来了一些他挑选的纪念品",
+      "text": "我知道消息的时候，还是他儿子替他送来生前挑好的纪念品。",
       "nextNodeId": "n162"
     },
     "n162": {
       "id": "n162",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "我现在已经弄不清自己的心情是什么样的了。似乎是悲伤，又似乎是空虚",
+      "text": "我现在已经说不清心里是什么滋味了。像是难过，又像是突然空了一块。",
       "nextNodeId": "n163"
     },
     "n163": {
       "id": "n163",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "就像你和一帮好朋友去公园玩，尽管今天玩的很生疏，但你们约好了明天还会继续",
+      "text": "就像跟一帮刚处熟的朋友去空地上搭沙堆，哪怕今天玩得很生疏，大伙儿也约好了明天接着来。",
       "nextNodeId": "n164"
     },
     "n164": {
       "id": "n164",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "等你明天到公园时，那里什么都没有了，只有你们昨天堆的不算好看的沙堡",
+      "text": "可真等明天走过去，空地上什么都不剩了，只留着昨天歪歪扭扭的小沙包。",
       "nextNodeId": "n165"
     },
     "n165": {
       "id": "n165",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "我懂了，抱歉",
+      "text": "我明白了，对不住……",
       "nextNodeId": "n166"
     },
     "n166": {
       "id": "n166",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "nervous",
       "text": "……",
@@ -160,186 +160,186 @@
     },
     "n167": {
       "id": "n167",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "我知道前几天镇上有一位老人去世了，但我和他只是互相认识的关系。说说看，他是一位怎样的人？",
+      "text": "前几天我听镇上人提起有位老人家走了，只是我和他只算点头之交。跟我说说，他是位什么样的人？",
       "nextNodeId": "n168"
     },
     "n168": {
       "id": "n168",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "关键就在这里。我还没来得及知道他是一个怎样的人。只知道他有很多的故事，而且对这个世界很友善",
+      "text": "难受就难受在这里。我还没来得及真正认清他是位什么样的人，只晓得他心里装着一肚子过去的事，对谁都和气。",
       "nextNodeId": "n169"
     },
     "n169": {
       "id": "n169",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "我还没尝过他做的菜，还没和他聊过他的过去，还没……",
+      "text": "我还没吃过他院子里种的菜做出来的饭，还没听他好好讲讲从前，还没……",
       "nextNodeId": "n170"
     },
     "n170": {
       "id": "n170",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "你的呼吸很急促，先平静一下吧。来和我做。深吸一大口气",
+      "text": "你话音都发紧了，先别急着往下说，坐下来喘口气。",
       "nextNodeId": "n171"
     },
     "n171": {
       "id": "n171",
-      "speaker": "阿林",
+      "speaker": "",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "呼——（深吸了一口气）",
+      "text": "（李霏扶着柜台慢慢吐出一口气，紧绷的肩膀稍稍松下来一些。）",
       "nextNodeId": "n172"
     },
     "n172": {
       "id": "n172",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "不要呼出来，再用劲吸一口气",
+      "text": "不用急，也不必硬撑着装作没事。",
       "nextNodeId": "n173"
     },
     "n173": {
       "id": "n173",
-      "speaker": "阿林",
+      "speaker": "",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "唔……（用劲再吸进一口气）",
+      "text": "（店里安静了片刻，屋檐下的灯光暖融融地落在两人之间的柜台上。）",
       "nextNodeId": "n174"
     },
     "n174": {
       "id": "n174",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "憋气五秒，然后全呼出来",
+      "text": "喝口温水缓缓神，想说的时候我就在这儿听着。",
       "nextNodeId": "n175"
     },
     "n175": {
       "id": "n175",
-      "speaker": "阿林",
+      "speaker": "",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "呼……（憋住几秒后长长地呼出气来）",
+      "text": "（李霏端起水杯抿了一口，长长地舒出一口气。）",
       "nextNodeId": "n176"
     },
     "n176": {
       "id": "n176",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "现在好一点了吗",
+      "text": "现在好一点了吗？",
       "nextNodeId": "n177"
     },
     "n177": {
       "id": "n177",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "好一些了",
+      "text": "好一些了。",
       "nextNodeId": "n178"
     },
     "n178": {
       "id": "n178",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "也不能这么说，感觉还是很伤心，但没有崩溃的感觉了。谢谢你",
+      "text": "也算不上完全好转，心里还是闷闷地难受，但没刚才那么堵得慌了。谢谢你。",
       "nextNodeId": "n179"
     },
     "n179": {
       "id": "n179",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "我发现自己很希望有一个朋友来听我说这些，即使我之前从没意识到",
+      "text": "我忽然发现，自己原来很想找个靠得住的朋友听我说这些，哪怕以前从来没察觉过。",
       "nextNodeId": "n180"
     },
     "n180": {
       "id": "n180",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "只要你有需要，我一直都在",
+      "text": "只要你需要有人听着，我随时都在。",
       "nextNodeId": "n181"
     },
     "n181": {
       "id": "n181",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "谢谢你",
+      "text": "谢谢你。",
       "nextNodeId": "n182"
     },
     "n182": {
       "id": "n182",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "你已经说过一遍了哦",
+      "text": "你刚刚已经谢过一遍啦。",
       "nextNodeId": "n183"
     },
     "n183": {
       "id": "n183",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "我的意思是，谢谢你这一段时间和我聊天",
+      "text": "我这一次是谢你这段日子常来店里陪我说话。",
       "nextNodeId": "n184"
     },
     "n184": {
       "id": "n184",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "我逐渐明白你上次说情感值得守望的含义了",
+      "text": "我好像慢慢明白你上回说「情感值得守望」是什么意思了。",
       "nextNodeId": "n185"
     },
     "n185": {
       "id": "n185",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "嘿嘿嘿",
+      "text": "嘿嘿嘿。",
       "nextNodeId": "n186"
     },
     "n186": {
       "id": "n186",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "surprised",
-      "text": "怎么了？",
+      "text": "笑什么？",
       "nextNodeId": "n187"
     },
     "n187": {
       "id": "n187",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "果然找你聊天是对的",
+      "text": "果然主动找你搭话是对的。",
       "nextNodeId": "n188"
     },
     "n188": {
       "id": "n188",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "我带了一点烤饼，要不要分着吃？",
+      "text": "对了，我顺手带了些刚出炉的烤饼，要不要一起分着吃？",
       "nextNodeId": "n189"
     },
     "n189": {
       "id": "n189",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "好啊，我还没尝过你的手艺呢"
+      "text": "好啊，我还没尝过你的手艺呢。"
     }
   }
 }

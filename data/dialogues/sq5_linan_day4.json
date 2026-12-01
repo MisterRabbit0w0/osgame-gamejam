@@ -4,13 +4,13 @@
   "nodes": {
     "start": {
       "id": "start",
-      "speaker": "李南",
+      "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "smile",
       "text": "老板我来啦。找到我想看的书了吗？",
       "choices": [
         {
-          "text": "拿出百科全书送给李南",
+          "text": "把找来的百科全书递给他",
           "requireItemId": "encyclopedia",
           "nextNodeId": "yes_book",
           "actions": [
@@ -19,48 +19,48 @@
           ]
         },
         {
-          "text": "抱歉还没找到合适的书",
+          "text": "告诉他还没寻到合适的书",
           "nextNodeId": "no_busy"
         }
       ]
     },
     "no_busy": {
       "id": "no_busy",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "nervous",
-      "text": "抱歉，最近比较忙……",
+      "text": "抱歉，最近店里事多，还没能替你寻着……",
       "nextNodeId": "no_understand"
     },
     "no_understand": {
       "id": "no_understand",
-      "speaker": "李南",
+      "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "somber",
-      "text": "啊，没事的。这个要求确实太为难人了",
+      "text": "啊，没事的。这个要求确实太为难人了。",
       "nextNodeId": "no_leave"
     },
     "no_leave": {
       "id": "no_leave",
-      "speaker": "李南",
+      "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "somber",
-      "text": "那我先走了",
+      "text": "那我先走了。",
       "onEnterActions": [
         { "type": "SetFlag", "target": "sq5_ended", "amount": 1 }
       ]
     },
     "yes_book": {
       "id": "yes_book",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "smile",
-      "text": "给你",
+      "text": "给你，翻翻看合不合心意。",
       "nextNodeId": "yes_encyclopedia"
     },
     "yes_encyclopedia": {
       "id": "yes_encyclopedia",
-      "speaker": "李南",
+      "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "surprised",
       "text": "百科全书？这本书看起来很有意思！",
@@ -68,7 +68,7 @@
     },
     "yes_hardcover": {
       "id": "yes_hardcover",
-      "speaker": "李南",
+      "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "nervous",
       "text": "但是它的封面都是硬壳的，会不会很贵啊？",
@@ -76,31 +76,31 @@
     },
     "yes_gift": {
       "id": "yes_gift",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "smile",
-      "text": "送给你都没问题。这本书在我这里积了太久了",
+      "text": "不用给钱，送你吧。这书原本就是专程给你捎回来的，搁在我这儿也是落灰，给你看才算派上用场。",
       "nextNodeId": "yes_father"
     },
     "yes_father": {
       "id": "yes_father",
-      "speaker": "李南",
+      "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "surprised",
-      "text": "你爸爸是不是也在城里待过？",
+      "text": "你爷爷是不是也在城里待过？",
       "nextNodeId": "yes_lived_in_city"
     },
     "yes_lived_in_city": {
       "id": "yes_lived_in_city",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "neutral",
-      "text": "他和我不一样。他在城里旅游过，我在城里生活过",
+      "text": "他和我不一样。他年轻时走南闯北去过不少地方，我是在城里实打实生活过。",
       "nextNodeId": "yes_what_like"
     },
     "yes_what_like": {
       "id": "yes_what_like",
-      "speaker": "李南",
+      "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "surprised",
       "text": "那城里的生活是什么样的呢？",
@@ -108,23 +108,23 @@
     },
     "yes_neither": {
       "id": "yes_neither",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "neutral",
-      "text": "没有一些人说的那么好，也没有一些人说的那么糟",
+      "text": "没有一些人说的那么好，也没有一些人说的那么糟。",
       "nextNodeId": "yes_see_yourself"
     },
     "yes_see_yourself": {
       "id": "yes_see_yourself",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "smile",
-      "text": "最好的方法是，你自己去看一看",
+      "text": "真想知道的话，最好的办法是你自己去看一看。",
       "nextNodeId": "yes_getting_late"
     },
     "yes_getting_late": {
       "id": "yes_getting_late",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "neutral",
       "text": "时间不早了。你要回家了吧？",
@@ -132,7 +132,7 @@
     },
     "yes_goodbye": {
       "id": "yes_goodbye",
-      "speaker": "李南",
+      "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "smile",
       "text": "是的！老板再见！",

@@ -109,7 +109,7 @@ public partial class GameRoot : Control
         _shopView.OpenBacklogRequested += () => OpenOverlay(OverlayMode.Backlog);
         _shopView.OpenSettingsRequested += OpenInGameSettings;
         _shopView.ChoiceSelectedForLog += text =>
-            _history.RecordLine(_session.State.Day, "阿林", text, LogEntryKind.Choice);
+            _history.RecordLine(_session.State.Day, "李霏", text, LogEntryKind.Choice);
         AddChild(_shopView);
 
         _endingView = new EndingView { Visible = false };

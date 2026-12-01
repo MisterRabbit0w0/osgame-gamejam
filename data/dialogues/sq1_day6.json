@@ -4,42 +4,64 @@
   "nodes": {
     "start": {
       "id": "start",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_son",
       "expression": "neutral",
-      "text": "欢迎光临，请问是想买什么东西？",
+      "text": "欢迎光临，请问想买点什么？",
       "nextNodeId": "n02"
     },
     "n02": {
       "id": "n02",
-      "speaker": "青年",
+      "speaker": "中年男子",
       "portraitKey": "t1_son",
       "expression": "somber",
-      "text": "请问你是这里的代理店主李先生吗？",
+      "text": "请问你是李霖老爷子的孙子、在这里代班的李霏吗？",
       "nextNodeId": "n03"
     },
     "n03": {
       "id": "n03",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_son",
       "expression": "neutral",
-      "text": "我是。是有什么事情吗",
+      "text": "我是。您是……有什么急事吗？",
       "nextNodeId": "n04"
     },
     "n04": {
       "id": "n04",
-      "speaker": "纪叔之子",
+      "speaker": "纪秋兰",
       "portraitKey": "t1_son",
       "expression": "somber",
-      "text": "家尊纪仪先生在近日仙逝，他让我将这个纪念品送给你",
+      "text": "我叫纪秋兰，纪仪是我爸。……我爸这两天突发心肌梗塞，走得很突然。",
+      "branches": [
+        {
+          "condition": "sq1_veg_bought >= 1",
+          "nextNodeId": "n04_bought"
+        }
+      ],
+      "nextNodeId": "n04_none"
+    },
+    "n04_bought": {
+      "id": "n04_bought",
+      "speaker": "纪秋兰",
+      "portraitKey": "t1_son",
+      "expression": "somber",
+      "text": "他前几天还在家里念叨，说多亏你愿意隔三岔五收他的菜，让他心里踏实。这件纪念品是他早就备好、本来打算亲自给你送过来的。",
+      "nextNodeId": "n05"
+    },
+    "n04_none": {
+      "id": "n04_none",
+      "speaker": "纪秋兰",
+      "portraitKey": "t1_son",
+      "expression": "somber",
+      "text": "他跟李霖叔是老街坊，看你头一回一个人帮着守店不容易，生前早就挑好了这件纪念品，本来打算这几天亲自送过来给你摆在店里。",
       "nextNodeId": "n05"
     },
     "n05": {
       "id": "n05",
-      "speaker": "旁白",
+      "speaker": "",
       "portraitKey": "t1_son",
       "expression": "somber",
-      "text": "（一个雪景球，方寸大小间大雪纷飞）",
+      "text": "（一只玻璃雪景球，方寸大小间大雪纷飞。）",
       "onEnterActions": [
         { "type": "GiveMemorial", "target": "memorial_snow_globe", "amount": 1 },
         { "type": "SetFlag", "target": "sq1_stage_6", "amount": 1 },
@@ -51,7 +73,7 @@
     },
     "n06": {
       "id": "n06",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_son",
       "expression": "somber",
       "text": "……",
@@ -59,26 +81,26 @@
     },
     "n07": {
       "id": "n07",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_son",
       "expression": "somber",
-      "text": "节哀顺变，谢谢你跑这么一趟了",
+      "text": "节哀顺变，纪叔，谢谢您还特意跑这么一趟。",
       "nextNodeId": "n08"
     },
     "n08": {
       "id": "n08",
-      "speaker": "纪叔之子",
+      "speaker": "纪秋兰",
       "portraitKey": "t1_son",
       "expression": "somber",
-      "text": "那我就不多打扰了",
+      "text": "话送到、东西交到，我就不多打扰了。",
       "nextNodeId": "n09"
     },
     "n09": {
       "id": "n09",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_son",
       "expression": "somber",
-      "text": "……慢走"
+      "text": "……纪叔慢走。"
     }
   }
 }

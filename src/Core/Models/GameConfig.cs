@@ -5,7 +5,7 @@ public sealed class GameConfig
     public const int DefaultWarehouseWidth = 6;
     public const int DefaultWarehouseHeight = 8;
 
-    public int TotalDays { get; set; } = 20;
+    public int TotalDays { get; set; } = 15;
     public int StartingCash { get; set; } = 180;
     public int DailyUtilityCost { get; set; } = 25;
     public int BankruptcyThreshold { get; set; } = 0;
@@ -20,7 +20,7 @@ public sealed class GameConfig
     {
         new DayQuotaBand { FromDay = 1, ToDay = 5, Quota = 5 },
         new DayQuotaBand { FromDay = 6, ToDay = 14, Quota = 6 },
-        new DayQuotaBand { FromDay = 15, ToDay = 20, Quota = 7 }
+        new DayQuotaBand { FromDay = 15, ToDay = 15, Quota = 7 }
     };
 
     public int GetQuotaForDay(int day)

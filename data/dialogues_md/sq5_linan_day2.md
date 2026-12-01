@@ -4,28 +4,24 @@ entry: start
 ---
 
 ## start
-- speaker: 李南
+- speaker: 林望洋
 - portrait: t5
 - expression: smile
+- branch: item:rubiks_cube>=1 -> yes_cube
+- next: no_busy
 
 老板我来啦。你找到好玩的东西了吗？
 
-### Choices
-- [拿出魔方便宜卖给李南] -> yes_cube
-  - requireItem: rubiks_cube
-  - do: TakePlayerItem rubiks_cube 1, AdjustCash +12, RecordNeighborHelp 1
-- [抱歉最近太忙还没找到] -> no_busy
-
 ## no_busy
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t5
 - expression: nervous
 - next: no_understand
 
-抱歉，最近比较忙……
+抱歉，这几天手头比较忙，还没能替你找到……
 
 ## no_understand
-- speaker: 李南
+- speaker: 林望洋
 - portrait: t5
 - expression: somber
 - next: no_leave
@@ -33,7 +29,7 @@ entry: start
 啊，没事的。这个要求确实太为难人了。
 
 ## no_leave
-- speaker: 李南
+- speaker: 林望洋
 - portrait: t5
 - expression: somber
 - enter: SetFlag sq5_ended 1
@@ -41,15 +37,15 @@ entry: start
 那我先走了。
 
 ## yes_cube
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t5
 - expression: neutral
 - next: yes_how
 
-这个叫魔方
+找到了，你看这个——城里管它叫魔方。
 
 ## yes_how
-- speaker: 李南
+- speaker: 林望洋
 - portrait: t5
 - expression: surprised
 - next: yes_explain
@@ -57,15 +53,15 @@ entry: start
 魔方？它是怎么玩的？
 
 ## yes_explain
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t5
 - expression: neutral
 - next: yes_excited
 
-你把它的颜色打乱，然后试着把它恢复到现在整齐的样子
+你把它的颜色打乱，然后试着把它恢复到现在这样一面一色的整齐模样。
 
 ## yes_excited
-- speaker: 李南
+- speaker: 林望洋
 - portrait: t5
 - expression: smile
 - next: yes_ask_city
@@ -73,7 +69,7 @@ entry: start
 听起来好好玩！这就是城里的玩具吗？
 
 ## yes_ask_city
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t5
 - expression: neutral
 - next: yes_never_left
@@ -81,15 +77,15 @@ entry: start
 对。你之前去过城里吗？
 
 ## yes_never_left
-- speaker: 李南
+- speaker: 林望洋
 - portrait: t5
 - expression: somber
 - next: yes_price
 
-没有。我之前从来没有出过这个镇
+没有。我长这么大，还从来没离开过这个镇子。
 
 ## yes_price
-- speaker: 李南
+- speaker: 林望洋
 - portrait: t5
 - expression: nervous
 - next: yes_discount
@@ -97,23 +93,36 @@ entry: start
 这个要多少钱？我身上没带太多……
 
 ## yes_discount
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t5
 - expression: smile
-- next: yes_tip
 
-便宜点卖给你。觉得好玩和我说一声，我再去进点来卖
+收你十二块钱，便宜卖给你。拿回去慢慢琢磨吧。
+
+### Choices
+- [把魔方卖给林望洋] -> yes_tip
+  - requireItem: rubiks_cube
+  - do: TakePlayerItem rubiks_cube 1, AdjustCash +12, RecordNeighborHelp 1
+- [今天先收起来，暂不出售] -> yes_decline
+
+## yes_decline
+- speaker: 林望洋
+- portrait: t5
+- expression: somber
+- next: no_understand
+
+这样啊……是不是太稀罕不好转手？
 
 ## yes_tip
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t5
 - expression: neutral
 - next: yes_thanks
 
-哦对了，提醒你一句，别拧魔方的八个角，否则你会很难把它拼起来
+哦对了，提醒你一句，别硬掰着单个角块使劲拧，要是卡错位装歪了，就真拼不回原样了。
 
 ## yes_thanks
-- speaker: 李南
+- speaker: 林望洋
 - portrait: t5
 - expression: smile
 - enter: SetFlag sq5_city_1_done 1, SetFlag sq5_city_2 1

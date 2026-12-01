@@ -4,10 +4,10 @@
   "nodes": {
     "start": {
       "id": "start",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "小李，我又来了",
+      "text": "李霏，我又来了。",
       "onEnterActions": [
         { "type": "AddFlagCounter", "target": "sq1_ji_visits", "amount": 1 },
         { "type": "SetFlag", "target": "sq1_stage_4", "amount": 1 }
@@ -16,23 +16,23 @@
     },
     "n02": {
       "id": "n02",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "您好！",
+      "text": "纪爷爷好！",
       "nextNodeId": "n03"
     },
     "n03": {
       "id": "n03",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "我又收了点菜，你看看能收下吗",
+      "text": "我又收了点菜，你看看能收下吗？",
       "choices": [
         {
-          "text": "按固定价收下纪叔带来的新鲜蔬菜",
+          "text": "按固定价收下纪爷爷带来的新鲜蔬菜",
           "requireMinCash": 8,
-          "nextNodeId": "n04",
+          "nextNodeId": "n03_accept",
           "actions": [
             { "type": "AdjustCash", "target": "", "amount": -8 },
             { "type": "GivePlayerItem", "target": "vegetables", "amount": 1 },
@@ -42,88 +42,172 @@
         },
         {
           "text": "手头周转不便，今天先不收菜了",
-          "nextNodeId": "n04"
+          "nextNodeId": "n03_decline"
         }
       ]
     },
-    "n04": {
-      "id": "n04",
-      "speaker": "阿林",
+    "n03_accept": {
+      "id": "n03_accept",
+      "speaker": "纪仪",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "好嘞，这些菜嫩着呢，我给你放柜台边上。",
+      "branches": [
+        {
+          "condition": "sq2_stage_2",
+          "nextNodeId": "n04"
+        },
+        {
+          "condition": "sq2_stage_1",
+          "nextNodeId": "n04_unnamed"
+        }
+      ],
+      "nextNodeId": "n04_unmet"
+    },
+    "n03_decline": {
+      "id": "n03_decline",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "neutral",
-      "text": "纪叔，你认识杜子隐吗？",
+      "text": "没事，手头紧就先顾着周转，我捎回去送邻舍。",
+      "branches": [
+        {
+          "condition": "sq2_stage_2",
+          "nextNodeId": "n04"
+        },
+        {
+          "condition": "sq2_stage_1",
+          "nextNodeId": "n04_unnamed"
+        }
+      ],
+      "nextNodeId": "n04_unmet"
+    },
+    "n04": {
+      "id": "n04",
+      "speaker": "李霏",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "纪爷爷，您认识杜子隐吗？",
       "nextNodeId": "n05"
     },
     "n05": {
       "id": "n05",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "neutral",
-      "text": "认识，这个小伙子人还不错，就是太爱喝酒了些",
+      "text": "认识，这人本性不坏，就是闲下来光顾着喝酒。",
       "nextNodeId": "n06"
     },
     "n06": {
       "id": "n06",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "serious",
-      "text": "他已经来这里买了两次酒了，两次之间只隔了一天",
+      "text": "他这阵子来买了两回白酒，隔一天就买一瓶，瞧着不像只是图个消遣。",
       "nextNodeId": "n07"
     },
     "n07": {
       "id": "n07",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "serious",
-      "text": "我感觉这有点超脱小饮怡情的范畴了",
+      "text": "我总觉得他心里头憋着什么事。",
       "nextNodeId": "n08"
     },
     "n08": {
       "id": "n08",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "somber",
-      "text": "我和他也不太熟，没办法劝劝他",
+      "text": "我和他也不太熟，贸然劝他反倒讨嫌。",
       "nextNodeId": "n09"
     },
     "n09": {
       "id": "n09",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "serious",
-      "text": "但要我说，你下次卖酒给他时，可以让他试试新东西",
+      "text": "你要是看他下回再闷头来买酒，平时多搭一两句话。人在心里发闷的时候，有人肯应一声，总强过一个人干熬。",
       "nextNodeId": "n10"
     },
     "n10": {
       "id": "n10",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "neutral",
-      "text": "我懂了，他需要一些新东西把他从酒里吸引走",
+      "text": "嗯，我知道分寸。",
       "nextNodeId": "n11"
     },
     "n11": {
       "id": "n11",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "聪明！我喜欢和你这样的年轻人打交道",
+      "text": "我就喜欢你这稳重性子。",
       "nextNodeId": "n12"
     },
     "n12": {
       "id": "n12",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "neutral",
-      "text": "我先走了，田里还有事等着我打理",
+      "text": "我先走了，园子里还有事等着我打理。",
       "nextNodeId": "n13"
     },
     "n13": {
       "id": "n13",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "您慢走"
+      "text": "纪爷爷您慢走。"
+    },
+    "n04_unnamed": {
+      "id": "n04_unnamed",
+      "speaker": "李霏",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "纪爷爷，前几天有个面生、神情冷冰冰的中年人来买过一回白酒，话也不多，您知道是谁吗？",
+      "nextNodeId": "n05_unnamed"
+    },
+    "n05_unnamed": {
+      "id": "n05_unnamed",
+      "speaker": "纪仪",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "单凭这几句话，我也认不准是谁。镇上有几个独来独往、自己买酒喝的中年人，多半是心里憋着一股无处使劲的闷气，对生人总带着点刺。",
+      "nextNodeId": "n06_unnamed"
+    },
+    "n06_unnamed": {
+      "id": "n06_unnamed",
+      "speaker": "李霏",
+      "portraitKey": "t1_older",
+      "expression": "serious",
+      "text": "难怪那时候多看他两眼，他倒像防备谁似的。",
+      "nextNodeId": "n08"
+    },
+    "n04_unmet": {
+      "id": "n04_unmet",
+      "speaker": "李霏",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "纪爷爷，以前在城里做酒店前台，住客办完手续就走，谁也不欠谁。这镇上倒不一样，隔两天您就拎着菜来转一圈。",
+      "nextNodeId": "n05_unmet"
+    },
+    "n05_unmet": {
+      "id": "n05_unmet",
+      "speaker": "纪仪",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "小地方人少，抬头不见低头见嘛。久了你就知道，街坊们上门不光是为了买东西，也是来看看熟人还在不在。",
+      "nextNodeId": "n06_unmet"
+    },
+    "n06_unmet": {
+      "id": "n06_unmet",
+      "speaker": "李霏",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "……也许吧，我现在还不太习惯跟人套近乎。",
+      "nextNodeId": "n12"
     }
   }
 }

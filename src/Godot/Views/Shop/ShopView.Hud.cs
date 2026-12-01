@@ -50,7 +50,7 @@ public partial class ShopView
         hbox.AddThemeConstantOverride("separation", 14);
         _cashPlaque.AddChild(hbox);
 
-        _dayLabel = ShopTheme.MakeHeading("第 1 / 20 日", 15, ShopTheme.StageInk);
+        _dayLabel = ShopTheme.MakeHeading("第 1 / 15 日", 15, ShopTheme.StageInk);
         _dayLabel.VerticalAlignment = VerticalAlignment.Center;
         hbox.AddChild(_dayLabel);
 

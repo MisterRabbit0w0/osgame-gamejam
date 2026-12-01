@@ -5,6 +5,13 @@ namespace Shopkeeper.Core.Systems;
 
 public static class GameDataValidator
 {
+    private static readonly HashSet<string> DisabledLegacyPostHorizonMailIds = new(StringComparer.Ordinal)
+    {
+        "mail_sq2_du_note_day16",
+        "mail_yy_painting_day17",
+        "mail_father_day19"
+    };
+
     public static List<string> Validate(GameDataRepository repo)
     {
         var errors = new List<string>();
@@ -188,7 +195,11 @@ public static class GameDataValidator
                 }
             }
             ValidateStoryArcRef(mail.StoryArcId, mCtx, knownArcIds, errors);
-            ValidateTimeTrigger(mail.Time, mCtx, condValidation, errors);
+            bool allowLegacyPostHorizonOverflow =
+                DisabledLegacyPostHorizonMailIds.Contains(mail.Id) &&
+                !mail.Time.MaxDay.HasValue &&
+                (mail.Time.MinDay ?? 1) > repo.Config.TotalDays;
+            ValidateTimeTrigger(mail.Time, mCtx, condValidation, errors, allowLegacyPostHorizonOverflow);
             ValidateLock(mail.Lock, mCtx, condValidation, errors);
             ValidateTemporalConsistency(mCtx, mail.Time, mail.Lock, repo, visitsById, errors);
         }
@@ -783,7 +794,8 @@ public static class GameDataValidator
         StoryTimeTriggerDef time,
         string ctx,
         ConditionValidationContext condValidation,
-        List<string> errors)
+        List<string> errors,
+        bool allowImplicitMaxDayOverflow = false)
     {
         var repo = condValidation.Repo;
         var knownEventIds = condValidation.KnownEventIds;
@@ -796,7 +808,7 @@ public static class GameDataValidator
         {
             errors.Add($"{ctx} has invalid minDay {minDay} (must be >= 1).");
         }
-        if (maxDay < minDay)
+        if (!allowImplicitMaxDayOverflow && maxDay < minDay)
         {
             errors.Add($"{ctx} has maxDay ({maxDay}) < minDay ({minDay}).");
         }

@@ -107,7 +107,7 @@ public sealed class SaveSlotStoreTests
 
             string captured = SaveManager.Serialize(state);
             var snapshot = state.CreateSaveSnapshot();
-            var summary = store.DescribeSave("slot_1", snapshot, 20);
+            var summary = store.DescribeSave("slot_1", snapshot, 15);
 
             state.Cash = 5;
             state.StoragePlacements["item_1"].X++;
@@ -123,10 +123,10 @@ public sealed class SaveSlotStoreTests
             state.CurrentVisit!.QueueSlot++;
 
             Assert.Equal(captured, SaveManager.Serialize(snapshot));
-            store.WriteSnapshotAtomic(snapshot, summary, 20, overwrite: false);
+            store.WriteSnapshotAtomic(snapshot, summary, 15, overwrite: false);
 
-            var newerSummary = store.DescribeSave("slot_1", state, 20);
-            Assert.Throws<IOException>(() => store.WriteSnapshotAtomic(state, newerSummary, 20, overwrite: false));
+            var newerSummary = store.DescribeSave("slot_1", state, 15);
+            Assert.Throws<IOException>(() => store.WriteSnapshotAtomic(state, newerSummary, 15, overwrite: false));
 
             var reopenedStore = new SaveSlotStore(root);
             Assert.Equal(220, reopenedStore.GetSlot("slot_1").Metadata!.Cash);
@@ -538,7 +538,7 @@ public sealed class SaveSlotStoreTests
             state.Period = DayPeriod.Closing;
             state.Moment = PhaseMoment.Before;
 
-            var prepared = store.PrepareManual(2, state, totalDays: 20);
+            var prepared = store.PrepareManual(2, state, totalDays: 15);
             Assert.DoesNotContain('\n', prepared.Json);
             Assert.Equal("slot_2", prepared.SlotId);
             Assert.Equal(DayPeriod.Closing, prepared.Summary.Metadata!.Period);

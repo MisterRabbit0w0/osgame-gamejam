@@ -3,32 +3,32 @@
     {
       "id": "main",
       "title": "主线 · 守望传承",
-      "description": "二十天代父看店，从只看账面利润到理解老街邻里互助。"
+      "description": "十五天代爷爷李霖看店，从习惯疏离防备到理解老街邻里守望的意义。"
     },
     {
       "id": "sq1",
-      "title": "支线一 · 种菜的老人",
-      "description": "纪叔隔天挑着老伴菜田里的新鲜蔬菜登门闲谈，离世后儿子送来雪景球留念并接手打理菜田。"
+      "title": "支线一 · 记忆的守望",
+      "description": "纪仪隔天挑着菜园里的新鲜蔬菜登门闲谈，离世后儿子纪秋兰送来雪景球留念并接手打理菜园。"
     },
     {
       "id": "sq2",
-      "title": "支线二 · 买酒与读书的常客",
-      "description": "常来买白酒消遣的杜子隐收到阿林顺手塞进袋子里的旧书后慢慢戒掉晚酒，改喝清茶并重返小铺买书。"
+      "title": "支线二 · 生活的守望",
+      "description": "常来买白酒消遣的杜子隐收到李霏送的书后逐渐减少喝酒，最终宣布戒酒并祝愿小铺。"
     },
     {
       "id": "sq3",
-      "title": "支线三 · 余思敏的棒棒糖",
-      "description": "余思敏来小铺买棒棒糖，后来把写到小铺的作文送给阿林。"
+      "title": "支线三 · 丰菜甲的棒棒糖",
+      "description": "丰菜甲因妈妈爽约偷钱来买棒棒糖，被李霏教育后认识错误，后来把写着这件事的获奖作文送给李霏。"
     },
     {
       "id": "sq4",
       "title": "支线四 · 守望情感的画师",
-      "description": "小镇画师杨易来铺子收集木头玩具，从画布聊到人情，与阿林成为彼此倾听的朋友。"
+      "description": "小镇画师秦相守来铺子寻找木头玩具作参考，从画布聊到人与人之间的情感，最后由李霏教她木工技巧而加深友谊。"
     },
     {
       "id": "sq5",
-      "title": "支线五 · 向往城里的学生",
-      "description": "镇上学生李南来铺子打听城里的新鲜事物，从魔方到百科全书，立下考去城里再带礼物回镇的心愿。"
+      "title": "支线五 · 向往城里的高中生",
+      "description": "镇上高中生林望洋来铺子打听城里的新鲜事物，看完魔方和百科全书后询问如何去城里，并立下让镇上其他人也能见识城里东西的理想。"
     }
   ],
   "itemDirectives": [
@@ -110,7 +110,7 @@
       "boostMinDay": 2,
       "boostMaxDay": 14,
       "boostChance": 0.5,
-      "pityDays": [2, 5, 8],
+      "pityDays": [2, 5, 8, 10],
       "protectFromOrdinaryBuyers": true
     },
     {
@@ -135,9 +135,9 @@
         "forbiddenActiveCommissions": ["comm_book_bundle"]
       },
       "boostMinDay": 10,
-      "boostMaxDay": 19,
+      "boostMaxDay": 15,
       "boostChance": 0.55,
-      "pityDays": [11, 15, 17],
+      "pityDays": [11, 13, 15],
       "protectFromOrdinaryBuyers": true
     },
     {
@@ -189,9 +189,9 @@
         "forbiddenActiveCommissions": ["comm_city_book"]
       },
       "boostMinDay": 7,
-      "boostMaxDay": 17,
+      "boostMaxDay": 15,
       "boostChance": 0.45,
-      "pityDays": [11, 13, 16],
+      "pityDays": [10, 12, 14],
       "protectFromOrdinaryBuyers": true
     },
     {
@@ -210,24 +210,24 @@
       "threshold": 3,
       "grantFlag": "sq4_milestone_3",
       "neighborHelpBonus": 1,
-      "toastMessage": "杨易收齐了好几件木头玩具，离做出自己心里的那套玩具又近了一步。"
+      "toastMessage": "秦相守收齐了三件木头玩具，说是越来越明白玩具在人手里的分量了。"
     },
     {
       "counterFlag": "sq4_toy_sales",
       "threshold": 5,
       "grantFlag": "sq4_milestone_5",
       "neighborHelpBonus": 0,
-      "toastMessage": "杨易收齐了五件心仪的木头玩具，兴奋地说这下她的手工玩具套装总算能添齐最后几处细节。"
+      "toastMessage": "秦相守攒齐了五件木头玩具作参考，笑着道谢，说自己手里那件木头玩具也该动工收尾了。"
     }
   ],
   "perspectiveMilestones": [
     {
       "targetPerspective": 1,
-      "condition": "day>=7 || help>=1"
+      "condition": "day>=7 || (day>=5 && help>=5)"
     },
     {
       "targetPerspective": 2,
-      "condition": "day>=14 || help>=3"
+      "condition": "day>=12 || (day>=9 && help>=9)"
     }
   ]
 }

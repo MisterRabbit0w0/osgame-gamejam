@@ -143,7 +143,7 @@
     },
     "time": {
       "minDay": 13,
-      "maxDay": 18,
+      "maxDay": 14,
       "minDaysAfterEvent": {
         "sq1_stage_5": 2
       }
@@ -167,7 +167,7 @@
     },
     "time": {
       "minDay": 15,
-      "maxDay": 20,
+      "maxDay": 15,
       "minDaysAfterEvent": {
         "sq1_stage_6": 2
       }
@@ -287,7 +287,7 @@
     },
     "time": {
       "minDay": 14,
-      "maxDay": 20,
+      "maxDay": 15,
       "cooldownDays": 1,
       "minDaysAfterEvent": {
         "sq2_du_stage_4": 4
@@ -484,7 +484,7 @@
     },
     "time": {
       "minDay": 12,
-      "maxDay": 17,
+      "maxDay": 15,
       "minDaysAfterEvent": {
         "sq4_yy_stage_4": 1
       }
@@ -508,7 +508,7 @@
     },
     "time": {
       "minDay": 13,
-      "maxDay": 19,
+      "maxDay": 15,
       "minDaysAfterEvent": {
         "sq4_yy_stage_5": 1
       }
@@ -531,8 +531,8 @@
       "moment": "Before"
     },
     "time": {
-      "minDay": 16,
-      "maxDay": 20,
+      "minDay": 14,
+      "maxDay": 15,
       "minDaysAfterEvent": {
         "sq4_yy_stage_6": 1
       }
@@ -619,7 +619,7 @@
     },
     "time": {
       "minDay": 9,
-      "maxDay": 17,
+      "maxDay": 15,
       "minDaysAfterEvent": {
         "sq5_linan_stage_3": 2
       }
@@ -642,7 +642,7 @@
     },
     "time": {
       "minDay": 11,
-      "maxDay": 19,
+      "maxDay": 15,
       "minDaysAfterEvent": {
         "sq5_linan_stage_4": 2
       }
@@ -665,8 +665,8 @@
       "moment": "During"
     },
     "time": {
-      "minDay": 20,
-      "maxDay": 20,
+      "minDay": 15,
+      "maxDay": 15,
       "customerSlot": 1
     },
     "lock": {

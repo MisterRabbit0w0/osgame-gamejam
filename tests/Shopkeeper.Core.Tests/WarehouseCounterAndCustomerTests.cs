@@ -89,7 +89,7 @@ public sealed class WarehouseCounterAndCustomerTests
     }
 
     // -------------------------------------------------------------------------
-    // 1. Finite Grid Warehouse (6x5 + 1x1 / 1x2 / 2x1 / 2x2)
+    // 1. Finite Grid Warehouse (6x8 + 1x1 / 1x2 / 2x1 / 2x2)
     // -------------------------------------------------------------------------
 
     [Fact]
@@ -992,7 +992,7 @@ public sealed class WarehouseCounterAndCustomerTests
                 ["start"] = new DialogueNodeDef
                 {
                     Id = "start",
-                    Speaker = "父亲",
+                    Speaker = "爷爷",
                     Text = "留了包电子零件。",
                     OnEnterActions = new List<DialogueActionDef>
                     {

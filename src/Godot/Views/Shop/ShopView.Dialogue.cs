@@ -558,7 +558,7 @@ public partial class ShopView
     {
         var node = dlg.CurrentNode;
         bool isPureNarration = ShopTheme.TryUnwrapPureNarration(node.Text, out var narrationText);
-        bool isProtagonist = !isPureNarration && string.Equals(node.Speaker, "阿林", StringComparison.Ordinal);
+        bool isProtagonist = !isPureNarration && string.Equals(node.Speaker, "李霏", StringComparison.Ordinal);
         string portraitKey = !string.IsNullOrWhiteSpace(node.PortraitKey) ? node.PortraitKey : visit.PortraitKey;
         var glyph = string.IsNullOrEmpty(visit.DisplayName) ? "客" : visit.DisplayName[..1];
 

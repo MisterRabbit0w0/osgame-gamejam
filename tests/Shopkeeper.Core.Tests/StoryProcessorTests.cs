@@ -33,9 +33,9 @@ public sealed class StoryProcessorTests
     }
 
     [Theory]
-    [InlineData(11, 2)]
-    [InlineData(12, 3)]
-    [InlineData(13, 4)]
+    [InlineData(12, 2)]
+    [InlineData(11, 3)]
+    [InlineData(10, 4)]
     public void SiminVisits_RespectRelativeDatesStockAndClosingSave(int firstPossibleDay, int lastChapter)
     {
         var session = CreateSession();
@@ -458,7 +458,7 @@ public sealed class StoryProcessorTests
             - speaker: 张叔
             - portrait: town_uncle
 
-            你已经看过你爸留下的那封信了。
+            你已经看过你爷爷留下的那封信了。
 
             ## unread_fallback
             - speaker: 张叔
@@ -536,6 +536,7 @@ public sealed class StoryProcessorTests
         Assert.True(fullSession.Narrative.Advance(pendingDlg, fullSession.State, fullSession.Data, pendingNotes));
         Assert.True(pendingDlg.Choices[0].IsAvailable);
         Assert.True(fullSession.Narrative.SelectChoice(pendingDlg, 0, fullSession.State, fullSession.Data, pendingNotes));
+        while (fullSession.Narrative.Advance(pendingDlg, fullSession.State, fullSession.Data, pendingNotes)) { }
         Assert.Empty(fullSession.State.PendingDeliveryItemIds);
         Assert.Equal(0, fullSession.Economy.GetItemCount(fullSession.State, "lollipop"));
 
@@ -780,7 +781,7 @@ public sealed class StoryProcessorTests
     }
 
     [Fact]
-    public void Full20DayPlaythrough_KeepsPressAndMailDisabledWhileSq5TriggersCleanly()
+    public void Full15DayPlaythrough_KeepsPressAndMailDisabledWhileSq5TriggersCleanly()
     {
         var session = CreateSession(2026);
         int guard = 0;
@@ -902,7 +903,7 @@ public sealed class StoryProcessorTests
             CustomerId = "town_uncle_zhang",
             DialogueId = "test_colortv_dlg",
             Priority = 77,
-            Time = new StoryTimeTriggerDef { MinDay = 12, MaxDay = 20 },
+            Time = new StoryTimeTriggerDef { MinDay = 12, MaxDay = 15 },
             Lock = new StoryPrerequisiteLockDef { RequiredTodayTopics = new() { "color_tv" } }
         });
         var session = new GameSession(repo);
@@ -1145,7 +1146,7 @@ public sealed class StoryProcessorTests
             {
                 RequiredFlags = new() { "ghost_never_set_flag" },
                 RequiredTodayTopics = new() { "color_tv" }, // color_tv is only on Day 12, outside Days 2..5!
-                RequiredCompletedEvents = new() { "main_day20_inheritance" } // Day 20 > maxDay 5!
+                RequiredCompletedEvents = new() { "main_day20_inheritance" } // Day 15 > maxDay 5!
             }
         });
         repo.Commissions["never_unlocked_comm"] = new CommissionRecipeDef
@@ -1198,7 +1199,7 @@ public sealed class StoryProcessorTests
             ---
 
             ## start
-            - speaker: 余思敏
+            - speaker: 丰菜甲
             - portrait: t3
             - expression: warm
             - enter: UnlockCommission comm_snack_order
@@ -1208,7 +1209,7 @@ public sealed class StoryProcessorTests
             主线入口台词。
 
             ## branch_a
-            - speaker: 余思敏
+            - speaker: 丰菜甲
             - portrait: t3
             - expression: smile
 
@@ -1222,7 +1223,7 @@ public sealed class StoryProcessorTests
             - [结束]
 
             ## end_node
-            - speaker: 余思敏
+            - speaker: 丰菜甲
             - portrait: t3
 
             结束。
@@ -1407,7 +1408,7 @@ public sealed class StoryProcessorTests
             Time = new StoryTimeTriggerDef { MinDay = 2, MaxDay = 3 },
             Lock = new StoryPrerequisiteLockDef
             {
-                RequiredCompletedEvents = new() { "main_day20_inheritance" } // Day 20 > MaxDay 3!
+                RequiredCompletedEvents = new() { "main_day20_inheritance" } // Day 15 > MaxDay 3!
             },
             Sender = "测",
             Title = "测1",
@@ -1580,7 +1581,7 @@ public sealed class StoryProcessorTests
                 CustomerId = "town_uncle_zhang",
                 DialogueId = "test_topic_chat_1",
                 Priority = 84,
-                Time = new StoryTimeTriggerDef { MinDay = 1, MaxDay = 20 },
+                Time = new StoryTimeTriggerDef { MinDay = 1, MaxDay = 15 },
                 Lock = new StoryPrerequisiteLockDef
                 {
                     RequiredTodayTopics = new() { "city_bus" },
@@ -1593,7 +1594,7 @@ public sealed class StoryProcessorTests
                 CustomerId = "town_uncle_zhang",
                 DialogueId = "test_topic_chat_4",
                 Priority = 77,
-                Time = new StoryTimeTriggerDef { MinDay = 12, MaxDay = 20 },
+                Time = new StoryTimeTriggerDef { MinDay = 12, MaxDay = 15 },
                 Lock = new StoryPrerequisiteLockDef
                 {
                     RequiredTodayTopics = new() { "color_tv" },
@@ -2214,10 +2215,10 @@ public sealed class StoryProcessorTests
         int stage6QueueCount = 0;
         int stage7SlotIndex = -1;
         int stage7QueueCount = 0;
-        int day20MainSlotIndex = -1;
+        int day15MainSlotIndex = -1;
         bool? sq4CompletedBeforeEnding = null;
 
-        for (int day = 1; day <= 20; day++)
+        for (int day = 1; day <= 15; day++)
         {
             Assert.Equal(day, session.State.Day);
             if (session.Economy.GetItemCount(session.State, "wooden_toy") == 0)
@@ -2247,9 +2248,9 @@ public sealed class StoryProcessorTests
                     if (lastTrackedVisitId != visit.VisitId)
                     {
                         lastTrackedVisitId = visit.VisitId;
-                        if (day == 20 && evtId == "main_day20_inheritance")
+                        if (day == 15 && evtId == "main_day20_inheritance")
                         {
-                            day20MainSlotIndex = visit.QueueSlot - 1;
+                            day15MainSlotIndex = visit.QueueSlot - 1;
                         }
                         if (evtId.StartsWith("sq4_yy_stage_", StringComparison.Ordinal))
                         {
@@ -2286,7 +2287,7 @@ public sealed class StoryProcessorTests
 
             if (session.State.Phase == GamePhase.ClosingSettlement)
             {
-                if (day == 20)
+                if (day == 15)
                 {
                     sq4CompletedBeforeEnding = session.State.Story.HasFlag("sq4_milestone_3") &&
                                                session.State.Story.HasFlag("sq4_completed");
@@ -2326,7 +2327,7 @@ public sealed class StoryProcessorTests
         for (int s = 1; s <= 7; s++)
         {
             var id = $"sq4_yy_stage_{s}";
-            Assert.True(stageTriggerDays.ContainsKey(id), $"Expected '{id}' to trigger during 20-day run.");
+            Assert.True(stageTriggerDays.ContainsKey(id), $"Expected '{id}' to trigger during 15-day run.");
         }
         for (int s = 2; s <= 7; s++)
         {
@@ -2336,19 +2337,19 @@ public sealed class StoryProcessorTests
 
         Assert.True(stageTriggerDays["sq4_yy_stage_3"] - stageTriggerDays["sq4_yy_stage_2"] >= 2);
         Assert.Equal(session.State.Story.FlagSetDay["sq1_completed"], stageTriggerDays["sq4_yy_stage_6"]);
-        Assert.Equal(16, stageTriggerDays["sq4_yy_stage_7"]);
-        Assert.Equal(0, day20MainSlotIndex);
+        Assert.Equal(14, stageTriggerDays["sq4_yy_stage_7"]);
+        Assert.Equal(0, day15MainSlotIndex);
         Assert.Equal(stage7QueueCount, stage7SlotIndex);
-        Assert.True(stageTriggerDays["sq4_yy_stage_7"] - stageTriggerDays["sq4_yy_stage_6"] >= 2);
+        Assert.True(stageTriggerDays["sq4_yy_stage_7"] - stageTriggerDays["sq4_yy_stage_6"] >= 1);
         Assert.True(sq4CompletedBeforeEnding == true);
 
         Assert.True(session.State.Story.HasFlag("sq4_completed"));
         Assert.Equal(5, session.State.Story.GetFlag("sq4_toy_sales"));
-        Assert.Contains(session.BuildEndingPresentation().Notes, n => n.Contains("5 件木头玩具") && n.Contains("小木偶"));
+        Assert.Contains(session.BuildEndingPresentation().Notes, n => n.Contains("5 件木头玩具") && n.Contains("木雕"));
     }
 
     [Fact]
-    public void Sq4YangYi_NaturalSupply_ReachesMilestonesAndDay20Stage7WithoutInjection()
+    public void Sq4YangYi_NaturalSupply_ReachesMilestonesAndDay15Stage7WithoutInjection()
     {
         int[] seeds = [1995, 1996, 1997, 2001, 2024, 2026, 3141, 4242, 7777, 9999];
         int fiveSalesCount = 0;
@@ -2358,8 +2359,8 @@ public sealed class StoryProcessorTests
             var session = CreateSession(seed);
             int stage7Day = -1;
             int stage7Slot = -1;
-            int day20QueueCount = 0;
-            int mainDay20Slot = -1;
+            int stage7QueueCount = 0;
+            int mainDay15Slot = -1;
             bool sq4CompletedBeforeEnding = false;
 
             while (session.State.Phase != GamePhase.GoodEnding && session.State.Phase != GamePhase.Bankruptcy)
@@ -2405,15 +2406,15 @@ public sealed class StoryProcessorTests
                 else if (session.State.Phase == GamePhase.CustomerServe)
                 {
                     var visit = session.State.CurrentVisit!;
-                    if (visit.ScheduledEventId == "main_day20_inheritance" && session.State.Day == 20)
+                    if (visit.ScheduledEventId == "main_day20_inheritance" && session.State.Day == 15)
                     {
-                        mainDay20Slot = visit.QueueSlot - 1;
+                        mainDay15Slot = visit.QueueSlot - 1;
                     }
                     if (visit.ScheduledEventId == "sq4_yy_stage_7")
                     {
                         stage7Day = session.State.Day;
                         stage7Slot = visit.QueueSlot - 1;
-                        day20QueueCount = session.State.DayQuota;
+                        stage7QueueCount = session.State.DayQuota;
                     }
 
                     if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
@@ -2498,7 +2499,7 @@ public sealed class StoryProcessorTests
                 }
                 else if (session.State.Phase == GamePhase.ClosingSettlement)
                 {
-                    if (session.State.Day == 20)
+                    if (session.State.Day == 15)
                     {
                         sq4CompletedBeforeEnding = session.State.Story.HasFlag("sq4_completed") &&
                                                    session.State.Story.HasFlag("sq4_milestone_3");
@@ -2525,13 +2526,13 @@ public sealed class StoryProcessorTests
 
             var salesCount = session.State.Story.GetFlag("sq4_toy_sales");
             Assert.Equal(GamePhase.GoodEnding, session.State.Phase);
-            Assert.InRange(stage7Day, 16, 20);
-            Assert.Equal(0, mainDay20Slot);
-            Assert.Equal(day20QueueCount, stage7Slot);
-            Assert.True(sq4CompletedBeforeEnding, $"Seed {seed}: expected sq4_completed before Day 20 ending evaluation.");
+            Assert.InRange(stage7Day, 14, 15);
+            Assert.Equal(0, mainDay15Slot);
+            Assert.Equal(stage7QueueCount, stage7Slot);
+            Assert.True(sq4CompletedBeforeEnding, $"Seed {seed}: expected sq4_completed before Day 15 ending evaluation.");
             Assert.True(salesCount >= 3, $"Seed {seed}: expected natural sq4_toy_sales >= 3, got {salesCount}.");
             Assert.True(session.State.Story.HasFlag("sq4_milestone_3"), $"Seed {seed}: sq4_milestone_3 missing.");
-            Assert.Contains(session.BuildEndingPresentation().Notes, n => n.Contains($"{salesCount} 件木头玩具") && n.Contains("小木偶"));
+            Assert.Contains(session.BuildEndingPresentation().Notes, n => n.Contains($"{salesCount} 件木头玩具") && n.Contains("木雕"));
 
             if (salesCount == 5)
             {
@@ -2544,14 +2545,14 @@ public sealed class StoryProcessorTests
     }
 
     [Theory]
-    [InlineData(16)]
-    [InlineData(18)]
-    public void Sq4YangYi_LateSq1Completion_Day16AndDay18_StillCompletesStages6And7WithoutDeadlock(int sq1Day)
+    [InlineData(13)]
+    [InlineData(14)]
+    public void Sq4YangYi_LateSq1Completion_Day13AndDay14_StillCompletesStages6And7WithoutDeadlock(int sq1Day)
     {
         var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
         var sq1Son = repo.GetScheduledVisit("sq1_stage_6");
         Assert.NotNull(sq1Son);
-        Assert.Equal(18, sq1Son!.Time!.MaxDay);
+        Assert.Equal(14, sq1Son!.Time!.MaxDay);
 
         sq1Son.Time.MinDay = sq1Day;
         sq1Son.Time.MaxDay = sq1Day;
@@ -2565,7 +2566,7 @@ public sealed class StoryProcessorTests
         int stage6QueueCount = 0;
         int stage7Slot = -1;
         int stage7QueueCount = 0;
-        int day20MainSlot = -1;
+        int day15MainSlot = -1;
 
         while (session.State.Phase != GamePhase.GoodEnding && session.State.Phase != GamePhase.Bankruptcy)
         {
@@ -2586,9 +2587,9 @@ public sealed class StoryProcessorTests
             {
                 var visit = session.State.CurrentVisit!;
                 var evtId = visit.ScheduledEventId ?? string.Empty;
-                if (session.State.Day == 20 && evtId == "main_day20_inheritance")
+                if (session.State.Day == 15 && evtId == "main_day20_inheritance")
                 {
-                    day20MainSlot = visit.QueueSlot - 1;
+                    day15MainSlot = visit.QueueSlot - 1;
                 }
                 if (evtId.StartsWith("sq4_yy_stage_", StringComparison.Ordinal))
                 {
@@ -2654,10 +2655,10 @@ public sealed class StoryProcessorTests
         Assert.Equal(sq1Day, session.State.Story.FlagSetDay["sq1_completed"]);
         Assert.Equal(sq1Day, stageDays["sq4_yy_stage_6"]);
         Assert.Equal(sq1Day + 1, stageDays["sq4_yy_stage_7"]);
-        Assert.Equal(0, day20MainSlot);
+        Assert.Equal(0, day15MainSlot);
         Assert.Equal(stage7QueueCount, stage7Slot);
         Assert.True(session.State.Story.HasFlag("sq4_completed"));
-        Assert.Contains(session.BuildEndingPresentation().Notes, n => n.Contains("小木头玩具") || n.Contains("小木偶"));
+        Assert.Contains(session.BuildEndingPresentation().Notes, n => n.Contains("木头玩具") || n.Contains("木雕"));
     }
 
     [Fact]
@@ -2740,16 +2741,17 @@ public sealed class StoryProcessorTests
     }
 
     [Theory]
-    [InlineData("sq4_yy_day2", "n39", "n40_sold", "n40_pass")]
-    [InlineData("sq4_yy_day4", "n119", "n119_sold", "n119_pass")]
-    [InlineData("sq4_yy_day5", "n135", "n136_sold", "n136_pass")]
+    [InlineData("sq4_yy_day2", "n39", "n39_none", "n40_sold", "n40_pass")]
+    [InlineData("sq4_yy_day4", "n119", "n119_none", "n119_sold", "n119_pass")]
+    [InlineData("sq4_yy_day5", "n135", "n135_none", "n136_sold", "n136_pass")]
     public void Sq4YangYi_Stages2_4_5_GateToyChoiceOnStock_AndPlayReactionNodes(
         string dialogueId,
         string choiceNodeId,
+        string noToyNodeId,
         string soldReactionNodeId,
         string passReactionNodeId)
     {
-        GameSession AdvanceToChoice(bool withToy)
+        GameSession AdvanceToNode(bool withToy, string targetNodeId)
         {
             var s = CreateSession(1995);
             if (!withToy)
@@ -2770,24 +2772,30 @@ public sealed class StoryProcessorTests
             };
             s.LoadState(s.State);
             int guard = 0;
-            while (s.ActiveDialogue is not null && s.ActiveDialogue.CurrentNode.Id != choiceNodeId && guard++ < 30)
+            while (s.ActiveDialogue is not null && s.ActiveDialogue.CurrentNode.Id != targetNodeId && guard++ < 30)
             {
                 s.AdvanceDialogue();
             }
-            Assert.Equal(choiceNodeId, s.ActiveDialogue?.CurrentNode.Id);
+            Assert.Equal(targetNodeId, s.ActiveDialogue?.CurrentNode.Id);
             return s;
         }
 
-        // Without wooden_toy: sell choice is disabled; decline choice routes through pass reaction node
-        var withoutToy = AdvanceToChoice(withToy: false);
-        Assert.False(withoutToy.ActiveDialogue!.Choices[0].IsAvailable);
-        Assert.True(withoutToy.ActiveDialogue!.Choices[1].IsAvailable);
-        withoutToy.SelectDialogueChoice(1);
-        Assert.Equal(passReactionNodeId, withoutToy.ActiveDialogue?.CurrentNode.Id);
+        // Without wooden_toy: routes to no-toy branch with no sale choices
+        var withoutToy = AdvanceToNode(withToy: false, noToyNodeId);
+        Assert.Empty(withoutToy.ActiveDialogue!.Choices);
         Assert.Equal(0, withoutToy.State.Story.GetFlag("sq4_toy_sales"));
 
-        // With wooden_toy: sell choice is enabled and routes through sold reaction node
-        var withToy = AdvanceToChoice(withToy: true);
+        // With wooden_toy + decline choice: both choices available, routes through pass reaction node
+        var declineWithToy = AdvanceToNode(withToy: true, choiceNodeId);
+        Assert.True(declineWithToy.ActiveDialogue!.Choices[0].IsAvailable);
+        Assert.True(declineWithToy.ActiveDialogue!.Choices[1].IsAvailable);
+        declineWithToy.SelectDialogueChoice(1);
+        Assert.Equal(passReactionNodeId, declineWithToy.ActiveDialogue?.CurrentNode.Id);
+        Assert.Equal(0, declineWithToy.State.Story.GetFlag("sq4_toy_sales"));
+        Assert.Equal(1, declineWithToy.Economy.GetItemCount(declineWithToy.State, "wooden_toy"));
+
+        // With wooden_toy + sell choice: routes through sold reaction node, updates cash and stock
+        var withToy = AdvanceToNode(withToy: true, choiceNodeId);
         Assert.True(withToy.ActiveDialogue!.Choices[0].IsAvailable);
         int cashBefore = withToy.State.Cash;
         withToy.SelectDialogueChoice(0);
@@ -2896,8 +2904,8 @@ public sealed class StoryProcessorTests
         Assert.Equal(0, normal.Story.SyncDeliveredMails(normal.State, normal.Data));
         Assert.Empty(normal.PressAndMail.GetAvailableMails(normal.State, normal.Data));
 
-        normal.State.Day = 18;
-        normal.State.Story.SetFlag("sq4_stage_6", 1, 17);
+        normal.State.Day = 14;
+        normal.State.Story.SetFlag("sq4_stage_6", 1, 13);
         Assert.Equal(0, normal.Story.SyncDeliveredMails(normal.State, normal.Data));
         Assert.Empty(normal.PressAndMail.GetAvailableMails(normal.State, normal.Data));
     }
@@ -2921,7 +2929,7 @@ public sealed class StoryProcessorTests
             session.StartNewGame(seed);
             session.State.Cash = 500; // isolate wooden_toy natural supply availability
 
-            for (int day = 1; day <= 16 && session.State.Phase != GamePhase.GoodEnding && session.State.Phase != GamePhase.Bankruptcy; day++)
+            for (int day = 1; day <= 15 && session.State.Phase != GamePhase.GoodEnding && session.State.Phase != GamePhase.Bankruptcy; day++)
             {
                 if (session.State.Phase == GamePhase.MorningBriefing)
                 {
@@ -3025,7 +3033,7 @@ public sealed class StoryProcessorTests
         int helpBeforeStage2 = 0;
         int helpBeforeStage4 = 0;
 
-        for (int day = 1; day <= 20; day++)
+        for (int day = 1; day <= 15; day++)
         {
             Assert.Equal(day, session.State.Day);
             if (session.Commissions.CanStartCommission(session.State, session.Data, "comm_city_cube").Success &&
@@ -3200,7 +3208,7 @@ public sealed class StoryProcessorTests
         session.State.Cash = 800;
         var triggeredSq5Stages = new List<string>();
 
-        for (int day = 1; day <= 20; day++)
+        for (int day = 1; day <= 15; day++)
         {
             if (declineStage == 4 &&
                 session.Commissions.CanStartCommission(session.State, session.Data, "comm_city_cube").Success &&
@@ -3357,7 +3365,7 @@ public sealed class StoryProcessorTests
     }
 
     [Fact]
-    public void Sq1JiShu_SevenStages_TutorialPlaceholderVegetablesSnowGlobeAndSonGarden_WorkEndToEnd()
+    public void Sq1JiShu_SevenStages_OnboardingVegetablesSnowGlobeAndSonGarden_WorkEndToEnd()
     {
         var session = CreateSession(1995);
         session.State.Cash = 800;
@@ -3367,7 +3375,7 @@ public sealed class StoryProcessorTests
         string? day1Slot2Event = null;
         string? day1TutorialText = null;
 
-        for (int day = 1; day <= 20; day++)
+        for (int day = 1; day <= 15; day++)
         {
             Assert.Equal(day, session.State.Day);
             session.OpenShopForToday();
@@ -3444,7 +3452,10 @@ public sealed class StoryProcessorTests
 
         Assert.Equal("main_day1_opening", day1Slot1Event);
         Assert.Equal("sq1_stage_1", day1Slot2Event);
-        Assert.Equal("《新手教程，之后补上》", day1TutorialText);
+        Assert.NotNull(day1TutorialText);
+        Assert.DoesNotContain("新手教程", day1TutorialText);
+        Assert.Contains("李霏", day1TutorialText);
+        Assert.Contains("十五天", day1TutorialText);
 
         Assert.Equal(1, sq1Days["sq1_stage_1"]);
         Assert.Equal(3, sq1Days["sq1_stage_2"]);
@@ -3501,7 +3512,7 @@ public sealed class StoryProcessorTests
         Assert.True(retryState.Story.HasFlag("sq2_stage_3"));
 
         // Verify sq2_du_day5 requires 2 novel_book copies (1 copy is insufficient -> MissingItem qty 2)
-        var oneBookState = new GameState { Day = 15, Cash = 200 };
+        var oneBookState = new GameState { Day = 14, Cash = 200 };
         Assert.True(session.Economy.TryAddItemToWarehouse(oneBookState, session.Data, "novel_book", out _).Success);
         var oneBookDlg = session.Narrative.StartDialogue("sq2_du_day5", oneBookState, session.Data, retryNotes);
         Assert.NotNull(oneBookDlg);
@@ -3513,11 +3524,11 @@ public sealed class StoryProcessorTests
         Assert.Equal(ChoiceUnavailableKind.MissingItem, oneBookDlg.Choices[0].UnavailableKind);
         Assert.Equal(2, oneBookDlg.Choices[0].RequiredItemQty);
 
-        // Full 20-day progression: verify Day 2 & Day 4 precede SQ1 Stage 4 (Day 7), commissions lock cleanly, and Stage 5 completes
+        // Full 15-day progression: verify Day 2 & Day 4 precede SQ1 Stage 4 (Day 7), commissions lock cleanly, and Stage 5 completes
         var sq2Days = new Dictionary<string, int>(StringComparer.Ordinal);
         int sq1Stage4Day = -1;
 
-        for (int day = 1; day <= 20; day++)
+        for (int day = 1; day <= 15; day++)
         {
             if (!session.State.Story.HasFlag("sq2_stage_4") &&
                 session.Economy.GetItemCount(session.State, "baijiu") == 0 &&

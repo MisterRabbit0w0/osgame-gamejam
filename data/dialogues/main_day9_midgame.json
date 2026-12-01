@@ -7,11 +7,33 @@
       "speaker": "张叔",
       "portraitKey": "town_uncle",
       "expression": "smile",
-      "text": "阿林，我刚从县城拉完农机配件回来，顺道拐去县医院瞧了眼你爸！老爷子气色挺红润，正跟同病房老头吹你把铺子管得井井有条呢。",
+      "text": "李霏，我刚从县城拉完农机配件回来，顺道碰见去给你爷爷庆生的熟人啦！",
       "onEnterActions": [
         { "type": "SetFlag", "target": "main_midgame_done", "amount": 1 },
         { "type": "SetSonPerspective", "target": "", "amount": 1 }
       ],
+      "branches": [
+        {
+          "condition": "cash >= 120",
+          "nextNodeId": "start_steady"
+        }
+      ],
+      "nextNodeId": "start_tight"
+    },
+    "start_steady": {
+      "id": "start_steady",
+      "speaker": "张叔",
+      "portraitKey": "town_uncle",
+      "expression": "smile",
+      "text": "听说李霖老爷子精神头好着呢，正跟老伙计们下棋叙旧！我也瞧见你这铺子货架齐整、手头宽裕，路过的街坊都夸你把店理得挺稳当。",
+      "nextNodeId": "memory"
+    },
+    "start_tight": {
+      "id": "start_tight",
+      "speaker": "张叔",
+      "portraitKey": "town_uncle",
+      "expression": "warm",
+      "text": "听说李霖老爷子精神头好着呢，正跟老伙计们下棋叙旧！不过瞧你今儿柜台边紧了些，头回独自看店遇上资金周转不便也正常，稳着劲儿慢慢来，别硬撑。",
       "nextNodeId": "memory"
     },
     "memory": {
@@ -19,17 +41,17 @@
       "speaker": "张叔",
       "portraitKey": "town_uncle",
       "expression": "warm",
-      "text": "说起来，十年前一个大雪夜我货车半路抛锚，多亏你爸大冷天翻出两只手电筒和暖水瓶借我应急，分文没多收。那时候我就觉着，青山镇离了大百货能过，离了这间老铺子可真不方便。",
+      "text": "说起来，十年前一个大雪夜我货车半路抛锚，多亏你爷爷大冷天翻出两只手电筒和暖水瓶借我应急，一分押金都没要。那时候我就觉着，青山镇离了大百货能过，离了这间老铺子可真不方便。",
       "choices": [
         {
-          "text": "“张叔，下次进城替我带话给爸，就说我开始懂他为什么不肯乱涨价了。”",
+          "text": "“张叔，这几天看着大伙来来往往，我好像有点明白爷爷为什么总按老价钱做买卖了。”",
           "nextNodeId": "reply_growth",
           "actions": [
             { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
           ]
         },
         {
-          "text": "“替我跟爸报个平安，现金流稳得很，让他安心敷药治腿。”",
+          "text": "“劳您记挂，铺子还照常开着门，请跟大伙说声让爷爷安心给老友庆生。”",
           "nextNodeId": "reply_steady",
           "actions": [
             { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
@@ -42,14 +64,35 @@
       "speaker": "张叔",
       "portraitKey": "town_uncle",
       "expression": "smile",
-      "text": "哟，你爸听见这话，腿都能提前好三天！加油守着，过半啦，街坊们都认你这个小老板！"
+      "text": "哟，你爷爷听见这话，比喝两盅老酒还高兴！十五天已经过半啦，街坊们都认你这个小老板！"
     },
     "reply_steady": {
       "id": "reply_steady",
       "speaker": "张叔",
       "portraitKey": "town_uncle",
       "expression": "warm",
-      "text": "中！准保把话带到。这十来天东家闲置的物件经你手又解了西家的急，你爸选你接班没看走眼。"
+      "text": "中！准保把话带到。",
+      "branches": [
+        {
+          "condition": "cash >= 120",
+          "nextNodeId": "reply_steady_well"
+        }
+      ],
+      "nextNodeId": "reply_steady_tight"
+    },
+    "reply_steady_well": {
+      "id": "reply_steady_well",
+      "speaker": "张叔",
+      "portraitKey": "town_uncle",
+      "expression": "smile",
+      "text": "这几天东家闲置的物件经你手又解了西家的急，铺子账目稳稳当当，你爷爷选你照看小铺没看走眼。"
+    },
+    "reply_steady_tight": {
+      "id": "reply_steady_tight",
+      "speaker": "张叔",
+      "portraitKey": "town_uncle",
+      "expression": "warm",
+      "text": "这几天东家闲置的物件经你手也帮了不少街坊，手头一时紧点不怕，路子走顺了就活泛了，你爷爷选你照看小铺没看走眼。"
     }
   }
 }

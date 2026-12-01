@@ -4,11 +4,11 @@
     "name": "纪叔",
     "isStoryCharacter": true,
     "portraitKey": "t1_older",
-    "defaultGreeting": "小李好，今天生意怎么样？"
+    "defaultGreeting": "李霏，今天生意怎么样？"
   },
   {
     "id": "customer_oldman_son",
-    "name": "纪叔之子",
+    "name": "纪秋兰",
     "isStoryCharacter": true,
     "portraitKey": "t1_son",
     "defaultGreeting": "老板，这是田里新采的蔬菜，你看看品相好不好？"
@@ -22,20 +22,20 @@
   },
   {
     "id": "customer_simin",
-    "name": "余思敏",
+    "name": "丰菜甲",
     "isStoryCharacter": true,
     "portraitKey": "t3"
   },
   {
     "id": "customer_yangyi",
-    "name": "杨易",
+    "name": "秦相守",
     "isStoryCharacter": true,
     "portraitKey": "t4",
     "defaultGreeting": "上午好，今天店里收到木头玩具或者有意思的小物件了吗？"
   },
   {
     "id": "customer_linan",
-    "name": "李南",
+    "name": "林望洋",
     "isStoryCharacter": true,
     "portraitKey": "t5",
     "defaultGreeting": "老板好！店里有什么来自城里的东西吗？"
@@ -45,7 +45,7 @@
     "name": "王婶",
     "isStoryCharacter": true,
     "portraitKey": "town_aunt",
-    "defaultGreeting": "阿林，头一天独个儿拉卷闸门，还习惯不？"
+    "defaultGreeting": "李霏，头一天独个儿拉卷闸门，还习惯不？"
   },
   {
     "id": "town_uncle_zhang",
@@ -59,7 +59,7 @@
     "name": "小梅",
     "isStoryCharacter": false,
     "portraitKey": "npc_child_001",
-    "sellPoolItemIds": ["wooden_toy", "rubiks_cube", "comic_book", "tin_frog", "milk_candy", "stamp_album", "enamel_mug"],
+    "sellPoolItemIds": ["wooden_toy", "comic_book", "tin_frog", "milk_candy", "enamel_mug"],
     "buyPoolItemIds": ["milk_candy", "comic_book", "tin_frog", "enamel_mug", "flashlight"],
     "buyGreetingTemplates": [
       "……哥哥，这里有卖「{item}」吗？我带了 ¥{price}。",
@@ -170,17 +170,17 @@
     "name": "林老师",
     "isStoryCharacter": false,
     "portraitKey": "npc_female_001",
-    "sellPoolItemIds": ["wooden_toy", "encyclopedia", "novel_book", "rubiks_cube", "stamp_album", "comic_book", "enamel_mug", "kerosene_lamp", "cloth_bundle"],
+    "sellPoolItemIds": ["wooden_toy", "stamp_album", "comic_book", "enamel_mug", "kerosene_lamp", "cloth_bundle"],
     "buyPoolItemIds": ["vegetables", "novel_book", "thermos", "enamel_mug", "malted_milk", "cloth_shoes", "flashlight"],
     "buyGreetingTemplates": [
-      "阿林，今天店里有「{item}」吗？还是 ¥{price} 对吧？",
+      "李霏，今天店里有「{item}」吗？还是 ¥{price} 对吧？",
       "顺路进来问一下，架子上还有「{item}」吗？我带了 ¥{price}。",
       "打扰一下，想买「{item}」，照例 ¥{price} 可以吗？"
     ],
     "sellGreetingTemplates": [
       "收拾屋子翻出来的，放着也是闲着，你看看收不收？",
       "顺手带了个东西过来，你瞧瞧店里用不用得上。",
-      "阿林，麻烦帮我看看这个，你们这儿收吗？"
+      "李霏，麻烦帮我看看这个，你们这儿收吗？"
     ],
     "buyAcceptedLines": [
       [
@@ -217,7 +217,7 @@
       ],
       [
         "留在我那儿也是落灰，换点零钱正好。",
-        "那我先回去了，阿林。"
+        "那我先回去了，李霏。"
       ],
       [
         "行，那就不占着柜台了，你接着忙。"
@@ -278,7 +278,7 @@
     "sellPoolItemIds": ["baijiu", "cloth_bundle", "enamel_mug", "kerosene_lamp", "malted_milk", "milk_candy"],
     "buyPoolItemIds": ["vegetables", "enamel_mug", "thermos", "cloth_shoes", "milk_candy", "malted_milk"],
     "buyGreetingTemplates": [
-      "阿林，有「{item}」没？¥{price} 我放桌上了。",
+      "李霏，有「{item}」没？¥{price} 我放桌上了。",
       "店里还有「{item}」吗？还是 ¥{price} 吧？",
       "顺道进来问一声，今儿有「{item}」卖没？¥{price} 我带着呢。"
     ],
@@ -304,7 +304,7 @@
       ],
       [
         "正好家里缺这个，赶巧了。",
-        "我拎走了啊，阿林。"
+        "我拎走了啊，李霏。"
       ],
       [
         "嗯，看着挺齐整。你忙你的。"
@@ -316,7 +316,7 @@
       ],
       [
         "行，钱揣好了。",
-        "你这手脚倒是比你爸那会儿麻利。"
+        "你这手脚倒是比你爷爷那会儿麻利。"
       ],
       [
         "真给这个数啊？那还行，没白拎一趟。"
@@ -382,10 +382,10 @@
     "name": "周师傅",
     "isStoryCharacter": false,
     "portraitKey": "npc_male_001",
-    "sellPoolItemIds": ["broken_radio", "radio_parts", "wooden_toy", "encyclopedia", "novel_book", "flashlight", "thermos", "stamp_album"],
+    "sellPoolItemIds": ["broken_radio", "radio_parts", "wooden_toy", "flashlight", "thermos", "stamp_album"],
     "buyPoolItemIds": ["working_radio", "flashlight", "thermos", "kerosene_lamp", "enamel_mug"],
     "buyGreetingTemplates": [
-      "有「{item}」吗？¥{price}，有的话我拿一个。",
+      "有「{item}」吗？¥{price}，有的话我带上。",
       "小老板，看看有没有「{item}」，¥{price}。",
       "顺路问一下，「{item}」现在有货没？¥{price}。"
     ],
@@ -487,7 +487,7 @@
     "sellPoolItemIds": ["baijiu", "flashlight", "broken_radio", "radio_parts", "wooden_toy", "tin_frog", "kerosene_lamp"],
     "buyPoolItemIds": ["vegetables", "baijiu", "flashlight", "cloth_shoes", "thermos", "milk_candy", "working_radio"],
     "buyGreetingTemplates": [
-      "嘿，有「{item}」没？¥{price}，有就给我来一个。",
+      "嘿，有「{item}」没？¥{price}，有就给我拿上。",
       "老板，翻翻看还有没有「{item}」，¥{price} 我带着。",
       "店里有「{item}」吗？¥{price}，行的话我直接带走。"
     ],
@@ -572,7 +572,7 @@
         "行吧，走了啊。"
       ],
       [
-        "好家伙，你比你爸还挑啊。",
+        "好家伙，你比你爷爷还挑啊。",
         "行行行，那我拿回去自己摆着。"
       ],
       [

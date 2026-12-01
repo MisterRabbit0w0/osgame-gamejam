@@ -4,10 +4,10 @@
   "nodes": {
     "start": {
       "id": "start",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "小李好",
+      "text": "李霏，头两天站柜台还顺手吗？",
       "onEnterActions": [
         { "type": "AddFlagCounter", "target": "sq1_ji_visits", "amount": 1 },
         { "type": "SetFlag", "target": "sq1_stage_2", "amount": 1 }
@@ -16,44 +16,45 @@
     },
     "n02": {
       "id": "n02",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "欢迎光临",
+      "text": "纪爷爷好，您请进。",
       "nextNodeId": "n03"
     },
     "n03": {
       "id": "n03",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "neutral",
-      "text": "最近生意怎么样？",
+      "text": "这两天生意怎么样？",
       "nextNodeId": "n04"
     },
     "n04": {
       "id": "n04",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "还算好，多亏了您第一天帮我熟悉这里",
+      "text": "还算稳当，多亏了您第一天帮我熟悉这里。",
       "nextNodeId": "n05"
     },
     "n05": {
       "id": "n05",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "那就好。这是我新收的一些菜，如果你觉得成色不错就收下来吧",
+      "text": "那就好。这是我早晨刚从园子里摘的菜，成色不错，你看着收吗？",
       "choices": [
         {
-          "text": "按固定价收下纪叔带来的新鲜蔬菜",
+          "text": "按固定价收下纪爷爷带来的新鲜蔬菜",
           "requireMinCash": 8,
           "nextNodeId": "n06",
           "actions": [
             { "type": "AdjustCash", "target": "", "amount": -8 },
             { "type": "GivePlayerItem", "target": "vegetables", "amount": 1 },
             { "type": "AddFlagCounter", "target": "sq1_veg_bought", "amount": 1 },
-            { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
+            { "type": "RecordNeighborHelp", "target": "", "amount": 1 },
+            { "type": "SetFlag", "target": "sq1_day2_bought", "amount": 1 }
           ]
         },
         {
@@ -64,66 +65,96 @@
     },
     "n06": {
       "id": "n06",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "嗯，心里有数就好。",
+      "branches": [
+        {
+          "condition": "sq1_day2_bought",
+          "nextNodeId": "n06_accept"
+        }
+      ],
+      "nextNodeId": "n06_decline"
+    },
+    "n06_accept": {
+      "id": "n06_accept",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "看到你，我就想起你父亲第一次开店时的样子",
+      "text": "这几把青菜水灵着呢，摆在货架上，晚点准有街坊顺手捎走。",
+      "nextNodeId": "n06_story"
+    },
+    "n06_decline": {
+      "id": "n06_decline",
+      "speaker": "纪仪",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "不打紧，做生意头一桩讲究手头活泛，你先留着本钱周转，这菜我顺道分给左右邻舍吃。",
+      "nextNodeId": "n06_story"
+    },
+    "n06_story": {
+      "id": "n06_story",
+      "speaker": "纪仪",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "说起来，方才看你站在这儿算账的样子，我就想起你爷爷头一回开店时的光景。",
       "nextNodeId": "n07"
     },
     "n07": {
       "id": "n07",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "那时候第一次来店里给他练手的也是我呢",
+      "text": "那时候第一次来店里给他练手的也是我呢。",
       "nextNodeId": "n08"
     },
     "n08": {
       "id": "n08",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "让您当我们两代人的陪练，真是辛苦了",
+      "text": "让您当了我们爷孙两代人的陪练，真是辛苦了。",
       "nextNodeId": "n09"
     },
     "n09": {
       "id": "n09",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "neutral",
-      "text": "没事没事，当时我刚和前一个店主告了别，还以为这家店就这么关门了呢",
+      "text": "没事没事，当时我刚和前一个店主告了别，还以为这家店就这么关门了呢。",
       "nextNodeId": "n10"
     },
     "n10": {
       "id": "n10",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "结果第二天，你父亲就坐到这个位置上了",
+      "text": "结果第二天，你爷爷就坐到这个位置上了。",
       "nextNodeId": "n11"
     },
     "n11": {
       "id": "n11",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "有一个一直能开下去的店，对这个镇上的居民来说挺幸福的",
+      "text": "这间小铺能一直开下去，对老街上的街坊来说，真是个踏实去处。",
       "nextNodeId": "n12"
     },
     "n12": {
       "id": "n12",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "neutral",
-      "text": "那我先走了",
+      "text": "那我先走了。",
       "nextNodeId": "n13"
     },
     "n13": {
       "id": "n13",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "您慢走"
+      "text": "纪爷爷您慢走。"
     }
   }
 }

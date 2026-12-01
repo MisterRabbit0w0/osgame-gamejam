@@ -4,7 +4,7 @@ entry: start
 ---
 
 ## start
-- speaker: 余思敏
+- speaker: 丰菜甲
 - portrait: t3
 - expression: smile
 - next: greeting
@@ -12,15 +12,15 @@ entry: start
 我又来了！
 
 ## greeting
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t3
 - expression: neutral
 - next: news
 
-小敏，好久不见。你又考到90分了吗？
+丰菜甲，好久不见。这回又考到90分了吗？
 
 ## news
-- speaker: 余思敏
+- speaker: 丰菜甲
 - portrait: t3
 - expression: smile
 - next: ask
@@ -28,7 +28,7 @@ entry: start
 哎呀，先不管那个。我有一个更大的好消息要告诉你。
 
 ## ask
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t3
 - expression: neutral
 - next: look
@@ -36,7 +36,7 @@ entry: start
 更大的好消息？是什么？
 
 ## look
-- speaker: 余思敏
+- speaker: 丰菜甲
 - portrait: t3
 - expression: smile
 - next: notebook
@@ -49,18 +49,18 @@ entry: start
 - expression: neutral
 - next: contest
 
-（女孩递过来一个作文本）
+（丰菜甲递过来一个作文本。）
 
 ## contest
-- speaker: 余思敏
+- speaker: 丰菜甲
 - portrait: t3
 - expression: smile
 - next: praise
 
-我把你写到作文里了。老师说我写的特别好，很有情感，还有机会去参加作文比赛！
+我把你写到作文里了。老师说我写得特别好，很有真情实感，这篇作文还拿了奖，有机会去参加更大的作文比赛呢！
 
 ## praise
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t3
 - expression: smile
 - next: mother
@@ -68,12 +68,12 @@ entry: start
 是吗，真厉害！
 
 ## mother
-- speaker: 余思敏
+- speaker: 丰菜甲
 - portrait: t3
 - expression: smile
 - next: banknote
 
-嘿嘿。而且啊，我妈妈看到了这篇作文，知道了我之前拿了她的钱。但她没有骂我，反而表扬了我的作文，还给了我钱让我来买棒棒糖。你看！
+嘿嘿。而且啊，我妈妈看了这篇作文，知道了我之前偷偷拿她钱的事。她不但没骂我，还表扬我知错能改，特意给了我买棒棒糖的钱！你看！
 
 ## banknote
 - speaker: 旁白
@@ -81,10 +81,10 @@ entry: start
 - expression: neutral
 - next: buying
 
-（女孩又拿出了一张纸钞）
+（丰菜甲笑嘻嘻地举起手里的纸钞晃了晃，接着又仔细折好塞回兜里。）
 
 ## buying
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t3
 - expression: neutral
 - next: gift
@@ -92,23 +92,23 @@ entry: start
 所以今天你是来买棒棒糖的吗？
 
 ## gift
-- speaker: 余思敏
+- speaker: 丰菜甲
 - portrait: t3
 - expression: serious
 - next: modest
 
-不，我今天来不是为了棒棒糖，而是想把这篇作文送给你。谢谢你的棒棒糖，你对我说的话，还有，还有你做的一切！因为你，我才会被老师和妈妈表扬。
+不是啦，拿给你看是想让你放心——这回真是妈妈亲手给我的！我今天专门过来，是想把这篇作文送给你。谢谢你上次送我棒棒糖，还有你跟我讲的那些道理，要不是你，老师和妈妈也不会这么夸我。
 
 ## modest
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t3
 - expression: nervous
 - next: handover
 
-我没做什么，只是进了一批棒棒糖而已
+我哪有那么厉害，只是顺手多进了几根棒棒糖而已。
 
 ## handover
-- speaker: 余思敏
+- speaker: 丰菜甲
 - portrait: t3
 - expression: smile
 - enter: GiveMemorial simin_essay
@@ -117,7 +117,7 @@ entry: start
 给你！
 
 ## home
-- speaker: 余思敏
+- speaker: 丰菜甲
 - portrait: t3
 - expression: neutral
 - next: next_time
@@ -125,9 +125,9 @@ entry: start
 我该回去吃饭了，大哥哥再见！
 
 ## next_time
-- speaker: 余思敏
+- speaker: 丰菜甲
 - portrait: t3
 - expression: smile
 - enter: SetFlag sq3_essay_received 1, RecordNeighborHelp 1
 
-下一次我还会写出更好的作文的！
+下一次我还要写出更好的作文来！

@@ -12,12 +12,12 @@ entry: start
 你好！请问你知道之前那个老爷爷去哪里了吗？
 
 ## welcome
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t3
 - expression: neutral
 - next: blue_bottle
 
-他去县医院治老寒腿去了，这里暂时归我管。你想要买什么？
+他是我爷爷李霖，出门给老朋友庆生去了，这十五天店里暂时由我照看。你想买什么？
 
 ## blue_bottle
 - speaker: 小女孩
@@ -28,12 +28,12 @@ entry: start
 那瓶蓝色的东西是什么啊？
 
 ## mouthwash
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t3
 - expression: surprised
 - next: ask_candy
 
-是漱口水，不是什么好喝的东西
+是漱口水，不是什么好喝的东西。
 
 ## ask_candy
 - speaker: 小女孩
@@ -43,15 +43,15 @@ entry: start
 那我要买棒棒糖！
 
 ### Choices
-- [告诉小女孩店里还没进棒棒糖] -> sold_out
+- [“真不巧，货架上还没进棒棒糖。”] -> sold_out
 
 ## sold_out
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t3
 - expression: nervous
 - next: disappointed
 
-棒棒糖……现在店里没有棒棒糖
+店里这会儿确实还没进棒棒糖。
 
 ## disappointed
 - speaker: 小女孩
@@ -62,12 +62,12 @@ entry: start
 啊……好吧……
 
 ## grandpa
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t3
 - expression: nervous
 - next: saved_for_kids
 
-之前坐在这里的那个老爷爷会给你卖棒棒糖吗？
+我爷爷以前也会给你卖棒棒糖吗？
 
 ## saved_for_kids
 - speaker: 小女孩
@@ -75,15 +75,15 @@ entry: start
 - expression: smile
 - next: promise
 
-会！他和我说会为小朋友专门存一些棒棒糖卖
+会！他和我说过，会专门给小朋友留几根棒棒糖。
 
 ## promise
-- speaker: 阿林
+- speaker: 李霏
 - portrait: t3
 - expression: neutral
 - next: goodbye
 
-那我去找找他从哪里弄到这些的，下次你来应该就能见到了
+那我回头找找他是从哪儿进的货，下回你来没准就能见到了。
 
 ## goodbye
 - speaker: 小女孩

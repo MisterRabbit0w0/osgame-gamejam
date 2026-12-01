@@ -60,8 +60,7 @@ public sealed class SimulationAndEdgeCaseTests
         int MaxCash,
         int Day5Cash,
         int Day10Cash,
-        int Day15Cash,
-        int Day20Cash);
+        int Day15Cash);
 
     [Fact]
     public void StrategyA_ProfitFocused_10Seeds_100PercentGoodEndingWithHealthyProfit()
@@ -74,10 +73,10 @@ public sealed class SimulationAndEdgeCaseTests
 
             Assert.True(report.Phase == GamePhase.GoodEnding,
                 $"Seed {seed}: expected GoodEnding, got {report.Phase} on Day {report.Day} (Cash=¥{report.FinalCash}, Min=¥{report.MinCash}, D5=¥{report.Day5Cash})");
-            Assert.Equal(20, report.Day);
+            Assert.Equal(15, report.Day);
             Assert.True(report.FinalCash >= 120,
                 $"Seed {seed}: expected healthy profit >= ¥120, got ¥{report.FinalCash}");
-            Assert.Equal("二十日期满 · 灯火照常", report.Ending.Title);
+            Assert.Equal("十五日期满 · 灯火照常", report.Ending.Title);
         }
 
         LogStrategySummary("Strategy A (Profit-focused)", reports);
@@ -94,24 +93,24 @@ public sealed class SimulationAndEdgeCaseTests
 
             Assert.True(report.Phase == GamePhase.GoodEnding,
                 $"Seed {seed}: expected GoodEnding, got {report.Phase} on Day {report.Day} (Cash=¥{report.FinalCash}, Min=¥{report.MinCash}, D5=¥{report.Day5Cash})");
-            Assert.Equal(20, report.Day);
+            Assert.Equal(15, report.Day);
             Assert.True(report.FinalCash >= 50,
-                $"Seed {seed}: expected cash >= ¥50 at Day 20, got ¥{report.FinalCash}");
+                $"Seed {seed}: expected cash >= ¥50 at Day 15, got ¥{report.FinalCash}");
 
-            // SideQuest 1: Ji Shu & son snow globe memorial + garden follow-up
+            // SideQuest 1: Ji Yi & son snow globe memorial + garden follow-up
             Assert.True(report.Sq1Completed, $"Seed {seed}: SQ1 not completed");
             // SideQuest 2: Du Ziyin 4 baijiu visits + city book + 2 novel_book purchase
             Assert.True(report.Sq2Completed, $"Seed {seed}: SQ2 (Du Ziyin) not completed");
-            // SideQuest 3: stocked candy for Simin and followed through on her visits.
+            // SideQuest 3: stocked candy for Feng Caijia and followed through on her visits.
             Assert.True(report.Sq3Resolved && report.Sq3Helped, $"Seed {seed}: SQ3 not helped");
-            // SideQuest 4: Yang Yi toy sales & 7-stage completion
+            // SideQuest 4: Qin Xiangshou toy sales & 7-stage completion
             Assert.True(report.Sq4SalesCount >= 3,
                 $"Seed {seed}: SQ4 wooden_toy sales expected >= 3, got {report.Sq4SalesCount}");
             Assert.True(report.Sq4MilestoneReached, $"Seed {seed}: SQ4 milestone/completion not reached");
-            // SideQuest 5: Li Nan 5-stage city items & promise completion
-            Assert.True(report.Sq5Completed, $"Seed {seed}: SQ5 (Li Nan) not completed");
+            // SideQuest 5: Lin Wangyang 5-stage city items & promise completion
+            Assert.True(report.Sq5Completed, $"Seed {seed}: SQ5 (Lin Wangyang) not completed");
             Assert.Equal(3, report.SonPerspective);
-            Assert.Equal("二十日期满 · 灯火照常", report.Ending.Title);
+            Assert.Equal("十五日期满 · 灯火照常", report.Ending.Title);
             Assert.Equal(5, report.Ending.Notes.Count);
         }
 
@@ -119,15 +118,15 @@ public sealed class SimulationAndEdgeCaseTests
     }
 
     [Fact]
-    public void StrategyC_Passive_ReliablyHitsBankruptcyBeforeDay20()
+    public void StrategyC_Passive_ReliablyHitsBankruptcyBeforeDay15()
     {
         var bankruptcyDays = new List<int>();
         foreach (var seed in TenSeeds.Take(5))
         {
             var report = RunSimulation(seed, PlayStrategy.Passive);
             Assert.Equal(GamePhase.Bankruptcy, report.Phase);
-            Assert.True(report.Day < 20,
-                $"Seed {seed}: passive play should go bankrupt before Day 20, ended Day {report.Day}");
+            Assert.True(report.Day < 15,
+                $"Seed {seed}: passive play should go bankrupt before Day 15, ended Day {report.Day}");
             Assert.Equal("周转中断 · 暂停营业", report.Ending.Title);
             bankruptcyDays.Add(report.Day);
         }
@@ -146,7 +145,7 @@ public sealed class SimulationAndEdgeCaseTests
 
             Assert.True(report.Phase == GamePhase.GoodEnding,
                 $"Seed {seed}: expected GoodEnding, got {report.Phase} on Day {report.Day} (Cash=¥{report.FinalCash}, Min=¥{report.MinCash}, D5=¥{report.Day5Cash})");
-            Assert.Equal(20, report.Day);
+            Assert.Equal(15, report.Day);
             Assert.True(report.FinalCash >= 40,
                 $"Seed {seed}: careful budget expected cash >= ¥40, got ¥{report.FinalCash}");
         }
@@ -613,7 +612,7 @@ public sealed class SimulationAndEdgeCaseTests
         var session = CreateSession(seed);
         int minCash = session.State.Cash;
         int maxCash = session.State.Cash;
-        int day5Cash = 0, day10Cash = 0, day15Cash = 0, day20Cash = 0;
+        int day5Cash = 0, day10Cash = 0, day15Cash = 0;
 
         int safetyLoops = 0;
         while (session.State.Phase != GamePhase.GoodEnding &&
@@ -680,7 +679,6 @@ public sealed class SimulationAndEdgeCaseTests
                 if (session.State.Day == 5) day5Cash = session.State.Cash;
                 if (session.State.Day == 10) day10Cash = session.State.Cash;
                 if (session.State.Day == 15) day15Cash = session.State.Cash;
-                if (session.State.Day == 20) day20Cash = session.State.Cash;
 
                 session.ProceedFromSettlement();
             }
@@ -713,8 +711,7 @@ public sealed class SimulationAndEdgeCaseTests
             MaxCash: maxCash,
             Day5Cash: day5Cash,
             Day10Cash: day10Cash,
-            Day15Cash: day15Cash,
-            Day20Cash: day20Cash);
+            Day15Cash: day15Cash);
     }
 
     private static void TryStartSq5QuestCommissions(GameSession session)
@@ -818,9 +815,9 @@ public sealed class SimulationAndEdgeCaseTests
 
             if (strategy == PlayStrategy.ProfitFocused)
             {
-                // Profit-focused player avoids buying new stock on Day 19-20 that won't turn over before closing,
+                // Profit-focused player avoids buying new stock on Day 14-15 that won't turn over before closing,
                 // and prioritizes profitable items with margin >= 10 or commission inputs.
-                if (session.State.Day >= 19)
+                if (session.State.Day >= 14)
                 {
                     session.DeclineCurrentTrade();
                     return;
@@ -868,9 +865,9 @@ public sealed class SimulationAndEdgeCaseTests
 
             bool needsQuestItem = sq2NeedsBaijiu || sq2NeedsBook || sq5NeedsCube || sq5NeedsBook;
 
-            // Avoid buying non-quest ordinary stock on Days 19-20 that won't turn over before closing.
+            // Avoid buying non-quest ordinary stock on Days 14-15 that won't turn over before closing.
             if (strategy == PlayStrategy.NeighborHelpful &&
-                session.State.Day >= 19 &&
+                session.State.Day >= 14 &&
                 !needsQuestItem)
             {
                 session.DeclineCurrentTrade();
@@ -926,19 +923,19 @@ public sealed class SimulationAndEdgeCaseTests
         }
         else if (visit.Kind == VisitKind.TradeBuyFromShop && visit.RequestItemId is not null)
         {
-            // Neighbor-helpful holds baijiu/novel_book for Du Ziyin and cube/encyclopedia for Li Nan until delivered
+            // Neighbor-helpful holds baijiu/novel_book for Du Ziyin and cube/encyclopedia for Lin Wangyang until delivered
             bool reserveForDu = strategy == PlayStrategy.NeighborHelpful &&
                                 !session.State.Story.HasFlag("sq2_completed") &&
                                 ((visit.RequestItemId == "baijiu" && !session.State.Story.HasFlag("sq2_stage_4") && session.Economy.GetItemCount(session.State, "baijiu") <= 2) ||
                                  (visit.RequestItemId == "novel_book" && session.Economy.GetItemCount(session.State, "novel_book") <= 2));
 
-            bool reserveForLiNan = strategy == PlayStrategy.NeighborHelpful &&
-                                   !session.State.Story.HasFlag("sq5_ended") &&
-                                   ((visit.RequestItemId == "rubiks_cube" && !session.State.Story.HasFlag("sq5_city_2")) ||
-                                    (visit.RequestItemId == "encyclopedia" && !session.State.Story.HasFlag("sq5_city_4"))) &&
-                                   session.Economy.GetItemCount(session.State, visit.RequestItemId) <= 1;
+            bool reserveForLinWangyang = strategy == PlayStrategy.NeighborHelpful &&
+                                         !session.State.Story.HasFlag("sq5_ended") &&
+                                         ((visit.RequestItemId == "rubiks_cube" && !session.State.Story.HasFlag("sq5_city_2")) ||
+                                          (visit.RequestItemId == "encyclopedia" && !session.State.Story.HasFlag("sq5_city_4"))) &&
+                                         session.Economy.GetItemCount(session.State, visit.RequestItemId) <= 1;
 
-            if (reserveForDu || reserveForLiNan)
+            if (reserveForDu || reserveForLinWangyang)
             {
                 session.DeclineCurrentTrade();
             }
@@ -1223,10 +1220,9 @@ public sealed class SimulationAndEdgeCaseTests
         var avgD5 = reports.Average(r => r.Day5Cash);
         var avgD10 = reports.Average(r => r.Day10Cash);
         var avgD15 = reports.Average(r => r.Day15Cash);
-        var avgD20 = reports.Average(r => r.Day20Cash);
 
         _output.WriteLine($"{title} ({reports.Count} seeds):");
-        _output.WriteLine($"  Cash curve avg: D5=¥{avgD5:F0}, D10=¥{avgD10:F0}, D15=¥{avgD15:F0}, D20=¥{avgD20:F0} (min=¥{minFinal}, max=¥{maxFinal}, avg=¥{avgFinal:F1})");
+        _output.WriteLine($"  Cash curve avg: D5=¥{avgD5:F0}, D10=¥{avgD10:F0}, D15=¥{avgD15:F0} (min=¥{minFinal}, max=¥{maxFinal}, avg=¥{avgFinal:F1})");
         _output.WriteLine($"  SQ rates: SQ1={reports.Count(r => r.Sq1Completed)}/{reports.Count}, " +
                           $"SQ2={reports.Count(r => r.Sq2Completed)}/{reports.Count}, " +
                           $"SQ3_helped={reports.Count(r => r.Sq3Helped)}/{reports.Count}, " +

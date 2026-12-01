@@ -4,14 +4,94 @@
   "nodes": {
     "start": {
       "id": "start",
-      "speaker": "纪叔",
+      "speaker": "老人",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "《新手教程，之后补上》",
+      "text": "你就是李霖那小子提过的孙子李霏吧？一早听说老爷子去给老伙计庆生出门十五天，把这间守望小铺托付给你照看，我特意过来看一眼。",
       "onEnterActions": [
         { "type": "AddFlagCounter", "target": "sq1_ji_visits", "amount": 1 },
         { "type": "SetFlag", "target": "sq1_stage_1", "amount": 1 }
-      ]
+      ],
+      "nextNodeId": "n02"
+    },
+    "n02": {
+      "id": "n02",
+      "speaker": "李霏",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "您是……认识我爷爷的街坊？爷爷走得急，只丢下钥匙和一本账，店里怎么周转我还没太摸清。",
+      "nextNodeId": "n03"
+    },
+    "n03": {
+      "id": "n03",
+      "speaker": "纪仪",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "我叫纪仪，比你爷爷还长两岁，你叫我纪爷爷就行。镇上知道这几天是你代班的人不多，头一天开门，我正好陪你理一理这店里的门道。",
+      "nextNodeId": "n04"
+    },
+    "n04": {
+      "id": "n04",
+      "speaker": "李霏",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "那就麻烦纪爷爷了。我在城里做过酒店前台，办入住、结账这些照章办事的活儿倒不陌生，只是这种老街杂货铺，收东西、卖东西全靠一双手，怕摸不准分寸。",
+      "nextNodeId": "n05"
+    },
+    "n05": {
+      "id": "n05",
+      "speaker": "纪仪",
+      "portraitKey": "t1_older",
+      "expression": "serious",
+      "text": "其实不难，这间铺子讲的是明码实价。街坊们拿家里闲置的物件来卖，你手头宽裕就按定好的价钱收进货柜，回头摆上柜台，自会有需要的人照价买走。",
+      "nextNodeId": "n06"
+    },
+    "n06": {
+      "id": "n06",
+      "speaker": "纪仪",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "要是收到坏掉的旧收音机或者粗布料子，也别急着压箱底，镇上几位手艺人能帮着修补加工，凑齐了材料和工费托他们做成新物件，转手更抢手。",
+      "nextNodeId": "n07"
+    },
+    "n07": {
+      "id": "n07",
+      "speaker": "李霏",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "明白了……一边算好柜台货架的周转和手头本钱，还得顾着每天打烊的水电开销。",
+      "nextNodeId": "n08"
+    },
+    "n08": {
+      "id": "n08",
+      "speaker": "纪仪",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "账是一回事，不过你爷爷开这间「守望小铺」，街坊们进门可不单单是为了省几个钱。大家顺脚搭句话、互相照应着把日子过顺当，这铺子的灯才一直亮着。",
+      "nextNodeId": "n09"
+    },
+    "n09": {
+      "id": "n09",
+      "speaker": "",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "（在酒店前台站久了，见惯了办完手续便各自散去的住客，人情这东西未必靠得住……不过既然答应了爷爷，这十五天总归要先把铺子照看稳当。）",
+      "nextNodeId": "n10"
+    },
+    "n10": {
+      "id": "n10",
+      "speaker": "纪仪",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "我自个儿打理着一片菜园，往后每隔一天清晨会挑些新鲜菜过来。你手头周转得开就收下，要是本钱紧，直说便是，千万别勉强。",
+      "nextNodeId": "n11"
+    },
+    "n11": {
+      "id": "n11",
+      "speaker": "李霏",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "好，谢谢纪爷爷。今天听您这么一理顺，我心里有底多了。"
     }
   }
 }

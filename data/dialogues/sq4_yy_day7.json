@@ -4,7 +4,7 @@
   "nodes": {
     "n192": {
       "id": "n192",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
       "text": "傍晚好！赶在你打烊前再进来坐会儿。",
@@ -18,7 +18,7 @@
     },
     "n193": {
       "id": "n193",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "smile",
       "text": "你来了！",
@@ -26,7 +26,7 @@
     },
     "n194": {
       "id": "n194",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
       "text": "看到我会让你开心吗？",
@@ -34,298 +34,322 @@
     },
     "n195": {
       "id": "n195",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "不如说和这个小镇上的人打交道挺让我开心的",
+      "text": "不如说，跟镇上这群人打交道挺让我舒心的。",
       "nextNodeId": "n196"
     },
     "n196": {
       "id": "n196",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "surprised",
-      "text": "很高兴听到你这么说。话说你桌上这瓶蓝蓝的东西有毒吗？",
+      "text": "真高兴听你这么说！话说你桌角这瓶蓝蓝的东西有毒吗？",
       "nextNodeId": "n197"
     },
     "n197": {
       "id": "n197",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "没有毒，这是我从城里带过来的。你要是想要我可以送给你",
+      "text": "没有毒，是我从城里带过来的。你要是稀罕就送给你。",
       "nextNodeId": "n198"
     },
     "n198": {
       "id": "n198",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "surprised",
-      "text": "哇！我之前就很好奇这个东西了",
+      "text": "哇！我先前就对这小蓝瓶好奇得不行！",
       "nextNodeId": "n199"
     },
     "n199": {
       "id": "n199",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "surprised",
-      "text": "那我就不客气啦！（拿过瓶子，打开包装猛灌了一口）",
+      "text": "那我就不客气啦！",
+      "nextNodeId": "n199_act"
+    },
+    "n199_act": {
+      "id": "n199_act",
+      "speaker": "",
+      "portraitKey": "t4",
+      "expression": "surprised",
+      "text": "（秦相守拿过瓶子拧开盖子，仰头就猛灌了一大口。）",
       "nextNodeId": "n200"
     },
     "n200": {
       "id": "n200",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "味道很美妙。这是某种薄荷酒吗？",
+      "text": "味道还挺奇特，这是哪种薄荷酒吗？",
       "nextNodeId": "n201"
     },
     "n201": {
       "id": "n201",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "surprised",
-      "text": "这是漱口水。一般而言，我们不会把它吞下去",
+      "text": "这是漱口水。正常来讲，没人会把它咽下去。",
       "nextNodeId": "n202"
     },
     "n202": {
       "id": "n202",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "surprised",
-      "text": "为什么用这种眼神看着我！我又不是不知道漱口水是什么东西",
+      "text": "别用那种眼神瞧我！我又不是不知道漱口水是什么东西！",
       "nextNodeId": "n203"
     },
     "n203": {
       "id": "n203",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "只是这个东西蓝的有点不正常了，所以我想尝一口",
+      "text": "只是这颜色蓝得有点不正常，所以我实在忍不住想尝一口。",
       "nextNodeId": "n204"
     },
     "n204": {
       "id": "n204",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "我在想，你平常是不是被奇怪的料理摧毁了味觉，导致吃什么东西都觉得很好吃？",
+      "text": "我在想，你平日里是不是被自个儿做的那些稀奇古怪的菜毁了味觉，才觉着什么都能入口？",
       "nextNodeId": "n205"
     },
     "n205": {
       "id": "n205",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "我做的料理也没有多奇怪吧！也只做过全用老抽的糖醋排骨，用豆瓣酱代替所有盐的回锅肉……",
+      "text": "我做的菜也没有多奇怪吧！我顶多就试过全用老抽的糖醋排骨，还有用豆瓣酱代替盐的回锅肉……",
       "nextNodeId": "n206"
     },
     "n206": {
       "id": "n206",
-      "speaker": "阿林",
+      "speaker": "",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "……我是不是该庆幸，上次她带的真的是烤饼，而不是某种在火里烤过的坐垫。",
+      "text": "（我是不是该庆幸，昨晚她拿来分着吃的真是烤饼，而不是什么在炉灰里烤糊了的坐垫。）",
       "nextNodeId": "n207"
     },
     "n207": {
       "id": "n207",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "不管怎样，我今天带过来了我做的木头玩具",
+      "text": "不说这个啦，我今天把自个儿雕的那件木头玩具带过来了！",
       "nextNodeId": "n208"
     },
     "n208": {
       "id": "n208",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "铛铛——看！（她摆出一只形状扭曲的木头玩具，大体上能看出来是什么东西）",
+      "text": "铛铛——你看！",
+      "nextNodeId": "n208_act"
+    },
+    "n208_act": {
+      "id": "n208_act",
+      "speaker": "",
+      "portraitKey": "t4",
+      "expression": "neutral",
+      "text": "（她把一只雕得歪歪扭扭的木头玩具摆上柜台，勉强能看出个大致模样。）",
       "nextNodeId": "n209"
     },
     "n209": {
       "id": "n209",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "surprised",
-      "text": "噗",
+      "text": "噗。",
       "nextNodeId": "n210"
     },
     "n210": {
       "id": "n210",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "surprised",
-      "text": "你刚刚笑了吧，绝对笑了吧！",
+      "text": "你刚才笑了吧，绝对笑出声了吧！",
       "nextNodeId": "n211"
     },
     "n211": {
       "id": "n211",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "我向你保证，我脑袋里的绝对是一个很精致的玩具！",
+      "text": "我向你保证，我脑子里想的绝对是个挺精致的小玩意儿！只是手头木工实在不怎么顺手……",
       "nextNodeId": "n212"
     },
     "n212": {
       "id": "n212",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "给你个建议，初学者不要学老师傅那样用锤子凿木头，直接用雕刻刀削木头更加容易掌握力度一些",
+      "text": "看得出来你木工还不怎么熟。初学的时候别学老师傅拿锤子硬凿，拿小刻刀顺着木纹一点点削出轮廓，边角也先打磨圆润了再卡榫，手上的力道比硬敲好掌控得多。",
+      "nextNodeId": "n212_teach"
+    },
+    "n212_teach": {
+      "id": "n212_teach",
+      "speaker": "秦相守",
+      "portraitKey": "t4",
+      "expression": "surprised",
+      "text": "原来顺着木纹削这么管用？怪不得我每回一上锤子，木碴子就劈成两半……",
       "nextNodeId": "n213"
     },
     "n213": {
       "id": "n213",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "surprised",
-      "text": "这是跟着谁学到的？",
+      "text": "说起来，这手艺你是跟谁学的？",
       "nextNodeId": "n214"
     },
     "n214": {
       "id": "n214",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "你应该能猜到",
+      "text": "你应该猜得到。",
       "nextNodeId": "n215"
     },
     "n215": {
       "id": "n215",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "那他还真是多才多艺",
+      "text": "那李爷爷还真是多才多艺！",
       "nextNodeId": "n216"
     },
     "n216": {
       "id": "n216",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "我有和你说过吗？上次我和他顺路乘船，他在船上一拳撂翻了一个小偷！",
+      "text": "我有跟你说过吗？上回我和李爷爷顺路搭船，他在船上一拳撂翻了一个小偷！",
       "nextNodeId": "n217"
     },
     "n217": {
       "id": "n217",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "surprised",
-      "text": "原来他讲的那个故事是真的，我一直以为那是他在吹牛",
+      "text": "原来他讲的那个故事是真的，我一直以为那是他在吹牛。",
       "nextNodeId": "n218"
     },
     "n218": {
       "id": "n218",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "如果这能补偿我之前突然大笑的话，我最近开始画画了",
+      "text": "要是能算赔礼、弥补我刚才没忍住笑出声的话——其实我这几天也试着画了幅画。",
       "nextNodeId": "n219"
     },
     "n219": {
       "id": "n219",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "surprised",
-      "text": "咦，让我瞧瞧——（柜台上摊开一幅画，画上的每滴墨水似乎都想要逃离）",
+      "text": "咦，快让我瞧瞧——",
+      "nextNodeId": "n219_act"
+    },
+    "n219_act": {
+      "id": "n219_act",
+      "speaker": "",
+      "portraitKey": "t4",
+      "expression": "surprised",
+      "text": "（柜台上摊开一幅画，画上歪斜的墨痕看着像随时要从纸面溜走。）",
       "nextNodeId": "n220"
     },
     "n220": {
       "id": "n220",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "很令人印象深刻的一幅画！",
+      "text": "很让人印象深刻的一幅画！",
       "nextNodeId": "n221"
     },
     "n221": {
       "id": "n221",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "你可以说的更直白一些",
+      "text": "你可以说得更直白一些。",
       "nextNodeId": "n222"
     },
     "n222": {
       "id": "n222",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "不是这个意思。我从这幅画中读出了喜悦的感觉",
+      "text": "真不是客套话。我能从这幅画里读出一股踏实欢喜的劲儿。",
       "nextNodeId": "n223"
     },
     "n223": {
       "id": "n223",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "你是真心喜欢这家店吧？",
+      "text": "你现在是真心喜欢这家小铺了吧？",
       "nextNodeId": "n224"
     },
     "n224": {
       "id": "n224",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "你一定要让我说出来吗，这还挺让人害羞的",
+      "text": "非要我亲口说出来不可吗，听着怪让人不好意思的。",
       "nextNodeId": "n225"
     },
     "n225": {
       "id": "n225",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "这家店赚钱不多，店面也不算大，设施也有很大年龄了",
+      "text": "这家店挣钱不多，铺面也不算宽敞，桌椅柜台也都上了年头。",
       "nextNodeId": "n226"
     },
     "n226": {
       "id": "n226",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "但我确实喜欢这家店",
+      "text": "但我确实喜欢这家店。",
       "nextNodeId": "n227"
     },
     "n227": {
       "id": "n227",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "围绕着这家店，各种各样的回忆产生着",
+      "text": "守着这一方柜台，街坊进进出出间，各种各样的念想和回忆就在这儿留了下来。",
       "nextNodeId": "n228"
     },
     "n228": {
       "id": "n228",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "我很高兴能够成为守望这些回忆的人",
+      "text": "我很高兴能替爷爷守好这间小铺。",
       "nextNodeId": "n229"
     },
     "n229": {
       "id": "n229",
-      "speaker": "杨易",
+      "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "我也很高兴听到你这么说！",
+      "text": "我也很高兴听到你这么说！等过两天李爷爷给老友庆完生回来，我再带着照你的法子新雕的木头玩具过来，咱们一块儿比划比划！",
       "nextNodeId": "n230"
     },
     "n230": {
       "id": "n230",
-      "speaker": "？？？",
-      "portraitKey": "t4",
-      "expression": "surprised",
-      "text": "我回来了——老寒腿在县医院治利索了，刚下班车就直奔铺子。啊，小易和你都在啊。快跟我说说，我去县城治腿这二十天，店里都发生了些什么？",
-      "nextNodeId": "n231"
-    },
-    "n231": {
-      "id": "n231",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "欢迎回来，这里有很多故事可以说！"
+      "text": "行啊，到时候我泡壶茶，跟爷爷一块儿看看你手艺长进了多少。天黑了，回去路上慢点。"
     }
   }
 }

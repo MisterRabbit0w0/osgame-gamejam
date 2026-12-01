@@ -14,7 +14,7 @@
   },
   {
     "id": "simin_essay",
-    "name": "余思敏的作文",
+    "name": "丰菜甲的作文",
     "category": "Memorial",
     "buyPrice": 0,
     "sellPrice": 0,
@@ -22,7 +22,7 @@
     "gridHeight": 1,
     "isMemorial": true,
     "iconPath": "res://assets/sprites/items/comic_book.png",
-    "description": "小敏送给阿林的作文本。她把来小铺买棒棒糖的事写了进去，老师说写得好，还能去参加作文比赛。",
+    "description": "丰菜甲送给李霏的作文本。她把来小铺买棒棒糖的事写了进去，老师说写得好，还获了奖。",
     "tags": []
   },
   {
@@ -34,7 +34,7 @@
     "gridWidth": 1,
     "gridHeight": 1,
     "iconPath": "res://assets/sprites/items/cloth_bundle.png",
-    "description": "纪叔菜田里刚摘下的应季蔬菜，水灵新鲜，街坊做饭常顺手捎上一把。",
+    "description": "纪仪菜园里刚摘下的应季蔬菜，水灵新鲜，街坊做饭常顺手捎上一把。",
     "tags": ["food", "sidequest_1"]
   },
   {
@@ -47,7 +47,7 @@
     "gridHeight": 1,
     "isMemorial": true,
     "iconPath": "res://assets/sprites/items/memorial_teacup.png",
-    "description": "纪叔年轻时走南闯北带回的纪念品，方寸大小间大雪纷飞。",
+    "description": "纪仪年轻时走南闯北带回的纪念品，方寸大小间大雪纷飞。",
     "tags": ["memorial", "sidequest_1"]
   },
   {

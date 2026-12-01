@@ -17,7 +17,7 @@ public sealed class SaveSlotMetadata
     public bool IsQuickSave { get; set; }
     public DateTimeOffset SavedAtUtc { get; set; }
     public int Day { get; set; }
-    public int TotalDays { get; set; } = 20;
+    public int TotalDays { get; set; } = 15;
     public GamePhase Phase { get; set; } = GamePhase.MorningBriefing;
     public DayPeriod Period { get; set; } = DayPeriod.Morning;
     public PhaseMoment Moment { get; set; } = PhaseMoment.During;
@@ -34,7 +34,7 @@ public sealed class SaveSlotMetadata
         bool isAutoSave,
         GameState state,
         DateTimeOffset savedAtUtc,
-        int totalDays = 20,
+        int totalDays = 15,
         GameDataRepository? data = null,
         string? fallbackCustomerName = null,
         bool isQuickSave = false)

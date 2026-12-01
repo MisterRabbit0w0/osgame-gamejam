@@ -4,7 +4,7 @@
   "nodes": {
     "start": {
       "id": "start",
-      "speaker": "李南",
+      "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "smile",
       "text": "老板好！",
@@ -12,7 +12,7 @@
     },
     "solved_cube": {
       "id": "solved_cube",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "surprised",
       "text": "看你手里，你已经把魔方拼好了？",
@@ -20,7 +20,7 @@
     },
     "like_toy": {
       "id": "like_toy",
-      "speaker": "李南",
+      "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "smile",
       "text": "对！我喜欢这个玩具！",
@@ -28,7 +28,7 @@
     },
     "ask_book": {
       "id": "ask_book",
-      "speaker": "李南",
+      "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "neutral",
       "text": "老板，你这里有城里的书吗？",
@@ -36,7 +36,7 @@
     },
     "why_book": {
       "id": "why_book",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "neutral",
       "text": "为什么突然想看书了？",
@@ -44,7 +44,7 @@
     },
     "not_only_cube": {
       "id": "not_only_cube",
-      "speaker": "李南",
+      "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "serious",
       "text": "魔方确实很好玩，但城里人也不是一直在玩魔方吧？",
@@ -52,7 +52,7 @@
     },
     "know_city_life": {
       "id": "know_city_life",
-      "speaker": "李南",
+      "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "smile",
       "text": "我想多了解一下城里的生活！",
@@ -60,7 +60,7 @@
     },
     "wait_days": {
       "id": "wait_days",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "neutral",
       "text": "懂了，但我现在这里没有。你能等几天吗？",
@@ -68,7 +68,7 @@
     },
     "promise_wait": {
       "id": "promise_wait",
-      "speaker": "李南",
+      "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "smile",
       "text": "好！麻烦你了！",

@@ -8,7 +8,7 @@ Examples:
   ./run.sh export-md       # Export data/dialogues/*.json -> data/dialogues_md/*.md
   ./run.sh check           # Validate dialogue syntax, sync, and cross-table references
   ./run.sh build           # Convert Markdown + build Shopkeeper.csproj
-  ./run.sh test            # Convert Markdown + run xUnit unit & 20-day simulation tests
+  ./run.sh test            # Convert Markdown + run xUnit unit & 15-day simulation tests
   ./run.sh smoke           # Convert Markdown + build C# + run headless Godot smoke test
   ./run.sh editor          # Convert Markdown + build C# + open Godot Editor
 """
@@ -376,7 +376,7 @@ def main(argv: list[str] | None = None) -> int:
             print("[ERROR] 'dotnet' SDK (.NET 8) not found. Install .NET 8 or set DOTNET_BIN.", file=sys.stderr)
             return 1
         ensure_godotsharp_link()
-        log_step("Running C# unit & 20-day simulation tests (Shopkeeper.sln)...")
+        log_step("Running C# unit & 15-day simulation tests (Shopkeeper.sln)...")
         return run_cmd([str(dotnet_bin), "test", "Shopkeeper.sln", "--nologo"], env)
 
     if not getattr(args, "no_build", False):

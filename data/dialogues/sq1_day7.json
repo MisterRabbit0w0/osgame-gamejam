@@ -4,10 +4,10 @@
   "nodes": {
     "start": {
       "id": "start",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_son",
       "expression": "surprised",
-      "text": "欢迎光临，你是……",
+      "text": "纪叔？您今天怎么拎着菜过来了？",
       "onEnterActions": [
         { "type": "SetFlag", "target": "sq1_stage_7", "amount": 1 }
       ],
@@ -15,90 +15,125 @@
     },
     "n02": {
       "id": "n02",
-      "speaker": "纪叔之子",
+      "speaker": "纪秋兰",
       "portraitKey": "t1_son",
       "expression": "neutral",
-      "text": "老板，这是田里新采的蔬菜，你看看品相好不好？",
+      "text": "李霏，这是园子里新采的蔬菜，你看看品相怎么样？",
       "choices": [
         {
-          "text": "按固定价收下田里新采的蔬菜",
+          "text": "按固定价收下园子里新采的蔬菜",
           "requireMinCash": 8,
-          "nextNodeId": "n03",
+          "nextNodeId": "n02_accept",
           "actions": [
             { "type": "AdjustCash", "target": "", "amount": -8 },
             { "type": "GivePlayerItem", "target": "vegetables", "amount": 1 },
             { "type": "AddFlagCounter", "target": "sq1_veg_bought", "amount": 1 },
-            { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
+            { "type": "RecordNeighborHelp", "target": "", "amount": 1 },
+            { "type": "SetFlag", "target": "sq1_day7_bought", "amount": 1 }
           ]
         },
         {
           "text": "手头周转不便，今天先不收菜了",
-          "nextNodeId": "n03"
+          "nextNodeId": "n02_decline"
         }
       ]
     },
-    "n03": {
-      "id": "n03",
-      "speaker": "阿林",
+    "n02_accept": {
+      "id": "n02_accept",
+      "speaker": "纪秋兰",
+      "portraitKey": "t1_son",
+      "expression": "warm",
+      "text": "行，你收着就好，价钱还照我爸以前定下的老规矩算。",
+      "nextNodeId": "n03"
+    },
+    "n02_decline": {
+      "id": "n02_decline",
+      "speaker": "纪秋兰",
       "portraitKey": "t1_son",
       "expression": "neutral",
-      "text": "现在纪叔的菜田是由你打理的吗？",
+      "text": "没关系，铺子周转紧就先紧着店里，我拿回去给街坊们分分。",
+      "nextNodeId": "n03"
+    },
+    "n03": {
+      "id": "n03",
+      "speaker": "李霏",
+      "portraitKey": "t1_son",
+      "expression": "neutral",
+      "text": "现在纪爷爷那片菜园，是您接手打理了吗？",
       "nextNodeId": "n04"
     },
     "n04": {
       "id": "n04",
-      "speaker": "纪叔之子",
+      "speaker": "纪秋兰",
       "portraitKey": "t1_son",
       "expression": "somber",
-      "text": "是由我打理的。我还有自己的工作要做，难免会有些力不从心……",
+      "text": "是我接过来了。我平常还有自己的工作要跑，难免会有些力不从心……",
       "nextNodeId": "n05"
     },
     "n05": {
       "id": "n05",
-      "speaker": "纪叔之子",
+      "speaker": "纪秋兰",
       "portraitKey": "t1_son",
       "expression": "serious",
-      "text": "但我不想让这些菜田荒废下去，所以尽力而为吧",
-      "nextNodeId": "n06"
+      "text": "不过我不想让父亲一直在的菜园荒废下去，能打理多少是多少吧。",
+      "branches": [
+        {
+          "condition": "sq1_day7_bought",
+          "nextNodeId": "n06_bought"
+        },
+        {
+          "condition": "sq1_veg_bought >= 1",
+          "nextNodeId": "n06_bought"
+        }
+      ],
+      "nextNodeId": "n06_none"
     },
-    "n06": {
-      "id": "n06",
-      "speaker": "阿林",
+    "n06_bought": {
+      "id": "n06_bought",
+      "speaker": "李霏",
       "portraitKey": "t1_son",
       "expression": "warm",
-      "text": "如果有我能帮上忙的地方，尽管和我说就是了",
+      "text": "往后只要铺子周转得开，您就把菜捎过来。园子里要是有需要搭把手的杂活，也尽管跟我说就是了。",
+      "nextNodeId": "n07"
+    },
+    "n06_none": {
+      "id": "n06_none",
+      "speaker": "李霏",
+      "portraitKey": "t1_son",
+      "expression": "warm",
+      "text": "今儿手头紧没能收下菜，但以后铺子宽裕了照样收。园子里要是有搬东西、照看的事需要搭把手，纪叔您尽管开口。",
       "nextNodeId": "n07"
     },
     "n07": {
       "id": "n07",
-      "speaker": "纪叔之子",
+      "speaker": "纪秋兰",
       "portraitKey": "t1_son",
       "expression": "warm",
-      "text": "谢谢你",
+      "text": "谢谢你，李霏。",
       "nextNodeId": "n08"
     },
     "n08": {
       "id": "n08",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_son",
       "expression": "smile",
-      "text": "不用谢，我也想为纪叔做些事情",
+      "text": "不用谢，我也想替纪爷爷守着这份念想。",
       "nextNodeId": "n09"
     },
     "n09": {
       "id": "n09",
-      "speaker": "纪叔之子",
+      "speaker": "纪秋兰",
       "portraitKey": "t1_son",
       "expression": "neutral",
-      "text": "我要走了，今天还有工作要忙",
+      "text": "我先走了，今天还有工作要忙。",
       "nextNodeId": "n10"
     },
     "n10": {
       "id": "n10",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_son",
       "expression": "smile",
-      "text": "欢迎下次再来"
+      "text": "纪叔您慢走，有空常来。"
     }
   }
 }

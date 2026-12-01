@@ -4,10 +4,10 @@
   "nodes": {
     "start": {
       "id": "start",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "小李好，今天生意怎么样？",
+      "text": "李霏，今天生意怎么样？",
       "onEnterActions": [
         { "type": "AddFlagCounter", "target": "sq1_ji_visits", "amount": 1 },
         { "type": "SetFlag", "target": "sq1_stage_3", "amount": 1 }
@@ -16,23 +16,23 @@
     },
     "n02": {
       "id": "n02",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "纪叔您好！和平常一样，大差不差",
+      "text": "纪爷爷好！和平常一样，大差不差。",
       "nextNodeId": "n03"
     },
     "n03": {
       "id": "n03",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
       "text": "这是这两天收的蔬菜，你看看品相怎么样？",
       "choices": [
         {
-          "text": "按固定价收下纪叔带来的新鲜蔬菜",
+          "text": "按固定价收下纪爷爷带来的新鲜蔬菜",
           "requireMinCash": 8,
-          "nextNodeId": "n04",
+          "nextNodeId": "n03_accept",
           "actions": [
             { "type": "AdjustCash", "target": "", "amount": -8 },
             { "type": "GivePlayerItem", "target": "vegetables", "amount": 1 },
@@ -42,13 +42,29 @@
         },
         {
           "text": "手头周转不便，今天先不收菜了",
-          "nextNodeId": "n04"
+          "nextNodeId": "n03_decline"
         }
       ]
     },
+    "n03_accept": {
+      "id": "n03_accept",
+      "speaker": "纪仪",
+      "portraitKey": "t1_older",
+      "expression": "smile",
+      "text": "好嘞，刚摘下来的青菜还带着露水呢，摆店里准好卖。",
+      "nextNodeId": "n04"
+    },
+    "n03_decline": {
+      "id": "n03_decline",
+      "speaker": "纪仪",
+      "portraitKey": "t1_older",
+      "expression": "neutral",
+      "text": "不打紧，铺子得先顾着周转，这菜我拎回去分给街坊吃。",
+      "nextNodeId": "n04"
+    },
     "n04": {
       "id": "n04",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "neutral",
       "text": "您菜园有多大呢，看您每两天就来一趟？",
@@ -56,15 +72,15 @@
     },
     "n05": {
       "id": "n05",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "不小了，把每个季节收的菜放一起，足够把这里放的满满当当",
+      "text": "不小了，把每个季节收的菜放一起，足够把这儿放得满满当当。",
       "nextNodeId": "n06"
     },
     "n06": {
       "id": "n06",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "neutral",
       "text": "您种这么多菜，是为了卖钱吗？",
@@ -72,90 +88,90 @@
     },
     "n07": {
       "id": "n07",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "neutral",
-      "text": "大部分要么吃了，要么送人了",
+      "text": "大部分要么吃了，要么送人了。",
       "nextNodeId": "n08"
     },
     "n08": {
       "id": "n08",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "留一些像这样卖出来，赚些钱来年买种子种",
+      "text": "留一些像这样卖出来，攒些钱来年买种子种。",
       "nextNodeId": "n09"
     },
     "n09": {
       "id": "n09",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "neutral",
-      "text": "我能问一下您为什么要种菜吗？",
+      "text": "您费这么大功夫侍弄这片菜园，是打从年轻时就喜欢种地吗？",
       "nextNodeId": "n10"
     },
     "n10": {
       "id": "n10",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "neutral",
-      "text": "以前是我老伴在种",
+      "text": "以前是我老伴在种。",
       "nextNodeId": "n11"
     },
     "n11": {
       "id": "n11",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "somber",
-      "text": "老伴走后，我看着这些没打理的田，心里空落落的",
+      "text": "老伴走后，我看着这些没打理的菜地，心里空落落的。",
       "nextNodeId": "n12"
     },
     "n12": {
       "id": "n12",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "somber",
-      "text": "知道我老伴的人越来越少了，知道我老伴喜欢种菜的人也越来越少了",
+      "text": "知道我老伴的人越来越少了，知道我老伴喜欢种菜的人也越来越少了。",
       "nextNodeId": "n13"
     },
     "n13": {
       "id": "n13",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "serious",
-      "text": "种些东西拿去和别人讲，就会有新的人知道，我老伴是喜欢种菜的",
+      "text": "种些东西拿去和别人讲，就会有新的人知道，我老伴是喜欢种菜的。",
       "nextNodeId": "n14"
     },
     "n14": {
       "id": "n14",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "serious",
-      "text": "您妻子一定是一位很好的人",
+      "text": "您老伴生前，一定是个顶好的人。",
       "nextNodeId": "n15"
     },
     "n15": {
       "id": "n15",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "那是当然",
+      "text": "那是当然。",
       "nextNodeId": "n16"
     },
     "n16": {
       "id": "n16",
-      "speaker": "纪叔",
+      "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "neutral",
-      "text": "要下雨了，我就先走了",
+      "text": "天阴了，要下雨，我就先走了。",
       "nextNodeId": "n17"
     },
     "n17": {
       "id": "n17",
-      "speaker": "阿林",
+      "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "谢谢光临！"
+      "text": "纪爷爷，您路上慢着点儿！"
     }
   }
 }

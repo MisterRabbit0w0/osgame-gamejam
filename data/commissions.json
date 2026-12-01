@@ -47,9 +47,9 @@
   },
   {
     "id": "comm_refurb_lamp",
-    "title": "请老吴改装手电筒",
+    "title": "请老吴新攒手电筒",
     "craftsmanName": "巷口老吴",
-    "description": "整修电池触点与开关，走夜路照明靠得住。",
+    "description": "用铜丝与电容包配上老吴存着的旧灯壳和开关，攒出一支走夜路靠得住的手电筒。",
     "inputs": [
       { "itemId": "radio_parts", "quantity": 1 }
     ],

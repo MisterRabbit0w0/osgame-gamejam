@@ -168,7 +168,7 @@ internal sealed class ScreenshotCaptureRunner
         if (Session.ActiveDialogue is { Choices.Count: > 0 } firstDlg)
         {
             var firstChoice = firstDlg.Choices.First(c => c.IsAvailable);
-            History.RecordLine(Session.State.Day, "阿林", firstChoice.Definition.Text, LogEntryKind.Choice);
+            History.RecordLine(Session.State.Day, "李霏", firstChoice.Definition.Text, LogEntryKind.Choice);
             Session.SelectDialogueChoice(firstChoice.Index);
             await _ctx.WaitFrames(2);
             SaveScreenshot(outDir, "03b_avg_linear.png");
@@ -195,7 +195,7 @@ internal sealed class ScreenshotCaptureRunner
                 var avail = dlg.Choices.FirstOrDefault(c => c.IsAvailable);
                 if (avail is not null)
                 {
-                    History.RecordLine(Session.State.Day, "阿林", avail.Definition.Text, LogEntryKind.Choice);
+                    History.RecordLine(Session.State.Day, "李霏", avail.Definition.Text, LogEntryKind.Choice);
                     Session.SelectDialogueChoice(avail.Index);
                 }
                 else Session.AdvanceDialogue();
@@ -284,7 +284,7 @@ internal sealed class ScreenshotCaptureRunner
         ShopView.Visible = false;
         TitleView.Visible = false;
         EndingView.Visible = true;
-        Session.State.Day = 20;
+        Session.State.Day = 15;
         Session.State.Cash = 328;
         Session.State.Phase = GamePhase.GoodEnding;
         Session.Economy.AddMemorial(Session.State, "memorial_snow_globe");

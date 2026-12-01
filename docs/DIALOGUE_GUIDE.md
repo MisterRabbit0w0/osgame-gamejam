@@ -15,10 +15,10 @@
 | **剧情排程与双触发器** | `data/schedule.json` | 统一配置 `timing: { period, moment }` 5×3 时序矩阵（`Morning`/`Forenoon`/`Afternoon`/`Closing`/`Night` × `Before`/`During`/`After`，全 15 格无限制）、时间触发器（`time`：天数/槽位/冷却/跨天延迟、`daysAfterEvent` 精确跨天触发，`0` 为当天）与前置锁（`lock`：Flag/已完成事件/话题/库存/委托）；兼容旧 `atClosing: true`（等价于 `Closing.Before`） |
 | **剧情弧与常驻/保底规则** | `data/story_rules.json` | 声明各主支线弧（`arcs`）、常驻特殊访客（`recurringVisits`）、任务物品出现/保护指令（`itemDirectives`）与主角心境里程碑 |
 | **顾客信息与日常寒暄** | `data/customers.json` | 角色姓名、立绘 Key、常客问候语，以及普通顾客买卖台词模板 |
-| **结局与支线后日谈** | `data/endings.json` | 破产结局、20 天期满主段落、`sq1`～`sq5` 各支线结局判词 |
+| **结局与支线后日谈** | `data/endings.json` | 破产结局、15 天期满主段落、`sq1`～`sq5` 各支线结局判词 |
 | **打烊手记与默认寒暄** | `data/narrative_texts.json` | 主角 0～3 阶段每晚打烊手记、默认买卖寒暄与兜底镇报 |
-| **每日《青山镇报》** | `data/papers.json` | 第 1～20 日头条、副标题、正文与解锁的闲聊话题 `topicTags` |
-| **来信与附件** | `data/mails.json` | 每日信件标题、寄件人、正文（支持 `\n` 换行）与随信附赠物品 |
+| **每日《青山镇报》** | `data/papers.json` | （当前版本已暂时停用）头条、副标题、正文与解锁的闲聊话题 `topicTags` |
+| **来信与附件** | `data/mails.json` | （当前版本已暂时停用）信件标题、寄件人、正文（支持 `\n` 换行）与随信附赠物品 |
 | **物品名称与描述** | `data/items.json` | 店内商品与留念物的名称、平涂图标路径（`iconPath`）、进售价、物品说明，以及 `storyTradeOnly: true`（仅剧情交付、排除出普通买卖池） |
 | **对外委托说明** | `data/commissions.json` | 委托标题、手艺人称呼、原料工费与委托描述 |
 
@@ -35,7 +35,7 @@
 ./run.sh export-md                      .\run.bat export-md  # 将 data/dialogues/*.json 反向导出为 Markdown
 ./run.sh check                          .\run.bat check      # 校验语法、MD/JSON 同步状态与全表物品/节点 ID
 ./run.sh build                          .\run.bat build      # 转换 Markdown + 编译 Shopkeeper.csproj
-./run.sh test                           .\run.bat test       # 转换校验 + 运行全部单元测试与 20 天通关仿真
+./run.sh test                           .\run.bat test       # 转换校验 + 运行全部单元测试与 15 天通关仿真
 ./run.sh smoke                          .\run.bat smoke      # 转换 + 编译 + 运行 Godot 无头冒烟回归测试
 ./run.sh editor                         .\run.bat editor     # 转换 + 编译 + 打开 Godot 编辑器
 ./run.sh run --no-build                 .\run.bat run --no-build # 仅转换文案并直接启动游戏（跳过 C# 编译）
@@ -63,7 +63,7 @@ entry: start
 - enter: AddFlagCounter sq1_ji_visits 1, SetFlag sq1_stage_2 1
 - next: n05
 
-小李好，最近生意怎么样？
+李霏，最近生意怎么样？
 
 ## n05
 - speaker: 纪叔
@@ -98,7 +98,7 @@ entry: start
 
 | 属性键 | 含义 | 说明 |
 | :--- | :--- | :--- |
-| `- speaker:` | 说话人名称 | 填 `阿林` 时姓名牌自动按主角金色高亮；留空或整段正文以全角括号包裹时作为旁白处理 |
+| `- speaker:` | 说话人名称 | 填 `李霏` 时姓名牌自动按主角金色高亮；留空或整段正文以全角括号包裹时作为旁白处理 |
 | `- portrait:` | 立绘资源键 | 须以小写字母开头，后接小写字母、数字或下划线，须匹配 `customers.json` 中的基础键（如 `t1_older`、`t1_son`、`t2`、`t3`、`t4`、`t5`、`town_aunt`、`town_uncle`、`npc_child_001`、`npc_female_001`、`npc_female_002`、`npc_male_001`、`npc_male_002`），或以 `<基础键>_` 开头的形态变体键 |
 | `- expression:` | 表情标记 | 默认 `neutral`，仅允许规范标准值：`neutral`、`warm`、`smile`、`tired`、`somber`、`grateful`、`hopeful`、`nervous`、`ashamed`、`excited`、`curious`、`serious`、`surprised`（写错会在 `check` / `md` 校验时报错） |
 | `- enter:` | 进节点动作 | 首次进入该节点时立即执行的动作列表，多个动作以英文逗号 `,` 分隔 |

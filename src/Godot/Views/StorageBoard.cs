@@ -10,6 +10,10 @@ public sealed class StorageInteraction
     public List<StorageBoard> Boards { get; } = new();
     public string? DragKey { get; set; }
     public string? InspectedKey { get; set; }
+    public string? RequestedItemId { get; set; }
+    public int RequestedQuantity { get; set; }
+    public string? RecentDropKey { get; set; }
+    public float RecentDropTimer { get; set; }
     public bool Rotated { get; set; }
     public Vector2I GrabCell { get; set; }
     public Func<bool>? IsBlocked { get; set; }
@@ -161,6 +165,15 @@ public partial class StorageBoard : Control
             TooltipText = "";
             return;
         }
+        if (Interaction.RecentDropTimer > 0f && Area == "cabinet")
+        {
+            Interaction.RecentDropTimer = MathF.Max(0f, Interaction.RecentDropTimer - (float)delta);
+            if (Interaction.RecentDropTimer <= 0f)
+            {
+                Interaction.RecentDropKey = null;
+            }
+            Interaction.Redraw();
+        }
         if (Interaction.DragKey is not null)
         {
             QueueRedraw();
@@ -277,6 +290,11 @@ public partial class StorageBoard : Control
     {
         bool moved = _CanDropData(atPosition, data) &&
                      Interaction.Layout.TryMove(data.AsString(), Proposed(atPosition));
+        if (moved)
+        {
+            Interaction.RecentDropKey = data.AsString();
+            Interaction.RecentDropTimer = 0.18f;
+        }
         Sfx.Play(moved ? SfxId.ItemPlace : SfxId.UiInvalid);
         Interaction.Cancel();
         foreach (var board in Interaction.Boards) board.RefreshSize();
@@ -343,6 +361,12 @@ public partial class StorageBoard : Control
             DrawLine(grid.Position + new Vector2(0, y * CellSize), grid.Position + new Vector2(grid.Size.X, y * CellSize), gridInk, 1);
         }
 
+        string? reqId = Interaction.RequestedItemId;
+        int reqQty = Interaction.RequestedQuantity;
+        bool hasSellRequest = !string.IsNullOrEmpty(reqId) && reqQty > 0;
+        int counterMatched = 0;
+        bool counterHasIssue = false;
+
         foreach (var entry in Interaction.Layout.Entries)
         {
             if (!Interaction.Layout.State.StoragePlacements.TryGetValue(entry.Key, out var p) || p.Area != Area) continue;
@@ -350,19 +374,105 @@ public partial class StorageBoard : Control
             bool isDragged = entry.Key == Interaction.DragKey;
             bool isInspected = !isDragged && string.Equals(entry.Key, Interaction.InspectedKey, StringComparison.Ordinal);
             float alpha = isDragged ? 0.25f : 1f;
-            DrawRect(rect, isInspected
+
+            bool isCabinetMatch = hasSellRequest && Area == "cabinet" && !entry.IsOffer &&
+                                  string.Equals(entry.ItemId, reqId, StringComparison.Ordinal);
+            bool isCounterMatch = false;
+            bool isCounterIssue = false;
+            if (hasSellRequest && Area == "counter" && !entry.IsOffer)
+            {
+                if (string.Equals(entry.ItemId, reqId, StringComparison.Ordinal) && counterMatched < reqQty)
+                {
+                    isCounterMatch = true;
+                    counterMatched++;
+                }
+                else
+                {
+                    isCounterIssue = true;
+                    counterHasIssue = true;
+                }
+            }
+
+            Color fillColor = isInspected
                 ? new Color(0.98f, 0.88f, 0.64f, 0.28f)
-                : new Color(0.96f, 0.81f, 0.56f, 0.10f * alpha));
+                : isCounterIssue
+                    ? new Color(0.85f, 0.39f, 0.32f, 0.24f * alpha)
+                    : (isCabinetMatch || isCounterMatch)
+                        ? new Color(0.49f, 0.77f, 0.52f, 0.18f * alpha)
+                        : new Color(0.96f, 0.81f, 0.56f, 0.10f * alpha);
+
+            DrawRect(rect, fillColor);
             DrawRect(rect, new Color(0.34f, 0.22f, 0.12f, 0.40f * alpha), false, 1);
-            PaintItem(this, entry.ItemId, rect.Grow(-4), p.Rotated, alpha);
+
+            var paintRect = rect.Grow(-4);
+            if (!isDragged && Interaction.RecentDropTimer > 0f &&
+                string.Equals(entry.Key, Interaction.RecentDropKey, StringComparison.Ordinal))
+            {
+                float progress = 1f - (Interaction.RecentDropTimer / 0.18f);
+                float settleGrow = MathF.Sin(progress * MathF.PI) * 3.5f;
+                paintRect = paintRect.Grow(settleGrow);
+            }
+            PaintItem(this, entry.ItemId, paintRect, p.Rotated, alpha);
+
             if (entry.IsOffer)
             {
                 DrawRect(rect, new Color("E1BC6E"), false, 2);
                 DrawCircle(rect.Position + new Vector2(7, 7), 3, new Color("E1BC6E"));
             }
+            if (isCabinetMatch && !isDragged)
+            {
+                DrawRect(rect, new Color("7CC485"), false, 2.5f);
+                var dotCenter = new Vector2(rect.End.X - 7f, rect.Position.Y + 7f);
+                DrawCircle(dotCenter, 4.8f, new Color("1D2A1D"));
+                DrawCircle(dotCenter, 3.2f, new Color("7CC485"));
+            }
+            else if (isCounterMatch && !isDragged)
+            {
+                DrawRect(rect, new Color("7CC485"), false, 2.5f);
+                var c = new Vector2(rect.End.X - 9f, rect.Position.Y + 9f);
+                DrawCircle(c, 7.2f, new Color("1D2A1D"));
+                DrawPolyline(new[] { c + new Vector2(-3.5f, 0.2f), c + new Vector2(-0.8f, 3.0f), c + new Vector2(3.8f, -2.6f) }, new Color("8CE096"), 2.0f, antialiased: true);
+            }
+            else if (isCounterIssue && !isDragged)
+            {
+                DrawRect(rect, new Color("E06B58"), false, 2.5f);
+                var c = new Vector2(rect.End.X - 9f, rect.Position.Y + 9f);
+                DrawCircle(c, 7.2f, new Color("311612"));
+                DrawLine(c + new Vector2(-3f, -3f), c + new Vector2(3f, 3f), new Color("F48D7B"), 2.0f, antialiased: true);
+                DrawLine(c + new Vector2(3f, -3f), c + new Vector2(-3f, 3f), new Color("F48D7B"), 2.0f, antialiased: true);
+            }
             if (isInspected)
             {
                 DrawRect(rect, ShopTheme.StageInkBrass, false, 2.5f);
+            }
+        }
+
+        if (hasSellRequest && Area == "counter")
+        {
+            if (counterHasIssue)
+            {
+                DrawRect(grid.Grow(-1.5f), new Color("E06B58"), false, 2.5f);
+            }
+            else if (counterMatched == reqQty)
+            {
+                DrawRect(grid.Grow(-1.5f), new Color("7CC485"), false, 2.5f);
+            }
+
+            if (reqQty > 1)
+            {
+                for (int i = 0; i < reqQty; i++)
+                {
+                    var pipCenter = new Vector2(grid.End.X - 11f - (reqQty - 1 - i) * 14f, grid.End.Y - 11f);
+                    DrawCircle(pipCenter, 5.5f, new Color("261B14"));
+                    if (i < counterMatched)
+                    {
+                        DrawCircle(pipCenter, 3.8f, new Color("7CC485"));
+                    }
+                    else
+                    {
+                        DrawArc(pipCenter, 3.6f, 0f, Mathf.Tau, 16, new Color("D9B06A"), 1.6f, antialiased: true);
+                    }
+                }
             }
         }
 

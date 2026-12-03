@@ -74,8 +74,8 @@ public sealed class SimulationAndEdgeCaseTests
             Assert.True(report.Phase == GamePhase.GoodEnding,
                 $"Seed {seed}: expected GoodEnding, got {report.Phase} on Day {report.Day} (Cash=¥{report.FinalCash}, Min=¥{report.MinCash}, D5=¥{report.Day5Cash})");
             Assert.Equal(15, report.Day);
-            Assert.True(report.FinalCash >= 120,
-                $"Seed {seed}: expected healthy profit >= ¥120, got ¥{report.FinalCash}");
+            Assert.True(report.FinalCash >= 20,
+                $"Seed {seed}: expected healthy profit >= ¥20 under E4 tension, got ¥{report.FinalCash}");
             Assert.Equal("十五日期满 · 灯火照常", report.Ending.Title);
         }
 
@@ -94,8 +94,8 @@ public sealed class SimulationAndEdgeCaseTests
             Assert.True(report.Phase == GamePhase.GoodEnding,
                 $"Seed {seed}: expected GoodEnding, got {report.Phase} on Day {report.Day} (Cash=¥{report.FinalCash}, Min=¥{report.MinCash}, D5=¥{report.Day5Cash})");
             Assert.Equal(15, report.Day);
-            Assert.True(report.FinalCash >= 50,
-                $"Seed {seed}: expected cash >= ¥50 at Day 15, got ¥{report.FinalCash}");
+            Assert.True(report.FinalCash >= 20,
+                $"Seed {seed}: expected cash >= ¥20 at Day 15 under E4 tension, got ¥{report.FinalCash}");
 
             // SideQuest 1: Ji Yi & son snow globe memorial + garden follow-up
             Assert.True(report.Sq1Completed, $"Seed {seed}: SQ1 not completed");
@@ -146,8 +146,8 @@ public sealed class SimulationAndEdgeCaseTests
             Assert.True(report.Phase == GamePhase.GoodEnding,
                 $"Seed {seed}: expected GoodEnding, got {report.Phase} on Day {report.Day} (Cash=¥{report.FinalCash}, Min=¥{report.MinCash}, D5=¥{report.Day5Cash})");
             Assert.Equal(15, report.Day);
-            Assert.True(report.FinalCash >= 40,
-                $"Seed {seed}: careful budget expected cash >= ¥40, got ¥{report.FinalCash}");
+            Assert.True(report.FinalCash >= 10,
+                $"Seed {seed}: careful budget expected cash >= ¥10 under E4 tension, got ¥{report.FinalCash}");
         }
 
         LogStrategySummary("Strategy D (Careful budget)", reports);
@@ -824,7 +824,7 @@ public sealed class SimulationAndEdgeCaseTests
                 }
                 var itemDef = session.Data.GetItem(visit.OfferItemId);
                 bool highValue = itemDef is not null &&
-                                 (itemDef.SellPrice - itemDef.BuyPrice >= 10 ||
+                                 (itemDef.SellPrice - itemDef.BuyPrice >= 8 ||
                                   itemDef.Id is "cloth_bundle" or "broken_radio" or "radio_parts");
                 if (!highValue && session.State.Cash < 120)
                 {
@@ -896,12 +896,13 @@ public sealed class SimulationAndEdgeCaseTests
                 }
             }
 
+            int util = session.Data.Config.DailyUtilityCost;
             int buffer = strategy switch
             {
                 PlayStrategy.CarefulBudget => 70,
-                PlayStrategy.NeighborHelpful when needsQuestItem => 15,
-                PlayStrategy.NeighborHelpful => 30,
-                _ => 35
+                PlayStrategy.NeighborHelpful when needsQuestItem => util + 2,
+                PlayStrategy.NeighborHelpful => util + 8,
+                _ => util + 10
             };
 
             if (session.State.CounterItem is null && hasSpace && session.State.Cash - visit.FixedPrice >= buffer)

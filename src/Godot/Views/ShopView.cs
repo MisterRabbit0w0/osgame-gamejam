@@ -90,7 +90,10 @@ public partial class ShopView : Control
     private GameSession _session = null!;
 
     // Ambient lighting & root UI chrome
+    private ColorRect _bgGrade = null!;
     private ColorRect _lightingVeil = null!;
+    private TextureRect _lampGlow = null!;
+    private static Texture2D? _shopLampGlowTex;
     private Control _uiRoot = null!;
     private bool _isUiHidden;
     private OverlayMode _activeOverlay = OverlayMode.None;
@@ -139,6 +142,15 @@ public partial class ShopView : Control
             ShopTheme.FillParent(bgArt);
         }
 
+        _bgGrade = new ColorRect
+        {
+            Color = Colors.White,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _bgGrade.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Mul };
+        AddChild(_bgGrade);
+        ShopTheme.FillParent(_bgGrade);
+
         _lightingVeil = new ColorRect
         {
             Color = ShopTheme.ClearVeil,
@@ -149,6 +161,24 @@ public partial class ShopView : Control
 
         // Layer 1: Standing Character Stage (Tachi-e tucked seamlessly behind AVG textbox)
         BuildCharacterStage();
+
+        _lampGlow = new TextureRect
+        {
+            Texture = BuildShopLampGlow(),
+            StretchMode = TextureRect.StretchModeEnum.Scale,
+            AnchorLeft = 0f,
+            AnchorTop = 0f,
+            AnchorRight = 0f,
+            AnchorBottom = 0f,
+            OffsetLeft = 240f,
+            OffsetTop = -250f,
+            OffsetRight = 1076f,
+            OffsetBottom = 560f,
+            Modulate = new Color(1f, 1f, 1f, 0f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _lampGlow.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
+        AddChild(_lampGlow);
 
         // Layer 2: Diegetic HUD + Wooden Counter & Cabinet + AVG Layer
         _uiRoot = new Control { MouseFilter = MouseFilterEnum.Ignore };
@@ -419,7 +449,27 @@ public partial class ShopView : Control
         UpdateDialogueGeometry();
         _wallRack.Visible = true;
 
-        _lightingVeil.Color = ShopTheme.ResolveLightingVeil(st.Period, st.Moment);
+        if (st.Period == DayPeriod.Night)
+        {
+            _bgGrade.Color = new Color("4C5B7A");
+            _lightingVeil.Color = ShopTheme.NightVeil;
+            _lightingVeil.Modulate = new Color(1f, 1f, 1f, 0.42f);
+            _lampGlow.Modulate = new Color(1f, 1f, 1f, 0.92f);
+        }
+        else if (st.Period == DayPeriod.Closing)
+        {
+            _bgGrade.Color = new Color("C99B6B");
+            _lightingVeil.Color = ShopTheme.DuskVeil;
+            _lightingVeil.Modulate = new Color(1f, 1f, 1f, 0.36f);
+            _lampGlow.Modulate = new Color(1f, 1f, 1f, 0.50f);
+        }
+        else
+        {
+            _bgGrade.Color = Colors.White;
+            _lightingVeil.Color = ShopTheme.ResolveLightingVeil(st.Period, st.Moment);
+            _lightingVeil.Modulate = Colors.White;
+            _lampGlow.Modulate = new Color(1f, 1f, 1f, 0f);
+        }
 
         if (st.CurrentVisit is not null &&
             st.Phase is GamePhase.MorningBriefing or GamePhase.CustomerServe or GamePhase.ClosingSettlement or GamePhase.AfterHours)
@@ -487,6 +537,32 @@ public partial class ShopView : Control
             _suppressNextDoorEnter = false;
             ResetPortraitContinuity();
         }
+    }
+
+    private static Texture2D BuildShopLampGlow()
+    {
+        if (_shopLampGlowTex is not null) return _shopLampGlowTex;
+        var gradient = new Gradient
+        {
+            Colors = new[]
+            {
+                new Color(1.00f, 0.88f, 0.62f, 0.72f),
+                new Color(1.00f, 0.74f, 0.42f, 0.34f),
+                new Color(0.95f, 0.62f, 0.30f, 0.12f),
+                new Color(0.90f, 0.56f, 0.26f, 0.00f)
+            },
+            Offsets = new[] { 0f, 0.16f, 0.52f, 1f }
+        };
+        _shopLampGlowTex = new GradientTexture2D
+        {
+            Gradient = gradient,
+            Fill = GradientTexture2D.FillEnum.Radial,
+            FillFrom = new Vector2(0.50f, 0.42f),
+            FillTo = new Vector2(0.50f, 0.00f),
+            Width = 256,
+            Height = 256
+        };
+        return _shopLampGlowTex;
     }
 
     private static void ClearContainer(Container? container)

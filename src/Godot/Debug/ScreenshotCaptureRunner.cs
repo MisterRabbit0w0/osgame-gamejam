@@ -144,9 +144,10 @@ internal sealed class ScreenshotCaptureRunner
         var thermosEntry = cabinet.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "thermos");
         if (thermosEntry is not null)
         {
+            int thermosSellPrice = Session.Data.GetItem("thermos")!.SellPrice;
             cabinet.SimulateHoverAt(cabinet.ItemRect(thermosEntry.Key).GetCenter());
             if (!_ctx.AssertCheck(
-                    cabinet.TooltipText == "铁皮暖水瓶（预估售价：37 元）",
+                    cabinet.TooltipText == $"铁皮暖水瓶（预估售价：{thermosSellPrice} 元）",
                     $"Thermos tooltip verified during capture (got '{cabinet.TooltipText}')")) return;
         }
 

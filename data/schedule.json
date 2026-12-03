@@ -567,6 +567,7 @@
     "customerId": "customer_linan",
     "dialogueId": "sq5_linan_day2",
     "priority": 82,
+    "completeOnFlags": ["sq5_city_2"],
     "timing": {
       "period": "Afternoon",
       "moment": "During"
@@ -574,6 +575,7 @@
     "time": {
       "minDay": 3,
       "maxDay": 12,
+      "cooldownDays": 2,
       "minDaysAfterEvent": {
         "sq5_linan_stage_1": 1
       }
@@ -613,6 +615,7 @@
     "customerId": "customer_linan",
     "dialogueId": "sq5_linan_day4",
     "priority": 82,
+    "completeOnFlags": ["sq5_city_4"],
     "timing": {
       "period": "Afternoon",
       "moment": "During"
@@ -620,6 +623,7 @@
     "time": {
       "minDay": 9,
       "maxDay": 15,
+      "cooldownDays": 1,
       "minDaysAfterEvent": {
         "sq5_linan_stage_3": 2
       }

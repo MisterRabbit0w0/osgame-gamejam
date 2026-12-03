@@ -186,11 +186,6 @@ public partial class SettingsView : Control
             AddEnumSegment(speedRow, _textSpeedButtons, TextSpeedPreset.Fast, "快", v => UpdateSetting(s => s.TextSpeed = v));
             AddEnumSegment(speedRow, _textSpeedButtons, TextSpeedPreset.Instant, "瞬间", v => UpdateSetting(s => s.TextSpeed = v));
 
-            var autoRow = MakeOptionRow(gameplaySection, "自动速度");
-            AddEnumSegment(autoRow, _autoSpeedButtons, AutoSpeedPreset.Slow, "慢", v => UpdateSetting(s => s.AutoSpeed = v));
-            AddEnumSegment(autoRow, _autoSpeedButtons, AutoSpeedPreset.Normal, "标准", v => UpdateSetting(s => s.AutoSpeed = v));
-            AddEnumSegment(autoRow, _autoSpeedButtons, AutoSpeedPreset.Fast, "快", v => UpdateSetting(s => s.AutoSpeed = v));
-
             var fontRow = MakeOptionRow(gameplaySection, "对话字号");
             AddEnumSegment(fontRow, _fontSizeButtons, DialogueFontSizePreset.Normal, "标准", v => UpdateSetting(s => s.DialogueFontSize = v));
             AddEnumSegment(fontRow, _fontSizeButtons, DialogueFontSizePreset.Large, "偏大", v => UpdateSetting(s => s.DialogueFontSize = v));

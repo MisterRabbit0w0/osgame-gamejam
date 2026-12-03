@@ -7,14 +7,23 @@ entry: start
 - speaker: 林望洋
 - portrait: t5
 - expression: smile
+- branch: item:encyclopedia>=1 -> has_book
+- next: no_busy
 
 老板我来啦。找到我想看的书了吗？
+
+## has_book
+- speaker: 李霏
+- portrait: t5
+- expression: smile
+
+正好替你寻着一本硬壳的百科全书，你看合不合心意。
 
 ### Choices
 - [把找来的百科全书递给他] -> yes_book
   - requireItem: encyclopedia
   - do: TakePlayerItem encyclopedia 1, RecordNeighborHelp 1
-- [告诉他还没寻到合适的书] -> no_busy
+- [告诉他今天先留着，暂不送出] -> decline_understand
 
 ## no_busy
 - speaker: 李霏
@@ -27,12 +36,27 @@ entry: start
 ## no_understand
 - speaker: 林望洋
 - portrait: t5
-- expression: somber
+- expression: neutral
 - next: no_leave
+
+没事的，那种厚书本来就不好找。
+
+## no_leave
+- speaker: 林望洋
+- portrait: t5
+- expression: smile
+
+我过两天再顺路过来问问，老板别急！
+
+## decline_understand
+- speaker: 林望洋
+- portrait: t5
+- expression: somber
+- next: decline_leave
 
 啊，没事的。这个要求确实太为难人了。
 
-## no_leave
+## decline_leave
 - speaker: 林望洋
 - portrait: t5
 - expression: somber

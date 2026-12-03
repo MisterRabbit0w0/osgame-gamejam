@@ -15,12 +15,12 @@ public sealed class StorageLayout(GameState state, Func<string, ItemDef?> findIt
     public const int CounterColumns = 3;
     public const int CounterRows = 3;
     public const int CabinetColumns = 6;
-    public const int CabinetRowCount = 8;
+    public const int CabinetRowCount = 5;
 
     public List<StorageEntry> Entries { get; } = new();
     public GameState State => state;
     public (string Key, string ItemId)? ActiveStoryOffer { get; set; }
-    public int CabinetRows => CabinetRowCount;
+    public int CabinetRows => state.WarehouseHeight > 0 ? state.WarehouseHeight : CabinetRowCount;
     public List<StorageEntry> UnplacedEntries =>
         Entries.Where(e => state.StoragePlacements is null || !state.StoragePlacements.ContainsKey(e.Key)).ToList();
 

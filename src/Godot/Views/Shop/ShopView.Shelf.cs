@@ -6,7 +6,7 @@ namespace Shopkeeper.GodotUI.Views;
 
 public partial class ShopView
 {
-    // Right continuous wooden cabinet storage (6x8)
+    // Right continuous wooden cabinet storage (6x5)
     private PanelContainer _wallRack = null!;
     private ScrollContainer _rackScroll = null!;
     private VBoxContainer _rackBody = null!;
@@ -58,12 +58,20 @@ public partial class ShopView
         };
         vbox.AddChild(_rackScroll);
 
-        var scrollPad = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        scrollPad.AddThemeConstantOverride("margin_right", 8);
+        var scrollPad = new MarginContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        scrollPad.AddThemeConstantOverride("margin_right", 4);
         scrollPad.AddThemeConstantOverride("margin_bottom", 2);
         _rackScroll.AddChild(scrollPad);
 
-        var scrollBody = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var scrollBody = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
         scrollBody.AddThemeConstantOverride("separation", 8);
         scrollPad.AddChild(scrollBody);
 
@@ -88,7 +96,9 @@ public partial class ShopView
             Name = "CabinetStorage",
             Area = "cabinet",
             Interaction = _storage,
-            CellSize = 56,
+            CellSize = 58,
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
             ItemName = id => _session.Data.GetItem(id)?.Name ?? id
         };
         _rackBody.AddChild(_cabinetBoard);
@@ -119,6 +129,24 @@ public partial class ShopView
         _storage.Layout.ActiveStoryOffer = storyTrade is { Direction: StoryTradeDirection.BuyFromNpc }
             ? (storyTrade.OfferKey, storyTrade.ItemId)
             : null;
+
+        if (st.Phase == GamePhase.CustomerServe &&
+            st.CurrentVisit is { Kind: VisitKind.TradeBuyFromShop, TradeOutcome: TradeVisitOutcome.Pending, RequestItemId: { } reqItemId })
+        {
+            _storage.RequestedItemId = reqItemId;
+            _storage.RequestedQuantity = 1;
+        }
+        else if (storyTrade is { Direction: StoryTradeDirection.SellToNpc, AcceptChoice.IsAvailable: true })
+        {
+            _storage.RequestedItemId = storyTrade.ItemId;
+            _storage.RequestedQuantity = Math.Max(1, storyTrade.Quantity);
+        }
+        else
+        {
+            _storage.RequestedItemId = null;
+            _storage.RequestedQuantity = 0;
+        }
+
         _storage.Layout.Sync();
         _counterBoard.RefreshSize();
         _cabinetBoard.RefreshSize();

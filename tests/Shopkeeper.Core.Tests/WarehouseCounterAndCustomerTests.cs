@@ -101,7 +101,7 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.Equal(session.Data.Config.WarehouseWidth, state.WarehouseWidth);
         Assert.Equal(session.Data.Config.WarehouseHeight, state.WarehouseHeight);
         Assert.Equal(6, state.WarehouseWidth);
-        Assert.Equal(8, state.WarehouseHeight);
+        Assert.Equal(5, state.WarehouseHeight);
         Assert.Null(state.CounterItem);
         Assert.Empty(state.PendingDeliveryItemIds);
 
@@ -128,7 +128,7 @@ public sealed class WarehouseCounterAndCustomerTests
         }
 
         Assert.Equal(occupied.Count, session.Economy.GetOccupiedCellCount(state));
-        Assert.Equal(48 - occupied.Count, session.Economy.GetFreeCellCount(state));
+        Assert.Equal(30 - occupied.Count, session.Economy.GetFreeCellCount(state));
     }
 
     [Fact]
@@ -138,13 +138,13 @@ public sealed class WarehouseCounterAndCustomerTests
         var state = session.State;
         var data = session.Data;
 
-        // Place all four footprints at exact corners / boundaries of 6x8 grid:
-        // 1x1 enamel_mug at (5, 7)
-        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "enamel_mug", out var i11, 5, 7).Success);
-        // 1x2 thermos at (5, 5) -> occupies (5,5) and (5,6)
-        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "thermos", out var i12, 5, 5).Success);
-        // 2x1 comic_book at (0, 7) -> occupies (0,7) and (1,7)
-        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "comic_book", out var i21, 0, 7).Success);
+        // Place all four footprints at exact corners / boundaries of 6x5 grid:
+        // 1x1 enamel_mug at (5, 4)
+        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "enamel_mug", out var i11, 5, 4).Success);
+        // 1x2 thermos at (5, 2) -> occupies (5,2) and (5,3)
+        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "thermos", out var i12, 5, 2).Success);
+        // 2x1 comic_book at (0, 4) -> occupies (0,4) and (1,4)
+        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "comic_book", out var i21, 0, 4).Success);
         // 2x2 broken_radio at (0, 0) -> occupies (0,0),(1,0),(0,1),(1,1)
         Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "broken_radio", out var i22, 0, 0).Success);
 
@@ -155,14 +155,14 @@ public sealed class WarehouseCounterAndCustomerTests
 
         // Occupied cells = 1 + 2 + 2 + 4 = 9; item count = 4 (not cell count!)
         Assert.Equal(9, session.Economy.GetOccupiedCellCount(state));
-        Assert.Equal(39, session.Economy.GetFreeCellCount(state));
+        Assert.Equal(21, session.Economy.GetFreeCellCount(state));
         Assert.Equal(4, state.TotalOwnedItemCount);
         Assert.Equal(1, session.Economy.GetItemCount(state, "broken_radio"));
 
         // Verify GetItemAtCell returns the owning multi-cell instance on every covered cell
         Assert.Same(i22, session.Economy.GetItemAtCell(state, 1, 1));
-        Assert.Same(i12, session.Economy.GetItemAtCell(state, 5, 6));
-        Assert.Same(i21, session.Economy.GetItemAtCell(state, 1, 7));
+        Assert.Same(i12, session.Economy.GetItemAtCell(state, 5, 3));
+        Assert.Same(i21, session.Economy.GetItemAtCell(state, 1, 4));
         Assert.Null(session.Economy.GetItemAtCell(state, 2, 0));
         Assert.Null(session.Economy.GetItemAtCell(state, -1, 0));
         Assert.Null(session.Economy.GetItemAtCell(state, 6, 0));
@@ -173,13 +173,13 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.Equal(ActionErrorCode.OutOfBounds,
             session.Economy.TryAddItemToWarehouse(state, data, "enamel_mug", out _, 6, 0).ErrorCode);
         Assert.Equal(ActionErrorCode.OutOfBounds,
-            session.Economy.TryAddItemToWarehouse(state, data, "thermos", out _, 4, 7).ErrorCode); // 1x2 overflows Y=8
+            session.Economy.TryAddItemToWarehouse(state, data, "thermos", out _, 4, 4).ErrorCode); // 1x2 overflows Y=5
         Assert.Equal(ActionErrorCode.OutOfBounds,
             session.Economy.TryAddItemToWarehouse(state, data, "comic_book", out _, 5, 0).ErrorCode); // 2x1 overflows X=6
         Assert.Equal(ActionErrorCode.OutOfBounds,
-            session.Economy.TryAddItemToWarehouse(state, data, "broken_radio", out _, 5, 6).ErrorCode); // 2x2 overflows X=6
+            session.Economy.TryAddItemToWarehouse(state, data, "broken_radio", out _, 5, 3).ErrorCode); // 2x2 overflows X=6
         Assert.Equal(ActionErrorCode.OutOfBounds,
-            session.Economy.TryAddItemToWarehouse(state, data, "broken_radio", out _, 3, 7).ErrorCode); // 2x2 overflows Y=8
+            session.Economy.TryAddItemToWarehouse(state, data, "broken_radio", out _, 3, 4).ErrorCode); // 2x2 overflows Y=5
 
         // Overlap checks (single cell & partial overlap with multi-cell footprints)
         Assert.Equal(ActionErrorCode.CellOccupied,
@@ -187,9 +187,9 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.Equal(ActionErrorCode.CellOccupied,
             session.Economy.TryAddItemToWarehouse(state, data, "comic_book", out _, 1, 0).ErrorCode); // overlaps (1,0) of 2x2
         Assert.Equal(ActionErrorCode.CellOccupied,
-            session.Economy.TryAddItemToWarehouse(state, data, "thermos", out _, 1, 6).ErrorCode); // overlaps (1,7) of 2x1
+            session.Economy.TryAddItemToWarehouse(state, data, "thermos", out _, 1, 3).ErrorCode); // overlaps (1,4) of 2x1
         Assert.Equal(ActionErrorCode.CellOccupied,
-            session.Economy.TryAddItemToWarehouse(state, data, "stamp_album", out _, 4, 4).ErrorCode); // overlaps (5,5) of 1x2
+            session.Economy.TryAddItemToWarehouse(state, data, "stamp_album", out _, 4, 2).ErrorCode); // overlaps (5,2) of 1x2
 
         // Failed placements never mutate state
         Assert.Equal(4, state.WarehouseItems.Count);
@@ -270,7 +270,7 @@ public sealed class WarehouseCounterAndCustomerTests
                 }
             }
         }
-        Assert.Equal(24, session.Economy.GetFreeCellCount(state));
+        Assert.Equal(15, session.Economy.GetFreeCellCount(state));
 
         // 1x2, 2x1, and 2x2 MUST fail with WarehouseFull despite 24 free cells, while 1x1 succeeds
         Assert.Equal(ActionErrorCode.WarehouseFull,
@@ -496,8 +496,8 @@ public sealed class WarehouseCounterAndCustomerTests
         var state = session.State;
         var data = session.Data;
 
-        // Place 2x2 broken_radio on counter, and 1x1 enamel_mug at corner (5,7) where a 2x2 CANNOT fit at (5,7)
-        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "enamel_mug", out var cornerMug, 5, 7).Success);
+        // Place 2x2 broken_radio on counter, and 1x1 enamel_mug at corner (5,4) where a 2x2 CANNOT fit at (5,4)
+        Assert.True(session.Economy.TryAddItemToWarehouse(state, data, "enamel_mug", out var cornerMug, 5, 4).Success);
         state.CounterItem = new CounterItem
         {
             InstanceId = session.Economy.NextInstanceId(state),
@@ -530,7 +530,7 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.False(swapFail.Success);
         Assert.Equal(ActionErrorCode.WarehouseFull, swapFail.ErrorCode);
         Assert.Equal(bigCounterId, state.CounterItem!.InstanceId);
-        Assert.Equal(48, state.WarehouseItems.Count);
+        Assert.Equal(30, state.WarehouseItems.Count);
         Assert.Same(targetMug, session.Economy.GetItemAtCell(state, targetMug.X, targetMug.Y));
     }
 
@@ -790,9 +790,9 @@ public sealed class WarehouseCounterAndCustomerTests
         double warehouseInStockRate = (double)warehouseInStockPicks / warehouseTotalBuys;
         _output.WriteLine($"Warehouse in-stock preference (2/14 items): {warehouseInStockPicks}/{warehouseTotalBuys} = {warehouseInStockRate:P2}");
         Assert.True(warehouseTotalBuys >= 800);
-        // Uniform baseline is ~2/14 (14.3%); with 20x in-stock weight, rate should easily exceed 70%
-        Assert.True(warehouseInStockRate >= 0.70,
-            $"Expected normal NPC buyers to strongly prefer in-stock items (>= 70%), got {warehouseInStockRate:P2}.");
+        // Uniform baseline is ~2/14 (14.3%); with 12x in-stock weight, rate should easily exceed 45%
+        Assert.True(warehouseInStockRate >= 0.45,
+            $"Expected normal NPC buyers to strongly prefer in-stock items (>= 45%), got {warehouseInStockRate:P2}.");
 
         // Case 2: Warehouse EMPTY, single item ONLY on Counter -> first buy visit must strongly prefer that counter item!
         int counterItemPicks = 0;
@@ -835,9 +835,9 @@ public sealed class WarehouseCounterAndCustomerTests
         double counterRate = (double)counterItemPicks / firstBuyTotal;
         _output.WriteLine($"Counter-only stock preference (1/14 items): {counterItemPicks}/{firstBuyTotal} = {counterRate:P2}");
         Assert.True(firstBuyTotal >= 350);
-        // Uniform baseline is ~1/14 (~7.1%); with 20x weight, single counter item should exceed 50%
-        Assert.True(counterRate >= 0.50,
-            $"Expected counter-only stock to be strongly preferred (>= 50%), got {counterRate:P2}.");
+        // Uniform baseline is ~1/14 (~7.1%); with 12x weight, single counter item should exceed 38%
+        Assert.True(counterRate >= 0.38,
+            $"Expected counter-only stock to be strongly preferred (>= 38%), got {counterRate:P2}.");
 
         // Case 3: Completely empty stock (warehouse + counter empty) still generates valid buy visits safely
         var emptyState = new GameState { Day = 15, Cash = 200, RngSeed = 4242 };
@@ -1159,8 +1159,8 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.True(session.Economy.HasMemorial(session.State, "framed_letter"));
         Assert.Equal(4, session.Economy.GetMemorialCount(session.State));
 
-        Assert.Equal(48, session.State.WarehouseItems.Count);
-        Assert.Equal(48, session.Economy.GetOccupiedCellCount(session.State));
+        Assert.Equal(30, session.State.WarehouseItems.Count);
+        Assert.Equal(30, session.Economy.GetOccupiedCellCount(session.State));
         Assert.DoesNotContain(session.State.WarehouseItems, w => session.Economy.IsMemorialStorageItem(data, w.ItemId));
         Assert.NotNull(session.State.CounterItem);
         Assert.Equal(originalCounterId, session.State.CounterItem!.InstanceId);
@@ -1277,7 +1277,7 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.True(state.Story.HasFlag("sq1_completed"));
         Assert.Single(state.MemorialItems);
         Assert.True(session.Economy.HasMemorial(state, "memorial_snow_globe"));
-        Assert.Equal(48, session.Economy.GetOccupiedCellCount(state));
+        Assert.Equal(30, session.Economy.GetOccupiedCellCount(state));
         Assert.Equal("milk_candy", state.CounterItem!.ItemId);
         Assert.Empty(state.PendingDeliveryItemIds);
 
@@ -1349,7 +1349,7 @@ public sealed class WarehouseCounterAndCustomerTests
         Assert.False(session.Economy.HasMemorial(state, "keepsake_badge"));
         Assert.Equal(0, session.Economy.GetItemCount(state, "keepsake_badge"));
         Assert.Single(state.MemorialItems); // Original snow globe memorial untouched
-        Assert.Equal(48, session.State.WarehouseItems.Count);
+        Assert.Equal(30, session.State.WarehouseItems.Count);
         Assert.Equal("milk_candy", state.CounterItem!.ItemId);
     }
 }

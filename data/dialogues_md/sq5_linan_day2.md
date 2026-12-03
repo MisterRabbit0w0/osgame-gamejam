@@ -23,18 +23,17 @@ entry: start
 ## no_understand
 - speaker: 林望洋
 - portrait: t5
-- expression: somber
+- expression: neutral
 - next: no_leave
 
-啊，没事的。这个要求确实太为难人了。
+啊，没事的！这东西本来也不好碰见。
 
 ## no_leave
 - speaker: 林望洋
 - portrait: t5
-- expression: somber
-- enter: SetFlag sq5_ended 1
+- expression: smile
 
-那我先走了。
+那我过两天放学再顺路过来问问，老板先忙！
 
 ## yes_cube
 - speaker: 李霏
@@ -109,9 +108,25 @@ entry: start
 - speaker: 林望洋
 - portrait: t5
 - expression: somber
-- next: no_understand
+- next: decline_understand
 
 这样啊……是不是太稀罕不好转手？
+
+## decline_understand
+- speaker: 林望洋
+- portrait: t5
+- expression: somber
+- next: decline_leave
+
+啊，没事的。这个要求确实太为难人了。
+
+## decline_leave
+- speaker: 林望洋
+- portrait: t5
+- expression: somber
+- enter: SetFlag sq5_ended 1
+
+那我先走了。
 
 ## yes_tip
 - speaker: 李霏

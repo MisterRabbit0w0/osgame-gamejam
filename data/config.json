@@ -1,12 +1,12 @@
 {
   "totalDays": 15,
   "startingCash": 150,
-  "dailyUtilityCost": 25,
+  "dailyUtilityCost": 28,
   "bankruptcyThreshold": 0,
   "warehouseWidth": 6,
-  "warehouseHeight": 8,
+  "warehouseHeight": 5,
   "normalNpcBuyProbability": 0.5,
-  "normalNpcInStockBuyWeight": 34.0,
+  "normalNpcInStockBuyWeight": 12.0,
   "normalNpcOutOfStockBuyWeight": 1.0,
   "normalNpcPreferredItemMultiplier": 1.5,
   "startingInventory": {

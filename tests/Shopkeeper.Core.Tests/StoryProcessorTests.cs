@@ -546,11 +546,12 @@ public sealed class StoryProcessorTests
         Assert.True(fullSession.ClaimCommission(pendingSnack.InstanceId).Success);
         Assert.Equal(2, fullSession.Economy.GetItemCount(fullSession.State, "lollipop"));
 
-        // 2. Cash cliff at closing scene (Cash = ¥26 before utility ¥25):
-        //    Case A: ordering comm_snack_order (-¥2 -> ¥24) then utility (-¥25 -> -¥1) triggers Bankruptcy.
+        // 2. Cash cliff at closing scene (Cash = utility + 1 before utility):
+        //    Case A: ordering comm_snack_order (-¥2) then utility (-¥utility -> -¥1) triggers Bankruptcy.
         var cliffOrder = CreateSession(1995);
+        int cliffUtil = cliffOrder.Data.Config.DailyUtilityCost;
         cliffOrder.State.Day = 5;
-        cliffOrder.State.Cash = 26;
+        cliffOrder.State.Cash = cliffUtil + 1;
         cliffOrder.State.Phase = GamePhase.CustomerServe;
         cliffOrder.State.DayQuota = 5;
         cliffOrder.State.TodayLedger.CustomersServed = 5;
@@ -576,10 +577,10 @@ public sealed class StoryProcessorTests
         cliffOrder.ProceedFromSettlement();
         Assert.Equal(GamePhase.Bankruptcy, cliffOrder.State.Phase);
 
-        //    Case B: declining at Cash = ¥26 keeps ¥26 -> utility (-¥25 -> ¥1), sets sq3_snacks_declined, locks comm_snack_order, and survives!
+        //    Case B: declining at Cash = utility + 1 keeps utility + 1 -> utility (-¥utility -> ¥1), sets sq3_snacks_declined, locks comm_snack_order, and survives!
         var cliffDecline = CreateSession(1995);
         cliffDecline.State.Day = 5;
-        cliffDecline.State.Cash = 26;
+        cliffDecline.State.Cash = cliffDecline.Data.Config.DailyUtilityCost + 1;
         cliffDecline.State.Phase = GamePhase.CustomerServe;
         cliffDecline.State.DayQuota = 5;
         cliffDecline.State.TodayLedger.CustomersServed = 5;
@@ -3252,8 +3253,8 @@ public sealed class StoryProcessorTests
                         if ((declineStage == 2 && evtId == "sq5_linan_stage_2") ||
                             (declineStage == 4 && evtId == "sq5_linan_stage_4"))
                         {
-                            // Without the required item, choice 0 is unavailable and fallback 'no' choice is last.
-                            Assert.False(dlg.Choices[0].IsAvailable);
+                            // Deliberate refusal while holding the item sets sq5_ended = 1 and closes SQ5 cleanly.
+                            Assert.True(dlg.Choices[0].IsAvailable);
                             session.SelectDialogueChoice(dlg.Choices.Last(c => c.IsAvailable).Index);
                         }
                         else
@@ -3266,13 +3267,20 @@ public sealed class StoryProcessorTests
                         session.AdvanceDialogue();
                     }
 
-                    if (declineStage == 4 &&
-                        session.State.Phase == GamePhase.CustomerServe &&
+                    if (session.State.Phase == GamePhase.CustomerServe &&
                         session.Commissions.CanStartCommission(session.State, session.Data, "comm_city_cube").Success &&
                         session.Economy.GetItemCount(session.State, "rubiks_cube") == 0 &&
                         !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_city_cube"))
                     {
                         Assert.True(session.StartCommission("comm_city_cube").Success);
+                    }
+                    if (declineStage == 4 &&
+                        session.State.Phase == GamePhase.CustomerServe &&
+                        session.Commissions.CanStartCommission(session.State, session.Data, "comm_city_book").Success &&
+                        session.Economy.GetItemCount(session.State, "encyclopedia") == 0 &&
+                        !session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == "comm_city_book"))
+                    {
+                        Assert.True(session.StartCommission("comm_city_book").Success);
                     }
                 }
                 else

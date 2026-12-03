@@ -842,9 +842,10 @@ public partial class OverlaysView : Control
 
                 row.AddChild(MakeFixedCell($"第 {l.Day:00} 日", 72, ShopTheme.Ink, 14, HorizontalAlignment.Left, bold: true));
                 row.AddChild(MakeExpandCell($"{l.CustomersServed} 客 · 成交 {l.TradesCompleted} 笔", ShopTheme.InkSecondary, 14));
-                int outTotal = l.PurchaseExpense + l.CommissionExpense + l.UtilityCost;
+                int inTotal = l.SalesIncome + Math.Max(0, l.OtherDelta);
+                int outTotal = l.PurchaseExpense + l.CommissionExpense + l.UtilityCost + Math.Max(0, -l.OtherDelta);
                 row.AddChild(MakeFixedCell(
-                    $"+¥{l.SalesIncome} / -¥{outTotal}",
+                    $"+¥{inTotal} / -¥{outTotal}",
                     112,
                     ShopTheme.InkMuted,
                     13,
@@ -997,7 +998,12 @@ public partial class OverlaysView : Control
         }
 
         bool bankrupt = st.Cash < _session.Data.Config.BankruptcyThreshold;
-        var nextText = bankrupt ? "查看结局" : "进入夜晚";
+        bool hasNightEvents = !bankrupt && _session.HasPendingPostSettlementEvents();
+        var nextText = bankrupt
+            ? "查看结局"
+            : hasNightEvents
+                ? "进入夜晚"
+                : (st.Day >= _session.Data.Config.TotalDays ? "迎接归来" : "结束一天");
 
         var proceedBtn = new Button
         {
@@ -1019,11 +1025,15 @@ public partial class OverlaysView : Control
         ShopTheme.FillParent(outline);
         proceedBtn.Pressed += () =>
         {
-            Sfx.Play(SfxId.Paper);
+            Sfx.Play(hasNightEvents || bankrupt ? SfxId.Paper : SfxId.DayEnd);
             _mode = OverlayMode.None;
             Visible = false;
             Closed?.Invoke();
             _session.ProceedFromSettlement();
+            if (!bankrupt && !hasNightEvents && _session.IsAwaitingEndDay)
+            {
+                _session.EndDay();
+            }
         };
         _footerBox.AddChild(proceedBtn);
     }

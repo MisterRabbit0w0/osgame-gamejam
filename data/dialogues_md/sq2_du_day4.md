@@ -99,7 +99,7 @@ entry: start
 - expression: warm
 - next: dont_count_on_it
 
-我从城里带过来的旧小说，自己翻过几遍了。您晚上要是闷得慌，顺手翻两页解解闷。
+我从城里带过来的旧小说，自己翻过几遍了。您晚上要是闷得慌，顺手翻两页解解闷——要是合胃口，回头我再托人多捎两本留着。
 
 ## dont_count_on_it
 - speaker: 杜子隐

@@ -35,7 +35,7 @@ public partial class ShopView
             AnchorTop = 0f,
             AnchorBottom = 0f,
             OffsetLeft = 20,
-            OffsetRight = 154,
+            OffsetRight = 176,
             OffsetTop = 20,
             OffsetBottom = 68,
             MouseFilter = MouseFilterEnum.Stop,
@@ -47,7 +47,7 @@ public partial class ShopView
         _uiRoot.AddChild(_cashPlaque);
 
         var hbox = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        hbox.AddThemeConstantOverride("separation", 14);
+        hbox.AddThemeConstantOverride("separation", 10);
         _cashPlaque.AddChild(hbox);
 
         _dayLabel = ShopTheme.MakeHeading("第 1 / 15 日", 15, ShopTheme.StageInk);
@@ -58,6 +58,15 @@ public partial class ShopView
         _cashLabel.VerticalAlignment = VerticalAlignment.Center;
         _cashLabel.MouseFilter = MouseFilterEnum.Ignore;
         hbox.AddChild(_cashLabel);
+
+        var ledgerGlyph = new ShopIcons.VectorIconControl
+        {
+            Kind = ShopIconKind.Ledger,
+            IconSize = 15f,
+            IconColor = new Color(ShopTheme.StageInkBrass, 0.85f),
+            StrokeWidth = 1.6f
+        };
+        hbox.AddChild(ledgerGlyph);
 
         var tools = new HBoxContainer();
         tools.AddThemeConstantOverride("separation", 8);
@@ -183,7 +192,7 @@ public partial class ShopView
             AnchorRight = 0.67f,
             AnchorTop = 0f,
             AnchorBottom = 0f,
-            OffsetLeft = 172,
+            OffsetLeft = 194,
             OffsetRight = -18,
             OffsetTop = 18,
             OffsetBottom = 170,
@@ -393,7 +402,7 @@ public partial class ShopView
         var popup = ShopTheme.MakeHeading(text, 18, color);
         popup.Name = "CashDeltaPopup";
         popup.MouseFilter = MouseFilterEnum.Ignore;
-        popup.Position = new Vector2(164f, startY);
+        popup.Position = new Vector2(186f, startY);
         popup.AddThemeColorOverride("font_outline_color", new Color("1D120B"));
         popup.AddThemeConstantOverride("outline_size", 3);
         popup.AddThemeColorOverride("font_shadow_color", new Color("1D120B"));
@@ -457,15 +466,17 @@ public partial class ShopView
         if (full || (changes & (SessionChangeKind.Economy | SessionChangeKind.Inventory | SessionChangeKind.Commissions | SessionChangeKind.Dialogue)) != 0)
         {
             int activeComm = st.ActiveCommissions.Count(c => !c.Claimed);
-            bool canCraftAny = _session.Commissions
+            bool hasStoryCraftable = _session.Commissions
                 .GetAvailableRecipes(st, _session.Data)
-                .Any(r => _session.Commissions.CanStartCommission(st, _session.Data, r.Id).Success);
+                .Any(r => !r.UnlockedByDefault &&
+                          st.ActiveCommissions.All(c => !string.Equals(c.RecipeId, r.Id, StringComparison.Ordinal)) &&
+                          _session.Commissions.CanStartCommission(st, _session.Data, r.Id).Success);
             bool hasReadyComm = _session.GetReadyToClaimCommissions().Count > 0;
 
             bool canOperateComm = _session.CanManageInventory;
             _commBtn.Text = activeComm > 0 ? $"委托 {activeComm}" : "委托";
-            _commDot.Visible = canOperateComm && (canCraftAny || hasReadyComm);
-            ShopTheme.StyleStageButton(_commBtn, hasNotice: canOperateComm && (canCraftAny || activeComm > 0), padH: 10, padV: 3, fontSize: 13);
+            _commDot.Visible = canOperateComm && (hasStoryCraftable || hasReadyComm);
+            ShopTheme.StyleStageButton(_commBtn, hasNotice: canOperateComm && (hasStoryCraftable || hasReadyComm), padH: 10, padV: 3, fontSize: 13);
             WoodSurface.StyleButton(_commBtn, 22);
         }
     }

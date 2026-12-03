@@ -1,4 +1,5 @@
 using Godot;
+using Shopkeeper.Core;
 using Shopkeeper.Core.Models;
 using Shopkeeper.Core.State;
 using Shopkeeper.Core.Systems;
@@ -207,9 +208,12 @@ public partial class ShopView
                 PickDialogueChoice(storyTrade.DeclineChoice);
             }
             else if (_session.State.Phase == GamePhase.CustomerServe &&
-                     _session.State.CurrentVisit is { Kind: VisitKind.TradeSellToShop or VisitKind.TradeBuyFromShop, TradeOutcome: TradeVisitOutcome.Pending })
+                     _session.State.CurrentVisit is { Kind: VisitKind.TradeSellToShop or VisitKind.TradeBuyFromShop, TradeOutcome: TradeVisitOutcome.Pending } ordinaryVisit)
             {
-                if (!_declineConfirmArmed)
+                bool outOfStockBuyer = ordinaryVisit.Kind == VisitKind.TradeBuyFromShop &&
+                                       !string.IsNullOrWhiteSpace(ordinaryVisit.RequestItemId) &&
+                                       _session.Economy.GetItemCount(_session.State, ordinaryVisit.RequestItemId) <= 0;
+                if (!outOfStockBuyer && !_declineConfirmArmed)
                 {
                     _declineConfirmArmed = true;
                     _declineConfirmTimer = 3.0f;
@@ -220,6 +224,7 @@ public partial class ShopView
 
                 ResetDeclineConfirmation();
                 _session.DeclineCurrentTrade();
+                FlushOrdinaryPostTradeFarewell();
             }
         };
         tools.AddChild(_declineButton);
@@ -405,10 +410,16 @@ public partial class ShopView
                                         _storage.Layout.GetMatchingCounterItems(storyTrade.ItemId, storyTrade.Quantity) is null;
                 _tradeButton.TooltipText = item is null
                     ? ""
-                    : (storyTrade.Quantity > 1
-                        ? $"售出 {item.Name} ×{storyTrade.Quantity} · ¥{storyTrade.CashDelta}"
-                        : $"售出 {item.Name} · ¥{storyTrade.CashDelta}");
-                _tradeButton.Text = $"交易（+{storyTrade.CashDelta} 元）";
+                    : storyTrade.CashDelta > 0
+                        ? (storyTrade.Quantity > 1
+                            ? $"售出 {item.Name} ×{storyTrade.Quantity} · ¥{storyTrade.CashDelta}"
+                            : $"售出 {item.Name} · ¥{storyTrade.CashDelta}")
+                        : (storyTrade.Quantity > 1
+                            ? $"递出 {item.Name} ×{storyTrade.Quantity}"
+                            : $"递出 {item.Name}");
+                _tradeButton.Text = storyTrade.CashDelta > 0
+                    ? $"交易（+{storyTrade.CashDelta} 元）"
+                    : "递出";
             }
         }
 
@@ -459,20 +470,47 @@ public partial class ShopView
 
         PickDialogueChoice(storyTrade.AcceptChoice);
 
-        if (offerPlace is not null)
+        var acquiredStory = _storage.Layout.Entries
+            .LastOrDefault(e => !e.IsOffer &&
+                                string.Equals(e.ItemId, storyTrade.ItemId, StringComparison.Ordinal) &&
+                                !existingKeys.Contains(e.Key));
+        if (acquiredStory is not null)
         {
-            var acquired = _storage.Layout.Entries
-                .LastOrDefault(e => !e.IsOffer &&
-                                    string.Equals(e.ItemId, storyTrade.ItemId, StringComparison.Ordinal) &&
-                                    !existingKeys.Contains(e.Key));
-            if (acquired is not null && _storage.Layout.CanPlace(acquired.Key, offerPlace))
+            var cabinetSpace = _storage.Layout.FindSpace(acquiredStory, "cabinet");
+            if (cabinetSpace is not null)
             {
-                _session.State.StoragePlacements[acquired.Key] = offerPlace;
+                _session.State.StoragePlacements[acquiredStory.Key] = cabinetSpace;
+                _storage.RecentDropKey = acquiredStory.Key;
+                _storage.RecentDropTimer = 0.18f;
+            }
+            else if (offerPlace is not null && _storage.Layout.CanPlace(acquiredStory.Key, offerPlace))
+            {
+                _session.State.StoragePlacements[acquiredStory.Key] = offerPlace;
             }
         }
 
         RefreshWallRack(_session.State);
         RefreshCounterButtons();
+    }
+
+    private void FlushOrdinaryPostTradeFarewell()
+    {
+        if (!_session.IsInPostTradeDialogue || _session.State.CurrentVisit is not { } visit)
+        {
+            return;
+        }
+
+        var line = visit.CurrentPostTradeLine;
+        if (!string.IsNullOrWhiteSpace(line))
+        {
+            ShowQuickStatusToast($"{visit.DisplayName}：「{line}」", SessionNotificationKind.Info);
+        }
+        Sfx.Play(SfxId.DoorLeave);
+        int guard = 0;
+        while (_session.IsInPostTradeDialogue && guard++ < 8)
+        {
+            _session.AdvancePostTradeDialogue();
+        }
     }
 
     private void AcceptCounterTrade()
@@ -524,6 +562,10 @@ public partial class ShopView
 
             RefreshWallRack(_session.State);
             RefreshCounterButtons();
+            if (sold.Success)
+            {
+                FlushOrdinaryPostTradeFarewell();
+            }
             return;
         }
 
@@ -542,18 +584,32 @@ public partial class ShopView
         var result = _session.AcceptCurrentTrade();
         if (result.Success)
         {
-            if (offeredId is not null && offerPlace is not null)
+            if (offeredId is not null)
             {
                 var acquired = _storage.Layout.Entries
                     .LastOrDefault(e => !e.IsOffer && e.ItemId == offeredId && !existingKeys.Contains(e.Key));
                 if (acquired is not null)
                 {
-                    _session.State.StoragePlacements[acquired.Key] = offerPlace;
+                    var cabinetSpace = _storage.Layout.FindSpace(acquired, "cabinet");
+                    if (cabinetSpace is not null)
+                    {
+                        _session.State.StoragePlacements[acquired.Key] = cabinetSpace;
+                        _storage.RecentDropKey = acquired.Key;
+                        _storage.RecentDropTimer = 0.18f;
+                    }
+                    else if (offerPlace is not null)
+                    {
+                        _session.State.StoragePlacements[acquired.Key] = offerPlace;
+                    }
                 }
             }
         }
 
         RefreshWallRack(_session.State);
         RefreshCounterButtons();
+        if (result.Success)
+        {
+            FlushOrdinaryPostTradeFarewell();
+        }
     }
 }

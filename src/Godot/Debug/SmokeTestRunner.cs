@@ -58,6 +58,16 @@ internal sealed class SmokeTestRunner
                 sfxLoaded == sfxExpected && sfxExpected == 24,
                 $"SFX asset count {sfxLoaded}/{sfxExpected} (missing: {string.Join(", ", sfxMissing)})")) return;
 
+        var (bgmLoaded, bgmExpected, bgmMissing) = BgmPlayer.VerifyAllBgmAssets();
+        if (!_ctx.AssertCheck(
+                bgmLoaded == bgmExpected && bgmExpected == 4,
+                $"BGM asset count {bgmLoaded}/{bgmExpected} (missing: {string.Join(", ", bgmMissing)})")) return;
+
+        var (auntTex, auntKey) = AssetCatalog.GetCharacterPortraitWithKey("town_aunt", "neutral", "town_aunt");
+        if (!_ctx.AssertCheck(auntTex is not null && auntKey == "town_aunt", $"Town aunt portrait resolution (got '{auntKey}')")) return;
+        var (uncleTex, uncleKey) = AssetCatalog.GetCharacterPortraitWithKey("town_uncle", "neutral", "town_uncle");
+        if (!_ctx.AssertCheck(uncleTex is not null && uncleKey == "town_uncle", $"Town uncle portrait resolution (got '{uncleKey}')")) return;
+
         foreach (var expression in new[] { "neutral", "serious", "smile", "somber" })
         {
             var (t1Tex, t1Key) = AssetCatalog.GetCharacterPortraitWithKey("t1_older", expression, "t1_older");
@@ -162,10 +172,11 @@ internal sealed class SmokeTestRunner
                 "Initial inventory provides radio_parts without requiring Day 1 father letter")) return;
         if (!_ctx.AssertCheck(
                 Session.State.WarehouseWidth == StorageLayout.CabinetColumns &&
-                Session.State.WarehouseHeight == StorageLayout.CabinetRowCount,
-                $"Warehouse dimensions align with 6x8 cabinet (got {Session.State.WarehouseWidth}x{Session.State.WarehouseHeight})")) return;
+                Session.State.WarehouseHeight == StorageLayout.CabinetRowCount &&
+                StorageLayout.CabinetRowCount == 5,
+                $"Warehouse dimensions align with 6x5 cabinet (got {Session.State.WarehouseWidth}x{Session.State.WarehouseHeight})")) return;
 
-        // Verify full Close -> Settlement ('进入夜晚') -> Night ('结束一天') -> Day 2 Morning ('开门') gates
+        // Verify Close -> Settlement ('结束一天' on empty night skips 21:30 gate directly to Day 2 Morning '开门')
         Session.State.Period = DayPeriod.Closing;
         Session.State.Moment = PhaseMoment.Before;
         Session.State.Phase = GamePhase.CustomerServe;
@@ -190,24 +201,13 @@ internal sealed class SmokeTestRunner
                 Session.State.Phase == GamePhase.ClosingSettlement &&
                 OverlaysView.IsOpen &&
                 OverlaysView.CurrentMode == OverlayMode.Settlement &&
-                settlementBtn?.Text == "进入夜晚",
-                $"Clicking '打烊' opens Settlement with '进入夜晚' button (got '{settlementBtn?.Text}')")) return;
-
-        settlementBtn!.EmitSignal(BaseButton.SignalName.Pressed);
-        await _ctx.WaitFrames(2);
-        if (!_ctx.AssertCheck(
-                Session.IsAwaitingEndDay &&
-                Session.State.Day == 1 &&
-                Session.State.Phase == GamePhase.AfterHours &&
-                counterTradeBtnEarly.Text == "结束一天" &&
-                ShopView.DisplayedTime == "21:30" &&
-                ShopView.CurrentLightingVeilColor == ShopTheme.NightVeil,
-                $"Settlement proceeds to Night gate '结束一天' at 21:30 NightVeil (btn='{counterTradeBtnEarly.Text}', time='{ShopView.DisplayedTime}')")) return;
+                settlementBtn?.Text == "结束一天",
+                $"Clicking '打烊' on empty night opens Settlement with '结束一天' button (got '{settlementBtn?.Text}')")) return;
 
         Sfx.ClearRecentPlayed();
-        counterTradeBtnEarly.EmitSignal(BaseButton.SignalName.Pressed);
+        settlementBtn!.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
-        if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.DayEnd), "Clicking '结束一天' triggers DayEnd SFX")) return;
+        if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.DayEnd), "Clicking empty-night Settlement '结束一天' triggers DayEnd SFX")) return;
         if (!_ctx.AssertCheck(
                 Session.State.Day == 2 &&
                 Session.IsAwaitingOpenShop &&
@@ -215,7 +215,7 @@ internal sealed class SmokeTestRunner
                 Session.State.Period == DayPeriod.Morning &&
                 Session.State.TodayLedger.CustomersServed == 0 &&
                 counterTradeBtnEarly.Text == "开门",
-                "Clicking '结束一天' enters Day 2 MorningBriefing awaiting '开门'")) return;
+                "Clicking empty-night Settlement '结束一天' skips empty 21:30 gate straight into Day 2 MorningBriefing")) return;
         if (!_ctx.AssertCheck(ShopView.DisplayedTime == "08:00", $"Clock resets to 08:00 on next day morning (got {ShopView.DisplayedTime})")) return;
 
         Session.LoadState(new GameState { Day = 3, Cash = 180, Phase = GamePhase.MorningBriefing });
@@ -356,35 +356,37 @@ internal sealed class SmokeTestRunner
         var counterTradeBtn = (Button)ShopView.FindChild("CounterTradeButton", owned: false);
         var counterDeclineBtn = (Button)ShopView.FindChild("CounterDeclineButton", owned: false);
 
-        // 0-cash item handoff (sq3_simin_money::found_it) renders in top-right overlay, disables choice 0 when out of stock
+        // 0-cash physical item handoff (sq3_simin_money::found_it) unifies onto the 3x3 wooden counter ('递出')
         Session.State.WarehouseItems.RemoveAll(w => w.ItemId == "lollipop");
         Session.State.ActiveDialogueNodeId = "found_it";
         Session.LoadState(Session.State);
         await _ctx.WaitFrames(2);
-        var siminFoundBtn = ShopView.FindChild("DialogueChoiceButton_0", owned: false) as Button;
         if (!_ctx.AssertCheck(
-                ShopView.IsChoiceOverlayVisible &&
-                ShopView.RenderedChoiceCount == 2 &&
-                siminFoundBtn is { Disabled: true } &&
-                counterTradeBtn.Disabled && counterDeclineBtn.Disabled &&
-                ShopView.GetRenderedChoiceTexts().Any(t => t == "无现货" || t.Contains("缺 棒棒糖")),
-                "0-cash handoff renders in top-right choices with missing-item disabled tag")) return;
+                !ShopView.IsChoiceOverlayVisible &&
+                ShopView.RenderedChoiceCount == 0 &&
+                counterTradeBtn.Text == "递出" &&
+                counterTradeBtn.Disabled &&
+                !counterDeclineBtn.Disabled,
+                $"0-cash handoff unifies onto 3x3 counter with disabled '递出' when out of stock (text='{counterTradeBtn.Text}')")) return;
         _ctx.PushMouseClick(ShopView.DialogueWindowGlobalRect.GetCenter(), MouseButton.Left);
         _ctx.PushKeyPress(Key.Space);
         await _ctx.WaitFrames(1);
-        if (!_ctx.AssertCheck(Session.ActiveDialogue?.CurrentNode.Id == "found_it", "Dialogue click/Space blocked on 0-cash handoff choice")) return;
+        if (!_ctx.AssertCheck(Session.ActiveDialogue?.CurrentNode.Id == "found_it", "Dialogue click/Space blocked on 0-cash counter handoff")) return;
 
-        Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "lollipop", out _);
+        Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "lollipop", out var lollipopInst);
         Session.LoadState(Session.State);
         await _ctx.WaitFrames(2);
-        siminFoundBtn = ShopView.FindChild("DialogueChoiceButton_0", owned: false) as Button;
-        if (!_ctx.AssertCheck(siminFoundBtn is { Disabled: false }, "0-cash handoff choice enables when lollipop is owned")) return;
-        siminFoundBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        if (!_ctx.AssertCheck(counterTradeBtn.Disabled, "0-cash handoff remains disabled until lollipop is placed on 3x3 counter")) return;
+        ShopView.CounterBoard.Interaction.Layout.TryMove(lollipopInst!.InstanceId, new StoragePlacement { Area = "counter", X = 0, Y = 0 });
+        ShopView.Refresh();
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(!counterTradeBtn.Disabled && counterTradeBtn.Text == "递出", "Placing lollipop on 3x3 counter enables '递出' button")) return;
+        counterTradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
         if (!_ctx.AssertCheck(
                 Session.ActiveDialogue?.CurrentNode.Id == "found" &&
                 Session.Economy.GetItemCount(Session.State, "lollipop") == 1,
-                "Clicking 0-cash handoff choice advances to 'found' before 'reward' consumes lollipop")) return;
+                "Clicking '递出' advances to 'found' before 'reward' consumes lollipop")) return;
 
         int rewardGuard = 0;
         while (Session.ActiveDialogue is { Choices.Count: 0 } &&
@@ -501,7 +503,7 @@ internal sealed class SmokeTestRunner
         // 7. Verify SettingsView, SaveLoadView (including IconActionButton margin >= 30), EndingView, and TitleView bookmarks
         if (!await VerifyModalsSaveLoadEndingAndTitleAsync()) return;
 
-        GD.Print($"[SmokeTest] PASS! Day={Session.State.Day}, Cash={Session.State.Cash}, Quota={Session.State.DayQuota}, ItemsLoaded={Session.Data.Items.Count}, AssetsLoaded={assetsLoaded}/{assetsExpected}, SfxLoaded={sfxLoaded}/{sfxExpected}");
+        GD.Print($"[SmokeTest] PASS! Day={Session.State.Day}, Cash={Session.State.Cash}, Quota={Session.State.DayQuota}, ItemsLoaded={Session.Data.Items.Count}, AssetsLoaded={assetsLoaded}/{assetsExpected}, SfxLoaded={sfxLoaded}/{sfxExpected}, BgmLoaded={bgmLoaded}/{bgmExpected}");
         _ctx.CleanupTempRunSaveDir();
         _ctx.Host.GetTree().Quit(0);
     }
@@ -590,16 +592,14 @@ internal sealed class SmokeTestRunner
                 !counter.Interaction.Layout.Entries.Any(e => e.IsOffer),
                 "Second story decline click executes decline branch without buying and clears offer preview")) return false;
 
-        // Now accept story buy and verify placement preservation
+        // Now accept story buy and verify auto-shelving into 6x5 cabinet when free space exists
         LoadStoryNode("smoke_story_buy_accept", "customer_oldman", "sq1_day2", "n05");
         await _ctx.WaitFrames(2);
-        var offerAccept = counter.Interaction.Layout.Entries.First(e => e.IsOffer && e.ItemId == "vegetables");
-        var offerAcceptPos = Session.State.StoragePlacements[offerAccept.Key].Copy();
-        var keysBeforeBuy = counter.Interaction.Layout.Entries.Where(e => !e.IsOffer).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
+        var keysBeforeBuy = cabinet.Interaction.Layout.Entries.Where(e => !e.IsOffer).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
         Sfx.ClearRecentPlayed();
         tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
-        var boughtVeg = counter.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "vegetables" && !keysBeforeBuy.Contains(e.Key));
+        var boughtVeg = cabinet.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "vegetables" && !keysBeforeBuy.Contains(e.Key));
         if (!_ctx.AssertCheck(
                 Sfx.RecentPlayed.Contains(SfxId.TradeBuy) &&
                 Session.ActiveDialogue?.CurrentNode.Id == "n06" &&
@@ -607,12 +607,8 @@ internal sealed class SmokeTestRunner
                 Session.Economy.GetItemCount(Session.State, "vegetables") == vegBefore + 1 &&
                 boughtVeg is not null &&
                 Session.State.StoragePlacements.TryGetValue(boughtVeg.Key, out var boughtPos) &&
-                boughtPos.Area == "counter" && boughtPos.X == offerAcceptPos.X && boughtPos.Y == offerAcceptPos.Y,
-                "Story BuyFromNpc deducts ¥8, advances to n06, and preserves counter placement")) return false;
-
-        // Move bought vegetable back to cabinet so counter is empty
-        var vegCab = cabinet.Interaction.Layout.FindSpace(boughtVeg!, "cabinet");
-        if (vegCab is not null) cabinet.Interaction.Layout.TryMove(boughtVeg!.Key, vegCab);
+                boughtPos.Area == "cabinet",
+                "Story BuyFromNpc deducts ¥8, advances to n06, and auto-shelves into 6x5 cabinet")) return false;
 
         // B. Story SellToNpc single item: Du Ziyin baijiu (+¥22) with 2 bottles (one rotated in cabinet)
         Session.State.WarehouseItems.RemoveAll(w => w.ItemId == "baijiu");
@@ -724,9 +720,10 @@ internal sealed class SmokeTestRunner
         var mugBefore = Session.State.StoragePlacements[mugKey].Copy();
 
         // Hover tooltip check without OS cursor dependency
+        int thermosSellPrice = Session.Data.GetItem("thermos")!.SellPrice;
         cabinet.SimulateHoverAt(cabinet.ItemRect(key).GetCenter());
         if (!_ctx.AssertCheck(
-                cabinet.TooltipText == "铁皮暖水瓶（预估售价：37 元）",
+                cabinet.TooltipText == $"铁皮暖水瓶（预估售价：{thermosSellPrice} 元）",
                 $"Thermos hover tooltip matches expected text (got '{cabinet.TooltipText}')")) return false;
 
         // Start dragging thermos and verify right-click cancels drag WITHOUT hiding ShopView UI
@@ -825,6 +822,8 @@ internal sealed class SmokeTestRunner
         _ctx.PushMouseClick(clothGlobalCenter, MouseButton.Left);
         await _ctx.WaitFrames(2);
 
+        var clothDef = Session.Data.GetItem("cloth_bundle")!;
+        var thermosDef = Session.Data.GetItem("thermos")!;
         if (!_ctx.AssertCheck(
                 ShopView.IsItemDetailOpen &&
                 ShopView.InspectedItemId == "cloth_bundle" &&
@@ -833,8 +832,8 @@ internal sealed class SmokeTestRunner
                 card.DisplayedName == "粗布与麻线卷" &&
                 card.DisplayedCategory == "原料配件" &&
                 card.IsPriceSectionVisible &&
-                card.DisplayedBuyPrice == "¥14" &&
-                card.DisplayedSellPrice == "¥22" &&
+                card.DisplayedBuyPrice == $"¥{clothDef.BuyPrice}" &&
+                card.DisplayedSellPrice == $"¥{clothDef.SellPrice}" &&
                 card.DisplayedCommission.Contains("千层底手工布鞋", StringComparison.Ordinal) &&
                 !string.IsNullOrWhiteSpace(card.DisplayedDescription) &&
                 Session.ActiveDialogue?.CurrentNode.Id == dialogueNodeBefore,
@@ -875,8 +874,8 @@ internal sealed class SmokeTestRunner
                 ShopView.InspectedItemId == "thermos" &&
                 Sfx.RecentPlayed.Contains(SfxId.UiClick) &&
                 card.DisplayedName == "铁皮暖水瓶" &&
-                card.DisplayedBuyPrice == "¥24" &&
-                card.DisplayedSellPrice == "¥37" &&
+                card.DisplayedBuyPrice == $"¥{thermosDef.BuyPrice}" &&
+                card.DisplayedSellPrice == $"¥{thermosDef.SellPrice}" &&
                 string.IsNullOrEmpty(card.DisplayedCommission),
                 $"Clicking thermos switches ItemDetailCard seamlessly (item='{ShopView.InspectedItemId}', name='{card.DisplayedName}')")) return false;
 
@@ -1007,13 +1006,14 @@ internal sealed class SmokeTestRunner
         var offerGlobalCenter = offerGlobalRect.GetCenter();
         _ctx.PushMouseClick(offerGlobalCenter, MouseButton.Left);
         await _ctx.WaitFrames(2);
+        var candyDef = Session.Data.GetItem("milk_candy")!;
         var offerCard = ShopView.ItemDetailCard;
         if (!_ctx.AssertCheck(
                 ShopView.IsItemDetailOpen &&
                 ShopView.InspectedItemId == "milk_candy" &&
                 offerCard.DisplayedStatusTag == "客售" &&
-                offerCard.DisplayedBuyPrice == "¥11" &&
-                offerCard.DisplayedSellPrice == "¥19" &&
+                offerCard.DisplayedBuyPrice == $"¥{candyDef.BuyPrice}" &&
+                offerCard.DisplayedSellPrice == $"¥{candyDef.SellPrice}" &&
                 ShopView.ItemDetailGlobalRect.Position.X >= offerGlobalRect.End.X - 1f &&
                 !ShopView.ItemDetailGlobalRect.Intersects(offerGlobalRect),
                 $"Left-clicking counter offer shows detail card right beside item (open={ShopView.IsItemDetailOpen}, tag='{offerCard.DisplayedStatusTag}', card={ShopView.ItemDetailGlobalRect}, item={offerGlobalRect})")) return false;
@@ -1035,7 +1035,8 @@ internal sealed class SmokeTestRunner
 
         if (!_ctx.AssertCheck(!ShopView.IsItemDetailOpen, "Completing counter buy auto-closes offer ItemDetailCard")) return false;
 
-        if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.TradeBuy), "Buying customer item triggers TradeBuy SFX")) return false;
+        if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.TradeBuy) && Sfx.RecentPlayed.Contains(SfxId.DoorLeave),
+                "Buying customer item triggers TradeBuy and DoorLeave SFX")) return false;
         if (!_ctx.AssertCheck(
                 ShopView.VisibleTradeFeedCount >= 1 &&
                 !ShopView.TradeFeedGlobalRect.Intersects(ShopView.CabinetHeaderGlobalRect),
@@ -1069,39 +1070,18 @@ internal sealed class SmokeTestRunner
         await _ctx.WaitFrames(1);
 
         if (!_ctx.AssertCheck(
-                Session.IsInPostTradeDialogue &&
-                (tradeBtn.Text == "继续" || tradeBtn.Text == "送客") &&
-                declineBtn.Disabled,
-                $"Buying customer item enters post-trade farewell (btn='{tradeBtn.Text}')")) return false;
+                !Session.IsInPostTradeDialogue && Session.State.TodayLedger.CustomersServed == 1,
+                "Ordinary buy auto-flushes farewell toast and completes Visit A without extra click")) return false;
 
-        var acquiredCandy = counter.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "milk_candy" && !keysBeforeBuy.Contains(e.Key));
+        var acquiredCandy = cabinet.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "milk_candy" && !keysBeforeBuy.Contains(e.Key));
         if (!_ctx.AssertCheck(
                 Session.Economy.GetItemCount(Session.State, "milk_candy") == candyBefore + 1 &&
                 acquiredCandy is not null &&
                 Session.State.StoragePlacements.TryGetValue(acquiredCandy.Key, out var candyPlaced) &&
-                candyPlaced.Area == "counter" && candyPlaced.X == offeredPos.X && candyPlaced.Y == offeredPos.Y,
-                "Buying customer item preserves its counter placement")) return false;
+                candyPlaced.Area == "cabinet",
+                "Buying customer item auto-shelves into 6x5 cabinet when space is available")) return false;
 
-        // Advance through post-trade farewell via Space/button until customer departs
-        int farewellGuard = 0;
-        while (Session.IsInPostTradeDialogue && farewellGuard++ < 6)
-        {
-            _ctx.PushKeyPress(Key.Space);
-            await _ctx.WaitFrames(1);
-        }
-        if (!_ctx.AssertCheck(
-                !Session.IsInPostTradeDialogue && Session.State.TodayLedger.CustomersServed == 1,
-                "Advancing post-trade farewell completes Visit A")) return false;
-
-        // Move bought candy into cabinet so counter is clear for selling thermos
-        var freeCab = Enumerable.Range(0, StorageLayout.CabinetRowCount)
-            .SelectMany(y => Enumerable.Range(0, StorageLayout.CabinetColumns).Select(x => new StoragePlacement { Area = "cabinet", X = x, Y = y }))
-            .First(p => cabinet.Interaction.Layout.CanPlace(acquiredCandy!.Key, p));
-        cabinet.Interaction.Layout.TryMove(acquiredCandy!.Key, freeCab);
-        ShopView.Refresh();
-        await _ctx.WaitFrames(1);
-
-        // Visit B: Verify Decline two-click confirmation (arms '确认拒绝', second click enters decline farewell)
+        // Visit B: Verify Decline two-click confirmation for seller (arms '确认拒绝', second click flushes farewell & departs)
         Session.State.Period = DayPeriod.Forenoon;
         Session.State.Moment = PhaseMoment.During;
         Session.State.TodayLedger.CustomersServed = 1;
@@ -1130,16 +1110,40 @@ internal sealed class SmokeTestRunner
         Sfx.ClearRecentPlayed();
         declineBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
-        if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.TradeDecline), "Second decline click triggers TradeDecline SFX")) return false;
         if (!_ctx.AssertCheck(
-                Session.IsInPostTradeDialogue &&
-                Session.State.CurrentVisit?.TradeOutcome == TradeVisitOutcome.DeclinedSellToShop,
-                "Second decline click enters decline polite farewell")) return false;
-        while (Session.IsInPostTradeDialogue)
+                Sfx.RecentPlayed.Contains(SfxId.TradeDecline) && Sfx.RecentPlayed.Contains(SfxId.DoorLeave),
+                "Second decline click triggers TradeDecline and DoorLeave SFX")) return false;
+        if (!_ctx.AssertCheck(
+                !Session.IsInPostTradeDialogue &&
+                Session.State.CurrentVisit?.VisitId != "smoke_decline_confirm",
+                "Second decline click flushes ordinary farewell and advances immediately")) return false;
+
+        // Visit B2: Out-of-stock ordinary buyer declines in 1 click without redundant arming
+        Session.State.WarehouseItems.RemoveAll(w => w.ItemId == "stamp_album");
+        Session.State.Period = DayPeriod.Forenoon;
+        Session.State.Moment = PhaseMoment.During;
+        Session.State.TodayLedger.CustomersServed = 1;
+        Session.State.ForenoonServed = 1;
+        Session.State.CurrentVisit = new CustomerVisit
         {
-            tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
-            await _ctx.WaitFrames(1);
-        }
+            VisitId = "smoke_oos_buyer_decline",
+            QueueSlot = 2,
+            CustomerId = "npc_female_002",
+            Kind = VisitKind.TradeBuyFromShop,
+            RequestItemId = "stamp_album"
+        };
+        Session.LoadState(Session.State);
+        await _ctx.WaitFrames(2);
+
+        Sfx.ClearRecentPlayed();
+        declineBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                !Sfx.RecentPlayed.Contains(SfxId.UiArm) &&
+                Sfx.RecentPlayed.Contains(SfxId.TradeDecline) &&
+                Sfx.RecentPlayed.Contains(SfxId.DoorLeave) &&
+                Session.State.CurrentVisit?.VisitId != "smoke_oos_buyer_decline",
+                "Out-of-stock ordinary buyer declines in 1 click without arming")) return false;
 
         // Visit C: Customer requests thermos -> move thermos to counter -> sell succeeds, adds +¥37, enters farewell
         Session.State.Period = DayPeriod.Forenoon;
@@ -1193,24 +1197,20 @@ internal sealed class SmokeTestRunner
         ShopView.Refresh();
         await _ctx.WaitFrames(1);
 
-        if (!_ctx.AssertCheck(!tradeBtn.Disabled && tradeBtn.Text == "交易（+37 元）", $"CounterTradeButton enabled for thermos sale (got '{tradeBtn.Text}')")) return false;
+        int thermosSellPrice = Session.Data.GetItem("thermos")!.SellPrice;
+        if (!_ctx.AssertCheck(!tradeBtn.Disabled && tradeBtn.Text == $"交易（+{thermosSellPrice} 元）", $"CounterTradeButton enabled for thermos sale (got '{tradeBtn.Text}')")) return false;
         int cashBeforeSale = Session.State.Cash;
         Sfx.ClearRecentPlayed();
         tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
-        if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.TradeSell), "Selling thermos triggers TradeSell (ca-ching) SFX")) return false;
-        if (!_ctx.AssertCheck(ShopView.LastCashDeltaText == "+¥37", $"Selling thermos emits cash delta '+¥37' (got '{ShopView.LastCashDeltaText}')")) return false;
         if (!_ctx.AssertCheck(
-                Session.State.Cash == cashBeforeSale + 37 && Session.IsInPostTradeDialogue,
-                $"Selling thermos from counter adds ¥37 ({cashBeforeSale} -> {Session.State.Cash}) and enters farewell")) return false;
-        Sfx.ClearRecentPlayed();
-        while (Session.IsInPostTradeDialogue)
-        {
-            tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
-            await _ctx.WaitFrames(1);
-        }
-        if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.DoorLeave), "Completing farewell triggers DoorLeave SFX")) return false;
-        return _ctx.AssertCheck(!Session.IsInPostTradeDialogue, "Selling thermos farewell finishes cleanly");
+                Sfx.RecentPlayed.Contains(SfxId.TradeSell) && Sfx.RecentPlayed.Contains(SfxId.DoorLeave),
+                "Selling thermos triggers TradeSell (ca-ching) and DoorLeave SFX")) return false;
+        if (!_ctx.AssertCheck(ShopView.LastCashDeltaText == $"+¥{thermosSellPrice}", $"Selling thermos emits cash delta '+¥{thermosSellPrice}' (got '{ShopView.LastCashDeltaText}')")) return false;
+        if (!_ctx.AssertCheck(
+                Session.State.Cash == cashBeforeSale + thermosSellPrice && !Session.IsInPostTradeDialogue,
+                $"Selling thermos from counter adds ¥{thermosSellPrice} ({cashBeforeSale} -> {Session.State.Cash}) and finishes cleanly")) return false;
+        return true;
     }
 
     private async System.Threading.Tasks.Task<bool> VerifyModalsSaveLoadEndingAndTitleAsync()
@@ -1230,6 +1230,10 @@ internal sealed class SmokeTestRunner
         if (!_ctx.AssertCheck(!OverlaysView.IsOpen && !SettingsView.IsOpen, "Esc closes Inventory overlay first")) return false;
         _ctx.PushKeyPress(Key.Escape);
         if (!_ctx.AssertCheck(SettingsView.IsOpen && SettingsView.CurrentContext == SettingsContext.InGame, "Second Esc opens InGame Settings")) return false;
+        var settingsTexts = CollectDescendantLabelTexts(SettingsView);
+        if (!_ctx.AssertCheck(
+                !settingsTexts.Any(t => t.Contains("自动速度", StringComparison.Ordinal)),
+                "Orphaned '自动速度' row is removed from SettingsView")) return false;
 
         _ctx.PushMouseClick(new Vector2(640, 360), MouseButton.Right);
         if (!_ctx.AssertCheck(!SettingsView.IsOpen && !ShopView.IsUiHidden, "Right-click closes Settings without hiding ShopView")) return false;

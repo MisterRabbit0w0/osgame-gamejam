@@ -500,10 +500,6 @@ public sealed class NarrativeRunner
         cashDelta = actions
             .Where(a => a.Type == DialogueActionType.AdjustCash)
             .Sum(a => a.Amount);
-        if (cashDelta == 0)
-        {
-            return false;
-        }
 
         var given = actions
             .Where(a => a.Type == DialogueActionType.GivePlayerItem && !string.IsNullOrWhiteSpace(a.Target))
@@ -526,7 +522,7 @@ public sealed class NarrativeRunner
             return quantity > 0;
         }
 
-        if (cashDelta > 0 && taken.Count > 0 && given.Count == 0)
+        if (cashDelta >= 0 && taken.Count > 0 && given.Count == 0)
         {
             var distinctIds = taken.Select(a => a.Target).Distinct(StringComparer.Ordinal).ToList();
             if (distinctIds.Count != 1)
@@ -538,6 +534,15 @@ public sealed class NarrativeRunner
             itemId = distinctIds[0];
             quantity = taken.Sum(a => Math.Max(1, a.Amount));
             return quantity > 0;
+        }
+
+        if (cashDelta == 0 && given.Count == 0 && taken.Count == 0 &&
+            !string.IsNullOrWhiteSpace(choice.Definition.RequireItemId))
+        {
+            direction = StoryTradeDirection.SellToNpc;
+            itemId = choice.Definition.RequireItemId;
+            quantity = 1;
+            return true;
         }
 
         return false;

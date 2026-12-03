@@ -1412,12 +1412,20 @@ public sealed class GameSession
     public string GetSonEveningReflection()
     {
         var reflections = Data.NarrativeTexts.SonEveningReflections;
-        var match = reflections
+        var eligible = reflections
             .Where(r => r.MinPerspective <= State.Story.SonPerspective)
-            .OrderByDescending(r => r.MinPerspective)
-            .FirstOrDefault() ?? reflections.OrderBy(r => r.MinPerspective).FirstOrDefault();
+            .ToList();
+        if (eligible.Count == 0)
+        {
+            var fallback = reflections.OrderBy(r => r.MinPerspective).FirstOrDefault();
+            return fallback is not null ? FormatStoryTemplate(fallback.Text, State) : string.Empty;
+        }
 
-        return match is not null ? FormatStoryTemplate(match.Text, State) : string.Empty;
+        int bestPerspective = eligible.Max(r => r.MinPerspective);
+        var tier = eligible.Where(r => r.MinPerspective == bestPerspective).ToList();
+        var match = tier[Math.Abs(Math.Max(0, State.Day - 1)) % tier.Count];
+
+        return FormatStoryTemplate(match.Text, State);
     }
 
     public bool HasPendingPostSettlementEvents()

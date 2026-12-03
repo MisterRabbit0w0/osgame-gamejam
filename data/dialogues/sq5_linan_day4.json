@@ -8,6 +8,20 @@
       "portraitKey": "t5",
       "expression": "smile",
       "text": "老板我来啦。找到我想看的书了吗？",
+      "branches": [
+        {
+          "condition": "item:encyclopedia>=1",
+          "nextNodeId": "has_book"
+        }
+      ],
+      "nextNodeId": "no_busy"
+    },
+    "has_book": {
+      "id": "has_book",
+      "speaker": "李霏",
+      "portraitKey": "t5",
+      "expression": "smile",
+      "text": "正好替你寻着一本硬壳的百科全书，你看合不合心意。",
       "choices": [
         {
           "text": "把找来的百科全书递给他",
@@ -19,8 +33,8 @@
           ]
         },
         {
-          "text": "告诉他还没寻到合适的书",
-          "nextNodeId": "no_busy"
+          "text": "告诉他今天先留着，暂不送出",
+          "nextNodeId": "decline_understand"
         }
       ]
     },
@@ -36,12 +50,27 @@
       "id": "no_understand",
       "speaker": "林望洋",
       "portraitKey": "t5",
-      "expression": "somber",
-      "text": "啊，没事的。这个要求确实太为难人了。",
+      "expression": "neutral",
+      "text": "没事的，那种厚书本来就不好找。",
       "nextNodeId": "no_leave"
     },
     "no_leave": {
       "id": "no_leave",
+      "speaker": "林望洋",
+      "portraitKey": "t5",
+      "expression": "smile",
+      "text": "我过两天再顺路过来问问，老板别急！"
+    },
+    "decline_understand": {
+      "id": "decline_understand",
+      "speaker": "林望洋",
+      "portraitKey": "t5",
+      "expression": "somber",
+      "text": "啊，没事的。这个要求确实太为难人了。",
+      "nextNodeId": "decline_leave"
+    },
+    "decline_leave": {
+      "id": "decline_leave",
       "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "somber",

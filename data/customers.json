@@ -59,7 +59,7 @@
     "name": "小梅",
     "isStoryCharacter": false,
     "portraitKey": "npc_child_001",
-    "sellPoolItemIds": ["wooden_toy", "comic_book", "tin_frog", "milk_candy", "enamel_mug"],
+    "sellPoolItemIds": ["wooden_toy", "comic_book", "tin_frog", "milk_candy", "enamel_mug", "rubiks_cube"],
     "buyPoolItemIds": ["milk_candy", "comic_book", "tin_frog", "enamel_mug", "flashlight"],
     "buyGreetingTemplates": [
       "……哥哥，这里有卖「{item}」吗？我带了 ¥{price}。",
@@ -170,7 +170,7 @@
     "name": "林老师",
     "isStoryCharacter": false,
     "portraitKey": "npc_female_001",
-    "sellPoolItemIds": ["wooden_toy", "stamp_album", "comic_book", "enamel_mug", "kerosene_lamp", "cloth_bundle"],
+    "sellPoolItemIds": ["wooden_toy", "stamp_album", "comic_book", "enamel_mug", "kerosene_lamp", "cloth_bundle", "novel_book", "encyclopedia"],
     "buyPoolItemIds": ["vegetables", "novel_book", "thermos", "enamel_mug", "malted_milk", "cloth_shoes", "flashlight"],
     "buyGreetingTemplates": [
       "李霏，今天店里有「{item}」吗？还是 ¥{price} 对吧？",
@@ -275,7 +275,7 @@
     "name": "刘嫂",
     "isStoryCharacter": false,
     "portraitKey": "npc_female_002",
-    "sellPoolItemIds": ["baijiu", "cloth_bundle", "enamel_mug", "kerosene_lamp", "malted_milk", "milk_candy"],
+    "sellPoolItemIds": ["baijiu", "cloth_bundle", "enamel_mug", "kerosene_lamp", "malted_milk", "milk_candy", "novel_book"],
     "buyPoolItemIds": ["vegetables", "enamel_mug", "thermos", "cloth_shoes", "milk_candy", "malted_milk"],
     "buyGreetingTemplates": [
       "李霏，有「{item}」没？¥{price} 我放桌上了。",
@@ -382,7 +382,7 @@
     "name": "周师傅",
     "isStoryCharacter": false,
     "portraitKey": "npc_male_001",
-    "sellPoolItemIds": ["broken_radio", "radio_parts", "wooden_toy", "flashlight", "thermos", "stamp_album"],
+    "sellPoolItemIds": ["broken_radio", "radio_parts", "wooden_toy", "flashlight", "thermos", "stamp_album", "encyclopedia", "rubiks_cube"],
     "buyPoolItemIds": ["working_radio", "flashlight", "thermos", "kerosene_lamp", "enamel_mug"],
     "buyGreetingTemplates": [
       "有「{item}」吗？¥{price}，有的话我带上。",
@@ -484,7 +484,7 @@
     "name": "阿强",
     "isStoryCharacter": false,
     "portraitKey": "npc_male_002",
-    "sellPoolItemIds": ["baijiu", "flashlight", "broken_radio", "radio_parts", "wooden_toy", "tin_frog", "kerosene_lamp"],
+    "sellPoolItemIds": ["baijiu", "flashlight", "broken_radio", "radio_parts", "wooden_toy", "tin_frog", "kerosene_lamp", "rubiks_cube", "novel_book"],
     "buyPoolItemIds": ["vegetables", "baijiu", "flashlight", "cloth_shoes", "thermos", "milk_candy", "working_radio"],
     "buyGreetingTemplates": [
       "嘿，有「{item}」没？¥{price}，有就给我拿上。",

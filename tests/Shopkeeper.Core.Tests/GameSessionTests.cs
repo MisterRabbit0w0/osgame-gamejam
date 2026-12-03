@@ -38,7 +38,7 @@ public sealed class GameSessionTests
 
         Assert.Equal(15, repo.Config.TotalDays);
         Assert.Equal(6, repo.Config.WarehouseWidth);
-        Assert.Equal(8, repo.Config.WarehouseHeight);
+        Assert.Equal(5, repo.Config.WarehouseHeight);
         Assert.Equal(1, repo.Config.StartingInventory["radio_parts"]);
         Assert.Equal(0.5, repo.Config.NormalNpcBuyProbability, precision: 6);
         Assert.True(repo.Config.NormalNpcInStockBuyWeight > repo.Config.NormalNpcOutOfStockBuyWeight);
@@ -100,13 +100,14 @@ public sealed class GameSessionTests
     public void Bankruptcy_TriggersWhenUtilityPushesCashBelowZero()
     {
         var session = CreateSession();
-        session.State.Cash = 10; // Utility is 25 -> ends at -15
+        int util = session.Data.Config.DailyUtilityCost;
+        session.State.Cash = 10; // Utility is 28 -> ends at -18
 
         session.OpenShopForToday();
         FinishDayPassively(session);
 
         Assert.Equal(GamePhase.ClosingSettlement, session.State.Phase);
-        Assert.Equal(-15, session.State.Cash);
+        Assert.Equal(10 - util, session.State.Cash);
 
         session.ProceedFromSettlement();
         Assert.Equal(GamePhase.Bankruptcy, session.State.Phase);

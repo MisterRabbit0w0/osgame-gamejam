@@ -122,7 +122,15 @@ public sealed class CustomerScheduler
         }
 
         // 3. Ordinary trade visitor.
-        bool isLastOrdinarySlot = remainingSlots - futurePinnedCount <= 1;
+        int afternoonBlockedByStories = state.Period == DayPeriod.Forenoon
+            ? Math.Min(
+                afternoonQuota,
+                Math.Min(
+                    Math.Max(0, maxStoryPerDay - effectiveStoryCount),
+                    _story.GetEligibleStoryVisitsForSlot(state, data, DayPeriod.Afternoon, PhaseMoment.During)
+                        .Count(p => !p.CustomerSlot.HasValue)))
+            : 0;
+        bool isLastOrdinarySlot = remainingSlots - futurePinnedCount - afternoonBlockedByStories <= 1;
         var reservedCustomerIds = eligibleStories
             .Where(p => !p.Event.AllowSameCustomerMultipleVisits)
             .Select(p => p.Customer.Id)
@@ -237,6 +245,17 @@ public sealed class CustomerScheduler
 
         bool wantToBuyFromShop = DeterministicRng.NextDouble(state) < buyProbability;
 
+        // FTUE pacing: guarantee Day 1's first ordinary visitor is a buyer requesting an in-stock
+        // item so every new player practices cabinet-to-counter drag-and-drop during Forenoon.
+        bool isDay1FirstOrdinary = state.Day == 1 &&
+                                   state.TodayVisitedOrdinaryCustomerIds.Count == 0 &&
+                                   state.TodayOrdinarySellerCount == 0 &&
+                                   liveStock.Count > 0;
+        if (isDay1FirstOrdinary)
+        {
+            wantToBuyFromShop = true;
+        }
+
         // Pity-day last-slot seller guarantee (overrides both RNG and cash-tight bias).
         if (wantToBuyFromShop &&
             isLastOrdinarySlot &&
@@ -259,12 +278,17 @@ public sealed class CustomerScheduler
                     : null,
                 requireFilterMatch: false);
 
+            var ftueStockedPool = isDay1FirstOrdinary
+                ? stockedItems.Where(i => !protectedItemIds.Contains(i.Id)).ToList()
+                : null;
+            var candidatePool = ftueStockedPool is { Count: > 0 } ? ftueStockedPool : allTradeItems;
+
             var target = PickBuyTarget(
                 state,
                 data.Config,
                 customer,
                 liveStock,
-                allTradeItems,
+                candidatePool,
                 state.TodayRequestedItemIds,
                 protectedItemIds);
 

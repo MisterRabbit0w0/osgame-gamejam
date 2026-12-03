@@ -860,7 +860,7 @@ public sealed class EconomySystem
         };
         state.TodayLedger.PurchaseExpense += item.BuyPrice;
         state.TodayLedger.TradesCompleted++;
-        return new ActionResult(true, $"以 ¥{item.BuyPrice} 收购了「{item.Name}」，已放上柜台。");
+        return new ActionResult(true, $"以 ¥{item.BuyPrice} 收购了「{item.Name}」。");
     }
 
     public ActionResult SellCounterItem(
@@ -901,6 +901,20 @@ public sealed class EconomySystem
     {
         state.Cash += delta;
         state.TodayLedger.OtherDelta += delta;
+    }
+
+    public void RecordStorySale(GameState state, int income)
+    {
+        state.Cash += income;
+        state.TodayLedger.SalesIncome += income;
+        state.TodayLedger.TradesCompleted++;
+    }
+
+    public void RecordStoryPurchase(GameState state, int cost)
+    {
+        state.Cash -= cost;
+        state.TodayLedger.PurchaseExpense += cost;
+        state.TodayLedger.TradesCompleted++;
     }
 
     public bool ApplyClosingSettlement(GameState state, GameDataRepository data)

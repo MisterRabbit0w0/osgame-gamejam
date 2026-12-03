@@ -33,7 +33,7 @@ public sealed class StorageLayoutTests
         var repo = LoadRepo();
 
         Assert.Equal(6, repo.Config.WarehouseWidth);
-        Assert.Equal(8, repo.Config.WarehouseHeight);
+        Assert.Equal(5, repo.Config.WarehouseHeight);
         Assert.Equal(1, repo.Config.StartingInventory["radio_parts"]);
 
         Assert.Equal((2, 1), (repo.Items["comic_book"].GridWidth, repo.Items["comic_book"].GridHeight));
@@ -99,7 +99,7 @@ public sealed class StorageLayoutTests
         // Wrong item on counter -> null
         Assert.True(layout.TryMove(radioEntry.Key, new() { Area = "counter", X = 0, Y = 0 }));
         Assert.Null(layout.GetMatchingCounterSale(visit));
-        Assert.True(layout.TryMove(radioEntry.Key, new() { Area = "cabinet", X = 4, Y = 6 }));
+        Assert.True(layout.TryMove(radioEntry.Key, new() { Area = "cabinet", X = 4, Y = 3 }));
 
         // Single matching item on counter -> matched
         Assert.True(layout.TryMove(thermosEntries[0].Key, new() { Area = "counter", X = 0, Y = 0 }));
@@ -110,7 +110,7 @@ public sealed class StorageLayoutTests
         Assert.Null(layout.GetMatchingCounterSale(visit));
 
         // Even if a memorial placement were injected onto counter via raw dictionary before Sync, it never blocks or matches sale.
-        Assert.True(layout.TryMove(thermosEntries[1].Key, new() { Area = "cabinet", X = 3, Y = 4 }));
+        Assert.True(layout.TryMove(thermosEntries[1].Key, new() { Area = "cabinet", X = 3, Y = 3 }));
         state.StoragePlacements["memorial:memorial_snow_globe"] = new() { Area = "counter", X = 2, Y = 0 };
         Assert.Equal(thermosEntries[0].Key, layout.GetMatchingCounterSale(visit)?.Key);
 
@@ -141,9 +141,9 @@ public sealed class StorageLayoutTests
         Assert.False(layout.TryMove(radio.InstanceId, new() { Area = "counter", X = 2, Y = 0 }));
         Assert.True(layout.TryMove(radio.InstanceId, new() { Area = "cabinet", X = 0, Y = 0 }));
 
-        // Place first thermos on counter for sale, and second thermos rotated in cabinet at (4, 7).
+        // Place first thermos on counter for sale, and second thermos rotated in cabinet at (4, 4).
         Assert.True(layout.TryMove(thermos1.InstanceId, new() { Area = "counter", X = 2, Y = 0 }));
-        Assert.True(layout.TryMove(thermos2!.InstanceId, new() { Area = "cabinet", X = 4, Y = 7, Rotated = true }));
+        Assert.True(layout.TryMove(thermos2!.InstanceId, new() { Area = "cabinet", X = 4, Y = 4, Rotated = true }));
 
         session.State.DayQuota = 2;
         session.State.TodayLedger.CustomersServed = 0;
@@ -162,12 +162,12 @@ public sealed class StorageLayoutTests
         Assert.True(sold.Success);
         layout.Sync();
 
-        // First thermos sold from counter; second thermos stays at exact cabinet (4, 7, Rotated = true) without shifting!
+        // First thermos sold from counter; second thermos stays at exact cabinet (4, 4, Rotated = true) without shifting!
         Assert.DoesNotContain(thermos1.InstanceId, session.State.StoragePlacements.Keys);
         var remaining = session.State.StoragePlacements[thermos2.InstanceId];
         Assert.Equal("cabinet", remaining.Area);
         Assert.Equal(4, remaining.X);
-        Assert.Equal(7, remaining.Y);
+        Assert.Equal(4, remaining.Y);
         Assert.True(remaining.Rotated);
     }
 
@@ -177,8 +177,8 @@ public sealed class StorageLayoutTests
         var repo = LoadRepo();
         var state = new GameState();
 
-        // Fill all 48 cabinet cells + 7 of 9 counter cells, leaving ONLY a 2x1 horizontal gap at counter (1,2)..(2,2).
-        state.Inventory["enamel_mug"] = 55;
+        // Fill all 30 cabinet cells + 7 of 9 counter cells, leaving ONLY a 2x1 horizontal gap at counter (1,2)..(2,2).
+        state.Inventory["enamel_mug"] = 37;
         var layout = new StorageLayout(state, repo.GetItem);
         layout.Sync();
 
@@ -291,15 +291,15 @@ public sealed class StorageLayoutTests
         var dirtyLayout = new StorageLayout(dirty, repo.GetItem);
         Assert.False(dirtyLayout.CanPlace("bad_null", null!));
 
-        // 57/57 tradable cells full (48 cabinet + 9 counter) + memorials granted -> freeing 1 cell restores CanReceive!
-        var full = new GameState { Inventory = new() { ["enamel_mug"] = 57 } };
+        // 39/39 tradable cells full (30 cabinet + 9 counter) + memorials granted -> freeing 1 cell restores CanReceive!
+        var full = new GameState { Inventory = new() { ["enamel_mug"] = 39 } };
         new EconomySystem().AddMemorial(full, "memorial_snow_globe");
         var fullLayout = new StorageLayout(full, repo.GetItem);
         fullLayout.Sync();
         Assert.False(fullLayout.CanReceive("enamel_mug"));
         Assert.True(fullLayout.CanReceive("simin_essay"));
 
-        full.Inventory["enamel_mug"] = 56;
+        full.Inventory["enamel_mug"] = 38;
         fullLayout.Sync();
         Assert.True(fullLayout.CanReceive("enamel_mug"));
     }
@@ -464,9 +464,9 @@ public sealed class StorageLayoutTests
             }
         }
 
-        Assert.Equal(21, tradeNodes.Count);
+        Assert.Equal(23, tradeNodes.Count);
         Assert.Equal(5, tradeNodes.Count(x => x.Binding.Direction == StoryTradeDirection.BuyFromNpc));
-        Assert.Equal(16, tradeNodes.Count(x => x.Binding.Direction == StoryTradeDirection.SellToNpc));
+        Assert.Equal(18, tradeNodes.Count(x => x.Binding.Direction == StoryTradeDirection.SellToNpc));
         Assert.Equal(2, tradeNodes.Count(x => x.Binding.Direction == StoryTradeDirection.SellToNpc && x.Binding.Quantity == 2));
 
         var expectedOverlay = new[]
@@ -475,9 +475,7 @@ public sealed class StorageLayoutTests
             "main_day20_inheritance::reflection",
             "main_day9_midgame::memory",
             "sq3_simin_first::ask_candy",
-            "sq3_simin_money::found_it",
-            "sq3_simin_shop::hobby",
-            "sq5_linan_day4::start"
+            "sq3_simin_shop::hobby"
         };
         Assert.Equal(expectedOverlay, overlayNodes);
     }
@@ -537,28 +535,28 @@ public sealed class StorageLayoutTests
         var layout = new StorageLayout(state, repo.GetItem);
         layout.Sync();
 
-        // Put b1 & b2 on counter; keep b3 in cabinet at (5, 7)
+        // Put b1 & b2 on counter; keep b3 in cabinet at (5, 4)
         Assert.True(layout.TryMove(b1!.InstanceId, new() { Area = "counter", X = 0, Y = 0 }));
         Assert.True(layout.TryMove(b2!.InstanceId, new() { Area = "counter", X = 1, Y = 0 }));
-        Assert.True(layout.TryMove(b3!.InstanceId, new() { Area = "cabinet", X = 5, Y = 7 }));
+        Assert.True(layout.TryMove(b3!.InstanceId, new() { Area = "cabinet", X = 5, Y = 4 }));
 
-        // Put wine1 on counter; keep wine2 rotated in cabinet at (4, 5)
+        // Put wine1 on counter; keep wine2 rotated in cabinet at (4, 3)
         Assert.True(layout.TryMove(wine1!.InstanceId, new() { Area = "counter", X = 2, Y = 0 }));
-        Assert.True(layout.TryMove(wine2!.InstanceId, new() { Area = "cabinet", X = 4, Y = 5, Rotated = true }));
+        Assert.True(layout.TryMove(wine2!.InstanceId, new() { Area = "cabinet", X = 4, Y = 3, Rotated = true }));
 
         Assert.True(economy.RemoveItem(state, "novel_book", 2));
         Assert.True(economy.RemoveItem(state, "baijiu", 1));
         layout.Sync();
 
         Assert.Equal(b3.InstanceId, Assert.Single(state.WarehouseItems, w => w.ItemId == "novel_book").InstanceId);
-        Assert.Equal(("cabinet", 5, 7, false), (
+        Assert.Equal(("cabinet", 5, 4, false), (
             state.StoragePlacements[b3.InstanceId].Area,
             state.StoragePlacements[b3.InstanceId].X,
             state.StoragePlacements[b3.InstanceId].Y,
             state.StoragePlacements[b3.InstanceId].Rotated));
 
         Assert.Equal(wine2.InstanceId, Assert.Single(state.WarehouseItems, w => w.ItemId == "baijiu").InstanceId);
-        Assert.Equal(("cabinet", 4, 5, true), (
+        Assert.Equal(("cabinet", 4, 3, true), (
             state.StoragePlacements[wine2.InstanceId].Area,
             state.StoragePlacements[wine2.InstanceId].X,
             state.StoragePlacements[wine2.InstanceId].Y,

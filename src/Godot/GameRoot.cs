@@ -150,6 +150,7 @@ public partial class GameRoot : Control
         _debugHarness?.OnAfterSettingsInitialized();
 #endif
         Sfx.Init(this);
+        BgmPlayer.Init(this);
         ShowTitle();
 
 #if DEBUG
@@ -184,6 +185,7 @@ public partial class GameRoot : Control
         _saveService.SlotWriteFailed -= OnSlotWriteFailed;
         _saveService.FlushPendingWrites();
         Sfx.Shutdown();
+        BgmPlayer.Shutdown();
 #if DEBUG
         _debugHarness?.CleanupTempRunSaveDir();
 #endif
@@ -436,6 +438,7 @@ public partial class GameRoot : Control
         _endingView.Visible = false;
 
         _titleView.ResetBook();
+        BgmPlayer.SyncScene(GamePhase.Title, DayPeriod.Morning);
         _selectInitialTitleSlot = !_saveService.IsCatalogReady;
         RefreshSaveEntryPoints(chooseTitleSlot: true);
         _ = _saveService.RefreshSlotsAsync();
@@ -507,6 +510,7 @@ public partial class GameRoot : Control
             case GamePhase.CustomerServe:
             case GamePhase.AfterHours:
             {
+                BgmPlayer.SyncScene(phase, _session.State.Period);
                 if (_overlaysView.CurrentMode == OverlayMode.Settlement)
                 {
                     _overlaysView.ForceClose();
@@ -523,6 +527,7 @@ public partial class GameRoot : Control
 
             case GamePhase.ClosingSettlement:
             {
+                BgmPlayer.SyncScene(phase, _session.State.Period);
                 bool becameVisible = !_shopView.Visible;
                 _titleView.Visible = false;
                 _endingView.Visible = false;
@@ -546,6 +551,7 @@ public partial class GameRoot : Control
 
             case GamePhase.Bankruptcy:
             case GamePhase.GoodEnding:
+                BgmPlayer.SyncScene(phase, _session.State.Period);
                 bool enteringEnding = !_endingView.Visible;
                 _saveLoadView.Close();
                 _titleView.Visible = false;

@@ -278,7 +278,11 @@ public sealed class StoryProcessor
         GameDataRepository data,
         List<SessionNotification> notifications)
     {
-        foreach (var act in actions)
+        var actionList = actions as IReadOnlyList<DialogueActionDef> ?? actions.ToList();
+        bool hasTakeItem = actionList.Any(a => a.Type == DialogueActionType.TakePlayerItem);
+        bool hasGiveItem = actionList.Any(a => a.Type == DialogueActionType.GivePlayerItem);
+
+        foreach (var act in actionList)
         {
             switch (act.Type)
             {
@@ -339,7 +343,18 @@ public sealed class StoryProcessor
                     notifications.Add(new SessionNotification(SessionNotificationKind.MemorialAcquired, $"已将留念物「{data.GetItem(act.Target)?.Name ?? act.Target}」收入留念库"));
                     break;
                 case DialogueActionType.AdjustCash:
-                    _economy.AdjustCash(state, act.Amount);
+                    if (hasTakeItem && !hasGiveItem && act.Amount > 0)
+                    {
+                        _economy.RecordStorySale(state, act.Amount);
+                    }
+                    else if (hasGiveItem && !hasTakeItem && act.Amount < 0)
+                    {
+                        _economy.RecordStoryPurchase(state, -act.Amount);
+                    }
+                    else
+                    {
+                        _economy.AdjustCash(state, act.Amount);
+                    }
                     notifications.Add(new SessionNotification(
                         SessionNotificationKind.CashAdjusted,
                         act.Amount >= 0 ? $"现金 +¥{act.Amount}" : $"现金 -¥{-act.Amount}"));

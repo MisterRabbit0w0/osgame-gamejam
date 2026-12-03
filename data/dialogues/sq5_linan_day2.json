@@ -28,19 +28,16 @@
       "id": "no_understand",
       "speaker": "林望洋",
       "portraitKey": "t5",
-      "expression": "somber",
-      "text": "啊，没事的。这个要求确实太为难人了。",
+      "expression": "neutral",
+      "text": "啊，没事的！这东西本来也不好碰见。",
       "nextNodeId": "no_leave"
     },
     "no_leave": {
       "id": "no_leave",
       "speaker": "林望洋",
       "portraitKey": "t5",
-      "expression": "somber",
-      "text": "那我先走了。",
-      "onEnterActions": [
-        { "type": "SetFlag", "target": "sq5_ended", "amount": 1 }
-      ]
+      "expression": "smile",
+      "text": "那我过两天放学再顺路过来问问，老板先忙！"
     },
     "yes_cube": {
       "id": "yes_cube",
@@ -127,7 +124,25 @@
       "portraitKey": "t5",
       "expression": "somber",
       "text": "这样啊……是不是太稀罕不好转手？",
-      "nextNodeId": "no_understand"
+      "nextNodeId": "decline_understand"
+    },
+    "decline_understand": {
+      "id": "decline_understand",
+      "speaker": "林望洋",
+      "portraitKey": "t5",
+      "expression": "somber",
+      "text": "啊，没事的。这个要求确实太为难人了。",
+      "nextNodeId": "decline_leave"
+    },
+    "decline_leave": {
+      "id": "decline_leave",
+      "speaker": "林望洋",
+      "portraitKey": "t5",
+      "expression": "somber",
+      "text": "那我先走了。",
+      "onEnterActions": [
+        { "type": "SetFlag", "target": "sq5_ended", "amount": 1 }
+      ]
     },
     "yes_tip": {
       "id": "yes_tip",

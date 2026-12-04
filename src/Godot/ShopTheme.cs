@@ -82,31 +82,82 @@ public static class ShopTheme
     public static readonly Color PineInk = new("355E42");
     public static readonly Color DangerInk = new("B03425");
 
-    private static SystemFont? _fontRegular;
-    private static SystemFont? _fontSemibold;
-    private static Texture2D? _sliderGrabberNormal;
-    private static Texture2D? _sliderGrabberHighlight;
-    private static Texture2D? _sliderGrabberDisabled;
+    private const string FontSansRegularPath = "res://assets/fonts/SourceHanSansCN-Regular.otf";
+    private const string FontSansMediumPath = "res://assets/fonts/SourceHanSansCN-Medium.otf";
+    private const string FontSerifRegularPath = "res://assets/fonts/SourceHanSerifCN-Regular.otf";
 
-    public static SystemFont FontRegular => _fontRegular ??= new SystemFont
-    {
-        FontNames = new[]
-        {
-            "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC",
-            "Heiti SC", "STHeiti", "SimHei", "Arial Unicode MS"
-        },
-        FontWeight = 400
-    };
+    private static Font? _fontRegular;
+    private static Font? _fontSemibold;
+    private static Font? _fontSerif;
 
-    public static SystemFont FontSemibold => _fontSemibold ??= new SystemFont
+    public static Font FontRegular => _fontRegular ??= LoadBundledFont(FontSansRegularPath);
+
+    public static Font FontSemibold => _fontSemibold ??= LoadBundledFont(FontSansMediumPath);
+
+    public static Font FontSerif => _fontSerif ??= LoadBundledFont(FontSerifRegularPath);
+
+    public static Font FontNarrative => FontSerif;
+
+    private static Font LoadBundledFont(string resPath)
     {
-        FontNames = new[]
+        Font? loaded = null;
+
+        if (OS.HasFeature("standalone"))
         {
-            "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC",
-            "Heiti SC", "STHeiti", "SimHei", "Arial Unicode MS"
-        },
-        FontWeight = 600
-    };
+            loaded = TryLoadFontResource(resPath)
+                     ?? TryLoadFontFromBaseDir(resPath)
+                     ?? TryLoadFontFileFromDisk(ProjectSettings.GlobalizePath(resPath));
+        }
+        else
+        {
+            loaded = TryLoadFontFileFromDisk(ProjectSettings.GlobalizePath(resPath))
+                     ?? TryLoadFontFromBaseDir(resPath)
+                     ?? TryLoadFontResource(resPath);
+        }
+
+        return loaded ?? ThemeDB.FallbackFont;
+    }
+
+    private static Font? TryLoadFontResource(string resPath)
+    {
+        if (!ResourceLoader.Exists(resPath))
+        {
+            return null;
+        }
+        return ResourceLoader.Load<FontFile>(resPath) ?? ResourceLoader.Load<Font>(resPath);
+    }
+
+    private static Font? TryLoadFontFromBaseDir(string resPath)
+    {
+        if (!resPath.StartsWith("res://", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+        var rel = resPath["res://".Length..].Replace('/', Path.DirectorySeparatorChar);
+        return TryLoadFontFileFromDisk(Path.Combine(AppContext.BaseDirectory, rel));
+    }
+
+    private static FontFile? TryLoadFontFileFromDisk(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            return null;
+        }
+
+        var fontFile = new FontFile
+        {
+            Antialiasing = TextServer.FontAntialiasing.Gray,
+            SubpixelPositioning = TextServer.SubpixelPositioning.Auto,
+            Hinting = TextServer.Hinting.Light
+        };
+        if (fontFile.LoadDynamicFont(filePath) == Error.Ok)
+        {
+            return fontFile;
+        }
+
+        fontFile.Dispose();
+        return null;
+    }
 
     public static Theme BuildTheme()
     {
@@ -226,48 +277,6 @@ public static class ShopTheme
         };
     }
 
-    public static StyleBoxFlat MakeAvgWindowStyle()
-    {
-        return new StyleBoxFlat
-        {
-            BgColor = StageBg,
-            BorderColor = StageRuleStrong,
-            BorderWidthLeft = 1,
-            BorderWidthRight = 1,
-            BorderWidthTop = 1,
-            BorderWidthBottom = 1,
-            CornerRadiusTopLeft = RadiusPanel,
-            CornerRadiusTopRight = RadiusPanel,
-            CornerRadiusBottomLeft = RadiusPanel,
-            CornerRadiusBottomRight = RadiusPanel,
-            ContentMarginLeft = 30,
-            ContentMarginRight = 30,
-            ContentMarginTop = 24,
-            ContentMarginBottom = 16
-        };
-    }
-
-    public static StyleBoxFlat MakeAvgNameplateStyle()
-    {
-        return new StyleBoxFlat
-        {
-            BgColor = new Color(0.145f, 0.098f, 0.072f, 0.98f),
-            BorderColor = StageRuleStrong,
-            BorderWidthLeft = 1,
-            BorderWidthRight = 1,
-            BorderWidthTop = 1,
-            BorderWidthBottom = 1,
-            CornerRadiusTopLeft = RadiusSmall,
-            CornerRadiusTopRight = RadiusSmall,
-            CornerRadiusBottomLeft = RadiusSmall,
-            CornerRadiusBottomRight = RadiusSmall,
-            ContentMarginLeft = 16,
-            ContentMarginRight = 16,
-            ContentMarginTop = 5,
-            ContentMarginBottom = 5
-        };
-    }
-
     public static StyleBoxFlat MakeBox(
         Color bg,
         Color border,
@@ -307,8 +316,9 @@ public static class ShopTheme
         btn.AddThemeColorOverride("font_color", StageInk);
         btn.AddThemeColorOverride("font_hover_color", Colors.White);
         btn.AddThemeColorOverride("font_pressed_color", StageInk);
+        btn.AddThemeColorOverride("font_hover_pressed_color", Colors.White);
+        btn.AddThemeColorOverride("font_focus_color", StageInk);
         btn.AddThemeColorOverride("font_disabled_color", InkMuted);
-        WoodSurface.StyleButton(btn, fontSize);
     }
 
     public static void StylePaperButton(Button btn, int padH = 12, int padV = 6, int fontSize = 14)
@@ -323,8 +333,9 @@ public static class ShopTheme
         btn.AddThemeColorOverride("font_color", Ink);
         btn.AddThemeColorOverride("font_hover_color", Ink);
         btn.AddThemeColorOverride("font_pressed_color", Ink);
+        btn.AddThemeColorOverride("font_hover_pressed_color", Ink);
+        btn.AddThemeColorOverride("font_focus_color", Ink);
         btn.AddThemeColorOverride("font_disabled_color", InkMuted);
-        WoodSurface.StyleButton(btn, fontSize);
     }
 
     public static void StyleStageButton(
@@ -350,86 +361,9 @@ public static class ShopTheme
         btn.AddThemeColorOverride("font_color", active || hasNotice ? StageInk : StageInkMuted);
         btn.AddThemeColorOverride("font_hover_color", StageInk);
         btn.AddThemeColorOverride("font_pressed_color", StageInk);
+        btn.AddThemeColorOverride("font_hover_pressed_color", StageInk);
+        btn.AddThemeColorOverride("font_focus_color", StageInk);
         btn.AddThemeColorOverride("font_disabled_color", new Color(0.58f, 0.50f, 0.43f, 0.72f));
-        WoodSurface.StyleButton(btn, fontSize);
-    }
-
-    public static void StyleStageSlider(HSlider slider)
-    {
-        var track = new StyleBoxFlat
-        {
-            BgColor = StageSurface,
-            BorderColor = StageRule,
-            BorderWidthLeft = 1,
-            BorderWidthRight = 1,
-            BorderWidthTop = 1,
-            BorderWidthBottom = 1,
-            CornerRadiusTopLeft = RadiusSmall,
-            CornerRadiusTopRight = RadiusSmall,
-            CornerRadiusBottomLeft = RadiusSmall,
-            CornerRadiusBottomRight = RadiusSmall,
-            ContentMarginTop = 3,
-            ContentMarginBottom = 3
-        };
-        var fill = new StyleBoxFlat
-        {
-            BgColor = StampRed,
-            BorderColor = StampRedPressed,
-            BorderWidthLeft = 1,
-            BorderWidthTop = 1,
-            BorderWidthBottom = 1,
-            CornerRadiusTopLeft = RadiusSmall,
-            CornerRadiusBottomLeft = RadiusSmall,
-            ContentMarginTop = 3,
-            ContentMarginBottom = 3
-        };
-        var fillHover = new StyleBoxFlat
-        {
-            BgColor = StampRedHover,
-            BorderColor = StageInkBrass,
-            BorderWidthLeft = 1,
-            BorderWidthTop = 1,
-            BorderWidthBottom = 1,
-            CornerRadiusTopLeft = RadiusSmall,
-            CornerRadiusBottomLeft = RadiusSmall,
-            ContentMarginTop = 3,
-            ContentMarginBottom = 3
-        };
-
-        slider.AddThemeStyleboxOverride("slider", track);
-        slider.AddThemeStyleboxOverride("grabber_area", fill);
-        slider.AddThemeStyleboxOverride("grabber_area_highlight", fillHover);
-        slider.AddThemeIconOverride("grabber", _sliderGrabberNormal ??= CreateSliderGrabberTexture(StageInk, StageInkBrass));
-        slider.AddThemeIconOverride("grabber_highlight", _sliderGrabberHighlight ??= CreateSliderGrabberTexture(Colors.White, StageInkBrass));
-        slider.AddThemeIconOverride("grabber_disabled", _sliderGrabberDisabled ??= CreateSliderGrabberTexture(StageInkMuted, StageRule));
-        slider.AddThemeConstantOverride("center_grabber", 0);
-    }
-
-    private static Texture2D CreateSliderGrabberTexture(Color fill, Color border)
-    {
-        const int w = 12;
-        const int h = 18;
-        var img = Image.CreateEmpty(w, h, false, Image.Format.Rgba8);
-        for (int y = 0; y < h; y++)
-        {
-            for (int x = 0; x < w; x++)
-            {
-                bool corner = (x == 0 || x == w - 1) && (y == 0 || y == h - 1);
-                if (corner)
-                {
-                    img.SetPixel(x, y, Colors.Transparent);
-                }
-                else if (x == 0 || x == w - 1 || y == 0 || y == h - 1)
-                {
-                    img.SetPixel(x, y, border);
-                }
-                else
-                {
-                    img.SetPixel(x, y, fill);
-                }
-            }
-        }
-        return ImageTexture.CreateFromImage(img);
     }
 
     public static Label MakeHeading(string text, int fontSize = 20, Color? color = null, Font? font = null)
@@ -448,36 +382,6 @@ public static class ShopTheme
         label.AddThemeFontSizeOverride("font_size", fontSize);
         label.AddThemeColorOverride("font_color", color ?? Ink);
         return label;
-    }
-
-    public static Control MakeWordmark(string assetKey, string text, float width, int fallbackSize, Color fallbackColor)
-    {
-        var texture = AssetCatalog.GetWordmark(assetKey);
-        if (texture is null) return MakeHeading(text, fallbackSize, fallbackColor);
-
-        return new TextureRect
-        {
-            Texture = texture,
-            AccessibilityName = text,
-            CustomMinimumSize = new Vector2(width, Mathf.Ceil(width * texture.GetHeight() / texture.GetWidth())),
-            SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin,
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-            MouseFilter = Control.MouseFilterEnum.Ignore
-        };
-    }
-
-    public static HBoxContainer MakeNewspaperMasthead(string subHeadline)
-    {
-        var masthead = new HBoxContainer();
-        masthead.AddChild(MakeWordmark("newspaper_masthead", "青山镇报", 174, 24, Ink));
-        masthead.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-
-        var issueMeta = subHeadline.Replace("青山镇报 · ", "", StringComparison.Ordinal);
-        var issueLabel = MakeLabel(issueMeta, 12, InkMuted);
-        issueLabel.VerticalAlignment = VerticalAlignment.Bottom;
-        masthead.AddChild(issueLabel);
-        return masthead;
     }
 
     public static ColorRect MakeRule(Color? color = null, int thickness = 1)

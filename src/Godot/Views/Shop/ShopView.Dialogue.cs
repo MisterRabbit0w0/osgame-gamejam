@@ -38,8 +38,6 @@ public partial class ShopView
     private Tween? _ctcTween;
 
     // Playback State
-    private bool _autoMode;
-    private bool _skipMode;
     private bool _lineAllowsClickAdvance;
 
     // Typewriter state
@@ -47,11 +45,8 @@ public partial class ShopView
     private string _lastTextSignature = string.Empty;
     private float _visibleCharsFloat;
     private bool _isTyping;
-    private float _autoWaitTimer;
-    private float _skipStepTimer;
     private float _charsPerSecond = 52f;
     private bool _settingsInstantText;
-    private float _autoHoldMultiplier = 1.0f;
     private int _dialogueFontSizePx = 20;
     private int _dialogueLineSpacingPx = 7;
 
@@ -185,18 +180,17 @@ public partial class ShopView
             OffsetBottom = 0,
             MouseFilter = MouseFilterEnum.Stop
         };
-        _avgWindow.AddThemeStyleboxOverride("panel", ShopTheme.MakeAvgWindowStyle());
         _avgWindow.GuiInput += OnAvgWindowGuiInput;
         _avgLayer.AddChild(_avgWindow);
 
-        _dialogueLabel = ShopTheme.MakeLabel("", _dialogueFontSizePx, ShopTheme.StageInk);
+        _dialogueLabel = ShopTheme.MakeLabel("", _dialogueFontSizePx, ShopTheme.StageInk, ShopTheme.FontNarrative);
         _dialogueLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _dialogueLabel.MaxLinesVisible = 3;
         _dialogueLabel.ClipText = true;
         _dialogueLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _dialogueLabel.SizeFlagsVertical = SizeFlags.ExpandFill;
         _dialogueLabel.MouseFilter = MouseFilterEnum.Ignore;
-        _dialogueLabel.AddThemeConstantOverride("line_spacing", _dialogueLineSpacingPx);
+        _dialogueLabel.AddThemeConstantOverride("line_spacing", ResolveEffectiveDialogueLineSpacing());
         _avgWindow.AddChild(_dialogueLabel);
         ShopTheme.FillParent(_dialogueLabel);
         _dialogueLabel.OffsetLeft = 20;
@@ -220,7 +214,6 @@ public partial class ShopView
             CustomMinimumSize = new Vector2(96, 34),
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _namePlatePanel.AddThemeStyleboxOverride("panel", ShopTheme.MakeAvgNameplateStyle());
         _avgLayer.AddChild(_namePlatePanel);
 
         _speakerNameLabel = ShopTheme.MakeHeading("", 18, ShopTheme.StageInk);
@@ -253,11 +246,24 @@ public partial class ShopView
         _namePlatePanel.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("9F8464"), 16, 3));
     }
 
+    private int ResolveEffectiveDialogueLineSpacing()
+    {
+        // SourceHan OTFs have taller built-in vertical line metrics (~1.48em) than macOS Hiragino (~1.05em),
+        // so use restrained extra line spacing to keep 3-line dialogue dense and well-proportioned.
+        bool isBundledFont = ShopTheme.FontNarrative is FontFile;
+        if (isBundledFont)
+        {
+            return _dialogueFontSizePx >= 23 ? 1 : 2;
+        }
+        return _dialogueLineSpacingPx;
+    }
+
     private void UpdateDialogueGeometry()
     {
         if (_avgLayer is null || _dialogueLabel is null) return;
-        float height = Mathf.Ceil(ShopTheme.FontRegular.GetHeight(_dialogueFontSizePx) * 3
-            + _dialogueLineSpacingPx * 2 + 20);
+        int effSpacing = ResolveEffectiveDialogueLineSpacing();
+        float lineHeight = ShopTheme.FontNarrative.GetHeight(_dialogueFontSizePx);
+        float height = Mathf.Ceil(lineHeight * 3 + effSpacing * 2 + 20);
         _avgLayer.AnchorTop = 0.72f;
         _avgLayer.AnchorBottom = 0.72f;
         _avgLayer.OffsetTop = -height - 32;
@@ -274,7 +280,48 @@ public partial class ShopView
             _choiceOverlay.AnchorBottom = 0.72f;
             _choiceOverlay.OffsetBottom = -height - 8;
         }
+        FitDialogueLabelToBox();
     }
+
+    /// <summary>
+    /// Defensive auto-fit inside the fixed 3-line AVG box: keeps normal/3-line copy untouched,
+    /// and if an unusually long or hot-overridden line ever wraps past 3 lines, gently steps
+    /// font size down (or unlocks 4 compact lines) so text is never silently clipped.
+    /// </summary>
+    private void FitDialogueLabelToBox()
+    {
+        if (_dialogueLabel is null || !IsInstanceValid(_dialogueLabel)) return;
+        int baseSpacing = ResolveEffectiveDialogueLineSpacing();
+        int fitSize = _dialogueFontSizePx;
+        _dialogueLabel.MaxLinesVisible = 3;
+        _dialogueLabel.AddThemeFontOverride("font", ShopTheme.FontNarrative);
+        _dialogueLabel.AddThemeFontSizeOverride("font_size", fitSize);
+        _dialogueLabel.AddThemeConstantOverride("line_spacing", baseSpacing);
+
+        if (string.IsNullOrEmpty(_dialogueLabel.Text) || _dialogueLabel.Size.X < 64f) return;
+
+        while (_dialogueLabel.GetLineCount() > 3 && fitSize > 17)
+        {
+            fitSize--;
+            _dialogueLabel.AddThemeFontSizeOverride("font_size", fitSize);
+        }
+
+        if (_dialogueLabel.GetLineCount() > 3)
+        {
+            _dialogueLabel.MaxLinesVisible = 4;
+            _dialogueLabel.AddThemeConstantOverride("line_spacing", -2);
+        }
+    }
+
+#if DEBUG
+    internal void SetDialoguePreviewTextForCapture(string text)
+    {
+        _currentFullText = text;
+        _dialogueLabel.Text = text;
+        _dialogueLabel.VisibleCharacters = -1;
+        FitDialogueLabelToBox();
+    }
+#endif
 
     private void StartCtcPulse()
     {
@@ -287,47 +334,16 @@ public partial class ShopView
 
     private void ProcessDialogueStep(float dt)
     {
-        if (_isTyping)
+        if (!_isTyping) return;
+        _visibleCharsFloat += _charsPerSecond * dt;
+        int count = (int)_visibleCharsFloat;
+        if (count >= _currentFullText.Length)
         {
-            float speed = _skipMode ? _charsPerSecond * 8f : _charsPerSecond;
-            _visibleCharsFloat += speed * dt;
-            int count = (int)_visibleCharsFloat;
-            if (count >= _currentFullText.Length)
-            {
-                FinishTypingCurrentLine();
-            }
-            else
-            {
-                _dialogueLabel.VisibleCharacters = count;
-            }
-            return;
+            FinishTypingCurrentLine();
         }
-
-        if (IsStoryDialogueActive() && _session.ActiveDialogue is { Choices.Count: 0 })
+        else
         {
-            if (_skipMode)
-            {
-                _skipStepTimer += dt;
-                if (_skipStepTimer >= 0.11f)
-                {
-                    _skipStepTimer = 0f;
-                    _session.AdvanceDialogue();
-                }
-            }
-            else if (_autoMode)
-            {
-                _autoWaitTimer += dt;
-                float hold = Math.Clamp(0.85f + _currentFullText.Length * 0.035f, 1.0f, 2.8f) * _autoHoldMultiplier;
-                if (_autoWaitTimer >= hold)
-                {
-                    _autoWaitTimer = 0f;
-                    _session.AdvanceDialogue();
-                }
-            }
-        }
-        else if (_skipMode)
-        {
-            SetSkipMode(false);
+            _dialogueLabel.VisibleCharacters = count;
         }
     }
 
@@ -361,7 +377,6 @@ public partial class ShopView
             }
             else if (mb.ButtonIndex == MouseButton.WheelUp && IsInteractiveStageActive)
             {
-                DisableAutoSkip();
                 OpenBacklogRequested?.Invoke();
                 AcceptEvent();
             }
@@ -390,7 +405,6 @@ public partial class ShopView
             }
 
             Sfx.Play(SfxId.DialogueAdvance);
-            _autoWaitTimer = 0f;
             _session.AdvanceDialogue();
         }
         else if (_session.IsInPostTradeDialogue)
@@ -399,24 +413,6 @@ public partial class ShopView
             Sfx.Play(isDeparting ? SfxId.DoorLeave : SfxId.DialogueAdvance);
             _session.AdvancePostTradeDialogue();
         }
-    }
-
-    private void DisableAutoSkip()
-    {
-        SetAutoMode(false);
-        SetSkipMode(false);
-    }
-
-    private void SetAutoMode(bool enabled)
-    {
-        _autoMode = enabled;
-        _autoWaitTimer = 0f;
-    }
-
-    private void SetSkipMode(bool enabled)
-    {
-        _skipMode = enabled;
-        _skipStepTimer = 0f;
     }
 
     private void SetUiHidden(bool hidden)
@@ -575,7 +571,7 @@ public partial class ShopView
         bool linearCanAdvance = dlg.Choices.Count == 0;
         string ctcSymbol = !linearCanAdvance
             ? string.Empty
-            : (string.IsNullOrWhiteSpace(node.NextNodeId) ? "▸" : "▼");
+            : (string.IsNullOrWhiteSpace(node.NextNodeId) ? "▶" : "▼");
 
         SetAvgBoxContent(
             speaker: speaker,
@@ -802,11 +798,11 @@ public partial class ShopView
         _ctcLabel.Text = ctcSymbol;
         _currentFullText = text;
         _dialogueLabel.Text = text;
+        FitDialogueLabelToBox();
 
         if (!string.Equals(_lastTextSignature, signature, StringComparison.Ordinal))
         {
             _lastTextSignature = signature;
-            _autoWaitTimer = 0f;
 
             if (IsInstantTextForced || _settingsInstantText || !IsInsideTree())
             {

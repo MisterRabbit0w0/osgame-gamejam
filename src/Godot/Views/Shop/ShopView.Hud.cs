@@ -11,6 +11,7 @@ public partial class ShopView
     // Top HUD & right-bottom footer buttons
     private PanelContainer _cashPlaque = null!;
     private PanelContainer _cabinetHeader = null!;
+    private HBoxContainer _footerBox = null!;
     private Label _dayLabel = null!;
     private ShopClock _clock = null!;
     private Label _cashLabel = null!;
@@ -79,7 +80,7 @@ public partial class ShopView
             CustomMinimumSize = new Vector2(88, 28),
             FocusMode = FocusModeEnum.None
         };
-        ShopTheme.StyleStageButton(_commBtn, padH: 10, padV: 3, fontSize: 13);
+        WoodSurface.StyleButton(_commBtn, 15);
         _commBtn.Pressed += () => OpenCommissionsRequested?.Invoke();
         tools.AddChild(_commBtn);
 
@@ -107,12 +108,8 @@ public partial class ShopView
             CustomMinimumSize = new Vector2(58, 28),
             FocusMode = FocusModeEnum.None
         };
-        ShopTheme.StyleStageButton(_settingsBtn, padH: 10, padV: 3, fontSize: 13);
-        _settingsBtn.Pressed += () =>
-        {
-            DisableAutoSkip();
-            OpenSettingsRequested?.Invoke();
-        };
+        WoodSurface.StyleButton(_settingsBtn, 15);
+        _settingsBtn.Pressed += () => OpenSettingsRequested?.Invoke();
         tools.AddChild(_settingsBtn);
     }
 
@@ -124,7 +121,6 @@ public partial class ShopView
 
         if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
         {
-            DisableAutoSkip();
             OpenLedgerRequested?.Invoke();
             AcceptEvent();
         }
@@ -162,8 +158,9 @@ public partial class ShopView
         _dayLabel.AddThemeColorOverride("font_shadow_color", new Color("3B2517"));
         _dayLabel.AddThemeConstantOverride("shadow_offset_y", 1);
 
-        var footer = new HBoxContainer
+        _footerBox = new HBoxContainer
         {
+            Name = "ShopFooter",
             AnchorLeft = 0.67f,
             AnchorRight = 1,
             AnchorTop = 0.90f,
@@ -172,13 +169,13 @@ public partial class ShopView
             OffsetRight = -10,
             OffsetBottom = -10
         };
-        _uiRoot.AddChild(footer);
+        _uiRoot.AddChild(_footerBox);
 
         foreach (var button in new[] { _commBtn, _settingsBtn })
         {
             button.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             WoodSurface.StyleButton(button, 22);
-            button.Reparent(footer);
+            button.Reparent(_footerBox);
         }
     }
 
@@ -474,10 +471,10 @@ public partial class ShopView
             bool hasReadyComm = _session.GetReadyToClaimCommissions().Count > 0;
 
             bool canOperateComm = _session.CanManageInventory;
+            bool hasNotice = canOperateComm && (hasStoryCraftable || hasReadyComm);
             _commBtn.Text = activeComm > 0 ? $"委托 {activeComm}" : "委托";
-            _commDot.Visible = canOperateComm && (hasStoryCraftable || hasReadyComm);
-            ShopTheme.StyleStageButton(_commBtn, hasNotice: canOperateComm && (hasStoryCraftable || hasReadyComm), padH: 10, padV: 3, fontSize: 13);
-            WoodSurface.StyleButton(_commBtn, 22);
+            _commDot.Visible = hasNotice;
+            WoodSurface.StyleButton(_commBtn, 22, hasNotice ? WoodButtonTone.Gate : WoodButtonTone.Standard);
         }
     }
 }

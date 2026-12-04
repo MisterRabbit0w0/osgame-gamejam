@@ -18,7 +18,8 @@ public sealed record ItemDetailViewModel(
     bool IsKeepsake,
     bool IsRequestedByVisitor,
     bool IsCustomOfferPrice,
-    IReadOnlyList<string> CommissionOutputs);
+    IReadOnlyList<string> CommissionOutputs,
+    bool CanDiscard = false);
 
 /// <summary>
 /// Non-modal torn-paper item inspection slip anchored outside the clicked storage board.
@@ -34,6 +35,7 @@ public partial class ItemDetailCard : PanelContainer
     private const float AnchorGap = 8f;
 
     public event Action? CloseRequested;
+    public event Action<string>? DiscardRequested;
 
     private ItemArtworkControl _artwork = null!;
     private Label _nameLabel = null!;
@@ -51,6 +53,10 @@ public partial class ItemDetailCard : PanelContainer
     private Label _descriptionLabel = null!;
     private VBoxContainer _commissionSection = null!;
     private Label _commissionLabel = null!;
+    private VBoxContainer _discardSection = null!;
+    private Button _discardButton = null!;
+    private bool _discardArmed;
+    private float _discardArmedTimer;
 
     private ItemDetailViewModel? _current;
     private Rect2 _lastAnchorItemGlobalRect;
@@ -196,6 +202,106 @@ public partial class ItemDetailCard : PanelContainer
         _commissionLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _commissionLabel.AddThemeConstantOverride("line_spacing", 3);
         _commissionSection.AddChild(_commissionLabel);
+
+        // Optional inline 2-click discard action for owned tradable stock (zero explanatory text)
+        _discardSection = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            Visible = false
+        };
+        _discardSection.AddThemeConstantOverride("separation", 6);
+        root.AddChild(_discardSection);
+
+        _discardSection.AddChild(new PaperInkLine());
+
+        var discardRow = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        discardRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        _discardSection.AddChild(discardRow);
+
+        _discardButton = new Button
+        {
+            Name = "ItemDetailDiscardButton",
+            Text = "丢弃",
+            CustomMinimumSize = new Vector2(78, 28),
+            FocusMode = FocusModeEnum.None,
+            MouseDefaultCursorShape = CursorShape.PointingHand
+        };
+        StyleDiscardButton(armed: false);
+        _discardButton.Pressed += OnDiscardButtonPressed;
+        discardRow.AddChild(_discardButton);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!_discardArmed) return;
+        _discardArmedTimer -= (float)delta;
+        if (_discardArmedTimer <= 0f)
+        {
+            ResetDiscardArm();
+        }
+    }
+
+    private void ResetDiscardArm()
+    {
+        _discardArmed = false;
+        _discardArmedTimer = 0f;
+        if (_discardButton is not null && IsInstanceValid(_discardButton))
+        {
+            _discardButton.Text = "丢弃";
+            _discardButton.CustomMinimumSize = new Vector2(78, 28);
+            StyleDiscardButton(armed: false);
+        }
+    }
+
+    private void OnDiscardButtonPressed()
+    {
+        if (_current is null || !_current.CanDiscard) return;
+        if (!_discardArmed)
+        {
+            _discardArmed = true;
+            _discardArmedTimer = 3.0f;
+            _discardButton.Text = "确认丢弃";
+            _discardButton.CustomMinimumSize = new Vector2(96, 28);
+            StyleDiscardButton(armed: true);
+            Sfx.Play(SfxId.UiArm);
+            return;
+        }
+
+        var entryKey = _current.EntryKey;
+        ResetDiscardArm();
+        DiscardRequested?.Invoke(entryKey);
+    }
+
+    private void StyleDiscardButton(bool armed)
+    {
+        if (armed)
+        {
+            ShopTheme.StyleStampButton(_discardButton, padH: 10, padV: 3, fontSize: 13);
+            var existingFrame = _discardButton.GetNodeOrNull<Control>("PaperOutline");
+            if (existingFrame is not null) existingFrame.Visible = false;
+            return;
+        }
+
+        _discardButton.AddThemeFontOverride("font", ShopTheme.FontRegular);
+        _discardButton.AddThemeFontSizeOverride("font_size", 13);
+        foreach (var state in new[] { "normal", "hover", "pressed", "focus", "disabled" })
+        {
+            var fill = state is "hover" or "pressed" ? ShopTheme.PaperSubtle : Colors.Transparent;
+            _discardButton.AddThemeStyleboxOverride(state, ShopTheme.MakeBox(fill, Colors.Transparent, 0, 10, 3, 0));
+        }
+        foreach (var state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color" })
+        {
+            _discardButton.AddThemeColorOverride(state, ShopTheme.DangerInk);
+        }
+        var frame = _discardButton.GetNodeOrNull<PaperInkLine>("PaperOutline");
+        if (frame is null)
+        {
+            frame = new PaperInkLine { Name = "PaperOutline", IsFrame = true };
+            _discardButton.AddChild(frame);
+            ShopTheme.FillParent(frame);
+        }
+        frame.Visible = true;
+        frame.Modulate = new Color(1f, 0.72f, 0.68f, 0.75f);
     }
 
     public override void _GuiInput(InputEvent @event)
@@ -232,12 +338,14 @@ public partial class ItemDetailCard : PanelContainer
 
     public void HideCard()
     {
+        ResetDiscardArm();
         _current = null;
         Visible = false;
     }
 
     private void ApplyViewModel(ItemDetailViewModel m)
     {
+        ResetDiscardArm();
         _artwork.SetItem(m.ItemId, m.Name);
         _nameLabel.Text = m.Name;
         _categoryLabel.Text = m.CategoryLabel;
@@ -301,6 +409,8 @@ public partial class ItemDetailCard : PanelContainer
             _commissionLabel.Text = string.Empty;
             _commissionSection.Visible = false;
         }
+
+        _discardSection.Visible = m.CanDiscard;
     }
 
     private void ApplyAnchorPosition()

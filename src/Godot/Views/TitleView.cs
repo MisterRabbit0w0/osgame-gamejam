@@ -90,10 +90,10 @@ public partial class TitleView : Control
         _flip.Hide();
 
         _cover = AddGroup(_world);
-        AddButton(_cover, "StartButton", "开始游戏", new Rect2(255, 133, 114, 20), StartNewGame, 13);
-        AddButton(_cover, "LoadSlotsButton", "存档", new Rect2(255, 153, 114, 20), () => ShowBookmarks(true), 13);
-        AddButton(_cover, "SettingsButton", "设置", new Rect2(255, 173, 114, 20), () => OpenSettingsRequested?.Invoke(), 13);
-        AddButton(_cover, "QuitButton", "退出", new Rect2(255, 193, 114, 20), () => QuitRequested?.Invoke(), 13);
+        AddButton(_cover, "StartButton", "开始游戏", new Rect2(255, 133, 114, 20), StartNewGame, 13, ShopTheme.FontNarrative);
+        AddButton(_cover, "LoadSlotsButton", "存档", new Rect2(255, 153, 114, 20), () => ShowBookmarks(true), 13, ShopTheme.FontNarrative);
+        AddButton(_cover, "SettingsButton", "设置", new Rect2(255, 173, 114, 20), () => OpenSettingsRequested?.Invoke(), 13, ShopTheme.FontNarrative);
+        AddButton(_cover, "QuitButton", "退出", new Rect2(255, 193, 114, 20), () => QuitRequested?.Invoke(), 13, ShopTheme.FontNarrative);
 
         _closeup = AddGroup(_world);
 
@@ -585,7 +585,7 @@ public partial class TitleView : Control
         return art;
     }
 
-    private static Button AddButton(Control parent, string name, string text, Rect2 bounds, Action action, int fontSize)
+    private static Button AddButton(Control parent, string name, string text, Rect2 bounds, Action action, int fontSize, Font? font = null)
     {
         var button = new Button
         {
@@ -599,6 +599,7 @@ public partial class TitleView : Control
         };
         foreach (string style in new[] { "normal", "hover", "pressed", "disabled" })
             button.AddThemeStyleboxOverride(style, new StyleBoxEmpty());
+        button.AddThemeFontOverride("font", font ?? ShopTheme.FontRegular);
         button.AddThemeFontSizeOverride("font_size", fontSize * TextScale);
         button.AddThemeColorOverride("font_color", new Color("45281e"));
         button.AddThemeColorOverride("font_focus_color", new Color("45281e"));

@@ -11,9 +11,18 @@ public partial class ShopView
     private ScrollContainer _rackScroll = null!;
     private VBoxContainer _rackBody = null!;
     private Button _overflowButton = null!;
+    private StorageTrashDropZone _dragTrashZone = null!;
     private StorageBoard _cabinetBoard = null!;
     private ItemDetailCard _itemDetailCard = null!;
     private readonly StorageInteraction _storage = new();
+#if DEBUG
+    private bool _previewTrashZoneForCapture;
+    internal void SetTrashZonePreviewForCapture(bool visible)
+    {
+        _previewTrashZoneForCapture = visible;
+        if (_dragTrashZone is not null) _dragTrashZone.Visible = visible;
+    }
+#endif
 
     private void BuildCabinetRack()
     {
@@ -44,8 +53,13 @@ public partial class ShopView
         var stockHeader = new HBoxContainer();
         vbox.AddChild(stockHeader);
 
-        _overflowButton = new Button { Visible = false, FocusMode = FocusModeEnum.None };
-        WoodSurface.StyleButton(_overflowButton, 12);
+        _overflowButton = new Button
+        {
+            Name = "StorageOverflowButton",
+            Visible = false,
+            FocusMode = FocusModeEnum.None
+        };
+        WoodSurface.StyleButton(_overflowButton, 12, WoodButtonTone.ConfirmDanger);
         _overflowButton.Pressed += () => OpenStorageOverflowRequested?.Invoke();
         stockHeader.AddChild(_overflowButton);
 
@@ -106,6 +120,101 @@ public partial class ShopView
         _rackScroll.VerticalScrollMode = ScrollContainer.ScrollMode.Disabled;
         _rackScroll.ClipContents = true;
         _cabinetBoard.RefreshSize();
+
+        // Drag-only wooden discard drop zone tucked into the lower cabinet shelf margin (zero idle clutter)
+        _dragTrashZone = new StorageTrashDropZone
+        {
+            Name = "CabinetDragTrashZone",
+            Visible = false,
+            CanAcceptKey = CanDiscardEntryKey,
+            DropDiscarded = OnDiscardItemRequested
+        };
+        _rackBody.AddChild(_dragTrashZone);
+    }
+
+    private bool CanDiscardEntryKey(string entryKey)
+    {
+        if (_session is null || !_session.CanManageInventory || string.IsNullOrWhiteSpace(entryKey)) return false;
+        var w = _session.Economy.GetWarehouseItem(_session.State, entryKey);
+        if (w is null) return false;
+        var def = _session.Data.GetItem(w.ItemId);
+        return def is not null && !def.IsNonSellableKeepsake;
+    }
+
+    private bool TryDiscardOwnedEntry(string entryKey)
+    {
+        // Hook: post-merge wires directly to _session.DiscardOwnedEntry(entryKey) to cover pending-delivery entries too.
+        return _session.DiscardWarehouseItem(entryKey).Success;
+    }
+
+    private void OnDiscardItemRequested(string entryKey)
+    {
+        if (!CanDiscardEntryKey(entryKey)) return;
+        DismissItemDetail(playSfx: false);
+        if (TryDiscardOwnedEntry(entryKey))
+        {
+            RefreshWallRack(_session.State);
+            RefreshCounterButtons();
+        }
+    }
+
+    private sealed partial class StorageTrashDropZone : PanelContainer
+    {
+        public Func<string, bool>? CanAcceptKey { get; set; }
+        public Action<string>? DropDiscarded { get; set; }
+        private bool _hovering;
+
+        public override void _Ready()
+        {
+            CustomMinimumSize = new Vector2(0, 42);
+            SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            ApplyStyle(hovered: false);
+
+            var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = MouseFilterEnum.Ignore };
+            row.AddThemeConstantOverride("separation", 8);
+            row.AddChild(ShopIcons.IconGlyph(ShopIconKind.Trash, 16f, new Color("F6CFC7"), 1.7f));
+            var lbl = ShopTheme.MakeHeading("丢弃", 14, new Color("F6CFC7"));
+            lbl.MouseFilter = MouseFilterEnum.Ignore;
+            row.AddChild(lbl);
+            AddChild(row);
+        }
+
+        public override bool _CanDropData(Vector2 atPosition, Variant data)
+        {
+            bool ok = data.VariantType == Variant.Type.String && (CanAcceptKey?.Invoke(data.AsString()) ?? false);
+            if (_hovering != ok)
+            {
+                _hovering = ok;
+                ApplyStyle(ok);
+            }
+            return ok;
+        }
+
+        public override void _DropData(Vector2 atPosition, Variant data)
+        {
+            _hovering = false;
+            ApplyStyle(false);
+            if (data.VariantType == Variant.Type.String)
+            {
+                DropDiscarded?.Invoke(data.AsString());
+            }
+        }
+
+        public override void _Notification(int what)
+        {
+            if (what is (int)NotificationMouseExit or (int)NotificationDragEnd && _hovering)
+            {
+                _hovering = false;
+                ApplyStyle(false);
+            }
+        }
+
+        private void ApplyStyle(bool hovered)
+        {
+            var bg = hovered ? new Color(0.68f, 0.22f, 0.16f, 0.72f) : new Color(0.32f, 0.15f, 0.11f, 0.56f);
+            var border = hovered ? ShopTheme.DropInvalidBorder : new Color("A85544");
+            AddThemeStyleboxOverride("panel", ShopTheme.MakeBox(bg, border, ShopTheme.RadiusSmall, 12, 6, hovered ? 2 : 1));
+        }
     }
 
     private void RefreshWallRack(GameState st)
@@ -159,6 +268,7 @@ public partial class ShopView
     {
         _itemDetailCard = new ItemDetailCard();
         _itemDetailCard.CloseRequested += () => DismissItemDetail(playSfx: true);
+        _itemDetailCard.DiscardRequested += OnDiscardItemRequested;
         _uiRoot.AddChild(_itemDetailCard);
     }
 
@@ -296,6 +406,7 @@ public partial class ShopView
             IsKeepsake: isKeepsake,
             IsRequestedByVisitor: isRequested,
             IsCustomOfferPrice: isCustomOfferPrice,
-            CommissionOutputs: commissionOutputs);
+            CommissionOutputs: commissionOutputs,
+            CanDiscard: CanDiscardEntryKey(entry.Key));
     }
 }

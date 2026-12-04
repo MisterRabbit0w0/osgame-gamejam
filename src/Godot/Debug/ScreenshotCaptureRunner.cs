@@ -427,9 +427,335 @@ internal sealed class ScreenshotCaptureRunner
             SaveScreenshot(outDir, "21_sq5_linan_avg.png");
         }
 
+        // Capture longest dialogue lines at Normal (20px) and Large (23px)
+        await CaptureLongestLinePairAsync(outDir, "22_long_father_words", "customer_aunt_wang", "main_day1_opening", "father_words");
+        await CaptureLongestLinePairAsync(outDir, "23_long_simin_gift", "customer_simin", "sq3_simin_essay", "gift");
+        await CaptureLongestLinePairAsync(outDir, "24_long_day9_memory", "customer_uncle_zhang", "main_day9_midgame", "memory");
+        _ctx.SettingsService.Update(s => s.DialogueFontSize = DialogueFontSizePreset.Normal);
+        await _ctx.WaitFrames(2);
+
+        // Capture 6x5 full cabinet + counter overflow ('待整理 N'), 2-click discard recovery, and drag trash zone
+        await CaptureOverflowScenarioAsync(outDir);
+
+        // Capture defensive 4-line auto-fit safety valve, dusk lighting tween midpoint, and title->shop fade midpoint
+        await CapturePhase2VisualChecksAsync(outDir);
+
+        // Measure exact Godot Label.GetLineCount() across all 32 dialogues & customer lines for bundled OTF fonts
+        await RunDialogueWrapAuditAsync(outDir);
+
         GD.Print($"[Capture] Saved screenshots to {outDir}");
         _ctx.CleanupTempRunSaveDir();
         _ctx.Host.GetTree().Quit(0);
+    }
+
+    private async System.Threading.Tasks.Task CapturePhase2VisualChecksAsync(string outDir)
+    {
+        // Reset to Day 1 opening for clean dialogue auto-fit & lighting/fade shots
+        Session.StartNewGame(1995);
+        Session.OpenShopForToday();
+        await _ctx.WaitFrames(2);
+
+        // 1. Defensive FitDialogueLabelToBox() stress test on a 104-char synthetic line at 23px
+        _ctx.SettingsService.Update(s => s.DialogueFontSize = DialogueFontSizePreset.Large);
+        await _ctx.WaitFrames(2);
+        ShopView.SetDialoguePreviewTextForCapture(
+            "老爷子让我给你捎句话，知道你在城里做过酒店前台，讲究照章办事，可在这老街上还是照他定下的明码实价来，街坊们才敢常来常往。他说这十五天不图你挣大钱，只要水电不断档、把铺子照应稳当就算立功，顺便再多加十几个字测四行截断。");
+        await _ctx.WaitFrames(2);
+        SaveScreenshot(outDir, "26_autofit_104ch_23px.png");
+        _ctx.SettingsService.Update(s => s.DialogueFontSize = DialogueFontSizePreset.Normal);
+        await _ctx.WaitFrames(2);
+
+        // 2. Smooth lighting transition midpoint (Afternoon -> Closing dusk)
+        ShopView.PreviewLightingBlendForCapture(DayPeriod.Afternoon, DayPeriod.Closing, 0.55f);
+        await _ctx.WaitFrames(2);
+        SaveScreenshot(outDir, "27_lighting_dusk_mid.png");
+
+        // 3. Title -> Shop fade-in curtain midpoint
+        ShopView.PreviewLightingBlendForCapture(DayPeriod.Morning, DayPeriod.Forenoon, 1.0f);
+        if (_ctx.Host is GameRoot root)
+        {
+            root.SetSceneFadeOverlayAlphaForCapture(0.45f);
+            await _ctx.WaitFrames(2);
+            SaveScreenshot(outDir, "28_title_to_shop_fade_mid.png");
+            root.SetSceneFadeOverlayAlphaForCapture(0f);
+        }
+    }
+
+    private async System.Threading.Tasks.Task CaptureLongestLinePairAsync(
+        string outDir,
+        string baseName,
+        string customerId,
+        string dialogueId,
+        string nodeId)
+    {
+        if (!Session.Data.Dialogues.ContainsKey(dialogueId)) return;
+        EndingView.Visible = false;
+        TitleView.Visible = false;
+        OverlaysView.ForceClose();
+        ShopView.SetActiveOverlay(OverlayMode.None);
+        ShopView.Visible = true;
+
+        Session.State.Phase = GamePhase.CustomerServe;
+        Session.State.Period = DayPeriod.Forenoon;
+        Session.State.Moment = PhaseMoment.During;
+        Session.State.DayQuota = 5;
+        Session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = $"cap_{baseName}",
+            QueueSlot = 1,
+            CustomerId = customerId,
+            Kind = VisitKind.StoryDialogue,
+            DialogueId = dialogueId
+        };
+        Session.State.ActiveDialogueNodeId = nodeId;
+        Session.LoadState(Session.State);
+
+        _ctx.SettingsService.Update(s => s.DialogueFontSize = DialogueFontSizePreset.Normal);
+        await _ctx.WaitFrames(3);
+        SaveScreenshot(outDir, $"{baseName}_20px.png");
+
+        _ctx.SettingsService.Update(s => s.DialogueFontSize = DialogueFontSizePreset.Large);
+        await _ctx.WaitFrames(3);
+        SaveScreenshot(outDir, $"{baseName}_23px.png");
+    }
+
+    private async System.Threading.Tasks.Task CaptureOverflowScenarioAsync(string outDir)
+    {
+        EndingView.Visible = false;
+        TitleView.Visible = false;
+        OverlaysView.ForceClose();
+        ShopView.SetActiveOverlay(OverlayMode.None);
+        ShopView.Visible = true;
+        ShopView.ResetSceneState();
+
+        Session.StartNewGame(1995);
+        Session.State.Story.SetFlag("main_opening_done", 1);
+        Session.State.Cash = 180;
+        Session.State.WarehouseItems.Clear();
+        Session.State.CounterItem = null;
+        Session.State.PendingDeliveryItemIds.Clear();
+        Session.State.StoragePlacements.Clear();
+
+        // Fill 6x5 = 30 cells in cabinet + 3x3 = 9 cells on counter, then push 2 overflow items
+        // 7x working_radio (2x2 = 28 cells) + 2x enamel_mug (1x1 = 2 cells) => 30 cells full cabinet
+        for (int i = 0; i < 7; i++) Session.Economy.AddItemWithFallback(Session.State, Session.Data, "working_radio");
+        for (int i = 0; i < 2; i++) Session.Economy.AddItemWithFallback(Session.State, Session.Data, "enamel_mug");
+        // Fill 3x3 counter (9 cells) with 2x2 + 2x1 + 1x2 + 1x1 + overflow items
+        Session.Economy.AddItemWithFallback(Session.State, Session.Data, "stamp_album");    // 2x2 = 4
+        Session.Economy.AddItemWithFallback(Session.State, Session.Data, "comic_book");     // 2x1 = 2
+        Session.Economy.AddItemWithFallback(Session.State, Session.Data, "thermos");        // 1x2 = 2
+        Session.Economy.AddItemWithFallback(Session.State, Session.Data, "milk_candy");     // 1x1 = 1
+        // Now both 6x5 cabinet (30/30) and 3x3 counter (9/9) are 100% packed; add 2 more items to trigger overflow!
+        Session.Economy.AddItemWithFallback(Session.State, Session.Data, "cloth_shoes");    // 2x1 overflow
+        Session.Economy.AddItemWithFallback(Session.State, Session.Data, "vegetables");     // 1x1 overflow
+
+        Session.State.Phase = GamePhase.CustomerServe;
+        Session.State.Period = DayPeriod.Forenoon;
+        Session.State.Moment = PhaseMoment.During;
+        Session.State.DayQuota = 4;
+        Session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = "cap_overflow_visit",
+            QueueSlot = 1,
+            CustomerId = "npc_male_001",
+            Kind = VisitKind.TradeSellToShop,
+            OfferItemId = "flashlight"
+        };
+        Session.LoadState(Session.State);
+        await _ctx.WaitFrames(3);
+        SaveScreenshot(outDir, "25_overflow_cabinet.png");
+
+        // Preview drag-to-discard wooden drop zone at cabinet bottom
+        ShopView.SetTrashZonePreviewForCapture(true);
+        await _ctx.WaitFrames(2);
+        SaveScreenshot(outDir, "25a_overflow_drag_trash_zone.png");
+        ShopView.SetTrashZonePreviewForCapture(false);
+
+        // Left-click a cabinet radio -> arm 2-click '确认丢弃' on torn-paper ItemDetailCard
+        var cab = ShopView.CabinetBoard;
+        var radioEntry = cab.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "working_radio");
+        if (radioEntry is not null)
+        {
+            var center = cab.GetGlobalRect().Position + cab.ItemRect(radioEntry.Key).GetCenter();
+            _ctx.PushMouseClick(center, MouseButton.Left);
+            await _ctx.WaitFrames(2);
+            if (ShopView.ItemDetailCard.FindChild("ItemDetailDiscardButton", owned: false) is Button detailDiscardBtn)
+            {
+                detailDiscardBtn.EmitSignal(BaseButton.SignalName.Pressed);
+                await _ctx.WaitFrames(2);
+            }
+            SaveScreenshot(outDir, "25b_overflow_detail_discard_armed.png");
+            ShopView.DismissItemDetail(playSfx: false);
+        }
+
+        if (ShopView.OverflowButton.Visible)
+        {
+            ShopView.OverflowButton.EmitSignal(BaseButton.SignalName.Pressed);
+            await _ctx.WaitFrames(3);
+            if (OverlaysView.FindChild("InventoryDiscardButton_comic_book", owned: false) is Button armBtn)
+            {
+                armBtn.EmitSignal(BaseButton.SignalName.Pressed);
+                await _ctx.WaitFrames(2);
+            }
+            SaveScreenshot(outDir, "25c_overflow_inventory_modal.png");
+
+            // Confirm discarding 1 working_radio (2x2) to verify overflow auto-places onto cabinet
+            if (OverlaysView.FindChild("InventoryDiscardButton_working_radio", owned: false) is Button radioArmBtn)
+            {
+                radioArmBtn.EmitSignal(BaseButton.SignalName.Pressed);
+                await _ctx.WaitFrames(1);
+            }
+            if (OverlaysView.FindChild("InventoryDiscardButton_working_radio", owned: false) is Button radioConfirmBtn)
+            {
+                radioConfirmBtn.EmitSignal(BaseButton.SignalName.Pressed);
+                await _ctx.WaitFrames(2);
+            }
+            OverlaysView.Close();
+            ShopView.SetActiveOverlay(OverlayMode.None);
+            await _ctx.WaitFrames(2);
+            SaveScreenshot(outDir, "25d_overflow_after_recover.png");
+        }
+    }
+
+    private async System.Threading.Tasks.Task RunDialogueWrapAuditAsync(string outDir)
+    {
+        var sb = new System.Text.StringBuilder();
+        var liveLbl = ShopView.DialogueLabel;
+        float liveWidth = liveLbl.Size.X;
+        sb.AppendLine($"DialogueLabel live size: {liveLbl.Size} (width={liveWidth:F2}px), AvgWindow={ShopView.AvgWindowGlobalRect}");
+        sb.AppendLine($"ShopView WallRack={ShopView.WallRackGlobalRect}, Footer={ShopView.FooterGlobalRect}");
+        sb.AppendLine($"OverlaysView ModalCard={OverlaysView.ModalCardGlobalRect}");
+        sb.AppendLine($"EndingView LampGlow={EndingView.LampGlowGlobalRect} (alpha={EndingView.LampGlowAlpha:F2}), Card={EndingView.CardGlobalRect}");
+
+        var fonts = new List<(string Name, Font Font)>
+        {
+            ("ShopTheme.FontRegular", ShopTheme.FontRegular),
+            ("ShopTheme.FontSemibold", ShopTheme.FontSemibold),
+            ("ShopTheme.FontSerif", ShopTheme.FontSerif)
+        };
+        foreach (var (name, f) in new (string, Font)[]
+                 {
+                     ("ShopTheme.FontRegular", ShopTheme.FontRegular),
+                     ("ShopTheme.FontSemibold", ShopTheme.FontSemibold),
+                     ("ShopTheme.FontSerif", ShopTheme.FontSerif),
+                     ("ShopClock.NumeralFont", ShopClock.NumeralFont)
+                 })
+        {
+            sb.AppendLine($"Font probe {name}: loaded={f is not null}, type={f?.GetType().Name}, HasChar('稳')={f?.HasChar('稳')}, HasChar('¥')={f?.HasChar('¥')}, HasChar('「')={f?.HasChar('「')}, HasChar('▼')={f?.HasChar('▼')}, HasChar('▶')={f?.HasChar('▶')}, HasChar('▸')={f?.HasChar('▸')}, HasChar('‹')={f?.HasChar('‹')}, HasChar('×')={f?.HasChar('×')}, HasChar(':')={f?.HasChar(':')}, Height@20={f?.GetHeight(20):F2}, Height@23={f?.GetHeight(23):F2}");
+        }
+
+        // Collect all dialogue texts exactly as rendered in ShopView.Dialogue.cs
+        var dialogueEntries = new List<(string Key, string Text)>();
+        foreach (var dlg in Session.Data.Dialogues.Values.OrderBy(d => d.Id, StringComparer.Ordinal))
+        {
+            foreach (var node in dlg.Nodes.Values.OrderBy(n => n.Id, StringComparer.Ordinal))
+            {
+                bool isPureNarration = ShopTheme.TryUnwrapPureNarration(node.Text, out var unwrapped);
+                string rendered = isPureNarration ? unwrapped : node.Text;
+                dialogueEntries.Add(($"{dlg.Id}#{node.Id}", rendered));
+            }
+        }
+        var customerEntries = new List<(string Key, string Text)>();
+        foreach (var cust in Session.Data.Customers.Values.OrderBy(c => c.Id, StringComparer.Ordinal))
+        {
+            int idx = 0;
+            foreach (var tmpl in cust.SellGreetingTemplates.Concat(cust.BuyGreetingTemplates))
+            {
+                var expanded = tmpl.Replace("{item}", "坏掉的半导体收音机", StringComparison.Ordinal);
+                customerEntries.Add(($"cust:{cust.Id}#greet{idx++}", ShopTheme.QuoteSpeech(expanded)));
+            }
+            foreach (var group in cust.SellAcceptedLines.Concat(cust.BuyAcceptedLines).Concat(cust.SellDeclinedLines).Concat(cust.BuyDeclinedLines))
+            {
+                foreach (var line in group)
+                {
+                    var expanded = line.Replace("{item}", "坏掉的半导体收音机", StringComparison.Ordinal);
+                    customerEntries.Add(($"cust:{cust.Id}#post{idx++}", ShopTheme.QuoteSpeech(expanded)));
+                }
+            }
+        }
+
+        float measureWidth = liveWidth > 100f ? liveWidth : 777.6f;
+        var probe = new Label
+        {
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            Size = new Vector2(measureWidth, 300f),
+            CustomMinimumSize = new Vector2(measureWidth, 0f),
+            Visible = true,
+            Modulate = new Color(1, 1, 1, 0)
+        };
+        _ctx.Host.AddChild(probe);
+        await _ctx.WaitFrames(1);
+
+        string synthetic110 = "老爷子让我给你捎句话，知道你在城里做过酒店前台，讲究照章办事，可在这老街上还是照他定下的明码实价来，街坊们才敢常来常往。他说这十五天不图你挣大钱，只要水电不断档、把铺子照应稳当就算立功，顺便再多加十几个字测四行截断。";
+
+        foreach (var (fontName, font) in fonts)
+        {
+            foreach (var (sizeLabel, fontSize, lineSpacing) in new[] { ("Normal_20px", 20, 7), ("Large_23px", 23, 6) })
+            {
+                probe.AddThemeFontOverride("font", font);
+                probe.AddThemeFontSizeOverride("font_size", fontSize);
+                probe.AddThemeConstantOverride("line_spacing", lineSpacing);
+
+                // Positive control check using both Label.GetLineCount() and TextParagraph.GetLineCount()
+                probe.Text = synthetic110;
+                int ctrlLabelLines = probe.GetLineCount();
+                int ctrlTpLines;
+                using (var tpCtrl = new TextParagraph { Width = measureWidth, BreakFlags = TextServer.LineBreakFlag.Mandatory | TextServer.LineBreakFlag.WordBound | TextServer.LineBreakFlag.Adaptive })
+                {
+                    tpCtrl.AddString(synthetic110, font, fontSize);
+                    ctrlTpLines = tpCtrl.GetLineCount();
+                }
+
+                var allOver3 = new List<(int LabelLines, int TpLines, int Chars, float LastLineW, string Key, string Sample)>();
+                var topTight = new List<(int LabelLines, int TpLines, int Chars, float LastLineW, string Key, string Sample)>();
+                int maxLabelLines = 0;
+                int maxTpLines = 0;
+
+                foreach (var (key, text) in dialogueEntries.Concat(customerEntries))
+                {
+                    probe.Text = text;
+                    int lLines = probe.GetLineCount();
+                    int tpLines;
+                    float lastW;
+                    using (var tp = new TextParagraph { Width = measureWidth, BreakFlags = TextServer.LineBreakFlag.Mandatory | TextServer.LineBreakFlag.WordBound | TextServer.LineBreakFlag.Adaptive })
+                    {
+                        tp.AddString(text, font, fontSize);
+                        tpLines = tp.GetLineCount();
+                        lastW = tpLines > 0 ? tp.GetLineSize(tpLines - 1).X : 0f;
+                    }
+
+                    if (lLines > maxLabelLines) maxLabelLines = lLines;
+                    if (tpLines > maxTpLines) maxTpLines = tpLines;
+
+                    var rec = (lLines, tpLines, text.Length, lastW, key, text.Length > 34 ? text[..34] + "…" : text);
+                    if (lLines > 3 || tpLines > 3) allOver3.Add(rec);
+                    if (lLines >= 3 || tpLines >= 3) topTight.Add(rec);
+                }
+
+                sb.AppendLine($"\n=== {fontName} @ {sizeLabel} (width={measureWidth:F1}px | ctrl110: Label={ctrlLabelLines}L, TP={ctrlTpLines}L) ===");
+                sb.AppendLine($"  Dialogues={dialogueEntries.Count}, CustomerLines={customerEntries.Count}, >3L={allOver3.Count}, 3L_count={topTight.Count}, maxLabel={maxLabelLines}L, maxTP={maxTpLines}L");
+                if (allOver3.Count > 0)
+                {
+                    sb.AppendLine("  OVER 3 LINES:");
+                    foreach (var item in allOver3.OrderByDescending(x => Math.Max(x.LabelLines, x.TpLines)).ThenByDescending(x => x.Chars))
+                    {
+                        sb.AppendLine($"    [Label={item.LabelLines}L TP={item.TpLines}L | {item.Chars}ch | lastLine={item.LastLineW:F0}/{measureWidth:F0}px] {item.Key}: {item.Sample}");
+                    }
+                }
+                sb.AppendLine("  Top 8 tightest 3-line nodes:");
+                foreach (var item in topTight.OrderByDescending(x => x.TpLines).ThenByDescending(x => x.LastLineW).Take(8))
+                {
+                    sb.AppendLine($"    [Label={item.LabelLines}L TP={item.TpLines}L | {item.Chars}ch | lastLine={item.LastLineW:F0}/{measureWidth:F0}px] {item.Key}: {item.Sample}");
+                }
+            }
+        }
+
+        probe.GetParent()?.RemoveChild(probe);
+        probe.QueueFree();
+
+        var reportPath = Path.Combine(outDir, "wrap_audit.txt");
+        File.WriteAllText(reportPath, sb.ToString());
+        GD.Print($"[Capture] Wrote wrap audit to {reportPath}");
     }
 
     private void SaveScreenshot(string outDir, string filename)

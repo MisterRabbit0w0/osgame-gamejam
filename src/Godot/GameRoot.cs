@@ -23,6 +23,8 @@ public partial class GameRoot : Control
     private EndingView _endingView = null!;
     private SettingsView _settingsView = null!;
     private SaveLoadView _saveLoadView = null!;
+    private ColorRect _sceneFade = null!;
+    private Tween? _sceneFadeTween;
     private CenterContainer _systemToastHost = null!;
     private Tween? _systemToastTween;
     private int _lastAutoSavedDay;
@@ -35,6 +37,14 @@ public partial class GameRoot : Control
     private DebugHarnessSession? _debugHarness;
     internal bool IsQuickLoadArmed => !string.IsNullOrEmpty(_quickLoadArmedSlotId);
     internal string LastQuickToastText => _lastQuickToastText;
+    internal void SetSceneFadeOverlayAlphaForCapture(float alpha)
+    {
+        _sceneFadeTween?.Kill();
+        if (_sceneFade is not null)
+        {
+            _sceneFade.Color = new Color(0f, 0f, 0f, Math.Clamp(alpha, 0f, 1f));
+        }
+    }
 #endif
 
     public override void _Ready()
@@ -131,6 +141,15 @@ public partial class GameRoot : Control
         AddChild(_overlaysView);
         AddChild(_settingsView);
         AddChild(_saveLoadView);
+
+        _sceneFade = new ColorRect
+        {
+            Name = "SceneFadeCurtain",
+            Color = new Color(0f, 0f, 0f, 0f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        AddChild(_sceneFade);
+        ShopTheme.FillParent(_sceneFade);
 
         _systemToastHost = new CenterContainer
         {
@@ -363,7 +382,6 @@ public partial class GameRoot : Control
     {
         ClearQuickLoadArmed();
         Sfx.Play(SfxId.Paper);
-        _shopView.ResetPlaybackModes();
         bool canSave = CanSaveCurrentPhase();
         bool canLoad = _saveService.HasAnySlotEntry();
         _settingsView.Open(SettingsContext.InGame, canSave, canLoad, GetQuickLoadDigest());
@@ -374,7 +392,6 @@ public partial class GameRoot : Control
     {
         ClearQuickLoadArmed();
         Sfx.Play(SfxId.Paper);
-        _shopView.ResetPlaybackModes();
         _settingsView.Close();
         _saveLoadView.Open(SaveLoadContext.InGame, mode, canSave: CanSaveCurrentPhase());
         _ = _saveService.RefreshSlotsAsync();
@@ -424,6 +441,25 @@ public partial class GameRoot : Control
         }
     }
 
+    private void PlaySceneFadeIn(float duration = 0.38f)
+    {
+        if (_sceneFade is null || !IsInsideTree()) return;
+        _sceneFadeTween?.Kill();
+#if DEBUG
+        if (_shopView.InstantTextMode)
+        {
+            _sceneFade.Color = new Color(0f, 0f, 0f, 0f);
+            return;
+        }
+#endif
+        _sceneFade.Color = new Color(0f, 0f, 0f, 1f);
+        _sceneFadeTween = CreateTween();
+        _sceneFadeTween
+            .TweenProperty(_sceneFade, "color:a", 0f, duration)
+            .SetTrans(Tween.TransitionType.Sine)
+            .SetEase(Tween.EaseType.Out);
+    }
+
     private void ShowTitle()
     {
         ClearQuickLoadArmed();
@@ -433,12 +469,14 @@ public partial class GameRoot : Control
         _overlaysView.ForceClose();
         _shopView.SetActiveOverlay(OverlayMode.None);
         _shopView.ResetSceneState();
+        bool wasVisible = _titleView.Visible;
         _titleView.Visible = true;
         _shopView.Visible = false;
         _endingView.Visible = false;
 
         _titleView.ResetBook();
-        BgmPlayer.SyncScene(GamePhase.Title, DayPeriod.Morning);
+        if (!wasVisible) PlaySceneFadeIn(0.30f);
+        SyncSceneBgm(GamePhase.Title, DayPeriod.Morning);
         _selectInitialTitleSlot = !_saveService.IsCatalogReady;
         RefreshSaveEntryPoints(chooseTitleSlot: true);
         _ = _saveService.RefreshSlotsAsync();
@@ -510,29 +548,33 @@ public partial class GameRoot : Control
             case GamePhase.CustomerServe:
             case GamePhase.AfterHours:
             {
-                BgmPlayer.SyncScene(phase, _session.State.Period);
+                SyncSceneBgm(phase, _session.State.Period);
                 if (_overlaysView.CurrentMode == OverlayMode.Settlement)
                 {
                     _overlaysView.ForceClose();
                     _shopView.SetActiveOverlay(OverlayMode.None);
                 }
                 bool becameVisible = !_shopView.Visible;
+                bool fromTitle = _titleView.Visible;
                 _titleView.Visible = false;
                 _endingView.Visible = false;
                 _shopView.Visible = true;
                 _shopView.Refresh(becameVisible ? SessionChangeKind.All : changes);
+                if (becameVisible && fromTitle) PlaySceneFadeIn(0.38f);
                 _overlaysView.Refresh();
                 break;
             }
 
             case GamePhase.ClosingSettlement:
             {
-                BgmPlayer.SyncScene(phase, _session.State.Period);
+                SyncSceneBgm(phase, _session.State.Period);
                 bool becameVisible = !_shopView.Visible;
+                bool fromTitle = _titleView.Visible;
                 _titleView.Visible = false;
                 _endingView.Visible = false;
                 _shopView.Visible = true;
                 _shopView.Refresh(becameVisible ? SessionChangeKind.All : changes);
+                if (becameVisible && fromTitle) PlaySceneFadeIn(0.38f);
                 if (_session.State.CurrentVisit is not null || _session.ActiveDialogue is not null)
                 {
                     if (_overlaysView.CurrentMode == OverlayMode.Settlement)
@@ -551,7 +593,7 @@ public partial class GameRoot : Control
 
             case GamePhase.Bankruptcy:
             case GamePhase.GoodEnding:
-                BgmPlayer.SyncScene(phase, _session.State.Period);
+                SyncSceneBgm(phase, _session.State.Period);
                 bool enteringEnding = !_endingView.Visible;
                 _saveLoadView.Close();
                 _titleView.Visible = false;
@@ -562,11 +604,19 @@ public partial class GameRoot : Control
                 _endingView.ShowEnding(_session);
                 if (enteringEnding)
                 {
+                    PlaySceneFadeIn(0.45f);
                     Sfx.Play(phase == GamePhase.GoodEnding ? SfxId.EndingGood : SfxId.EndingBankruptcy);
                 }
                 RefreshSaveEntryPoints();
                 break;
         }
+    }
+
+    private void SyncSceneBgm(GamePhase phase, DayPeriod period)
+    {
+        // Post-merge audio-build hook: pass (phase, period, isStoryDialogue, _session.State.Day)
+        // and drive BgmPlayer.SetDialogueDucking(...) once BgmPlayer.cs lands.
+        BgmPlayer.SyncScene(phase, period);
     }
 
     private void SaveAutoGame()

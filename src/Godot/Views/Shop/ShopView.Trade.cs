@@ -277,7 +277,7 @@ public partial class ShopView
                 text: ShopTheme.QuoteSpeech(farewellLine),
                 signature: $"trade_farewell|{visit.VisitId}|{visit.PostTradeLineIndex}",
                 allowsClickAdvance: true,
-                ctcSymbol: visit.HasMorePostTradeLines ? "▼" : "▸");
+                ctcSymbol: visit.HasMorePostTradeLines ? "▼" : "▶");
         }
         else
         {

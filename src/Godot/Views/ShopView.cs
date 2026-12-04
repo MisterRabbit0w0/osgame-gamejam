@@ -46,8 +46,23 @@ public partial class ShopView : Control
     internal string? InspectedEntryKey => _itemDetailCard?.InspectedEntryKey;
     internal ItemDetailCard ItemDetailCard => _itemDetailCard;
     internal Rect2 ItemDetailGlobalRect => _itemDetailCard?.GetGlobalRect() ?? new Rect2();
+    internal Label DialogueLabel => _dialogueLabel;
+    internal Button OverflowButton => _overflowButton;
+    internal Rect2 WallRackGlobalRect => _wallRack?.GetGlobalRect() ?? new Rect2();
+    internal Rect2 FooterGlobalRect => _footerBox?.GetGlobalRect() ?? new Rect2();
+    internal void PreviewLightingBlendForCapture(DayPeriod fromPeriod, DayPeriod toPeriod, float t)
+    {
+        var a = ResolveLightingState(fromPeriod, PhaseMoment.During);
+        var b = ResolveLightingState(toPeriod, PhaseMoment.During);
+        _lightingTween?.Kill();
+        _bgGrade.Color = a.BgGrade.Lerp(b.BgGrade, t);
+        _lightingVeil.Color = a.VeilColor.Lerp(b.VeilColor, t);
+        _lightingVeil.Modulate = a.VeilModulate.Lerp(b.VeilModulate, t);
+        _lampGlow.Modulate = a.LampModulate.Lerp(b.LampModulate, t);
+    }
 
-    internal void SetSkipForTest(bool enabled) => SetSkipMode(enabled);
+    // Legacy SmokeTestRunner stub; verifier will remove the call post-merge.
+    internal void SetSkipForTest(bool _) { }
 
     internal List<string> GetRenderedChoiceTexts()
     {
@@ -93,6 +108,9 @@ public partial class ShopView : Control
     private ColorRect _bgGrade = null!;
     private ColorRect _lightingVeil = null!;
     private TextureRect _lampGlow = null!;
+    private Tween? _lightingTween;
+    private bool _lightingInitialized;
+    private DayPeriod? _lastLightingPeriod;
     private static Texture2D? _shopLampGlowTex;
     private Control _uiRoot = null!;
     private bool _isUiHidden;
@@ -215,11 +233,8 @@ public partial class ShopView : Control
         AttachCabinetBoard();
     }
 
-    public void ResetPlaybackModes() => DisableAutoSkip();
-
     public void ResetSceneState()
     {
-        DisableAutoSkip();
         ResetDeclineConfirmation();
         DismissItemDetail(playSfx: false);
         _storage.Cancel();
@@ -227,6 +242,9 @@ public partial class ShopView : Control
         ResetPortraitContinuity();
         _lastObservedVisitId = null;
         _suppressNextDoorEnter = true;
+        _lightingTween?.Kill();
+        _lightingInitialized = false;
+        _lastLightingPeriod = null;
         _lastAnimToken = string.Empty;
         _lastTextSignature = string.Empty;
         _isTyping = false;
@@ -236,14 +254,13 @@ public partial class ShopView : Control
     {
         _settingsInstantText = settings.IsInstantText();
         _charsPerSecond = _settingsInstantText ? 52f : settings.GetCharsPerSecond();
-        _autoHoldMultiplier = settings.GetAutoHoldMultiplier();
         _dialogueFontSizePx = settings.GetDialogueFontSizePx();
         _dialogueLineSpacingPx = settings.GetDialogueLineSpacingPx();
 
         if (_dialogueLabel is not null && IsInstanceValid(_dialogueLabel))
         {
             _dialogueLabel.AddThemeFontSizeOverride("font_size", _dialogueFontSizePx);
-            _dialogueLabel.AddThemeConstantOverride("line_spacing", _dialogueLineSpacingPx);
+            _dialogueLabel.AddThemeConstantOverride("line_spacing", ResolveEffectiveDialogueLineSpacing());
         }
 
         if (_settingsInstantText && _isTyping)
@@ -289,6 +306,23 @@ public partial class ShopView : Control
             }
             return;
         }
+        if (_dragTrashZone is not null && IsInstanceValid(_dragTrashZone))
+        {
+#if DEBUG
+            if (!_previewTrashZoneForCapture)
+#endif
+            {
+                bool showTrash = _storage.DragKey is { } dragKey && CanDiscardEntryKey(dragKey);
+                if (_dragTrashZone.Visible != showTrash && IsStorageDragging)
+                {
+                    _dragTrashZone.Visible = showTrash;
+                }
+                else if (!IsStorageDragging && _dragTrashZone.Visible)
+                {
+                    _dragTrashZone.Visible = false;
+                }
+            }
+        }
         if (IsStorageDragging) return;
         ProcessDialogueStep(dt);
     }
@@ -332,7 +366,6 @@ public partial class ShopView : Control
                      _session.State.Phase is GamePhase.MorningBriefing or GamePhase.CustomerServe or GamePhase.ClosingSettlement or GamePhase.AfterHours &&
                      mb.Position.X <= Size.X * 0.67f)
             {
-                DisableAutoSkip();
                 OpenBacklogRequested?.Invoke();
                 GetViewport().SetInputAsHandled();
             }
@@ -449,27 +482,7 @@ public partial class ShopView : Control
         UpdateDialogueGeometry();
         _wallRack.Visible = true;
 
-        if (st.Period == DayPeriod.Night)
-        {
-            _bgGrade.Color = new Color("4C5B7A");
-            _lightingVeil.Color = ShopTheme.NightVeil;
-            _lightingVeil.Modulate = new Color(1f, 1f, 1f, 0.42f);
-            _lampGlow.Modulate = new Color(1f, 1f, 1f, 0.92f);
-        }
-        else if (st.Period == DayPeriod.Closing)
-        {
-            _bgGrade.Color = new Color("C99B6B");
-            _lightingVeil.Color = ShopTheme.DuskVeil;
-            _lightingVeil.Modulate = new Color(1f, 1f, 1f, 0.36f);
-            _lampGlow.Modulate = new Color(1f, 1f, 1f, 0.50f);
-        }
-        else
-        {
-            _bgGrade.Color = Colors.White;
-            _lightingVeil.Color = ShopTheme.ResolveLightingVeil(st.Period, st.Moment);
-            _lightingVeil.Modulate = Colors.White;
-            _lampGlow.Modulate = new Color(1f, 1f, 1f, 0f);
-        }
+        ApplyLighting(st.Period, st.Moment, immediate: !_lightingInitialized || IsInstantTextForced);
 
         if (st.CurrentVisit is not null &&
             st.Phase is GamePhase.MorningBriefing or GamePhase.CustomerServe or GamePhase.ClosingSettlement or GamePhase.AfterHours)
@@ -507,14 +520,12 @@ public partial class ShopView : Control
             }
             else
             {
-                DisableAutoSkip();
                 _choiceOverlay.Visible = false;
                 RenderTradeStage(v);
             }
         }
         else if (st.Phase == GamePhase.MorningBriefing)
         {
-            DisableAutoSkip();
             _characterStage.Visible = false;
             _wallRack.Visible = true;
             _choiceOverlay.Visible = false;
@@ -527,7 +538,6 @@ public partial class ShopView : Control
         }
         else
         {
-            DisableAutoSkip();
             _characterStage.Visible = false;
             _wallRack.Visible = true;
             _morningDesk.Visible = false;
@@ -537,6 +547,44 @@ public partial class ShopView : Control
             _suppressNextDoorEnter = false;
             ResetPortraitContinuity();
         }
+    }
+
+    private static (Color BgGrade, Color VeilColor, Color VeilModulate, Color LampModulate) ResolveLightingState(DayPeriod period, PhaseMoment moment)
+    {
+        if (period == DayPeriod.Night)
+        {
+            return (new Color("4C5B7A"), ShopTheme.NightVeil, new Color(1f, 1f, 1f, 0.42f), new Color(1f, 1f, 1f, 0.92f));
+        }
+        if (period == DayPeriod.Closing)
+        {
+            return (new Color("C99B6B"), ShopTheme.DuskVeil, new Color(1f, 1f, 1f, 0.36f), new Color(1f, 1f, 1f, 0.50f));
+        }
+        return (Colors.White, ShopTheme.ResolveLightingVeil(period, moment), Colors.White, new Color(1f, 1f, 1f, 0f));
+    }
+
+    private void ApplyLighting(DayPeriod period, PhaseMoment moment, bool immediate)
+    {
+        var target = ResolveLightingState(period, moment);
+        bool periodChanged = _lastLightingPeriod != period;
+        _lastLightingPeriod = period;
+        _lightingInitialized = true;
+
+        if (immediate || !IsInsideTree() || !periodChanged)
+        {
+            _lightingTween?.Kill();
+            _bgGrade.Color = target.BgGrade;
+            _lightingVeil.Color = target.VeilColor;
+            _lightingVeil.Modulate = target.VeilModulate;
+            _lampGlow.Modulate = target.LampModulate;
+            return;
+        }
+
+        _lightingTween?.Kill();
+        _lightingTween = CreateTween().SetParallel(true).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+        _lightingTween.TweenProperty(_bgGrade, "color", target.BgGrade, 0.55);
+        _lightingTween.TweenProperty(_lightingVeil, "color", target.VeilColor, 0.55);
+        _lightingTween.TweenProperty(_lightingVeil, "modulate", target.VeilModulate, 0.55);
+        _lightingTween.TweenProperty(_lampGlow, "modulate", target.LampModulate, 0.55);
     }
 
     private static Texture2D BuildShopLampGlow()

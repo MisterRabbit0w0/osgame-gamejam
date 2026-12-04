@@ -40,10 +40,15 @@ public partial class OverlaysView : Control
     private VBoxContainer _footerBox = null!;
     private string? _armedCommissionRecipeId;
     private float _armedCommissionTimer;
+    private string? _armedDiscardItemId;
+    private float _armedDiscardTimer;
 
     public OverlayMode CurrentMode => _mode;
     public bool IsOpen => Visible && _mode != OverlayMode.None;
     public Func<bool>? IsBlockedByTopModal { get; set; }
+#if DEBUG
+    internal Rect2 ModalCardGlobalRect => _modalCard?.GetGlobalRect() ?? new Rect2();
+#endif
 
     public void Bind(GameSession session, DialogueHistory? history = null)
     {
@@ -163,14 +168,30 @@ public partial class OverlaysView : Control
 
     public override void _Process(double delta)
     {
-        if (!Visible || _armedCommissionRecipeId is null) return;
-        _armedCommissionTimer -= (float)delta;
-        if (_armedCommissionTimer <= 0f)
+        if (!Visible) return;
+        float dt = (float)delta;
+        if (_armedCommissionRecipeId is not null)
         {
-            ClearCommissionConfirmation();
-            if (_mode == OverlayMode.Commissions)
+            _armedCommissionTimer -= dt;
+            if (_armedCommissionTimer <= 0f)
             {
-                Refresh();
+                ClearCommissionConfirmation();
+                if (_mode == OverlayMode.Commissions)
+                {
+                    Refresh();
+                }
+            }
+        }
+        if (_armedDiscardItemId is not null)
+        {
+            _armedDiscardTimer -= dt;
+            if (_armedDiscardTimer <= 0f)
+            {
+                ClearDiscardConfirmation();
+                if (_mode == OverlayMode.Inventory)
+                {
+                    Refresh();
+                }
             }
         }
     }
@@ -216,6 +237,7 @@ public partial class OverlaysView : Control
         if (_mode != mode)
         {
             ClearCommissionConfirmation();
+            ClearDiscardConfirmation();
         }
         _mode = mode;
         Visible = mode != OverlayMode.None;
@@ -236,6 +258,7 @@ public partial class OverlaysView : Control
         if (_mode == OverlayMode.Settlement) return;
         if (!Visible && _mode == OverlayMode.None) return;
         ClearCommissionConfirmation();
+        ClearDiscardConfirmation();
         _mode = OverlayMode.None;
         Visible = false;
         Sfx.Play(SfxId.UiClick);
@@ -246,6 +269,7 @@ public partial class OverlaysView : Control
     {
         bool wasOpen = Visible || _mode != OverlayMode.None;
         ClearCommissionConfirmation();
+        ClearDiscardConfirmation();
         _mode = OverlayMode.None;
         Visible = false;
         if (wasOpen)
@@ -258,6 +282,12 @@ public partial class OverlaysView : Control
     {
         _armedCommissionRecipeId = null;
         _armedCommissionTimer = 0f;
+    }
+
+    private void ClearDiscardConfirmation()
+    {
+        _armedDiscardItemId = null;
+        _armedDiscardTimer = 0f;
     }
 
     public void Refresh()
@@ -276,20 +306,9 @@ public partial class OverlaysView : Control
         _staticBox.Visible = isSettlement;
         _footerBox.Visible = isSettlement;
 
-        bool isAvgDark = _mode == OverlayMode.Backlog;
         bool isTabbedWorkbench = _mode is OverlayMode.Inventory or OverlayMode.Commissions or OverlayMode.Ledger or OverlayMode.Backlog;
 
-        if (isAvgDark)
-        {
-            _modalCard.CustomMinimumSize = new Vector2(880, 520);
-            _modalCard.Size = new Vector2(880, 520);
-            _modalCard.AddThemeStyleboxOverride(
-                "panel",
-                ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRuleStrong, 24, 18, 18, 24, 1, ShopTheme.RadiusPanel, withShadow: true));
-            ShopTheme.StyleStageButton(_closeBtn, active: false, hasNotice: true, padH: 12, padV: 4, fontSize: 13);
-            _headerRule.Color = ShopTheme.StageRule;
-        }
-        else if (isSettlement)
+        if (isSettlement)
         {
             _modalCard.CustomMinimumSize = new Vector2(540, 0);
             _modalCard.Size = Vector2.Zero;
@@ -299,19 +318,20 @@ public partial class OverlaysView : Control
             paper.ContentMarginTop = 24;
             paper.ContentMarginBottom = 24;
             _modalCard.AddThemeStyleboxOverride("panel", paper);
-            ShopTheme.StylePaperButton(_closeBtn, 12, 4, 13);
-            _headerRule.Color = ShopTheme.PaperRuleStrong;
         }
         else
         {
-            _modalCard.CustomMinimumSize = new Vector2(920, 480);
-            _modalCard.Size = new Vector2(920, 480);
-            _modalCard.AddThemeStyleboxOverride(
-                "panel",
-                ShopTheme.MakePanelPadding(ShopTheme.PaperBg, ShopTheme.PaperRuleStrong, 22, 18, 18, 22, 1, ShopTheme.RadiusPanel, withShadow: true));
-            ShopTheme.StylePaperButton(_closeBtn, 12, 4, 13);
-            _headerRule.Color = ShopTheme.PaperRuleStrong;
+            _modalCard.CustomMinimumSize = new Vector2(940, 500);
+            _modalCard.Size = new Vector2(940, 500);
+            var paper = TornPaperTooltip.CreateStyle();
+            paper.ContentMarginLeft = 30;
+            paper.ContentMarginRight = 30;
+            paper.ContentMarginTop = 24;
+            paper.ContentMarginBottom = 24;
+            _modalCard.AddThemeStyleboxOverride("panel", paper);
         }
+        ShopTheme.StylePaperButton(_closeBtn, 12, 4, 13);
+        _headerRule.Color = ShopTheme.PaperRuleStrong;
 
         _tabBar.Visible = isTabbedWorkbench;
         _singleTitleLabel.Visible = !isTabbedWorkbench;
@@ -340,11 +360,12 @@ public partial class OverlaysView : Control
                 break;
             case OverlayMode.Backlog:
                 _singleTitleLabel.Text = "对话记录";
-                _singleTitleLabel.AddThemeColorOverride("font_color", ShopTheme.StageInk);
+                _singleTitleLabel.AddThemeColorOverride("font_color", ShopTheme.Ink);
                 RenderBacklog();
                 break;
             case OverlayMode.Settlement:
                 _singleTitleLabel.Text = $"第 {_session.State.Day} 日 打烊结算";
+                _singleTitleLabel.AddThemeFontOverride("font", ShopTheme.FontNarrative);
                 _singleTitleLabel.AddThemeColorOverride("font_color", ShopTheme.Ink);
                 RenderSettlement();
                 break;
@@ -359,14 +380,13 @@ public partial class OverlaysView : Control
         var stockSnapshot = st.Inventory;
         int stockCount = stockSnapshot.Values.Sum();
         int activeComm = st.ActiveCommissions.Count(c => !c.Claimed);
-        bool isAvgDark = _mode == OverlayMode.Backlog;
-        AddTabButton($"货架 {stockCount}", OverlayMode.Inventory, isAvgDark);
-        AddTabButton(activeComm > 0 ? $"委托 {activeComm}" : "委托", OverlayMode.Commissions, isAvgDark);
-        AddTabButton("流水", OverlayMode.Ledger, isAvgDark);
-        AddTabButton("记录", OverlayMode.Backlog, isAvgDark);
+        AddTabButton($"货架 {stockCount}", OverlayMode.Inventory);
+        AddTabButton(activeComm > 0 ? $"委托 {activeComm}" : "委托", OverlayMode.Commissions);
+        AddTabButton("流水", OverlayMode.Ledger);
+        AddTabButton("记录", OverlayMode.Backlog);
     }
 
-    private void AddTabButton(string label, OverlayMode targetMode, bool isAvgDark)
+    private void AddTabButton(string label, OverlayMode targetMode)
     {
         bool active = _mode == targetMode;
         var btn = new Button
@@ -378,20 +398,14 @@ public partial class OverlaysView : Control
         };
         if (active)
         {
-            var bg = isAvgDark ? new Color("35241A") : ShopTheme.Ink;
-            var border = isAvgDark ? ShopTheme.StageInkBrass : ShopTheme.Ink;
             btn.AddThemeFontOverride("font", ShopTheme.FontSemibold);
             btn.AddThemeFontSizeOverride("font_size", 14);
-            btn.AddThemeStyleboxOverride("normal", ShopTheme.MakeBox(bg, border, ShopTheme.RadiusSmall, 14, 5, 1));
-            btn.AddThemeStyleboxOverride("hover", ShopTheme.MakeBox(bg, border, ShopTheme.RadiusSmall, 14, 5, 1));
-            btn.AddThemeStyleboxOverride("pressed", ShopTheme.MakeBox(bg, border, ShopTheme.RadiusSmall, 14, 5, 1));
-            btn.AddThemeStyleboxOverride("focus", ShopTheme.MakeBox(bg, ShopTheme.StampRed, ShopTheme.RadiusSmall, 14, 5, 1));
+            btn.AddThemeStyleboxOverride("normal", ShopTheme.MakeBox(ShopTheme.Ink, ShopTheme.Ink, ShopTheme.RadiusSmall, 14, 5, 1));
+            btn.AddThemeStyleboxOverride("hover", ShopTheme.MakeBox(ShopTheme.Ink, ShopTheme.Ink, ShopTheme.RadiusSmall, 14, 5, 1));
+            btn.AddThemeStyleboxOverride("pressed", ShopTheme.MakeBox(ShopTheme.Ink, ShopTheme.Ink, ShopTheme.RadiusSmall, 14, 5, 1));
+            btn.AddThemeStyleboxOverride("focus", ShopTheme.MakeBox(ShopTheme.Ink, ShopTheme.StampRed, ShopTheme.RadiusSmall, 14, 5, 1));
             btn.AddThemeColorOverride("font_color", ShopTheme.StageInk);
             btn.AddThemeColorOverride("font_hover_color", ShopTheme.StageInk);
-        }
-        else if (isAvgDark)
-        {
-            ShopTheme.StyleStageButton(btn, active: false, hasNotice: true, padH: 14, padV: 5, fontSize: 14);
         }
         else
         {
@@ -415,10 +429,75 @@ public partial class OverlaysView : Control
         int totalUnits = stockSnapshot.Values.Sum();
         int totalSellValue = _session.Economy.GetInventorySellValue(st, _session.Data);
         var memorials = _session.GetMemorialItems();
+        bool canManage = _session.CanManageInventory;
 
-        var summaryText = $"货架现存 {totalUnits} 件   ·   转售总估值 ¥{totalSellValue}   ·   留念库 {memorials.Count} 件";
+        // Collect unplaced tradable items (overflow) using the exact same placement keys as StorageLayout.Sync()
+        var unplacedItemIds = new List<string>();
+        foreach (var w in st.WarehouseItems)
+        {
+            if (w is not null && !string.IsNullOrWhiteSpace(w.ItemId) &&
+                (st.StoragePlacements is null || !st.StoragePlacements.ContainsKey(w.InstanceId)))
+            {
+                unplacedItemIds.Add(w.ItemId);
+            }
+        }
+        var pendingOrdinals = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var pid in st.PendingDeliveryItemIds)
+        {
+            if (string.IsNullOrWhiteSpace(pid)) continue;
+            int idx = pendingOrdinals.GetValueOrDefault(pid);
+            pendingOrdinals[pid] = idx + 1;
+            string pendingKey = $"pending:{pid}#{idx}";
+            if (st.StoragePlacements is null || !st.StoragePlacements.ContainsKey(pendingKey))
+            {
+                unplacedItemIds.Add(pid);
+            }
+        }
+
+        var summaryText = unplacedItemIds.Count > 0
+            ? $"货架现存 {totalUnits} 件   ·   待整理 {unplacedItemIds.Count} 件   ·   转售总估值 ¥{totalSellValue}"
+            : $"货架现存 {totalUnits} 件   ·   转售总估值 ¥{totalSellValue}   ·   留念库 {memorials.Count} 件";
         _contentBox.AddChild(ShopTheme.MakeLabel(summaryText, 13, ShopTheme.InkSecondary));
-        _contentBox.AddChild(ShopTheme.MakeRule(ShopTheme.PaperRule, 1));
+        _contentBox.AddChild(new PaperInkLine());
+
+        if (unplacedItemIds.Count > 0)
+        {
+            var pendingBox = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            pendingBox.AddThemeConstantOverride("separation", 6);
+            _contentBox.AddChild(pendingBox);
+
+            pendingBox.AddChild(ShopTheme.MakeHeading($"待整理  {unplacedItemIds.Count}", 14, ShopTheme.StampRed));
+
+            var flow = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            flow.AddThemeConstantOverride("h_separation", 10);
+            flow.AddThemeConstantOverride("v_separation", 6);
+            pendingBox.AddChild(flow);
+
+            foreach (var grp in unplacedItemIds.GroupBy(id => id, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
+            {
+                var def = _session.Data.GetItem(grp.Key);
+                if (def is null) continue;
+                int count = grp.Count();
+
+                var chip = new PanelContainer();
+                chip.AddThemeStyleboxOverride("panel", ShopTheme.MakeBox(ShopTheme.PaperSubtle, ShopTheme.StampRed, ShopTheme.RadiusSmall, 8, 4, 1));
+                flow.AddChild(chip);
+
+                var chipRow = new HBoxContainer();
+                chipRow.AddThemeConstantOverride("separation", 8);
+                chip.AddChild(chipRow);
+
+                chipRow.AddChild(ShopTheme.MakeItemIconWidget(def.Id, def.Name, 30, quantityBadge: count > 1 ? count : null));
+
+                var nameCol = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter };
+                nameCol.AddThemeConstantOverride("separation", 0);
+                nameCol.AddChild(ShopTheme.MakeHeading(def.Name, 13, ShopTheme.Ink));
+                nameCol.AddChild(ShopTheme.MakeLabel($"{def.StorageWidth}×{def.StorageHeight}", 11, ShopTheme.InkMuted));
+                chipRow.AddChild(nameCol);
+            }
+
+            _contentBox.AddChild(new PaperInkLine());
+        }
 
         if (stockSnapshot.Count == 0)
         {
@@ -451,7 +530,7 @@ public partial class OverlaysView : Control
                 grid.AddChild(cell);
 
                 var row = new HBoxContainer();
-                row.AddThemeConstantOverride("separation", 12);
+                row.AddThemeConstantOverride("separation", 10);
                 cell.AddChild(row);
 
                 row.AddChild(ShopTheme.MakeItemIconWidget(def.Id, def.Name, 44, def.IsMemorial, qty));
@@ -464,8 +543,8 @@ public partial class OverlaysView : Control
                 topLine.AddThemeConstantOverride("separation", 8);
                 infoCol.AddChild(topLine);
 
-                topLine.AddChild(ShopTheme.MakeHeading(def.Name, 16, ShopTheme.Ink));
-                var catLbl = ShopTheme.MakeLabel(ShopView.CategoryLabel(def.Category), 12, ShopTheme.InkMuted);
+                topLine.AddChild(ShopTheme.MakeHeading(def.Name, 15, ShopTheme.Ink));
+                var catLbl = ShopTheme.MakeLabel($"{def.StorageWidth}×{def.StorageHeight} · {ShopView.CategoryLabel(def.Category)}", 12, ShopTheme.InkMuted);
                 catLbl.VerticalAlignment = VerticalAlignment.Bottom;
                 topLine.AddChild(catLbl);
 
@@ -477,18 +556,67 @@ public partial class OverlaysView : Control
                 var priceCol = new VBoxContainer
                 {
                     SizeFlagsVertical = SizeFlags.ShrinkCenter,
-                    CustomMinimumSize = new Vector2(96, 0)
+                    CustomMinimumSize = new Vector2(88, 0)
                 };
-                priceCol.AddThemeConstantOverride("separation", 2);
+                priceCol.AddThemeConstantOverride("separation", 3);
                 row.AddChild(priceCol);
 
-                var sellLbl = ShopTheme.MakeHeading($"售 ¥{def.SellPrice}", 16, ShopTheme.Ink);
+                var sellLbl = ShopTheme.MakeHeading($"售 ¥{def.SellPrice}", 15, ShopTheme.Ink);
                 sellLbl.HorizontalAlignment = HorizontalAlignment.Right;
                 priceCol.AddChild(sellLbl);
 
-                var costLbl = ShopTheme.MakeLabel($"进 ¥{def.BuyPrice} · 利 {ShopTheme.FormatSignedMoney(margin)}", 12, ShopTheme.InkMuted);
+                var costLbl = ShopTheme.MakeLabel($"进 ¥{def.BuyPrice} · 利 {ShopTheme.FormatSignedMoney(margin)}", 11, ShopTheme.InkMuted);
                 costLbl.HorizontalAlignment = HorizontalAlignment.Right;
                 priceCol.AddChild(costLbl);
+
+                // Inline 2-click armed discard when managing inventory and a warehouse instance exists
+                var discardableInst = canManage && !def.IsNonSellableKeepsake
+                    ? (st.WarehouseItems.LastOrDefault(w => string.Equals(w.ItemId, itemId, StringComparison.Ordinal) &&
+                                                            (st.StoragePlacements is null || !st.StoragePlacements.ContainsKey(w.InstanceId)))
+                       ?? st.WarehouseItems.LastOrDefault(w => string.Equals(w.ItemId, itemId, StringComparison.Ordinal)))
+                    : null;
+                if (discardableInst is not null)
+                {
+                    bool isArmed = string.Equals(_armedDiscardItemId, itemId, StringComparison.Ordinal);
+                    var discardBtn = new Button
+                    {
+                        Name = $"InventoryDiscardButton_{itemId}",
+                        Text = isArmed ? "确认丢弃" : "丢弃",
+                        CustomMinimumSize = new Vector2(isArmed ? 78 : 54, 24),
+                        SizeFlagsHorizontal = SizeFlags.ShrinkEnd,
+                        FocusMode = FocusModeEnum.None,
+                        MouseDefaultCursorShape = CursorShape.PointingHand
+                    };
+                    if (isArmed)
+                    {
+                        ShopTheme.StyleStampButton(discardBtn, padH: 8, padV: 2, fontSize: 12);
+                    }
+                    else
+                    {
+                        ShopTheme.StylePaperButton(discardBtn, padH: 8, padV: 2, fontSize: 12);
+                        discardBtn.AddThemeColorOverride("font_color", ShopTheme.DangerInk);
+                    }
+
+                    var targetId = itemId;
+                    var instId = discardableInst.InstanceId;
+                    discardBtn.Pressed += () =>
+                    {
+                        if (!_session.CanManageInventory) return;
+                        if (!string.Equals(_armedDiscardItemId, targetId, StringComparison.Ordinal))
+                        {
+                            _armedDiscardItemId = targetId;
+                            _armedDiscardTimer = 3.0f;
+                            Sfx.Play(SfxId.UiArm);
+                            Refresh();
+                            return;
+                        }
+
+                        ClearDiscardConfirmation();
+                        TryDiscardStockItem(targetId, instId);
+                        Refresh();
+                    };
+                    priceCol.AddChild(discardBtn);
+                }
             }
         }
 
@@ -533,6 +661,15 @@ public partial class OverlaysView : Control
                 descLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
                 infoCol.AddChild(descLbl);
             }
+        }
+    }
+
+    private void TryDiscardStockItem(string itemId, string? warehouseInstanceId)
+    {
+        // Hook: post-merge wires directly to _session.DiscardItemById(itemId) to also cover pure pending-delivery stock.
+        if (!string.IsNullOrWhiteSpace(warehouseInstanceId))
+        {
+            _session.DiscardWarehouseItem(warehouseInstanceId);
         }
     }
 
@@ -587,7 +724,8 @@ public partial class OverlaysView : Control
                         Text = canManage ? "领取" : "已打烊",
                         Disabled = !canManage
                     };
-                    ShopTheme.StyleStageButton(claim, fontSize: 14);
+                    if (canManage) ShopTheme.StyleStampButton(claim, 12, 5, 14);
+                    else ShopTheme.StylePaperButton(claim, 12, 5, 14);
                     var instanceId = c.InstanceId;
                     claim.Pressed += () => _session.ClaimCommission(instanceId);
                     hbox.AddChild(claim);
@@ -709,13 +847,9 @@ public partial class OverlaysView : Control
             {
                 ShopTheme.StyleStampButton(btn, 12, 6, 14);
             }
-            else if (canDispatch)
-            {
-                ShopTheme.StylePaperButton(btn, 12, 6, 14);
-            }
             else
             {
-                ShopTheme.StyleStampButton(btn, 12, 6, 14);
+                ShopTheme.StylePaperButton(btn, 12, 6, 14);
             }
             var id = recipe.Id;
             btn.Pressed += () =>
@@ -887,7 +1021,7 @@ public partial class OverlaysView : Control
     {
         if (_history is null || _history.Entries.Count == 0)
         {
-            _contentBox.AddChild(ShopTheme.MakeLabel("暂无对话记录。", 15, ShopTheme.StageInkMuted));
+            _contentBox.AddChild(ShopTheme.MakeLabel("暂无对话记录。", 15, ShopTheme.InkMuted));
             return;
         }
 
@@ -904,17 +1038,17 @@ public partial class OverlaysView : Control
                 {
                     listCol.AddChild(new Control { CustomMinimumSize = new Vector2(0, 10) });
                 }
-                var dayHdr = ShopTheme.MakeLabel($"第 {entry.Day} 日", 12, ShopTheme.StageInkMuted);
+                var dayHdr = ShopTheme.MakeLabel($"第 {entry.Day} 日", 12, ShopTheme.InkMuted);
                 listCol.AddChild(dayHdr);
                 listCol.AddChild(new Control { CustomMinimumSize = new Vector2(0, 4) });
-                listCol.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
+                listCol.AddChild(new PaperInkLine());
                 lastDay = entry.Day;
             }
 
             var rowWrap = new PanelContainer();
             rowWrap.AddThemeStyleboxOverride(
                 "panel",
-                ShopTheme.MakeBottomBorderBox(Colors.Transparent, new Color(1f, 0.94f, 0.86f, 0.08f), 2, 9, 1));
+                ShopTheme.MakeBottomBorderBox(Colors.Transparent, ShopTheme.PaperRule, 2, 9, 1));
             listCol.AddChild(rowWrap);
 
             var hbox = new HBoxContainer();
@@ -923,8 +1057,8 @@ public partial class OverlaysView : Control
 
             var spkColor = entry.Kind switch
             {
-                LogEntryKind.Trade or LogEntryKind.Notice => ShopTheme.StageInkMuted,
-                _ => entry.Speaker == "李霏" ? ShopTheme.StageInkBrass : ShopTheme.StageInk
+                LogEntryKind.Trade or LogEntryKind.Notice => ShopTheme.InkMuted,
+                _ => entry.Speaker == "李霏" ? ShopTheme.StampRed : ShopTheme.Ink
             };
 
             var spk = ShopTheme.MakeHeading(entry.Speaker, 15, spkColor);
@@ -934,14 +1068,14 @@ public partial class OverlaysView : Control
 
             var txtColor = entry.Kind switch
             {
-                LogEntryKind.Choice or LogEntryKind.Trade => ShopTheme.StageInkMuted,
-                LogEntryKind.Notice => new Color("E4DACB"),
-                _ => ShopTheme.StageInk
+                LogEntryKind.Choice or LogEntryKind.Trade => ShopTheme.InkMuted,
+                LogEntryKind.Notice => ShopTheme.InkSecondary,
+                _ => ShopTheme.Ink
             };
-            var txt = ShopTheme.MakeLabel(entry.Text, 16, txtColor);
+            var txt = ShopTheme.MakeLabel(entry.Text, 16, txtColor, ShopTheme.FontNarrative);
             txt.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             txt.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            txt.AddThemeConstantOverride("line_spacing", 4);
+            txt.AddThemeConstantOverride("line_spacing", 2);
             hbox.AddChild(txt);
         }
 
@@ -991,9 +1125,9 @@ public partial class OverlaysView : Control
         if (!string.IsNullOrWhiteSpace(reflection))
         {
             rv.AddChild(new PaperInkLine());
-            var reflectionLbl = ShopTheme.MakeLabel(reflection, 14, ShopTheme.InkSecondary);
+            var reflectionLbl = ShopTheme.MakeLabel(reflection, 14, ShopTheme.InkSecondary, ShopTheme.FontNarrative);
             reflectionLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            reflectionLbl.AddThemeConstantOverride("line_spacing", 5);
+            reflectionLbl.AddThemeConstantOverride("line_spacing", 3);
             rv.AddChild(reflectionLbl);
         }
 

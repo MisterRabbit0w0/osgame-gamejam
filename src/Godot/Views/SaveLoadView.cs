@@ -144,8 +144,7 @@ public partial class SaveLoadView : Control
         _currentChip.VerticalAlignment = VerticalAlignment.Center;
         header.AddChild(_currentChip);
 
-        _closeBtn = ShopIcons.IconButton(ShopIconKind.Close, "SaveLoadCloseButton", "关闭", useStagePalette: true, width: 36f, height: 32f);
-        _closeBtn.HasNotice = true;
+        _closeBtn = ShopIcons.IconButton(ShopIconKind.Close, "SaveLoadCloseButton", "关闭", darkSurface: true, width: 36f, height: 32f);
         _closeBtn.Pressed += CloseWithSfx;
         header.AddChild(_closeBtn);
 

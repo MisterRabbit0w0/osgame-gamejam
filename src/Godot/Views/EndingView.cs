@@ -37,6 +37,11 @@ public partial class EndingView : Control
     private ColorRect? _bgShade;
     private TextureRect? _lampGlow;
     private static Texture2D? _lampGlowTexture;
+#if DEBUG
+    internal Rect2 LampGlowGlobalRect => _lampGlow?.GetGlobalRect() ?? new Rect2();
+    internal float LampGlowAlpha => _lampGlow?.Modulate.A ?? 0f;
+    internal Rect2 CardGlobalRect => _card?.GetGlobalRect() ?? new Rect2();
+#endif
 
     private static Texture2D BuildLampGlow()
     {
@@ -117,20 +122,20 @@ public partial class EndingView : Control
             _lampGlow = new TextureRect
             {
                 Texture = BuildLampGlow(),
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.Scale,
-                AnchorLeft = 0f,
+                AnchorLeft = 0.5f,
                 AnchorTop = 0f,
-                AnchorRight = 0f,
+                AnchorRight = 0.5f,
                 AnchorBottom = 0f,
-                OffsetLeft = 380f,
-                OffsetTop = -180f,
-                OffsetRight = 920f,
-                OffsetBottom = 360f,
+                OffsetLeft = -270f,
+                OffsetTop = -175f,
+                OffsetRight = 270f,
+                OffsetBottom = 365f,
                 MouseFilter = MouseFilterEnum.Ignore
             };
             _lampGlow.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
             AddChild(_lampGlow);
-            ShopTheme.FillParent(_lampGlow);
 
             _bgShade = new ColorRect
             {
@@ -160,7 +165,7 @@ public partial class EndingView : Control
         _vbox = vbox;
         card.AddChild(vbox);
 
-        _titleLabel = ShopTheme.MakeHeading("", 28, ShopTheme.StageInk);
+        _titleLabel = ShopTheme.MakeHeading("", 28, ShopTheme.StageInk, ShopTheme.FontNarrative);
         vbox.AddChild(_titleLabel);
 
         vbox.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
@@ -175,16 +180,16 @@ public partial class EndingView : Control
         bodyVBox.AddThemeConstantOverride("separation", 12);
         vbox.AddChild(bodyVBox);
 
-        _leadLabel = ShopTheme.MakeLabel("", 17, ShopTheme.StageInk);
+        _leadLabel = ShopTheme.MakeLabel("", 17, ShopTheme.StageInk, ShopTheme.FontNarrative);
         _leadLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _leadLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _leadLabel.AddThemeConstantOverride("line_spacing", 5);
+        _leadLabel.AddThemeConstantOverride("line_spacing", 3);
         bodyVBox.AddChild(_leadLabel);
 
-        _bankruptcyNoteLabel = ShopTheme.MakeLabel("", 16, new Color("E4DACB"));
+        _bankruptcyNoteLabel = ShopTheme.MakeLabel("", 16, new Color("E4DACB"), ShopTheme.FontNarrative);
         _bankruptcyNoteLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _bankruptcyNoteLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _bankruptcyNoteLabel.AddThemeConstantOverride("line_spacing", 5);
+        _bankruptcyNoteLabel.AddThemeConstantOverride("line_spacing", 3);
         _bankruptcyNoteLabel.Visible = false;
         bodyVBox.AddChild(_bankruptcyNoteLabel);
 
@@ -481,6 +486,9 @@ public partial class EndingView : Control
         AddStatCell(_statsRow, ShopIconKind.Memorial, "留念库", $"{st.MemorialItems.Count} 件", ShopTheme.StageInk);
 
         var presentation = session.BuildEndingPresentation();
+        _titleLabel.AddThemeFontOverride("font", ShopTheme.FontNarrative);
+        _leadLabel.AddThemeFontOverride("font", ShopTheme.FontNarrative);
+        _bankruptcyNoteLabel.AddThemeFontOverride("font", ShopTheme.FontNarrative);
         _titleLabel.Text = presentation.Title;
 
         ApplyEndingGrade(st.Phase == GamePhase.Bankruptcy);
@@ -562,10 +570,10 @@ public partial class EndingView : Control
 
     private void AddParagraph(string text, Color color, int fontSize)
     {
-        var lbl = ShopTheme.MakeLabel(text, fontSize, color);
+        var lbl = ShopTheme.MakeLabel(text, fontSize, color, ShopTheme.FontNarrative);
         lbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         lbl.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        lbl.AddThemeConstantOverride("line_spacing", 5);
+        lbl.AddThemeConstantOverride("line_spacing", 3);
         _epilogueList.AddChild(lbl);
     }
 }

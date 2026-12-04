@@ -42,7 +42,6 @@ public partial class SettingsView : Control
     private Label _sfxValueLabel = null!;
 
     private readonly Dictionary<TextSpeedPreset, Button> _textSpeedButtons = new();
-    private readonly Dictionary<AutoSpeedPreset, Button> _autoSpeedButtons = new();
     private readonly Dictionary<DialogueFontSizePreset, Button> _fontSizeButtons = new();
     private Button _autoSaveOnBtn = null!;
     private Button _autoSaveOffBtn = null!;
@@ -509,10 +508,6 @@ public partial class SettingsView : Control
             {
                 StyleSegment(btn, active: s.TextSpeed == preset);
             }
-            foreach (var (preset, btn) in _autoSpeedButtons)
-            {
-                StyleSegment(btn, active: s.AutoSpeed == preset);
-            }
             foreach (var (preset, btn) in _fontSizeButtons)
             {
                 StyleSegment(btn, active: s.DialogueFontSize == preset);
@@ -730,7 +725,6 @@ public partial class SettingsView : Control
             FocusMode = FocusModeEnum.None,
             MouseDefaultCursorShape = CursorShape.PointingHand
         };
-        ShopTheme.StyleStageSlider(slider);
         var track = new StyleBoxLine { Color = new Color("9A8569"), Thickness = 1, ContentMarginTop = 3, ContentMarginBottom = 3 };
         var fill = new StyleBoxLine { Color = new Color("69503A"), Thickness = 2, ContentMarginTop = 3, ContentMarginBottom = 3 };
         slider.AddThemeStyleboxOverride("slider", track);

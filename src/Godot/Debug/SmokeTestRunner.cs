@@ -89,9 +89,33 @@ internal sealed class SmokeTestRunner
             if (!_ctx.AssertCheck(linanTex is not null && linanKey == $"t5_{expression}", $"Lin Wangyang portrait: {expression}")) return;
         }
 
-        // Verify Simplified Chinese glyph coverage & theme helpers
-        if (!_ctx.AssertCheck(ShopTheme.FontRegular.HasChar('稳'), "FontRegular has glyph '稳'")) return;
-        if (!_ctx.AssertCheck(ShopTheme.FontSemibold.HasChar('稳'), "FontSemibold has glyph '稳'")) return;
+        // Verify bundled FontFile loading (zero SystemFont), CJK/UI glyph coverage & theme helpers
+        var builtTheme = ShopTheme.BuildTheme();
+        var fontChecks = new (string Name, Font Font)[]
+        {
+            ("ShopTheme.FontRegular", ShopTheme.FontRegular),
+            ("ShopTheme.FontSemibold", ShopTheme.FontSemibold),
+            ("ShopTheme.FontSerif", ShopTheme.FontSerif),
+            ("ShopTheme.FontNarrative", ShopTheme.FontNarrative),
+            ("ShopClock.NumeralFont", ShopClock.NumeralFont),
+            ("BuiltTheme.DefaultFont", builtTheme.DefaultFont)
+        };
+        foreach (var (fontName, fontObj) in fontChecks)
+        {
+            if (!_ctx.AssertCheck(
+                    fontObj is FontFile && fontObj is not SystemFont,
+                    $"{fontName} loads bundled FontFile instead of SystemFont (got {fontObj?.GetType().Name ?? "null"})")) return;
+        }
+        foreach (var ch in new[] { '稳', '铺', '¥', '「', '」', '×', '▼', '▶', '0', '9', ':' })
+        {
+            if (!_ctx.AssertCheck(ShopTheme.FontRegular.HasChar(ch), $"FontRegular has glyph '{ch}'")) return;
+            if (!_ctx.AssertCheck(ShopTheme.FontSemibold.HasChar(ch), $"FontSemibold has glyph '{ch}'")) return;
+            if (!_ctx.AssertCheck(ShopTheme.FontSerif.HasChar(ch), $"FontSerif has glyph '{ch}'")) return;
+        }
+        foreach (var ch in "0123456789:")
+        {
+            if (!_ctx.AssertCheck(ShopClock.NumeralFont.HasChar(ch), $"ShopClock.NumeralFont has glyph '{ch}'")) return;
+        }
         if (!_ctx.AssertCheck(ShopTheme.FormatMoney(-12) == "-¥12", "FormatMoney(-12)")) return;
         if (!_ctx.AssertCheck(ShopTheme.FormatSignedMoney(-29) == "-¥29", "FormatSignedMoney(-29)")) return;
         if (!_ctx.AssertCheck(ShopTheme.FormatSignedMoney(0) == "¥0", "FormatSignedMoney(0)")) return;
@@ -256,16 +280,15 @@ internal sealed class SmokeTestRunner
         _ctx.PushMouseClick(new Vector2(640, 360), MouseButton.Right);
         if (!_ctx.AssertCheck(!OverlaysView.IsOpen, "Right-click closes non-Settlement overlay")) return;
 
-        // 4. Verify StoryDialogue right-click HIDE, linear Space/click progression, fixed 3-line dialogue window, and 30-min clock step
+        // 4. Verify StoryDialogue right-click HIDE (without removed Auto/Skip), linear Space/click progression, fixed 3-line dialogue window, and 30-min clock step
         if (!_ctx.AssertCheck(!ShopView.IsUiHidden, "UI initially visible")) return;
-        ShopView.SetSkipForTest(true);
         _ctx.PushMouseClick(new Vector2(400, 220), MouseButton.Right);
         if (!_ctx.AssertCheck(ShopView.IsUiHidden, "Right-click on StoryDialogue stage hides UI")) return;
-        await _ctx.WaitFrames(10);
-        if (!_ctx.AssertCheck(Session.ActiveDialogue?.CurrentNode.Id == "start", "Skip mode pauses while UI is hidden")) return;
-        ShopView.SetSkipForTest(false);
+        await _ctx.WaitFrames(6);
+        if (!_ctx.AssertCheck(Session.ActiveDialogue?.CurrentNode.Id == "start", "Dialogue stays paused while UI is hidden")) return;
         _ctx.PushMouseClick(new Vector2(400, 220), MouseButton.Left);
         if (!_ctx.AssertCheck(!ShopView.IsUiHidden, "Left-click restores hidden UI")) return;
+        if (!_ctx.AssertCheck(Session.ActiveDialogue?.CurrentNode.Id == "start", "Restoring hidden UI does not consume click to skip dialogue")) return;
 
         var fixedDialogueSize = ShopView.DialogueWindowGlobalRect.Size;
         var nodeBeforeSpace = Session.ActiveDialogue?.CurrentNode.Id;
@@ -500,8 +523,28 @@ internal sealed class SmokeTestRunner
         // 6. Verify Counter buy/sell flow & Memorial non-counter constraint
         if (!await VerifyCounterTransactionsAsync()) return;
 
+        // 6b. Verify full 32-script + customer/narrative text wrapping @ 20px & 23px + FitDialogueLabelToBox safety valve
+        if (!await VerifyDialogueWrappingAndSafetyValveAsync()) return;
+
+        // 6c. Verify full-cabinet 6x5 + 3x3 overflow ('待整理 N') interactive recovery & keepsake protection
+        if (!await VerifyStorageOverflowRecoveryAsync()) return;
+
+        // 6d. Verify BgmPlayer true parallel crossfade, rapid-switch zero-ghost, Somber mood & dialogue ducking
+        if (!await VerifyBgmPlayerTransitionsAsync()) return;
+
+        // Restore clean Day 1 Forenoon ShopView before modal/save-load/ending/title checks
+        SaveService.ClearActiveManualSlot();
+        History.Clear();
+        Session.StartNewGame(1995);
+        Session.OpenShopForToday();
+        await _ctx.WaitFrames(2);
+
         // 7. Verify SettingsView, SaveLoadView (including IconActionButton margin >= 30), EndingView, and TitleView bookmarks
         if (!await VerifyModalsSaveLoadEndingAndTitleAsync()) return;
+
+        // 8. Verify global 1280x720 viewport bounds, zero-overlap layout, torn-paper Backlog, EndingView _lampGlow,
+        //    IconActionButton margins, and AGENTS.md zero-explanation UI compliance across all views
+        if (!await VerifyViewportBoundsAndUiComplianceAsync()) return;
 
         GD.Print($"[SmokeTest] PASS! Day={Session.State.Day}, Cash={Session.State.Cash}, Quota={Session.State.DayQuota}, ItemsLoaded={Session.Data.Items.Count}, AssetsLoaded={assetsLoaded}/{assetsExpected}, SfxLoaded={sfxLoaded}/{sfxExpected}, BgmLoaded={bgmLoaded}/{bgmExpected}");
         _ctx.CleanupTempRunSaveDir();
@@ -1720,6 +1763,998 @@ internal sealed class SmokeTestRunner
             ShopView.Visible && !TitleView.Visible && SaveService.ActiveManualSlotId == "slot_1" &&
             Session.State.Day == 3 && Session.State.Cash == 222,
             $"Bookmark '读取' enters selected save slot_1 (Day={Session.State.Day}, Cash={Session.State.Cash})");
+    }
+
+    private async System.Threading.Tasks.Task<bool> VerifyDialogueWrappingAndSafetyValveAsync()
+    {
+        // Ensure ShopView is visible in an active StoryDialogue so DialogueLabel has live layout width
+        OverlaysView.ForceClose();
+        SettingsView.Close();
+        SaveLoadView.Close();
+        TitleView.Visible = false;
+        EndingView.Visible = false;
+        ShopView.Visible = true;
+        ShopView.InstantTextMode = true;
+
+        Session.StartNewGame(1995);
+        Session.OpenShopForToday();
+        await _ctx.WaitFrames(2);
+
+        var realDialogues = Session.Data.Dialogues.Values
+            .Where(d => !string.Equals(d.Id, "smoke_deadlock_guard", StringComparison.Ordinal))
+            .OrderBy(d => d.Id, StringComparer.Ordinal)
+            .ToList();
+        if (!_ctx.AssertCheck(realDialogues.Count == 32, $"Expected 32 real dialogue scripts (got {realDialogues.Count})")) return false;
+
+        var longestItemName = Session.Data.Items.Values
+            .Select(i => i.Name)
+            .OrderByDescending(n => n.Length)
+            .FirstOrDefault() ?? "坏掉的半导体收音机";
+
+        var allLines = new List<(string Key, string Rendered)>();
+        foreach (var dlg in realDialogues)
+        {
+            foreach (var node in dlg.Nodes.Values.OrderBy(n => n.Id, StringComparer.Ordinal))
+            {
+                bool isNarration = ShopTheme.TryUnwrapPureNarration(node.Text, out var unwrapped);
+                allLines.Add(($"{dlg.Id}::{node.Id}", isNarration ? unwrapped : node.Text));
+            }
+        }
+        int dialogueNodeCount = allLines.Count;
+
+        foreach (var cust in Session.Data.Customers.Values.OrderBy(c => c.Id, StringComparer.Ordinal))
+        {
+            int idx = 0;
+            foreach (var tmpl in cust.SellGreetingTemplates.Concat(cust.BuyGreetingTemplates))
+            {
+                var expanded = tmpl
+                    .Replace("{item}", longestItemName, StringComparison.Ordinal)
+                    .Replace("{price}", "999", StringComparison.Ordinal);
+                allLines.Add(($"cust:{cust.Id}#greet{idx++}", ShopTheme.QuoteSpeech(expanded)));
+            }
+            foreach (var seq in cust.SellAcceptedLines
+                         .Concat(cust.BuyAcceptedLines)
+                         .Concat(cust.SellDeclinedLines)
+                         .Concat(cust.BuyDeclinedLines))
+            {
+                foreach (var line in seq)
+                {
+                    var expanded = line
+                        .Replace("{item}", longestItemName, StringComparison.Ordinal)
+                        .Replace("{price}", "999", StringComparison.Ordinal);
+                    allLines.Add(($"cust:{cust.Id}#post{idx++}", ShopTheme.QuoteSpeech(expanded)));
+                }
+            }
+        }
+
+        var nt = Session.Data.NarrativeTexts;
+        int ntIdx = 0;
+        foreach (var tmpl in new[] { nt.DefaultBuyGreetingTemplate, nt.DefaultSellGreetingTemplate }
+                     .Where(s => !string.IsNullOrWhiteSpace(s)))
+        {
+            var expanded = tmpl
+                .Replace("{item}", longestItemName, StringComparison.Ordinal)
+                .Replace("{price}", "999", StringComparison.Ordinal);
+            allLines.Add(($"narrative#greet{ntIdx++}", ShopTheme.QuoteSpeech(expanded)));
+        }
+        foreach (var seq in nt.DefaultSellAcceptedLines
+                     .Concat(nt.DefaultBuyAcceptedLines)
+                     .Concat(nt.DefaultSellDeclinedLines)
+                     .Concat(nt.DefaultBuyDeclinedLines))
+        {
+            foreach (var line in seq)
+            {
+                allLines.Add(($"narrative#post{ntIdx++}", ShopTheme.QuoteSpeech(line)));
+            }
+        }
+
+        if (!_ctx.AssertCheck(
+                dialogueNodeCount >= 590 && allLines.Count >= 780,
+                $"Collected full dialogue & template corpus (nodes={dialogueNodeCount}, total={allLines.Count})")) return false;
+
+        var lbl = ShopView.DialogueLabel;
+        var vp = ShopView.GetViewportRect().Size;
+        var counterNode = ShopView.FindChild("WoodenCounter", owned: false) as Control;
+
+        foreach (var (preset, expectedPx) in new[]
+                 {
+                     (DialogueFontSizePreset.Normal, 20),
+                     (DialogueFontSizePreset.Large, 23)
+                 })
+        {
+            SettingsService.Update(s => s.DialogueFontSize = preset);
+            await _ctx.WaitFrames(2);
+
+            if (!_ctx.AssertCheck(
+                    ShopView.CurrentDialogueFontSizePx == expectedPx && lbl.Size.X > 600f,
+                    $"DialogueLabel active at {preset} ({expectedPx}px, width={lbl.Size.X:F1}px)")) return false;
+
+            var fixedSize = ShopView.DialogueWindowGlobalRect.Size;
+            var violations = new List<string>();
+            foreach (var (key, rendered) in allLines)
+            {
+                ShopView.SetDialoguePreviewTextForCapture(rendered);
+                int lineCount = lbl.GetLineCount();
+                int visibleLines = lbl.GetVisibleLineCount();
+                int maxLines = lbl.MaxLinesVisible;
+                if (lineCount < 1 || lineCount > maxLines || visibleLines != lineCount)
+                {
+                    violations.Add($"{key} ({lineCount}L, vis={visibleLines}, max={maxLines})");
+                }
+            }
+
+            if (!_ctx.AssertCheck(
+                    violations.Count == 0,
+                    $"Zero silent clipping across {allLines.Count} lines @ {expectedPx}px (violations={violations.Count}: {string.Join("; ", violations.Take(8))})"))
+            {
+                return false;
+            }
+
+            if (!_ctx.AssertCheck(
+                    (ShopView.DialogueWindowGlobalRect.Size - fixedSize).Length() < 1f &&
+                    IsRectInViewport(ShopView.DialogueWindowGlobalRect, vp) &&
+                    (counterNode is null || !RectsOverlap(ShopView.DialogueWindowGlobalRect, GetScreenRect(counterNode))),
+                    $"Dialogue window size and non-overlap hold steady @ {expectedPx}px"))
+            {
+                return false;
+            }
+        }
+
+        // Positive + negative control for FitDialogueLabelToBox() safety valve at Large (23px)
+        SettingsService.Update(s => s.DialogueFontSize = DialogueFontSizePreset.Large);
+        await _ctx.WaitFrames(2);
+        var fixedLargeSize = ShopView.DialogueWindowGlobalRect.Size;
+
+        const string stress110 =
+            "老爷子让我给你捎句话，知道你在城里做过酒店前台，讲究照章办事，可在这老街上还是照他定下的明码实价来，街坊们才敢常来常往。他说这十五天不图你挣大钱，只要水电不断档、把铺子照应稳当就算立功，顺便再多加十几个字测四行截断。";
+        int raw23Lines;
+        using (var tp = new TextParagraph
+               {
+                   Width = lbl.Size.X,
+                   BreakFlags = TextServer.LineBreakFlag.Mandatory | TextServer.LineBreakFlag.WordBound | TextServer.LineBreakFlag.Adaptive
+               })
+        {
+            tp.AddString(stress110, ShopTheme.FontNarrative, 23);
+            raw23Lines = tp.GetLineCount();
+        }
+        if (!_ctx.AssertCheck(raw23Lines > 3, $"Positive control: 104-char stress line wraps to >3 lines at raw 23px (got {raw23Lines}L)")) return false;
+
+        ShopView.SetDialoguePreviewTextForCapture(stress110);
+        int fittedLines = lbl.GetLineCount();
+        int fittedVis = lbl.GetVisibleLineCount();
+        int fittedMax = lbl.MaxLinesVisible;
+        int fittedFontPx = lbl.GetThemeFontSize("font_size");
+        if (!_ctx.AssertCheck(
+                fittedLines <= fittedMax &&
+                fittedVis == fittedLines &&
+                (fittedFontPx < 23 || fittedMax == 4) &&
+                (ShopView.DialogueWindowGlobalRect.Size - fixedLargeSize).Length() < 1f,
+                $"FitDialogueLabelToBox prevents clipping on 104-char stress line without resizing window (lines={fittedLines}, vis={fittedVis}, max={fittedMax}, fontPx={fittedFontPx})"))
+        {
+            return false;
+        }
+
+        SettingsService.Update(s => s.DialogueFontSize = DialogueFontSizePreset.Normal);
+        await _ctx.WaitFrames(2);
+        return true;
+    }
+
+    private async System.Threading.Tasks.Task<bool> VerifyStorageOverflowRecoveryAsync()
+    {
+        OverlaysView.ForceClose();
+        SettingsView.Close();
+        SaveLoadView.Close();
+        ShopView.SetActiveOverlay(OverlayMode.None);
+        ShopView.Visible = true;
+        ShopView.ResetSceneState();
+
+        Session.StartNewGame(1995);
+        Session.State.Story.SetFlag("main_opening_done", 1);
+        Session.State.Cash = 180;
+        Session.State.WarehouseItems.Clear();
+        Session.State.CounterItem = null;
+        Session.State.PendingDeliveryItemIds.Clear();
+        Session.State.StoragePlacements.Clear();
+        Session.State.MemorialItems.Clear();
+
+        // Deterministically pack 6x5 cabinet (30/30 cells: 6x working_radio 2x2 in rows 0..3 + 6x enamel_mug 1x1 in row 4)
+        // and 3x3 counter (9/9 cells: stamp_album 2x2 + thermos 1x2 + comic_book 2x1 + milk_candy 1x1) with zero gaps
+        foreach (var (gx, gy) in new[] { (0, 0), (2, 0), (4, 0), (0, 2), (2, 2), (4, 2) })
+        {
+            Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "working_radio", out var radio);
+            Session.State.StoragePlacements[radio!.InstanceId] = new StoragePlacement { Area = "cabinet", X = gx, Y = gy };
+        }
+        for (int gx = 0; gx < 6; gx++)
+        {
+            Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "enamel_mug", out var mug);
+            Session.State.StoragePlacements[mug!.InstanceId] = new StoragePlacement { Area = "cabinet", X = gx, Y = 4 };
+        }
+        Session.State.PendingDeliveryItemIds.Add("stamp_album");
+        Session.State.StoragePlacements["pending:stamp_album#0"] = new StoragePlacement { Area = "counter", X = 0, Y = 0 };
+        Session.State.PendingDeliveryItemIds.Add("thermos");
+        Session.State.StoragePlacements["pending:thermos#0"] = new StoragePlacement { Area = "counter", X = 2, Y = 0 };
+        Session.State.PendingDeliveryItemIds.Add("comic_book");
+        Session.State.StoragePlacements["pending:comic_book#0"] = new StoragePlacement { Area = "counter", X = 0, Y = 2 };
+        Session.State.PendingDeliveryItemIds.Add("milk_candy");
+        Session.State.StoragePlacements["pending:milk_candy#0"] = new StoragePlacement { Area = "counter", X = 2, Y = 2 };
+
+        // Append 2 genuine unplaced overflow items into PendingDeliveryItemIds
+        Session.State.PendingDeliveryItemIds.Add("cloth_shoes"); // 2x1 overflow
+        Session.State.PendingDeliveryItemIds.Add("vegetables");  // 1x1 overflow
+
+        Session.State.Phase = GamePhase.CustomerServe;
+        Session.State.Period = DayPeriod.Forenoon;
+        Session.State.Moment = PhaseMoment.During;
+        Session.State.DayQuota = 4;
+        Session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = "smoke_overflow_visit",
+            QueueSlot = 1,
+            CustomerId = "npc_male_001",
+            Kind = VisitKind.TradeSellToShop,
+            OfferItemId = "flashlight"
+        };
+        Session.LoadState(Session.State);
+        await _ctx.WaitFrames(2);
+
+        var overflowBtn = ShopView.OverflowButton;
+        if (!_ctx.AssertCheck(
+                overflowBtn is { Visible: true } &&
+                overflowBtn.Name == "StorageOverflowButton" &&
+                overflowBtn.Text == "待整理 2" &&
+                !ShopView.CabinetBoard.Interaction.Layout.CanReceive("flashlight"),
+                $"Full 6x5 + 3x3 storage displays '待整理 2' and blocks receiving (visible={overflowBtn?.Visible}, text='{overflowBtn?.Text}')"))
+        {
+            return false;
+        }
+
+        // Verify drag trash zone is hidden when idle and enforces keepsake/offer discard rules
+        var trashZone = ShopView.FindChild("CabinetDragTrashZone", owned: false) as Control;
+        if (!_ctx.AssertCheck(
+                trashZone is { Visible: false } &&
+                !trashZone._CanDropData(Vector2.Zero, Variant.From("memorial:memorial_snow_globe")) &&
+                !trashZone._CanDropData(Vector2.Zero, Variant.From("offer:smoke_overflow_visit")),
+                "CabinetDragTrashZone stays hidden when idle and rejects keepsakes and customer offers"))
+        {
+            return false;
+        }
+
+        // Path 1: Click StorageOverflowButton -> OverlaysView.Inventory -> Pending chip 2-click discard (DiscardOwnedEntry)
+        overflowBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(OverlaysView.IsOpen && OverlaysView.CurrentMode == OverlayMode.Inventory, "Clicking StorageOverflowButton opens Inventory overlay")) return false;
+
+        int vegCountBefore = Session.Economy.GetItemCount(Session.State, "vegetables");
+        var pendingVegBtn = OverlaysView.FindChild("PendingDiscardButton_vegetables", owned: false) as Button;
+        if (!_ctx.AssertCheck(pendingVegBtn is { Visible: true, Text: "丢弃" }, $"Pending chip discard button present for vegetables (text='{pendingVegBtn?.Text}')")) return false;
+
+        Sfx.ClearRecentPlayed();
+        pendingVegBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(1);
+        var pendingVegArmed = OverlaysView.FindChild("PendingDiscardButton_vegetables", owned: false) as Button;
+        if (!_ctx.AssertCheck(
+                pendingVegArmed?.Text == "确认丢弃" &&
+                Sfx.RecentPlayed.Contains(SfxId.UiArm) &&
+                Session.Economy.GetItemCount(Session.State, "vegetables") == vegCountBefore,
+                $"First click on PendingDiscardButton arms '确认丢弃' without removing item (text='{pendingVegArmed?.Text}')"))
+        {
+            return false;
+        }
+
+        Sfx.ClearRecentPlayed();
+        pendingVegArmed!.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                Sfx.RecentPlayed.Contains(SfxId.TradeDecline) &&
+                Session.Economy.GetItemCount(Session.State, "vegetables") == 0 &&
+                overflowBtn.Visible &&
+                overflowBtn.Text == "待整理 1" &&
+                History.Entries.Any(e => e.Kind == LogEntryKind.Trade && e.Text.Contains("已丢弃", StringComparison.Ordinal)),
+                $"Second click on PendingDiscardButton discards pending vegetables and drops overflow to 1 (btn='{overflowBtn.Text}')"))
+        {
+            return false;
+        }
+
+        // Path 2: Inline row 2-click discard of working_radio (2x2) frees space and auto-drains pending cloth_shoes (2x1)
+        int radioCountBefore = Session.Economy.GetItemCount(Session.State, "working_radio");
+        var radioRowBtn = OverlaysView.FindChild("InventoryDiscardButton_working_radio", owned: false) as Button;
+        if (!_ctx.AssertCheck(radioRowBtn is { Visible: true, Text: "丢弃" }, $"Inline Inventory discard button ready for working_radio (text='{radioRowBtn?.Text}')")) return false;
+
+        Sfx.ClearRecentPlayed();
+        radioRowBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(1);
+        var radioRowArmed = OverlaysView.FindChild("InventoryDiscardButton_working_radio", owned: false) as Button;
+        if (!_ctx.AssertCheck(
+                radioRowArmed?.Text == "确认丢弃" &&
+                Sfx.RecentPlayed.Contains(SfxId.UiArm) &&
+                Session.Economy.GetItemCount(Session.State, "working_radio") == radioCountBefore,
+                "First click on InventoryDiscardButton arms '确认丢弃'"))
+        {
+            return false;
+        }
+
+        Sfx.ClearRecentPlayed();
+        radioRowArmed!.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                Sfx.RecentPlayed.Contains(SfxId.TradeDecline) &&
+                Session.Economy.GetItemCount(Session.State, "working_radio") == radioCountBefore - 1 &&
+                Session.Economy.GetItemCount(Session.State, "cloth_shoes") == 1 &&
+                !ShopView.CabinetBoard.Interaction.Layout.UnplacedEntries.Any(e => !e.IsOffer) &&
+                !overflowBtn.Visible &&
+                ShopView.CabinetBoard.Interaction.Layout.CanReceive("enamel_mug"),
+                $"Inline discard frees 2x2 cells, auto-drains cloth_shoes onto cabinet, and clears overflow button (visible={overflowBtn.Visible})"))
+        {
+            return false;
+        }
+
+        // Verify keepsakes cannot be discarded in Inventory or ItemDetailCard
+        Session.Economy.AddMemorial(Session.State, "memorial_snow_globe");
+        ShopView.Refresh();
+        OverlaysView.Refresh();
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                OverlaysView.FindChild("InventoryDiscardButton_memorial_snow_globe", owned: false) is null &&
+                OverlaysView.FindChild("PendingDiscardButton_memorial_snow_globe", owned: false) is null,
+                "Keepsake memorial exposes no discard button in Inventory overlay"))
+        {
+            return false;
+        }
+
+        OverlaysView.Close();
+        ShopView.SetActiveOverlay(OverlayMode.None);
+        await _ctx.WaitFrames(2);
+
+        // Path 3: ItemDetailCard 2-click discard on cabinet item + keepsake non-discardable guard
+        var cab = ShopView.CabinetBoard;
+        var snowEntry = cab.Interaction.Layout.Entries.FirstOrDefault(e => e.ItemId == "memorial_snow_globe");
+        if (!_ctx.AssertCheck(snowEntry is not null, "Memorial snow globe placed onto freed cabinet cell")) return false;
+        var snowCenter = cab.GetGlobalRect().Position + cab.ItemRect(snowEntry!.Key).GetCenter();
+        _ctx.PushMouseClick(snowCenter, MouseButton.Left);
+        await _ctx.WaitFrames(2);
+        var keepsakeDiscardBtn = ShopView.ItemDetailCard.FindChild("ItemDetailDiscardButton", owned: false) as Button;
+        if (!_ctx.AssertCheck(
+                ShopView.IsItemDetailOpen &&
+                (keepsakeDiscardBtn is null || !keepsakeDiscardBtn.IsVisibleInTree()),
+                "ItemDetailCard hides discard action for non-sellable keepsakes"))
+        {
+            return false;
+        }
+        ShopView.DismissItemDetail(playSfx: false);
+
+        var radioEntry = cab.Interaction.Layout.Entries.FirstOrDefault(e =>
+            !e.IsOffer &&
+            e.ItemId == "working_radio" &&
+            Session.State.StoragePlacements.TryGetValue(e.Key, out var sp) &&
+            sp.Area == "cabinet");
+        if (!_ctx.AssertCheck(radioEntry is not null, "Cabinet contains working_radio for ItemDetailCard discard")) return false;
+
+        if (!_ctx.AssertCheck(trashZone!._CanDropData(Vector2.Zero, Variant.From(radioEntry!.Key)), "CabinetDragTrashZone accepts owned warehouse item key")) return false;
+
+        var radioCenter = cab.GetGlobalRect().Position + cab.ItemRect(radioEntry.Key).GetCenter();
+        _ctx.PushMouseClick(radioCenter, MouseButton.Left);
+        await _ctx.WaitFrames(2);
+        var detailDiscardBtn = ShopView.ItemDetailCard.FindChild("ItemDetailDiscardButton", owned: false) as Button;
+        if (!_ctx.AssertCheck(
+                ShopView.IsItemDetailOpen &&
+                detailDiscardBtn is not null &&
+                detailDiscardBtn.IsVisibleInTree() &&
+                detailDiscardBtn.Text == "丢弃",
+                $"ItemDetailCard displays '丢弃' button for owned tradable item (text='{detailDiscardBtn?.Text}')"))
+        {
+            return false;
+        }
+
+        int radiosBeforeDetail = Session.Economy.GetItemCount(Session.State, "working_radio");
+        Sfx.ClearRecentPlayed();
+        detailDiscardBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                detailDiscardBtn.Text == "确认丢弃" &&
+                Sfx.RecentPlayed.Contains(SfxId.UiArm) &&
+                Session.Economy.GetItemCount(Session.State, "working_radio") == radiosBeforeDetail,
+                "First ItemDetailCard discard click arms '确认丢弃'"))
+        {
+            return false;
+        }
+
+        Sfx.ClearRecentPlayed();
+        detailDiscardBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        return _ctx.AssertCheck(
+            Sfx.RecentPlayed.Contains(SfxId.TradeDecline) &&
+            !ShopView.IsItemDetailOpen &&
+            Session.Economy.GetItemCount(Session.State, "working_radio") == radiosBeforeDetail - 1 &&
+            Session.Economy.HasMemorial(Session.State, "memorial_snow_globe"),
+            "Second ItemDetailCard discard click discards item, dismisses card, and preserves keepsake");
+    }
+
+    private async System.Threading.Tasks.Task<bool> VerifyBgmPlayerTransitionsAsync()
+    {
+        // 1. Mood resolution matrix across all phases, periods, and somber dialogues
+        if (!_ctx.AssertCheck(
+                BgmPlayer.ResolveMood(GamePhase.Title, DayPeriod.Morning) == BgmMood.Title &&
+                BgmPlayer.ResolveMood(GamePhase.MorningBriefing, DayPeriod.Morning) == BgmMood.Day &&
+                BgmPlayer.ResolveMood(GamePhase.CustomerServe, DayPeriod.Forenoon) == BgmMood.Day &&
+                BgmPlayer.ResolveMood(GamePhase.CustomerServe, DayPeriod.Afternoon) == BgmMood.Day &&
+                BgmPlayer.ResolveMood(GamePhase.CustomerServe, DayPeriod.Closing) == BgmMood.Night &&
+                BgmPlayer.ResolveMood(GamePhase.ClosingSettlement, DayPeriod.Closing) == BgmMood.Night &&
+                BgmPlayer.ResolveMood(GamePhase.AfterHours, DayPeriod.Night) == BgmMood.Night &&
+                BgmPlayer.ResolveMood(GamePhase.GoodEnding, DayPeriod.Night) == BgmMood.GoodEnding &&
+                BgmPlayer.ResolveMood(GamePhase.Bankruptcy, DayPeriod.Closing) == BgmMood.QuietNight &&
+                BgmPlayer.ResolveMood(GamePhase.CustomerServe, DayPeriod.Forenoon, "sq1_day6", "somber") == BgmMood.Somber &&
+                BgmPlayer.ResolveMood(GamePhase.CustomerServe, DayPeriod.Afternoon, "sq2_du_day3", "somber") == BgmMood.Somber,
+                "BgmPlayer.ResolveMood maps all phases, periods, and somber dialogues accurately"))
+        {
+            return false;
+        }
+
+        BgmPlayer.FadeDurationOverride = 0.24f;
+        try
+        {
+            // 2. Establish steady Day state
+            BgmPlayer.SetDialogueDucking(false);
+            BgmPlayer.SetMood(BgmMood.Day);
+            await _ctx.WaitUntil(() => !BgmPlayer.IsFading);
+            await _ctx.WaitFrames(2);
+
+            var daySteady = BgmPlayer.GetDebugSnapshot();
+            int dayBgmCount = (daySteady.BgmAPlaying ? 1 : 0) + (daySteady.BgmBPlaying ? 1 : 0);
+            int dayAmbCount = (daySteady.AmbAPlaying ? 1 : 0) + (daySteady.AmbBPlaying ? 1 : 0);
+            if (!_ctx.AssertCheck(
+                    daySteady.Mood == BgmMood.Day &&
+                    !daySteady.FadeRunning &&
+                    dayBgmCount == 1 &&
+                    dayAmbCount == 1,
+                    $"Day steady state has exactly 1 BGM + 1 Ambience playing (bgm={dayBgmCount}, amb={dayAmbCount})"))
+            {
+                return false;
+            }
+
+            bool dayWasBgmA = daySteady.BgmAPlaying;
+            bool dayWasAmbA = daySteady.AmbAPlaying;
+            float oldBgmStartDb = dayWasBgmA ? daySteady.BgmADb : daySteady.BgmBDb;
+            float oldAmbStartDb = dayWasAmbA ? daySteady.AmbADb : daySteady.AmbBDb;
+
+            // 3. Crossfade Day -> Night: verify BOTH old BGM and old Ambience fade out IN PARALLEL (regression for .Chain() bug)
+            BgmPlayer.SetMood(BgmMood.Night);
+            await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(0.11), SceneTreeTimer.SignalName.Timeout);
+
+            var mid = BgmPlayer.GetDebugSnapshot();
+            float oldBgmMidDb = dayWasBgmA ? mid.BgmADb : mid.BgmBDb;
+            float oldAmbMidDb = dayWasAmbA ? mid.AmbADb : mid.AmbBDb;
+            bool newBgmMidPlaying = dayWasBgmA ? mid.BgmBPlaying : mid.BgmAPlaying;
+            bool newAmbMidPlaying = dayWasAmbA ? mid.AmbBPlaying : mid.AmbAPlaying;
+            if (!_ctx.AssertCheck(
+                    mid.Mood == BgmMood.Night &&
+                    newBgmMidPlaying &&
+                    newAmbMidPlaying &&
+                    oldBgmMidDb < oldBgmStartDb - 2.0f &&
+                    oldAmbMidDb < oldAmbStartDb - 2.0f,
+                    $"Day->Night midpoint fades BOTH old BGM ({oldBgmStartDb:F1}->{oldBgmMidDb:F1}dB) and old Ambience ({oldAmbStartDb:F1}->{oldAmbMidDb:F1}dB) in parallel"))
+            {
+                return false;
+            }
+
+            // Wait for crossfade completion: BOTH old tracks must stop cleanly
+            await _ctx.WaitUntil(() => !BgmPlayer.IsFading);
+            await _ctx.WaitFrames(2);
+            var nightDone = BgmPlayer.GetDebugSnapshot();
+            bool oldBgmStillPlaying = dayWasBgmA ? nightDone.BgmAPlaying : nightDone.BgmBPlaying;
+            bool oldAmbStillPlaying = dayWasAmbA ? nightDone.AmbAPlaying : nightDone.AmbBPlaying;
+            int nightBgmCount = (nightDone.BgmAPlaying ? 1 : 0) + (nightDone.BgmBPlaying ? 1 : 0);
+            int nightAmbCount = (nightDone.AmbAPlaying ? 1 : 0) + (nightDone.AmbBPlaying ? 1 : 0);
+            if (!_ctx.AssertCheck(
+                    !nightDone.FadeRunning &&
+                    !oldBgmStillPlaying &&
+                    !oldAmbStillPlaying &&
+                    nightBgmCount == 1 &&
+                    nightAmbCount == 1,
+                    $"Day->Night completion stops both old BGM and old Ambience cleanly (bgm={nightBgmCount}, amb={nightAmbCount})"))
+            {
+                return false;
+            }
+
+            // 4. Rapid mood thrashing (anti-ghost track race test)
+            BgmPlayer.SetMood(BgmMood.Day);
+            await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(0.06), SceneTreeTimer.SignalName.Timeout);
+            BgmPlayer.SetMood(BgmMood.Night);
+            await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(0.06), SceneTreeTimer.SignalName.Timeout);
+            BgmPlayer.SetMood(BgmMood.QuietNight);
+            await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(0.06), SceneTreeTimer.SignalName.Timeout);
+            BgmPlayer.SetMood(BgmMood.Day);
+            await _ctx.WaitUntil(() => !BgmPlayer.IsFading);
+            await _ctx.WaitFrames(2);
+
+            var thrashDone = BgmPlayer.GetDebugSnapshot();
+            int thrashBgmCount = (thrashDone.BgmAPlaying ? 1 : 0) + (thrashDone.BgmBPlaying ? 1 : 0);
+            int thrashAmbCount = (thrashDone.AmbAPlaying ? 1 : 0) + (thrashDone.AmbBPlaying ? 1 : 0);
+            if (!_ctx.AssertCheck(
+                    thrashDone.Mood == BgmMood.Day &&
+                    !thrashDone.FadeRunning &&
+                    thrashBgmCount == 1 &&
+                    thrashAmbCount == 1,
+                    $"Rapid mood switching leaves zero ghost tracks (bgm={thrashBgmCount}, amb={thrashAmbCount})"))
+            {
+                return false;
+            }
+
+            // 5. GameRoot integration: story dialogue ducking + sq1_day6 / sq2_du_day3 Somber mood
+            Session.StartNewGame(1995);
+            Session.OpenShopForToday(); // Day 1 opening story dialogue (warm)
+            await _ctx.WaitFrames(2);
+            if (!_ctx.AssertCheck(
+                    BgmPlayer.CurrentMood == BgmMood.Day && BgmPlayer.IsDialogueDucked,
+                    $"Regular daytime story dialogue keeps Day mood with dialogue ducking active (mood={BgmPlayer.CurrentMood}, ducked={BgmPlayer.IsDialogueDucked})"))
+            {
+                return false;
+            }
+
+            foreach (var (dlgId, custId) in new[] { ("sq1_day6", "customer_oldman_son"), ("sq2_du_day3", "customer_du_ziyin") })
+            {
+                Session.State.Phase = GamePhase.CustomerServe;
+                Session.State.Period = DayPeriod.Forenoon;
+                Session.State.Moment = PhaseMoment.During;
+                Session.State.CurrentVisit = new CustomerVisit
+                {
+                    VisitId = $"smoke_bgm_{dlgId}",
+                    QueueSlot = 1,
+                    CustomerId = custId,
+                    Kind = VisitKind.StoryDialogue,
+                    DialogueId = dlgId
+                };
+                Session.State.ActiveDialogueNodeId = null;
+                Session.LoadState(Session.State);
+                await _ctx.WaitFrames(2);
+                if (!_ctx.AssertCheck(
+                        BgmPlayer.CurrentMood == BgmMood.Somber && !BgmPlayer.IsDialogueDucked,
+                        $"Dialogue '{dlgId}' switches BGM to Somber without double-ducking (mood={BgmPlayer.CurrentMood}, ducked={BgmPlayer.IsDialogueDucked})"))
+                {
+                    return false;
+                }
+            }
+
+            // Return to ordinary trade visit -> restores Day mood & clears dialogue ducking
+            Session.State.CurrentVisit = new CustomerVisit
+            {
+                VisitId = "smoke_bgm_trade_restore",
+                QueueSlot = 2,
+                CustomerId = "npc_male_001",
+                Kind = VisitKind.TradeSellToShop,
+                OfferItemId = "enamel_mug"
+            };
+            Session.State.ActiveDialogueNodeId = null;
+            Session.LoadState(Session.State);
+            await _ctx.WaitFrames(2);
+            return _ctx.AssertCheck(
+                BgmPlayer.CurrentMood == BgmMood.Day && !BgmPlayer.IsDialogueDucked,
+                $"Leaving story dialogue restores Day mood and clears ducking (mood={BgmPlayer.CurrentMood}, ducked={BgmPlayer.IsDialogueDucked})");
+        }
+        finally
+        {
+            BgmPlayer.FadeDurationOverride = null;
+        }
+    }
+
+    private async System.Threading.Tasks.Task<bool> VerifyViewportBoundsAndUiComplianceAsync()
+    {
+        var vp = _ctx.Host.GetViewportRect().Size;
+        if (!_ctx.AssertCheck(MathF.Abs(vp.X - 1280f) <= 2f && MathF.Abs(vp.Y - 720f) <= 2f, $"Expected 1280x720 viewport (got {vp})")) return false;
+
+        // 1. ShopView main layout + ChoiceOverlay + TradeFeed + 4-corner ItemDetailCard bounds & zero overlap
+        OverlaysView.ForceClose();
+        SettingsView.Close();
+        SaveLoadView.Close();
+        TitleView.Visible = false;
+        EndingView.Visible = false;
+        ShopView.Visible = true;
+        ShopView.InstantTextMode = true;
+
+        Session.StartNewGame(1995);
+        Session.OpenShopForToday();
+        await _ctx.WaitFrames(2);
+        // Advance to choice node 'father_words' so ChoiceOverlay is visible, and emit a toast so TradeFeed is populated
+        Session.AdvanceDialogue();
+        ShopView.ShowQuickStatusToast("流水核验", SessionNotificationKind.Info);
+        await _ctx.WaitFrames(2);
+
+        var cashRect = GetScreenRect((Control)ShopView.FindChild("FloatingCash", owned: false));
+        var feedRect = ShopView.TradeFeedGlobalRect;
+        var cabHeaderRect = ShopView.CabinetHeaderGlobalRect;
+        var clockRect = GetScreenRect((Control)ShopView.FindChild("CarvedShopClock", owned: false));
+        var wallRackRect = ShopView.WallRackGlobalRect;
+        var counterRect = GetScreenRect((Control)ShopView.FindChild("WoodenCounter", owned: false));
+        var tradeBtnRect = GetScreenRect((Control)ShopView.FindChild("CounterTradeButton", owned: false));
+        var declineBtnRect = GetScreenRect((Control)ShopView.FindChild("CounterDeclineButton", owned: false));
+        var footerRect = ShopView.FooterGlobalRect;
+        var avgRect = ShopView.DialogueWindowGlobalRect;
+        var nameplateRect = GetScreenRect((Control)ShopView.FindChild("SpeakerNameplate", owned: false));
+        var choiceRect = ShopView.ChoiceOverlayGlobalRect;
+
+        var shopNamedRects = new (string Name, Rect2 Rect)[]
+        {
+            ("FloatingCash", cashRect),
+            ("TradeFeed", feedRect),
+            ("CabinetHeader", cabHeaderRect),
+            ("CarvedShopClock", clockRect),
+            ("WallRack", wallRackRect),
+            ("WoodenCounter", counterRect),
+            ("CounterTradeButton", tradeBtnRect),
+            ("CounterDeclineButton", declineBtnRect),
+            ("Footer", footerRect),
+            ("AvgDialogueWindow", avgRect),
+            ("SpeakerNameplate", nameplateRect),
+            ("ChoiceOverlay", choiceRect)
+        };
+        foreach (var (name, rect) in shopNamedRects)
+        {
+            if (!_ctx.AssertCheck(IsRectInViewport(rect, vp), $"ShopView.{name} inside 1280x720 viewport (rect={rect})")) return false;
+        }
+
+        var shopNonOverlapPairs = new (string AName, Rect2 A, string BName, Rect2 B)[]
+        {
+            ("FloatingCash", cashRect, "TradeFeed", feedRect),
+            ("FloatingCash", cashRect, "CabinetHeader", cabHeaderRect),
+            ("FloatingCash", cashRect, "WallRack", wallRackRect),
+            ("FloatingCash", cashRect, "WoodenCounter", counterRect),
+            ("FloatingCash", cashRect, "AvgDialogueWindow", avgRect),
+            ("CabinetHeader", cabHeaderRect, "TradeFeed", feedRect),
+            ("CabinetHeader", cabHeaderRect, "ChoiceOverlay", choiceRect),
+            ("CabinetHeader", cabHeaderRect, "WallRack", wallRackRect),
+            ("CabinetHeader", cabHeaderRect, "Footer", footerRect),
+            ("WallRack", wallRackRect, "WoodenCounter", counterRect),
+            ("WallRack", wallRackRect, "Footer", footerRect),
+            ("WallRack", wallRackRect, "AvgDialogueWindow", avgRect),
+            ("WallRack", wallRackRect, "ChoiceOverlay", choiceRect),
+            ("WoodenCounter", counterRect, "Footer", footerRect),
+            ("WoodenCounter", counterRect, "AvgDialogueWindow", avgRect),
+            ("CounterTradeButton", tradeBtnRect, "CounterDeclineButton", declineBtnRect),
+            ("ChoiceOverlay", choiceRect, "AvgDialogueWindow", avgRect),
+            ("ChoiceOverlay", choiceRect, "SpeakerNameplate", nameplateRect),
+            ("ChoiceOverlay", choiceRect, "TradeFeed", feedRect)
+        };
+        foreach (var (aName, aRect, bName, bRect) in shopNonOverlapPairs)
+        {
+            if (!_ctx.AssertCheck(!RectsOverlap(aRect, bRect), $"ShopView zero overlap: {aName} ({aRect}) vs {bName} ({bRect})")) return false;
+        }
+
+        if (!AssertNoExplanatoryUiCopy(ShopView, "ShopView", skipDialogueBody: true)) return false;
+
+        // 2. ItemDetailCard 4-corner cabinet + counter bounds & zero overlap with clicked item
+        Session.State.WarehouseItems.Clear();
+        Session.State.CounterItem = null;
+        Session.State.PendingDeliveryItemIds.Clear();
+        Session.State.StoragePlacements.Clear();
+        var cornerSpecs = new (string Area, int X, int Y)[]
+        {
+            ("cabinet", 0, 0),
+            ("cabinet", StorageLayout.CabinetColumns - 1, 0),
+            ("cabinet", 0, StorageLayout.CabinetRowCount - 1),
+            ("cabinet", StorageLayout.CabinetColumns - 1, StorageLayout.CabinetRowCount - 1),
+            ("counter", 0, 0),
+            ("counter", StorageLayout.CounterColumns - 1, StorageLayout.CounterRows - 1)
+        };
+        var cornerKeys = new List<(string Label, StorageBoard Board, string Key)>();
+        foreach (var (area, gx, gy) in cornerSpecs)
+        {
+            Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "enamel_mug", out var placed);
+            Session.State.StoragePlacements[placed!.InstanceId] = new StoragePlacement { Area = area, X = gx, Y = gy };
+            cornerKeys.Add(($"{area}({gx},{gy})", area == "cabinet" ? ShopView.CabinetBoard : ShopView.CounterBoard, placed.InstanceId));
+        }
+        ShopView.Refresh();
+        await _ctx.WaitFrames(2);
+
+        foreach (var (label, board, key) in cornerKeys)
+        {
+            var localRect = board.ItemRect(key);
+            var itemGlobal = new Rect2(board.GetGlobalRect().Position + localRect.Position, localRect.Size);
+            _ctx.PushMouseClick(itemGlobal.GetCenter(), MouseButton.Left);
+            await _ctx.WaitFrames(2);
+            var cardRect = ShopView.ItemDetailGlobalRect;
+            if (!_ctx.AssertCheck(
+                    ShopView.IsItemDetailOpen &&
+                    IsRectInViewport(cardRect, vp) &&
+                    !RectsOverlap(cardRect, itemGlobal),
+                    $"ItemDetailCard at {label} stays inside 1280x720 without overlapping item (card={cardRect}, item={itemGlobal})"))
+            {
+                return false;
+            }
+            ShopView.DismissItemDetail(playSfx: false);
+            await _ctx.WaitFrames(1);
+        }
+
+        // 3. OverlaysView all 5 modes (viewport bounds, unified torn-paper Backlog, IconActionButton margins, zero explanatory copy)
+        Rect2? inventorySize = null;
+        foreach (var mode in new[] { OverlayMode.Inventory, OverlayMode.Commissions, OverlayMode.Ledger, OverlayMode.Backlog, OverlayMode.Settlement })
+        {
+            if (mode == OverlayMode.Settlement)
+            {
+                Session.State.Phase = GamePhase.ClosingSettlement;
+                Session.State.TodaySettlementApplied = true;
+            }
+            OverlaysView.Open(mode);
+            await _ctx.WaitFrames(2);
+            var modalRect = OverlaysView.ModalCardGlobalRect;
+            if (!_ctx.AssertCheck(IsRectInViewport(modalRect, vp), $"OverlaysView.{mode} inside 1280x720 viewport (rect={modalRect})")) return false;
+            if (mode == OverlayMode.Inventory) inventorySize = modalRect;
+            if (mode == OverlayMode.Backlog && inventorySize is { } invRect)
+            {
+                if (!_ctx.AssertCheck(
+                        MathF.Abs(modalRect.Size.X - invRect.Size.X) <= 2f &&
+                        MathF.Abs(modalRect.Size.Y - invRect.Size.Y) <= 2f,
+                        $"Backlog shares unified workbench dimensions with Inventory (backlog={modalRect.Size}, inv={invRect.Size})"))
+                {
+                    return false;
+                }
+                var backlogCard = OverlaysView.GetChildren()
+                    .OfType<CenterContainer>()
+                    .SelectMany(c => c.GetChildren().OfType<PanelContainer>())
+                    .FirstOrDefault();
+                if (!_ctx.AssertCheck(
+                        backlogCard?.GetThemeStylebox("panel") is StyleBoxTexture,
+                        $"Backlog uses unified torn-paper StyleBoxTexture (got {backlogCard?.GetThemeStylebox("panel")?.GetType().Name ?? "null"})"))
+                {
+                    return false;
+                }
+            }
+            if (!AssertIconActionButtonsMargin(OverlaysView, $"OverlaysView.{mode}")) return false;
+            if (mode != OverlayMode.Backlog && mode != OverlayMode.Settlement &&
+                !AssertNoExplanatoryUiCopy(OverlaysView, $"OverlaysView.{mode}")) return false;
+            OverlaysView.ForceClose();
+            ShopView.SetActiveOverlay(OverlayMode.None);
+            await _ctx.WaitFrames(1);
+        }
+
+        // 4. SettingsView across all 3 contexts (Title, InGame, Ending)
+        foreach (var ctxKind in new[] { SettingsContext.Title, SettingsContext.InGame, SettingsContext.Ending })
+        {
+            SettingsView.Open(ctxKind, canSave: ctxKind == SettingsContext.InGame, canLoad: true, quickLoadDigest: "第 5 日 下午");
+            await _ctx.WaitFrames(2);
+            var settingsCard = (Control)SettingsView.FindChild("SettingsCard", owned: false);
+            var settingsRect = GetScreenRect(settingsCard);
+            if (!_ctx.AssertCheck(IsRectInViewport(settingsRect, vp), $"SettingsView.{ctxKind} fits inside 1280x720 viewport (rect={settingsRect})")) return false;
+            if (!AssertIconActionButtonsMargin(SettingsView, $"SettingsView.{ctxKind}")) return false;
+            if (!AssertNoExplanatoryUiCopy(SettingsView, $"SettingsView.{ctxKind}")) return false;
+            SettingsView.Close();
+            await _ctx.WaitFrames(1);
+        }
+
+        // 5. SaveLoadView in Save & Load modes with populated Quick + Auto + Manual slots
+        SaveService.SaveQuick(new GameState { Day = 5, Cash = 240, Phase = GamePhase.CustomerServe, Period = DayPeriod.Afternoon });
+        SaveService.SaveAuto(new GameState { Day = 4, Cash = 210, Phase = GamePhase.MorningBriefing, Period = DayPeriod.Morning });
+        await _ctx.WaitFrames(1);
+        foreach (var slMode in new[] { SaveLoadMode.Save, SaveLoadMode.Load })
+        {
+            SaveLoadView.Open(SaveLoadContext.InGame, slMode, canSave: true);
+            await _ctx.WaitFrames(2);
+            var slCard = (Control)SaveLoadView.FindChild("SaveLoadCard", owned: false);
+            var slRect = GetScreenRect(slCard);
+            if (!_ctx.AssertCheck(IsRectInViewport(slRect, vp), $"SaveLoadView.{slMode} fits inside 1280x720 viewport (rect={slRect})")) return false;
+            if (!AssertIconActionButtonsMargin(SaveLoadView, $"SaveLoadView.{slMode}")) return false;
+            if (!AssertNoExplanatoryUiCopy(SaveLoadView, $"SaveLoadView.{slMode}")) return false;
+            SaveLoadView.Close();
+            await _ctx.WaitFrames(1);
+        }
+
+        // 6. EndingView: localized _lampGlow (not fullscreen!), GoodEnding collapsed & expanded bounds, Bankruptcy lamp off
+        ShopView.Visible = false;
+        TitleView.Visible = false;
+        EndingView.Visible = true;
+        Session.State.Day = 15;
+        Session.State.Cash = 328;
+        Session.State.Phase = GamePhase.GoodEnding;
+        Session.Economy.AddMemorial(Session.State, "memorial_snow_globe");
+        Session.Economy.AddMemorial(Session.State, "simin_essay");
+        Session.State.Story.SetFlag("sq1_completed", 1);
+        Session.State.Story.SetFlag("sq2_completed", 1);
+        Session.State.Story.SetFlag("sq3_essay_received", 1);
+        Session.State.Story.SetFlag("sq4_toy_sales", 4);
+        Session.State.Story.SetFlag("sq4_completed", 1);
+        Session.State.Story.SetFlag("sq5_completed", 1);
+        EndingView.ShowEnding(Session);
+        _ctx.RefreshSaveEntryPoints();
+        await _ctx.WaitFrames(2);
+
+        var lampRect = EndingView.LampGlowGlobalRect;
+        if (!_ctx.AssertCheck(
+                lampRect.Size.X > 100f &&
+                lampRect.Size.Y > 100f &&
+                lampRect.Size.X < vp.X * 0.75f &&
+                lampRect.Size.Y < vp.Y * 0.90f &&
+                MathF.Abs(lampRect.GetCenter().X - vp.X * 0.5f) <= 60f &&
+                EndingView.LampGlowAlpha > 0.5f,
+                $"GoodEnding _lampGlow keeps localized pendant-lamp rect instead of fullscreen (rect={lampRect}, alpha={EndingView.LampGlowAlpha:F2})"))
+        {
+            return false;
+        }
+        if (!_ctx.AssertCheck(IsRectInViewport(EndingView.CardGlobalRect, vp), $"GoodEnding collapsed card inside 1280x720 (rect={EndingView.CardGlobalRect})")) return false;
+        if (!AssertIconActionButtonsMargin(EndingView, "EndingView.GoodCollapsed")) return false;
+
+        ((Button)EndingView.FindChild("EndingEpilogueToggle", owned: false)).EmitSignal(BaseButton.SignalName.Pressed);
+        ((Button)EndingView.FindChild("EndingMemorialToggle", owned: false)).EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(IsRectInViewport(EndingView.CardGlobalRect, vp), $"GoodEnding expanded drawers card inside 1280x720 (rect={EndingView.CardGlobalRect})")) return false;
+        EndingView.TryCollapseDrawers();
+
+        Session.State.Day = 8;
+        Session.State.Cash = -12;
+        Session.State.Phase = GamePhase.Bankruptcy;
+        EndingView.ShowEnding(Session);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                EndingView.LampGlowAlpha <= 0.01f &&
+                IsRectInViewport(EndingView.CardGlobalRect, vp),
+                $"Bankruptcy turns off _lampGlow (alpha={EndingView.LampGlowAlpha:F2}) and keeps card in 1280x720 (rect={EndingView.CardGlobalRect})"))
+        {
+            return false;
+        }
+
+        // 7. TitleView cover & 3 bookmark pages bounds & zero overlap
+        _ctx.ShowTitle();
+        await _ctx.WaitFrames(2);
+        var coverNames = new[] { "StartButton", "LoadSlotsButton", "SettingsButton", "QuitButton" };
+        var coverRects = coverNames
+            .Select(n => (Name: n, Rect: GetScreenRect((Control)TitleView.FindChild(n, owned: false))))
+            .ToList();
+        foreach (var (name, rect) in coverRects)
+        {
+            if (!_ctx.AssertCheck(IsRectInViewport(rect, vp), $"TitleView cover {name} inside 1280x720 (rect={rect})")) return false;
+        }
+        for (int i = 0; i < coverRects.Count; i++)
+        {
+            for (int j = i + 1; j < coverRects.Count; j++)
+            {
+                if (!_ctx.AssertCheck(!RectsOverlap(coverRects[i].Rect, coverRects[j].Rect),
+                        $"TitleView cover zero overlap: {coverRects[i].Name} vs {coverRects[j].Name}")) return false;
+            }
+        }
+        if (!AssertNoExplanatoryUiCopy(TitleView, "TitleView.Cover")) return false;
+
+        ((Button)TitleView.FindChild("LoadSlotsButton", owned: false)).EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.Host.ToSignal(_ctx.Host.GetTree().CreateTimer(0.45), SceneTreeTimer.SignalName.Timeout);
+        var nextBtn = (Button)TitleView.FindChild("BookmarkNextPageButton", owned: false);
+        var bmNames = new[]
+        {
+            "BookmarkPrevPageButton", "BookmarkPageLabel", "BookmarkNextPageButton",
+            "BookmarkButton_1", "BookmarkButton_2", "BookmarkButton_3",
+            "BookmarkConfirmButton", "BookmarkDeleteButton", "BackButton"
+        };
+        for (int p = 0; p < 3; p++)
+        {
+            var visibleControls = bmNames
+                .Select(n => (Name: n, Ctrl: TitleView.FindChild(n, owned: false) as Control))
+                .Where(x => x.Ctrl is not null && x.Ctrl.IsVisibleInTree())
+                .Select(x => (x.Name, Rect: GetScreenRect(x.Ctrl!)))
+                .ToList();
+            foreach (var (name, rect) in visibleControls)
+            {
+                if (!_ctx.AssertCheck(IsRectInViewport(rect, vp), $"TitleView bookmark page {TitleView.CurrentBookmarkPage + 1} {name} inside 1280x720 (rect={rect})")) return false;
+            }
+            for (int i = 0; i < visibleControls.Count; i++)
+            {
+                for (int j = i + 1; j < visibleControls.Count; j++)
+                {
+                    if (!_ctx.AssertCheck(!RectsOverlap(visibleControls[i].Rect, visibleControls[j].Rect),
+                            $"TitleView bookmark page {TitleView.CurrentBookmarkPage + 1} zero overlap: {visibleControls[i].Name} ({visibleControls[i].Rect}) vs {visibleControls[j].Name} ({visibleControls[j].Rect})"))
+                    {
+                        return false;
+                    }
+                }
+            }
+            nextBtn.EmitSignal(BaseButton.SignalName.Pressed);
+            await _ctx.WaitFrames(2);
+        }
+        TitleView.TryCloseBookmarks();
+        await _ctx.WaitFrames(1);
+
+        // Restore Day 3 / Cash 222 summary state cleanly
+        Session.State.Day = 3;
+        Session.State.Cash = 222;
+        Session.State.DayQuota = 5;
+        return true;
+    }
+
+    private static Rect2 GetScreenRect(Control control)
+    {
+        var xform = control.GetGlobalTransformWithCanvas();
+        var size = control.Size;
+        var p0 = xform * Vector2.Zero;
+        var p1 = xform * new Vector2(size.X, 0f);
+        var p2 = xform * new Vector2(0f, size.Y);
+        var p3 = xform * size;
+        float minX = MathF.Min(MathF.Min(p0.X, p1.X), MathF.Min(p2.X, p3.X));
+        float minY = MathF.Min(MathF.Min(p0.Y, p1.Y), MathF.Min(p2.Y, p3.Y));
+        float maxX = MathF.Max(MathF.Max(p0.X, p1.X), MathF.Max(p2.X, p3.X));
+        float maxY = MathF.Max(MathF.Max(p0.Y, p1.Y), MathF.Max(p2.Y, p3.Y));
+        return new Rect2(minX, minY, maxX - minX, maxY - minY);
+    }
+
+    private static bool IsRectInViewport(Rect2 rect, Vector2 viewport, float tol = 1.5f) =>
+        rect.Size.X > 0.5f &&
+        rect.Size.Y > 0.5f &&
+        rect.Position.X >= -tol &&
+        rect.Position.Y >= -tol &&
+        rect.End.X <= viewport.X + tol &&
+        rect.End.Y <= viewport.Y + tol;
+
+    private static bool RectsOverlap(Rect2 a, Rect2 b, float tol = 1.5f)
+    {
+        float left = MathF.Max(a.Position.X, b.Position.X);
+        float right = MathF.Min(a.End.X, b.End.X);
+        float top = MathF.Max(a.Position.Y, b.Position.Y);
+        float bottom = MathF.Min(a.End.Y, b.End.Y);
+        return (right - left) > tol && (bottom - top) > tol;
+    }
+
+    private bool AssertIconActionButtonsMargin(Node root, string scope)
+    {
+        var violations = new List<string>();
+        void Walk(Node node)
+        {
+            if (node is ShopIcons.IconActionButton iconBtn && iconBtn.IsVisibleInTree() && iconBtn.IconVisible)
+            {
+                float left = iconBtn.GetThemeStylebox("normal")?.ContentMarginLeft ?? 0f;
+                if (left < 30f)
+                {
+                    violations.Add($"{iconBtn.Name}('{iconBtn.Text}', left={left:F1})");
+                }
+            }
+            else if (node is Button btn && btn.IsVisibleInTree() && btn.Icon is not null)
+            {
+                float left = btn.GetThemeStylebox("normal")?.ContentMarginLeft ?? 0f;
+                if (left < 30f)
+                {
+                    violations.Add($"{btn.Name}('{btn.Text}', left={left:F1})");
+                }
+            }
+            for (int i = 0; i < node.GetChildCount(); i++)
+            {
+                Walk(node.GetChild(i));
+            }
+        }
+        Walk(root);
+        return _ctx.AssertCheck(
+            violations.Count == 0,
+            $"{scope}: all visible IconActionButtons preserve ContentMarginLeft >= 30 (violations: {string.Join(", ", violations)})");
+    }
+
+    private static readonly string[] ForbiddenUiExplanationPatterns =
+    {
+        "开启后", "启用后", "点击即可", "按下", "快捷键", "推荐使用", "建议开启", "操作说明", "提示：", "说明："
+    };
+
+    private bool AssertNoExplanatoryUiCopy(Node root, string scope, bool skipDialogueBody = false)
+    {
+        var violations = new List<string>();
+        void Walk(Node node)
+        {
+            if (skipDialogueBody && node.Name == "AvgDialogueWindow") return;
+            if (node is Control ctrl && !ctrl.IsVisibleInTree()) return;
+            string? text = node switch
+            {
+                Button b => b.Text,
+                Label l => l.Text,
+                _ => null
+            };
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                foreach (var pat in ForbiddenUiExplanationPatterns)
+                {
+                    if (text.Contains(pat, StringComparison.Ordinal))
+                    {
+                        violations.Add($"{node.Name}:'{text}' (matched '{pat}')");
+                    }
+                }
+            }
+            for (int i = 0; i < node.GetChildCount(); i++)
+            {
+                Walk(node.GetChild(i));
+            }
+        }
+        Walk(root);
+        return _ctx.AssertCheck(
+            violations.Count == 0,
+            $"{scope}: AGENTS.md zero-explanation UI copy check (violations: {string.Join("; ", violations)})");
     }
 
     private static List<string> CollectDescendantLabelTexts(Node? root)

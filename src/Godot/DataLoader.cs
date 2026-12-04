@@ -10,24 +10,37 @@ public static class DataLoader
         var repo = new GameDataRepository();
         var loadedDirs = new HashSet<string>(StringComparer.Ordinal);
 
-        // 1. Base game data (unpacked res://data in dev, or packed res://data inside .pck)
-        var globalResData = NormalizePath(ProjectSettings.GlobalizePath("res://data"));
-        if (!string.IsNullOrEmpty(globalResData) && Directory.Exists(globalResData))
-        {
-            repo.ApplyDirectoryOverlay(globalResData);
-            loadedDirs.Add(globalResData);
-        }
-        else if (DirAccess.DirExistsAbsolute("res://data"))
+        // 1. Base game data:
+        //    - Exported standalone builds: ALWAYS load packed res://data inside .pck first so partial external
+        //      override folders (e.g. a sibling data/ with only one edited dialogue) never shadow the base tables.
+        //    - Editor / unpacked dev runs: load filesystem res://data first, falling back to packed or executable-relative data/.
+        bool loadedPackedBase = false;
+        if (OS.HasFeature("standalone") && DirAccess.DirExistsAbsolute("res://data"))
         {
             ApplyPackedResOverlay(repo, "res://data");
+            loadedPackedBase = true;
         }
-        else
+
+        if (!loadedPackedBase)
         {
-            var baseFallback = NormalizePath(Path.Combine(AppContext.BaseDirectory, "data"));
-            if (!string.IsNullOrEmpty(baseFallback) && Directory.Exists(baseFallback))
+            var globalResData = NormalizePath(ProjectSettings.GlobalizePath("res://data"));
+            if (!string.IsNullOrEmpty(globalResData) && Directory.Exists(globalResData))
             {
-                repo.ApplyDirectoryOverlay(baseFallback);
-                loadedDirs.Add(baseFallback);
+                repo.ApplyDirectoryOverlay(globalResData);
+                loadedDirs.Add(globalResData);
+            }
+            else if (DirAccess.DirExistsAbsolute("res://data"))
+            {
+                ApplyPackedResOverlay(repo, "res://data");
+            }
+            else
+            {
+                var baseFallback = NormalizePath(Path.Combine(AppContext.BaseDirectory, "data"));
+                if (!string.IsNullOrEmpty(baseFallback) && Directory.Exists(baseFallback))
+                {
+                    repo.ApplyDirectoryOverlay(baseFallback);
+                    loadedDirs.Add(baseFallback);
+                }
             }
         }
 

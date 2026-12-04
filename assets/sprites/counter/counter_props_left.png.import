@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cl3hwctlt0gg0"
-path="res://.godot/imported/shop_sign.png-1ad40ee9abc6ce31b28fa245d462c115.ctex"
+uid="uid://b8irdts0x022p"
+path="res://.godot/imported/counter_props_left.png-99a92565527a4d64dbb4bc5089af61fd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/wordmarks/shop_sign.png"
-dest_files=["res://.godot/imported/shop_sign.png-1ad40ee9abc6ce31b28fa245d462c115.ctex"]
+source_file="res://assets/sprites/counter/counter_props_left.png"
+dest_files=["res://.godot/imported/counter_props_left.png-99a92565527a4d64dbb4bc5089af61fd.ctex"]
 
 [params]
 

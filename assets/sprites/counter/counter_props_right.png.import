@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ctrlbljuhlbat"
-path="res://.godot/imported/memorial_teacup.png-3888384e41305057f10a6243a579e0bd.ctex"
+uid="uid://be4ok8u84gjfu"
+path="res://.godot/imported/counter_props_right.png-ff1f6ad21126ae387f5ba4df0c4964f7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/items/memorial_teacup.png"
-dest_files=["res://.godot/imported/memorial_teacup.png-3888384e41305057f10a6243a579e0bd.ctex"]
+source_file="res://assets/sprites/counter/counter_props_right.png"
+dest_files=["res://.godot/imported/counter_props_right.png-ff1f6ad21126ae387f5ba4df0c4964f7.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

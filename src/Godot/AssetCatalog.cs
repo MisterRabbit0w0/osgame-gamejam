@@ -126,9 +126,18 @@ public static class AssetCatalog
 
         Texture2D? texture = null;
 
+        // 0. Exported standalone builds: prefer Godot's packed/imported texture resource (.ctex inside .pck).
+        if (OS.HasFeature("standalone") && ResourceLoader.Exists(resPath))
+        {
+            texture = ResourceLoader.Load<Texture2D>(resPath);
+        }
+
         // 1. Direct filesystem PNG load when loose file exists (cleanest for dev & headless CLI, avoids stale/missing .ctex errors).
-        var globalPath = ProjectSettings.GlobalizePath(resPath);
-        texture = TryLoadImageTextureFromDisk(globalPath);
+        if (texture is null)
+        {
+            var globalPath = ProjectSettings.GlobalizePath(resPath);
+            texture = TryLoadImageTextureFromDisk(globalPath);
+        }
 
         // 2. Fallback relative to executable base directory.
         if (texture is null && resPath.StartsWith("res://", StringComparison.OrdinalIgnoreCase))
@@ -158,12 +167,6 @@ public static class AssetCatalog
         {
             expected++;
             if (GetBackground(bg) is not null) loaded++;
-        }
-
-        foreach (var key in new[] { "shop_sign", "newspaper_masthead" })
-        {
-            expected++;
-            if (GetWordmark(key) is not null) loaded++;
         }
 
         var portraitKeys = data.Customers.Values

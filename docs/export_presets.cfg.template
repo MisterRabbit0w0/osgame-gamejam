@@ -1,0 +1,106 @@
+; Cross-platform Godot 4.7.2 Mono export preset template for 守望小铺 (Shopkeeper).
+; Usage:
+;   cp docs/export_presets.cfg.template export_presets.cfg
+;   (Note: export_presets.cfg is gitignored so local signing/paths stay private.)
+;
+; Prerequisites:
+;   1. Install Godot 4.7.2 .NET export templates matching the editor version.
+;   2. Run `python3 tools/verify_sfx.py` and `dotnet build Shopkeeper.csproj -c Release` first.
+;   3. Notice `include_filter="data/*.json,data/dialogues/*.json"` below — REQUIRED so Godot
+;      packs non-resource JSON gameplay/dialogue tables into the exported `.pck`!
+;      External hot-overrides beside the binary (`data/`, `user://data`, `SHOPKEEPER_DATA_DIR`)
+;      automatically overlay the packed base tables via `DataLoader.cs`.
+
+[preset.0]
+
+name="macOS"
+platform="macOS"
+runnable=true
+advanced_options=false
+dedicated_server=false
+custom_features=""
+export_filter="all_resources"
+include_filter="data/*.json,data/dialogues/*.json"
+exclude_filter="tests/*,tools/*,docs/*,runtime/*"
+export_path="build/export/macOS/Shopkeeper.dmg"
+patches=PackedStringArray()
+encryption_include_filters=""
+encryption_exclude_filters=""
+seed=0
+encrypt_pck=false
+encrypt_directory=false
+script_export_mode=2
+
+[preset.0.options]
+
+binary_format/architecture="universal"
+application/bundle_identifier="com.shopkeeper.game"
+application/short_version="1.0.0"
+application/version="1.0.0"
+application/copyright=""
+application/icon="res://assets/icon.png"
+display/high_res=true
+codesign/codesign=0
+notarization/notarization=0
+dotnet/include_scripts_content=false
+dotnet/include_debug_symbols=false
+dotnet/embed_build_outputs=false
+
+[preset.1]
+
+name="Windows Desktop"
+platform="Windows Desktop"
+runnable=true
+advanced_options=false
+dedicated_server=false
+custom_features=""
+export_filter="all_resources"
+include_filter="data/*.json,data/dialogues/*.json"
+exclude_filter="tests/*,tools/*,docs/*,runtime/*"
+export_path="build/export/Windows/Shopkeeper.exe"
+patches=PackedStringArray()
+encryption_include_filters=""
+encryption_exclude_filters=""
+seed=0
+encrypt_pck=false
+encrypt_directory=false
+script_export_mode=2
+
+[preset.1.options]
+
+binary_format/architecture="x86_64"
+binary_format/embed_pck=false
+application/product_name="守望小铺"
+application/file_version="1.0.0.0"
+application/product_version="1.0.0.0"
+dotnet/include_scripts_content=false
+dotnet/include_debug_symbols=false
+dotnet/embed_build_outputs=false
+
+[preset.2]
+
+name="Linux"
+platform="Linux"
+runnable=true
+advanced_options=false
+dedicated_server=false
+custom_features=""
+export_filter="all_resources"
+include_filter="data/*.json,data/dialogues/*.json"
+exclude_filter="tests/*,tools/*,docs/*,runtime/*"
+export_path="build/export/Linux/Shopkeeper.x86_64"
+patches=PackedStringArray()
+encryption_include_filters=""
+encryption_exclude_filters=""
+seed=0
+encrypt_pck=false
+encrypt_directory=false
+script_export_mode=2
+
+[preset.2.options]
+
+binary_format/architecture="x86_64"
+binary_format/embed_pck=false
+dotnet/include_scripts_content=false
+dotnet/include_debug_symbols=false
+dotnet/embed_build_outputs=false

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dguytgy2t2ank"
-path="res://.godot/imported/memorial_pocket_watch.png-d1b2f4d62a756cdbb65b7b4e9e1b5f9e.ctex"
+uid="uid://dld0bfcboopld"
+path="res://.godot/imported/simin_essay.png-3b1681479f6c18b117d4911c9d1ba249.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/items/memorial_pocket_watch.png"
-dest_files=["res://.godot/imported/memorial_pocket_watch.png-d1b2f4d62a756cdbb65b7b4e9e1b5f9e.ctex"]
+source_file="res://assets/sprites/items/simin_essay.png"
+dest_files=["res://.godot/imported/simin_essay.png-3b1681479f6c18b117d4911c9d1ba249.ctex"]
 
 [params]
 

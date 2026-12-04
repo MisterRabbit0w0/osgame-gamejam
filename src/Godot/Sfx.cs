@@ -66,7 +66,7 @@ public static class Sfx
         [SfxId.Coin] = new("coin", -2.0f, 0.03f, 80, SfxPriority.Normal),
         [SfxId.Paper] = new("paper", -3.0f, 0.04f, 60, SfxPriority.Normal),
         [SfxId.Stamp] = new("stamp", -2.5f, 0.02f, 100, SfxPriority.High),
-        [SfxId.TradeSell] = new("trade_sell", -2.5f, 0.02f, 120, SfxPriority.High),
+        [SfxId.TradeSell] = new("trade_sell", -4.5f, 0.02f, 120, SfxPriority.High),
         [SfxId.TradeBuy] = new("trade_buy", -2.5f, 0.02f, 120, SfxPriority.High),
         [SfxId.TradeDecline] = new("trade_decline", -4.5f, 0.03f, 100, SfxPriority.Normal),
         [SfxId.MemorialGain] = new("memorial_gain", -2.5f, 0.0f, 300, SfxPriority.High),
@@ -78,7 +78,7 @@ public static class Sfx
         [SfxId.ShutterClose] = new("shutter_close", -3.0f, 0.0f, 400, SfxPriority.High),
         [SfxId.DayEnd] = new("day_end", -3.0f, 0.0f, 300, SfxPriority.High),
         [SfxId.DoorEnter] = new("door_enter", -5.5f, 0.0f, 250, SfxPriority.Normal),
-        [SfxId.DoorLeave] = new("door_leave", -5.0f, 0.03f, 250, SfxPriority.Normal),
+        [SfxId.DoorLeave] = new("door_leave", -3.5f, 0.03f, 250, SfxPriority.Normal),
         [SfxId.CommissionArrive] = new("commission_arrive", -3.0f, 0.0f, 250, SfxPriority.High),
         [SfxId.SettlementTally] = new("settlement_tally", -2.5f, 0.0f, 300, SfxPriority.High),
         [SfxId.BookFlip] = new("book_flip", -2.5f, 0.02f, 200, SfxPriority.High),
@@ -89,7 +89,9 @@ public static class Sfx
         [SfxId.EndingBankruptcy] = new("ending_bankruptcy", -3.0f, 0.0f, 500, SfxPriority.High),
     };
 
-    private static readonly Dictionary<string, AudioStream?> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly record struct CachedStream(AudioStream? Stream, bool OwnedByCache);
+
+    private static readonly Dictionary<string, CachedStream> Cache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly List<VoiceSlot> Pool = new();
     private static readonly Dictionary<SfxId, ulong> LastPlayedMsec = new();
     private static readonly Random Rng = new(1995);
@@ -163,9 +165,12 @@ public static class Sfx
             }
         }
         Pool.Clear();
-        foreach (var stream in Cache.Values)
+        foreach (var entry in Cache.Values)
         {
-            stream?.Dispose();
+            if (entry.OwnedByCache)
+            {
+                entry.Stream?.Dispose();
+            }
         }
         Cache.Clear();
         LastPlayedMsec.Clear();
@@ -312,23 +317,28 @@ public static class Sfx
     {
         if (Cache.TryGetValue(fileName, out var cached))
         {
-            return cached;
+            return cached.Stream;
         }
 
-        var stream = LoadWav($"{Dir}{fileName}.wav");
-        Cache[fileName] = stream;
-        return stream;
+        var loaded = LoadWav($"{Dir}{fileName}.wav");
+        Cache[fileName] = loaded;
+        return loaded.Stream;
     }
 
-    private static AudioStream? LoadWav(string resPath)
+    private static CachedStream LoadWav(string resPath)
     {
+        if (OS.HasFeature("standalone") && ResourceLoader.Exists(resPath))
+        {
+            return new CachedStream(ResourceLoader.Load<AudioStream>(resPath), OwnedByCache: false);
+        }
+
         var globalPath = ProjectSettings.GlobalizePath(resPath);
         if (!string.IsNullOrWhiteSpace(globalPath) && File.Exists(globalPath))
         {
             var direct = AudioStreamWav.LoadFromFile(globalPath);
             if (direct is not null)
             {
-                return direct;
+                return new CachedStream(direct, OwnedByCache: true);
             }
         }
 
@@ -341,11 +351,13 @@ public static class Sfx
                 var local = AudioStreamWav.LoadFromFile(localPath);
                 if (local is not null)
                 {
-                    return local;
+                    return new CachedStream(local, OwnedByCache: true);
                 }
             }
         }
 
-        return ResourceLoader.Exists(resPath) ? ResourceLoader.Load<AudioStream>(resPath) : null;
+        return ResourceLoader.Exists(resPath)
+            ? new CachedStream(ResourceLoader.Load<AudioStream>(resPath), OwnedByCache: false)
+            : new CachedStream(null, OwnedByCache: false);
     }
 }

@@ -101,7 +101,7 @@ entry: start
 ### Choices
 - [把魔方卖给林望洋] -> yes_tip
   - requireItem: rubiks_cube
-  - do: TakePlayerItem rubiks_cube 1, AdjustCash +12, RecordNeighborHelp 1
+  - do: TakePlayerItem rubiks_cube 1, AdjustCash +12, SetFlag sq5_city_1_done 1, SetFlag sq5_city_2 1, RecordNeighborHelp 1
 - [今天先收起来，暂不出售] -> yes_decline
 
 ## yes_decline
@@ -140,6 +140,5 @@ entry: start
 - speaker: 林望洋
 - portrait: t5
 - expression: smile
-- enter: SetFlag sq5_city_1_done 1, SetFlag sq5_city_2 1
 
 我会记住的。谢谢老板！

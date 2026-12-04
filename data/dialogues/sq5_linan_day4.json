@@ -29,6 +29,8 @@
           "nextNodeId": "yes_book",
           "actions": [
             { "type": "TakePlayerItem", "target": "encyclopedia", "amount": 1 },
+            { "type": "SetFlag", "target": "sq5_city_3_done", "amount": 1 },
+            { "type": "SetFlag", "target": "sq5_city_4", "amount": 1 },
             { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
           ]
         },
@@ -164,11 +166,7 @@
       "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "smile",
-      "text": "是的！老板再见！",
-      "onEnterActions": [
-        { "type": "SetFlag", "target": "sq5_city_3_done", "amount": 1 },
-        { "type": "SetFlag", "target": "sq5_city_4", "amount": 1 }
-      ]
+      "text": "是的！老板再见！"
     }
   }
 }

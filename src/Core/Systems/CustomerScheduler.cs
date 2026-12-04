@@ -242,6 +242,10 @@ public sealed class CustomerScheduler
         {
             buyProbability = Math.Max(buyProbability, 0.75);
         }
+        if (state.Cash < data.Config.DailyUtilityCost && liveStock.Count > 0)
+        {
+            buyProbability = Math.Max(buyProbability, 0.85);
+        }
 
         bool wantToBuyFromShop = DeterministicRng.NextDouble(state) < buyProbability;
 
@@ -361,7 +365,7 @@ public sealed class CustomerScheduler
     private Dictionary<string, int> GetLiveTradableStock(GameState state, GameDataRepository data)
     {
         var stock = new Dictionary<string, int>(StringComparer.Ordinal);
-        var rawCounts = _economy.GetStockCountsByItemId(state, includeCounter: true, includePending: false);
+        var rawCounts = _economy.GetStockCountsByItemId(state, includeCounter: true, includePending: true);
         foreach (var (itemId, qty) in rawCounts)
         {
             if (qty <= 0) continue;
@@ -501,11 +505,13 @@ public sealed class CustomerScheduler
             {
                 // Avoid poaching quest-protected items when other stock is available.
                 bool isProtectedQuestPart = hasNonProtectedStock && protectedItemIds.Contains(item.Id);
-                weight = isProtectedQuestPart ? Math.Max(outOfStockWeight, 0.5) : inStockWeight;
+                weight = isProtectedQuestPart ? 0.0 : inStockWeight;
             }
             else
             {
-                weight = outOfStockWeight;
+                // When cash is below tonight's utility bill and sellable non-protected stock sits on the shelf,
+                // avoid unfair multi-stockout RNG starvation while preserving overspend bankruptcy tension.
+                weight = (state.Cash < config.DailyUtilityCost && hasNonProtectedStock) ? 0.0 : outOfStockWeight;
             }
 
             if (customer.BuyPoolItemIds.Contains(item.Id))

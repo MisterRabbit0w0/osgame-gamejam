@@ -95,7 +95,15 @@
       "speaker": "丰菜甲",
       "portraitKey": "t3",
       "expression": "serious",
-      "text": "不是啦，拿给你看是想让你放心——这回真是妈妈亲手给我的！我今天专门过来，是想把这篇作文送给你。谢谢你上次送我棒棒糖，还有你跟我讲的那些道理，要不是你，老师和妈妈也不会这么夸我。",
+      "text": "不是啦，拿给你看是想让你放心——这回真是妈妈亲手给我的！",
+      "nextNodeId": "gift_thanks"
+    },
+    "gift_thanks": {
+      "id": "gift_thanks",
+      "speaker": "丰菜甲",
+      "portraitKey": "t3",
+      "expression": "smile",
+      "text": "我今天专门过来，是想把这篇作文送给你。谢谢你上次送我棒棒糖，还有你跟我讲的那些道理，要不是你，老师和妈妈也不会这么夸我。",
       "nextNodeId": "modest"
     },
     "modest": {

@@ -632,6 +632,89 @@ public sealed class EconomySystem
         return new ActionResult(true, "已销毁柜台物品。");
     }
 
+    public ActionResult DiscardPendingDeliveryItem(
+        GameState state,
+        string itemId,
+        int? pendingOrdinal = null)
+    {
+        if (string.IsNullOrWhiteSpace(itemId))
+        {
+            return new ActionResult(false, "物品编号为空。", ActionErrorCode.UnknownItem);
+        }
+
+        int listIdx = -1;
+        int removedOrdinal = -1;
+        int ordinal = 0;
+        for (int i = 0; i < state.PendingDeliveryItemIds.Count; i++)
+        {
+            if (!string.Equals(state.PendingDeliveryItemIds[i], itemId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (pendingOrdinal.HasValue)
+            {
+                if (ordinal == pendingOrdinal.Value)
+                {
+                    listIdx = i;
+                    removedOrdinal = ordinal;
+                    break;
+                }
+            }
+            else
+            {
+                listIdx = i;
+                removedOrdinal = ordinal;
+            }
+
+            ordinal++;
+        }
+
+        if (listIdx < 0)
+        {
+            return new ActionResult(false, "未找到该待整理物品。", ActionErrorCode.ItemNotFound);
+        }
+
+        state.PendingDeliveryItemIds.RemoveAt(listIdx);
+        RemoveAndShiftPendingPlacement(state.StoragePlacements, itemId, removedOrdinal);
+        return new ActionResult(true, "已销毁待整理物品。");
+    }
+
+    internal static void RemoveAndShiftPendingPlacement(
+        Dictionary<string, StoragePlacement>? placements,
+        string itemId,
+        int removedOrdinal)
+    {
+        if (placements is null || string.IsNullOrWhiteSpace(itemId) || removedOrdinal < 0)
+        {
+            return;
+        }
+
+        string prefix = $"pending:{itemId}#";
+        placements.Remove($"{prefix}{removedOrdinal}");
+
+        var toShift = new List<(int Ordinal, string Key, StoragePlacement Value)>();
+        foreach (var (key, value) in placements)
+        {
+            if (key.StartsWith(prefix, StringComparison.Ordinal) &&
+                int.TryParse(key.AsSpan(prefix.Length), out int idx) &&
+                idx > removedOrdinal)
+            {
+                toShift.Add((idx, key, value));
+            }
+        }
+
+        foreach (var (_, oldKey, _) in toShift)
+        {
+            placements.Remove(oldKey);
+        }
+
+        foreach (var (idx, _, value) in toShift.OrderBy(x => x.Ordinal))
+        {
+            placements[$"{prefix}{idx - 1}"] = value;
+        }
+    }
+
     public bool RemoveItem(GameState state, string itemId, int quantity = 1)
     {
         if (quantity <= 0) return true;
@@ -664,7 +747,7 @@ public sealed class EconomySystem
 
         if (remaining > 0 && placements is not null && state.PendingDeliveryItemIds.Count > 0)
         {
-            var pendingCounterIndices = new List<(int ListIndex, string Key)>();
+            var pendingCounterIndices = new List<(int ListIndex, int Ordinal)>();
             int ordinal = 0;
             for (int i = 0; i < state.PendingDeliveryItemIds.Count; i++)
             {
@@ -673,18 +756,19 @@ public sealed class EconomySystem
                     continue;
                 }
 
-                string key = $"pending:{itemId}#{ordinal++}";
+                string key = $"pending:{itemId}#{ordinal}";
                 if (IsPlacedOnCounter(key))
                 {
-                    pendingCounterIndices.Add((i, key));
+                    pendingCounterIndices.Add((i, ordinal));
                 }
+                ordinal++;
             }
 
             for (int i = pendingCounterIndices.Count - 1; i >= 0 && remaining > 0; i--)
             {
-                var (listIdx, key) = pendingCounterIndices[i];
-                placements.Remove(key);
+                var (listIdx, pendOrd) = pendingCounterIndices[i];
                 state.PendingDeliveryItemIds.RemoveAt(listIdx);
+                RemoveAndShiftPendingPlacement(placements, itemId, pendOrd);
                 remaining--;
             }
         }
@@ -713,7 +797,16 @@ public sealed class EconomySystem
         {
             if (string.Equals(state.PendingDeliveryItemIds[i], itemId, StringComparison.Ordinal))
             {
+                int ordinalBeforeRemove = 0;
+                for (int j = 0; j < i; j++)
+                {
+                    if (string.Equals(state.PendingDeliveryItemIds[j], itemId, StringComparison.Ordinal))
+                    {
+                        ordinalBeforeRemove++;
+                    }
+                }
                 state.PendingDeliveryItemIds.RemoveAt(i);
+                RemoveAndShiftPendingPlacement(placements, itemId, ordinalBeforeRemove);
                 remaining--;
             }
         }

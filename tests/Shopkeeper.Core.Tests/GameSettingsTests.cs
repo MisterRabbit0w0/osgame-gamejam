@@ -18,12 +18,10 @@ public sealed class GameSettingsTests
         Assert.Equal(80, defaults.BgmVolume);
         Assert.Equal(80, defaults.SfxVolume);
         Assert.Equal(TextSpeedPreset.Normal, defaults.TextSpeed);
-        Assert.Equal(AutoSpeedPreset.Normal, defaults.AutoSpeed);
         Assert.Equal(DialogueFontSizePreset.Normal, defaults.DialogueFontSize);
         Assert.True(defaults.AutoSaveDaily);
         Assert.False(defaults.IsInstantText());
         Assert.Equal(52f, defaults.GetCharsPerSecond());
-        Assert.Equal(1.0f, defaults.GetAutoHoldMultiplier());
         Assert.Equal(20, defaults.GetDialogueFontSizePx());
     }
 
@@ -39,7 +37,6 @@ public sealed class GameSettingsTests
             BgmVolume = -25,
             SfxVolume = 42,
             TextSpeed = (TextSpeedPreset)77,
-            AutoSpeed = (AutoSpeedPreset)(-3),
             DialogueFontSize = (DialogueFontSizePreset)42,
             AutoSaveDaily = false
         };
@@ -53,7 +50,6 @@ public sealed class GameSettingsTests
         Assert.Equal(0, dirty.BgmVolume);
         Assert.Equal(42, dirty.SfxVolume);
         Assert.Equal(TextSpeedPreset.Normal, dirty.TextSpeed);
-        Assert.Equal(AutoSpeedPreset.Normal, dirty.AutoSpeed);
         Assert.Equal(DialogueFontSizePreset.Normal, dirty.DialogueFontSize);
         Assert.False(dirty.AutoSaveDaily);
     }
@@ -70,7 +66,6 @@ public sealed class GameSettingsTests
             BgmVolume = 40,
             SfxVolume = 90,
             TextSpeed = TextSpeedPreset.Instant,
-            AutoSpeed = AutoSpeedPreset.Fast,
             DialogueFontSize = DialogueFontSizePreset.Large,
             AutoSaveDaily = false
         };
@@ -90,11 +85,9 @@ public sealed class GameSettingsTests
             Assert.Equal(40, loaded.BgmVolume);
             Assert.Equal(90, loaded.SfxVolume);
             Assert.Equal(TextSpeedPreset.Instant, loaded.TextSpeed);
-            Assert.Equal(AutoSpeedPreset.Fast, loaded.AutoSpeed);
             Assert.Equal(DialogueFontSizePreset.Large, loaded.DialogueFontSize);
             Assert.False(loaded.AutoSaveDaily);
             Assert.True(loaded.IsInstantText());
-            Assert.True(loaded.GetAutoHoldMultiplier() < 1.0f);
             Assert.True(loaded.GetDialogueFontSizePx() > 20);
         }
         finally
@@ -119,15 +112,47 @@ public sealed class GameSettingsTests
     }
 
     [Fact]
+    public void SettingsManager_IgnoresLegacyAutoSpeedFieldInOldSettingsJson()
+    {
+        const string legacyJson = """
+        {
+          "DisplayMode": "Fullscreen",
+          "WindowWidth": 1600,
+          "WindowHeight": 900,
+          "MasterVolume": 70,
+          "BgmVolume": 55,
+          "SfxVolume": 85,
+          "TextSpeed": "Fast",
+          "AutoSpeed": "Fast",
+          "DialogueFontSize": "Large",
+          "AutoSaveDaily": false
+        }
+        """;
+
+        var loaded = SettingsManager.Deserialize(legacyJson);
+
+        Assert.Equal(WindowDisplayMode.Fullscreen, loaded.DisplayMode);
+        Assert.Equal(1600, loaded.WindowWidth);
+        Assert.Equal(900, loaded.WindowHeight);
+        Assert.Equal(70, loaded.MasterVolume);
+        Assert.Equal(55, loaded.BgmVolume);
+        Assert.Equal(85, loaded.SfxVolume);
+        Assert.Equal(TextSpeedPreset.Fast, loaded.TextSpeed);
+        Assert.Equal(DialogueFontSizePreset.Large, loaded.DialogueFontSize);
+        Assert.False(loaded.AutoSaveDaily);
+
+        var reserialized = SettingsManager.Serialize(loaded);
+        Assert.DoesNotContain("AutoSpeed", reserialized, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SpeedPresets_AreOrderedMonotonically()
     {
-        var slow = new GameSettings { TextSpeed = TextSpeedPreset.Slow, AutoSpeed = AutoSpeedPreset.Slow };
-        var normal = new GameSettings { TextSpeed = TextSpeedPreset.Normal, AutoSpeed = AutoSpeedPreset.Normal };
-        var fast = new GameSettings { TextSpeed = TextSpeedPreset.Fast, AutoSpeed = AutoSpeedPreset.Fast };
+        var slow = new GameSettings { TextSpeed = TextSpeedPreset.Slow };
+        var normal = new GameSettings { TextSpeed = TextSpeedPreset.Normal };
+        var fast = new GameSettings { TextSpeed = TextSpeedPreset.Fast };
 
         Assert.True(slow.GetCharsPerSecond() < normal.GetCharsPerSecond());
         Assert.True(normal.GetCharsPerSecond() < fast.GetCharsPerSecond());
-        Assert.True(slow.GetAutoHoldMultiplier() > normal.GetAutoHoldMultiplier());
-        Assert.True(normal.GetAutoHoldMultiplier() > fast.GetAutoHoldMultiplier());
     }
 }

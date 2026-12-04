@@ -442,6 +442,162 @@ public sealed class GameSession
         return result;
     }
 
+    public ActionResult DiscardOwnedEntry(string storageKey)
+    {
+        if (!CanManageInventory)
+        {
+            return new ActionResult(false, "当前阶段不能销毁物品。", ActionErrorCode.InvalidPhase);
+        }
+
+        if (string.IsNullOrWhiteSpace(storageKey))
+        {
+            return new ActionResult(false, "未找到该物品。", ActionErrorCode.ItemNotFound);
+        }
+
+        if (storageKey.StartsWith("memorial:", StringComparison.Ordinal) ||
+            storageKey.StartsWith("offer:", StringComparison.Ordinal) ||
+            storageKey.StartsWith("story_offer:", StringComparison.Ordinal))
+        {
+            return new ActionResult(false, "该物品不能销毁。", ActionErrorCode.ItemNotTradable);
+        }
+
+        if (State.CounterItem is not null &&
+            string.Equals(State.CounterItem.InstanceId, storageKey, StringComparison.Ordinal))
+        {
+            if (Economy.IsMemorialStorageItem(Data, State.CounterItem.ItemId))
+            {
+                return new ActionResult(false, "留念物不能销毁。", ActionErrorCode.ItemNotTradable);
+            }
+            return DiscardCounterItem();
+        }
+
+        var warehouseItem = Economy.GetWarehouseItem(State, storageKey);
+        if (warehouseItem is not null)
+        {
+            if (Economy.IsMemorialStorageItem(Data, warehouseItem.ItemId))
+            {
+                return new ActionResult(false, "留念物不能销毁。", ActionErrorCode.ItemNotTradable);
+            }
+            return DiscardWarehouseItem(warehouseItem.InstanceId);
+        }
+
+        if (TryParsePendingKey(storageKey, out var pendingItemId, out int pendingOrdinal))
+        {
+            if (Economy.IsMemorialStorageItem(Data, pendingItemId))
+            {
+                return new ActionResult(false, "留念物不能销毁。", ActionErrorCode.ItemNotTradable);
+            }
+
+            var pendingName = Data.GetItem(pendingItemId)?.Name ?? pendingItemId;
+            var res = Economy.DiscardPendingDeliveryItem(State, pendingItemId, pendingOrdinal);
+            if (res.Success)
+            {
+                var notes = new List<SessionNotification>
+                {
+                    new(SessionNotificationKind.ItemDiscarded, $"已丢弃「{pendingName}」。")
+                };
+                CommitMutation(notes, drainPending: true, changes: SessionChangeKind.Inventory);
+            }
+            return res;
+        }
+
+        return new ActionResult(false, "未找到该物品。", ActionErrorCode.ItemNotFound);
+    }
+
+    public ActionResult DiscardItemById(string itemId)
+    {
+        if (!CanManageInventory)
+        {
+            return new ActionResult(false, "当前阶段不能销毁物品。", ActionErrorCode.InvalidPhase);
+        }
+
+        if (string.IsNullOrWhiteSpace(itemId))
+        {
+            return new ActionResult(false, "物品编号为空。", ActionErrorCode.UnknownItem);
+        }
+
+        if (Economy.IsMemorialStorageItem(Data, itemId))
+        {
+            return new ActionResult(false, "留念物不能销毁。", ActionErrorCode.ItemNotTradable);
+        }
+
+        // 1. Prefer unplaced PendingDeliveryItemIds first to immediately resolve overflow ("待整理").
+        int unplacedOrdinal = -1;
+        int lastPendingOrdinal = -1;
+        int ordinal = 0;
+        for (int i = 0; i < State.PendingDeliveryItemIds.Count; i++)
+        {
+            if (!string.Equals(State.PendingDeliveryItemIds[i], itemId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string key = $"pending:{itemId}#{ordinal}";
+            bool isPlaced = State.StoragePlacements is not null && State.StoragePlacements.ContainsKey(key);
+            if (!isPlaced)
+            {
+                unplacedOrdinal = ordinal;
+            }
+            lastPendingOrdinal = ordinal;
+            ordinal++;
+        }
+
+        if (unplacedOrdinal >= 0)
+        {
+            return DiscardOwnedEntry($"pending:{itemId}#{unplacedOrdinal}");
+        }
+
+        if (lastPendingOrdinal >= 0)
+        {
+            return DiscardOwnedEntry($"pending:{itemId}#{lastPendingOrdinal}");
+        }
+
+        // 2. Otherwise discard a warehouse copy (prefer unplaced in StoragePlacements), then CounterItem.
+        var unplacedWarehouse = State.WarehouseItems.LastOrDefault(w =>
+            string.Equals(w.ItemId, itemId, StringComparison.Ordinal) &&
+            (State.StoragePlacements is null || !State.StoragePlacements.ContainsKey(w.InstanceId)));
+        var warehouseMatch = unplacedWarehouse ?? State.WarehouseItems.LastOrDefault(w =>
+            string.Equals(w.ItemId, itemId, StringComparison.Ordinal));
+        if (warehouseMatch is not null)
+        {
+            return DiscardWarehouseItem(warehouseMatch.InstanceId);
+        }
+
+        if (State.CounterItem is not null &&
+            string.Equals(State.CounterItem.ItemId, itemId, StringComparison.Ordinal))
+        {
+            return DiscardCounterItem();
+        }
+
+        return new ActionResult(false, "未找到该物品。", ActionErrorCode.ItemNotFound);
+    }
+
+    private static bool TryParsePendingKey(string storageKey, out string itemId, out int ordinal)
+    {
+        itemId = string.Empty;
+        ordinal = -1;
+        const string prefix = "pending:";
+        if (!storageKey.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        int hashIdx = storageKey.LastIndexOf('#');
+        if (hashIdx <= prefix.Length || hashIdx >= storageKey.Length - 1)
+        {
+            return false;
+        }
+
+        if (!int.TryParse(storageKey.AsSpan(hashIdx + 1), out int parsed) || parsed < 0)
+        {
+            return false;
+        }
+
+        itemId = storageKey[prefix.Length..hashIdx];
+        ordinal = parsed;
+        return !string.IsNullOrWhiteSpace(itemId);
+    }
+
     public int TryDrainPendingDeliveries()
     {
         var arrived = Economy.DrainPendingDeliveries(State, Data);
@@ -649,16 +805,65 @@ public sealed class GameSession
 
         if (State.CounterItem is null)
         {
-            var warehouseMatch = State.WarehouseItems.FirstOrDefault(w =>
-                    string.Equals(w.ItemId, selectedItemId, StringComparison.Ordinal) &&
-                    State.StoragePlacements is not null &&
-                    State.StoragePlacements.TryGetValue(w.InstanceId, out var place) &&
-                    place is not null &&
-                    place.Area == "counter")
-                ?? State.WarehouseItems.FirstOrDefault(w =>
-                    string.Equals(w.ItemId, selectedItemId, StringComparison.Ordinal));
+            bool IsOnCounter(string key) =>
+                State.StoragePlacements is not null &&
+                State.StoragePlacements.TryGetValue(key, out var place) &&
+                place is not null &&
+                string.Equals(place.Area, "counter", StringComparison.Ordinal);
 
-            if (warehouseMatch is not null)
+            // 1. Prefer a warehouse instance physically placed on the counter.
+            var counterWarehouseMatch = State.WarehouseItems.FirstOrDefault(w =>
+                string.Equals(w.ItemId, selectedItemId, StringComparison.Ordinal) &&
+                IsOnCounter(w.InstanceId));
+
+            // 2. Next prefer a pending-delivery instance physically placed on the counter
+            //    (e.g., bought while 6x5 cabinet was full and visually staged on the 3x3 counter).
+            int counterPendingListIdx = -1;
+            int counterPendingOrdinal = -1;
+            if (counterWarehouseMatch is null && State.PendingDeliveryItemIds.Count > 0)
+            {
+                int ordinal = 0;
+                for (int i = 0; i < State.PendingDeliveryItemIds.Count; i++)
+                {
+                    if (!string.Equals(State.PendingDeliveryItemIds[i], selectedItemId, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+                    if (IsOnCounter($"pending:{selectedItemId}#{ordinal}"))
+                    {
+                        counterPendingListIdx = i;
+                        counterPendingOrdinal = ordinal;
+                        break;
+                    }
+                    ordinal++;
+                }
+            }
+
+            if (counterWarehouseMatch is not null)
+            {
+                var moved = Economy.MoveWarehouseToCounter(State, counterWarehouseMatch.InstanceId, Data);
+                if (!moved.Success)
+                {
+                    RollbackStaging();
+                    RaiseNotification(new SessionNotification(SessionNotificationKind.Warning, moved.Message));
+                    return moved;
+                }
+            }
+            else if (counterPendingListIdx >= 0)
+            {
+                var (width, height) = Economy.GetItemFootprint(Data, selectedItemId);
+                State.PendingDeliveryItemIds.RemoveAt(counterPendingListIdx);
+                EconomySystem.RemoveAndShiftPendingPlacement(State.StoragePlacements, selectedItemId, counterPendingOrdinal);
+                State.CounterItem = new CounterItem
+                {
+                    InstanceId = Economy.NextInstanceId(State),
+                    ItemId = selectedItemId,
+                    Width = width,
+                    Height = height
+                };
+            }
+            else if (State.WarehouseItems.FirstOrDefault(w =>
+                         string.Equals(w.ItemId, selectedItemId, StringComparison.Ordinal)) is { } warehouseMatch)
             {
                 var moved = Economy.MoveWarehouseToCounter(State, warehouseMatch.InstanceId, Data);
                 if (!moved.Success)
@@ -679,8 +884,18 @@ public sealed class GameSession
                     return missingErr;
                 }
 
+                int pendingOrdinal = 0;
+                for (int i = 0; i < pendingIdx; i++)
+                {
+                    if (string.Equals(State.PendingDeliveryItemIds[i], selectedItemId, StringComparison.Ordinal))
+                    {
+                        pendingOrdinal++;
+                    }
+                }
+
                 var (width, height) = Economy.GetItemFootprint(Data, selectedItemId);
                 State.PendingDeliveryItemIds.RemoveAt(pendingIdx);
+                EconomySystem.RemoveAndShiftPendingPlacement(State.StoragePlacements, selectedItemId, pendingOrdinal);
                 State.CounterItem = new CounterItem
                 {
                     InstanceId = Economy.NextInstanceId(State),

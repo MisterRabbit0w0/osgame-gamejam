@@ -562,4 +562,85 @@ public sealed class StorageLayoutTests
             state.StoragePlacements[wine2.InstanceId].Y,
             state.StoragePlacements[wine2.InstanceId].Rotated));
     }
+
+    [Fact]
+    public void AcceptCurrentTrade_ConsumesCounterPlacedPendingBeforeCabinetWarehouse_AndDiscardOwnedEntryClearsOverflow()
+    {
+        var repo = LoadRepo();
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+        session.State.WarehouseItems.Clear();
+        session.State.CounterItem = null;
+        session.State.PendingDeliveryItemIds.Clear();
+
+        // Fill all 30 cabinet cells with 29 enamel_mug + 1 thermos at (5,4) -> cabinet completely full.
+        for (int y = 0; y < 5; y++)
+        {
+            for (int x = 0; x < 6; x++)
+            {
+                if (x == 5 && y == 4) continue;
+                Assert.True(session.Economy.TryAddItemToWarehouse(session.State, repo, "enamel_mug", out _, x, y).Success);
+            }
+        }
+        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, repo, "milk_candy", out var cabinetCandy, 5, 4).Success);
+
+        // Overflow two milk_candy copies into PendingDeliveryItemIds: #0 placed on counter, #1 unplaced ("待整理").
+        session.State.PendingDeliveryItemIds.Add("milk_candy");
+        session.State.PendingDeliveryItemIds.Add("milk_candy");
+        var layout = new StorageLayout(session.State, repo.GetItem);
+        layout.Sync();
+
+        Assert.Equal("cabinet", session.State.StoragePlacements[cabinetCandy!.InstanceId].Area);
+        Assert.Equal("counter", session.State.StoragePlacements["pending:milk_candy#0"].Area);
+        Assert.Equal("counter", session.State.StoragePlacements["pending:milk_candy#1"].Area);
+
+        // Move pending #1 onto counter too; clear space by moving pending #1 back out so only #0 is on counter.
+        // Force a 3x3 counter filled with pending items so one entry stays unplaced ("待整理").
+        for (int i = 0; i < 8; i++)
+        {
+            session.State.PendingDeliveryItemIds.Add("enamel_mug");
+        }
+        layout.Sync();
+        Assert.Single(layout.UnplacedEntries);
+        Assert.False(layout.CanReceive("enamel_mug"));
+
+        // DiscardItemById prefers unplaced PendingDeliveryItemIds first -> clears overflow immediately!
+        Assert.True(session.DiscardItemById("enamel_mug").Success);
+        layout.Sync();
+        Assert.Empty(layout.UnplacedEntries);
+
+        // Reject discarding memorials or offers via DiscardOwnedEntry.
+        session.Economy.AddMemorial(session.State, "memorial_snow_globe");
+        Assert.Equal(ActionErrorCode.ItemNotTradable, session.DiscardOwnedEntry("memorial:memorial_snow_globe").ErrorCode);
+        Assert.Equal(ActionErrorCode.ItemNotTradable, session.DiscardOwnedEntry("offer:v1").ErrorCode);
+
+        // Now place ONLY pending:milk_candy#0 on counter (clear other pending mugs via DiscardOwnedEntry).
+        for (int i = 6; i >= 0; i--)
+        {
+            Assert.True(session.DiscardOwnedEntry($"pending:enamel_mug#{i}").Success);
+        }
+        Assert.True(session.DiscardOwnedEntry("pending:milk_candy#1").Success);
+        layout.Sync();
+        Assert.Equal("counter", session.State.StoragePlacements["pending:milk_candy#0"].Area);
+
+        // Ordinary buyer asks for milk_candy -> MUST consume pending:milk_candy#0 on counter, NOT cabinetCandy!
+        session.State.DayQuota = 2;
+        session.State.TodayLedger.CustomersServed = 0;
+        session.State.Phase = GamePhase.CustomerServe;
+        session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = "buy_candy_pending",
+            QueueSlot = 1,
+            CustomerId = "npc_child_001",
+            Kind = VisitKind.TradeBuyFromShop,
+            RequestItemId = "milk_candy"
+        };
+        session.State.CurrentVisit.Hydrate(repo, session.State.Day);
+
+        Assert.True(session.AcceptCurrentTrade("milk_candy").Success);
+        Assert.Empty(session.State.PendingDeliveryItemIds);
+        Assert.Contains(session.State.WarehouseItems, w => w.InstanceId == cabinetCandy.InstanceId);
+        layout.Sync();
+        Assert.Equal("cabinet", session.State.StoragePlacements[cabinetCandy.InstanceId].Area);
+    }
 }

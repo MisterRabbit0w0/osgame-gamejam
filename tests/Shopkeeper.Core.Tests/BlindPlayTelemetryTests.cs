@@ -159,11 +159,13 @@ public sealed class BlindPlayTelemetryTests
             allResults[strategy] = runs;
         }
 
-        // Core sanity assertions verifying the telemetry suite reflects real gameplay behavior
+        // Phase 2 acceptance gates (100 seeds 1000..1099):
+        // - Oracle reaches 100% GoodEnding (0% bankruptcy) and 100% SQ1..SQ5.
+        // - Blind strategies complete SQ2 reliably while ZeroBuf preserves real bankruptcy tension.
         Assert.Equal(SeedCount, allResults[StrategyKind.BlindMindlessSafe25].Count);
         var oracleRuns = allResults[StrategyKind.OracleNeighborHelpful];
         var oracleSurvivors = oracleRuns.Where(r => r.FinalPhase == GamePhase.GoodEnding).ToList();
-        Assert.True(oracleSurvivors.Count >= 95, $"Expected Oracle >=95% GoodEnding across 100 seeds, got {oracleSurvivors.Count}%");
+        Assert.Equal(SeedCount, oracleSurvivors.Count);
         Assert.All(oracleSurvivors, r =>
         {
             Assert.True(r.Sq1Stage7Complete, $"Oracle seed {r.Seed} SQ1");
@@ -173,10 +175,20 @@ public sealed class BlindPlayTelemetryTests
             Assert.True(r.Sq5Completed, $"Oracle seed {r.Seed} SQ5 (max={r.Sq5MaxStage}, ended={r.Sq5EndedEarly})");
         });
 
+        int friendlyMorningSq2 = allResults[StrategyKind.BlindFriendlyMorningComm].Count(r => r.Sq2Completed);
+        Assert.True(friendlyMorningSq2 >= 95, $"Expected BlindFriendlyMorningComm SQ2 >= 95%, got {friendlyMorningSq2}%");
+
+        int safe25Sq2 = allResults[StrategyKind.BlindMindlessSafe25].Count(r => r.Sq2Completed);
+        Assert.True(safe25Sq2 >= 90, $"Expected BlindMindlessSafe25 SQ2 >= 90%, got {safe25Sq2}%");
+
+        int zeroBufBankrupt = allResults[StrategyKind.BlindMindlessZeroBuf].Count(r => r.FinalPhase == GamePhase.Bankruptcy);
+        Assert.True(zeroBufBankrupt > 0, $"Expected BlindMindlessZeroBuf Bankrupt% > 0 to retain real tension, got {zeroBufBankrupt}%");
+
+        int utilCost = baseRepo.Config.DailyUtilityCost;
         var sb = new StringBuilder();
         sb.AppendLine("=== 100-SEED BLIND PLAY TELEMETRY SUMMARY (Seeds 1000..1099) ===");
         sb.AppendLine();
-        sb.AppendLine("| Strategy | GoodEnd% | Bankrupt% | FinalCash P10/P50/P90 | Ever<¥25% | AvgOcc% | BuyStockout% | AvgOps/Day | SQ1% | SQ2% | SQ3% | SQ4% (toys) | SQ5% |");
+        sb.AppendLine($"| Strategy | GoodEnd% | Bankrupt% | FinalCash P10/P50/P90 | Ever<¥{utilCost}% | AvgOcc% | BuyStockout% | AvgOps/Day | SQ1% | SQ2% | SQ3% | SQ4% (toys) | SQ5% |");
         sb.AppendLine("|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
 
         foreach (var strategy in strategies)
@@ -185,7 +197,7 @@ public sealed class BlindPlayTelemetryTests
             double goodPct = 100.0 * runs.Count(r => r.FinalPhase == GamePhase.GoodEnding) / runs.Count;
             double bankPct = 100.0 * runs.Count(r => r.FinalPhase == GamePhase.Bankruptcy) / runs.Count;
             var finals = runs.Select(r => r.FinalCash).OrderBy(x => x).ToArray();
-            double everWarnPct = 100.0 * runs.Count(r => r.MinCashEver < 25) / runs.Count;
+            double everWarnPct = 100.0 * runs.Count(r => r.MinCashEver < utilCost) / runs.Count;
             var allDays = runs.SelectMany(r => r.Days).ToList();
             double avgOcc = 100.0 * allDays.Average(d => d.VisualCabinetOccupancy);
             int totalBuyReq = allDays.Sum(d => d.OrdinaryBuyRequests);
@@ -216,7 +228,7 @@ public sealed class BlindPlayTelemetryTests
         {
             sb.AppendLine();
             sb.AppendLine($"--- DAY 1-15 PROFILE: {strategy} ---");
-            sb.AppendLine("| Day | Alive | Cash P10 | Cash P50 | Cash P90 | Intra<¥25% | End<¥25% | CabOcc% | BuyStockout% | OrdDecline% | Ops/Day | StoryEv/Day | FarewellClk | Arm2ndClk | ClutterDrag | GateClk |");
+            sb.AppendLine($"| Day | Alive | Cash P10 | Cash P50 | Cash P90 | Intra<¥{utilCost}% | End<¥{utilCost}% | CabOcc% | BuyStockout% | OrdDecline% | Ops/Day | StoryEv/Day | FarewellClk | Arm2ndClk | ClutterDrag | GateClk |");
             sb.AppendLine("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
 
             var runs = allResults[strategy];
@@ -1130,7 +1142,7 @@ public sealed class BlindPlayTelemetryTests
                 if (recipe.Inputs.Count > 0) continue;
                 int owned = session.Economy.GetItemCount(session.State, recipe.OutputItemId);
                 if (owned >= Math.Max(1, recipe.OutputQuantity)) continue;
-                if (session.State.Cash - recipe.Fee < 25) continue;
+                if (session.State.Cash - recipe.Fee < session.Data.Config.DailyUtilityCost) continue;
                 if (session.StartCommission(recipe.Id).Success)
                 {
                     dispatches++;
@@ -1313,19 +1325,20 @@ public sealed class BlindPlayTelemetryTests
             if (session.StartCommission(id).Success) dispatches++;
         }
 
+        int utilBuf = session.Data.Config.DailyUtilityCost;
         if (!session.State.Story.HasFlag("sq2_stage_4") && !session.State.Story.HasFlag("sq2_completed") &&
             session.Economy.GetItemCount(session.State, "baijiu") == 0)
-            TryStart("comm_baijiu_restock", 25);
+            TryStart("comm_baijiu_restock", utilBuf);
 
         if (session.State.Story.HasFlag("sq2_stage_4") && !session.State.Story.HasFlag("sq2_completed") &&
             session.Economy.GetItemCount(session.State, "novel_book") < 2)
-            TryStart("comm_book_bundle", 25);
+            TryStart("comm_book_bundle", utilBuf);
 
         if (session.Economy.GetItemCount(session.State, "rubiks_cube") == 0)
-            TryStart("comm_city_cube", 25);
+            TryStart("comm_city_cube", utilBuf);
 
         if (session.Economy.GetItemCount(session.State, "encyclopedia") == 0)
-            TryStart("comm_city_book", 25);
+            TryStart("comm_city_book", utilBuf);
 
         if (session.State.Phase == GamePhase.MorningBriefing)
         {

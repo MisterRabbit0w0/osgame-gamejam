@@ -19,14 +19,6 @@ public enum TextSpeedPreset
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum AutoSpeedPreset
-{
-    Slow,
-    Normal,
-    Fast
-}
-
-[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum DialogueFontSizePreset
 {
     Normal,
@@ -57,7 +49,6 @@ public sealed class GameSettings
     public int SfxVolume { get; set; } = 80;
 
     public TextSpeedPreset TextSpeed { get; set; } = TextSpeedPreset.Normal;
-    public AutoSpeedPreset AutoSpeed { get; set; } = AutoSpeedPreset.Normal;
     public DialogueFontSizePreset DialogueFontSize { get; set; } = DialogueFontSizePreset.Normal;
     public bool AutoSaveDaily { get; set; } = true;
 
@@ -72,7 +63,6 @@ public sealed class GameSettings
         BgmVolume = BgmVolume,
         SfxVolume = SfxVolume,
         TextSpeed = TextSpeed,
-        AutoSpeed = AutoSpeed,
         DialogueFontSize = DialogueFontSize,
         AutoSaveDaily = AutoSaveDaily
     };
@@ -99,11 +89,6 @@ public sealed class GameSettings
             TextSpeed = TextSpeedPreset.Normal;
         }
 
-        if (!Enum.IsDefined(AutoSpeed))
-        {
-            AutoSpeed = AutoSpeedPreset.Normal;
-        }
-
         if (!Enum.IsDefined(DialogueFontSize))
         {
             DialogueFontSize = DialogueFontSizePreset.Normal;
@@ -120,13 +105,6 @@ public sealed class GameSettings
         TextSpeedPreset.Fast => 96f,
         TextSpeedPreset.Instant => float.PositiveInfinity,
         _ => 52f
-    };
-
-    public float GetAutoHoldMultiplier() => AutoSpeed switch
-    {
-        AutoSpeedPreset.Slow => 1.45f,
-        AutoSpeedPreset.Fast => 0.60f,
-        _ => 1.0f
     };
 
     public int GetDialogueFontSizePx() => DialogueFontSize switch

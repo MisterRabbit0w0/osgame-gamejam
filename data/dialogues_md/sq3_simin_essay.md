@@ -95,9 +95,17 @@ entry: start
 - speaker: 丰菜甲
 - portrait: t3
 - expression: serious
+- next: gift_thanks
+
+不是啦，拿给你看是想让你放心——这回真是妈妈亲手给我的！
+
+## gift_thanks
+- speaker: 丰菜甲
+- portrait: t3
+- expression: smile
 - next: modest
 
-不是啦，拿给你看是想让你放心——这回真是妈妈亲手给我的！我今天专门过来，是想把这篇作文送给你。谢谢你上次送我棒棒糖，还有你跟我讲的那些道理，要不是你，老师和妈妈也不会这么夸我。
+我今天专门过来，是想把这篇作文送给你。谢谢你上次送我棒棒糖，还有你跟我讲的那些道理，要不是你，老师和妈妈也不会这么夸我。
 
 ## modest
 - speaker: 李霏

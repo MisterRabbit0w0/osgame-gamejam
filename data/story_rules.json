@@ -109,8 +109,8 @@
       },
       "boostMinDay": 2,
       "boostMaxDay": 14,
-      "boostChance": 0.5,
-      "pityDays": [2, 5, 8, 10],
+      "boostChance": 0.65,
+      "pityDays": [2, 5, 7, 8, 10, 11, 13],
       "protectFromOrdinaryBuyers": true
     },
     {
@@ -190,8 +190,8 @@
       },
       "boostMinDay": 7,
       "boostMaxDay": 15,
-      "boostChance": 0.45,
-      "pityDays": [8, 11, 14],
+      "boostChance": 0.55,
+      "pityDays": [8, 10, 12, 14],
       "protectFromOrdinaryBuyers": true
     },
     {

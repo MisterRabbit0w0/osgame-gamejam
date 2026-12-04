@@ -17,7 +17,7 @@ entry: start
 - speaker: 张叔
 - portrait: town_uncle
 - expression: smile
-- next: memory
+- next: memory_snow
 
 听说李霖老爷子精神头好着呢，正跟老伙计们下棋叙旧！我也瞧见你这铺子货架齐整、手头宽裕，路过的街坊都夸你把店理得挺稳当。
 
@@ -25,16 +25,24 @@ entry: start
 - speaker: 张叔
 - portrait: town_uncle
 - expression: warm
-- next: memory
+- next: memory_snow
 
 听说李霖老爷子精神头好着呢，正跟老伙计们下棋叙旧！不过瞧你今儿柜台边紧了些，头回独自看店遇上资金周转不便也正常，稳着劲儿慢慢来，别硬撑。
+
+## memory_snow
+- speaker: 张叔
+- portrait: town_uncle
+- expression: warm
+- next: memory
+
+说起来，十年前一个大雪夜我货车半路抛锚，多亏你爷爷大冷天翻出两只手电筒和暖水瓶借我应急，一分押金都没要。
 
 ## memory
 - speaker: 张叔
 - portrait: town_uncle
 - expression: warm
 
-说起来，十年前一个大雪夜我货车半路抛锚，多亏你爷爷大冷天翻出两只手电筒和暖水瓶借我应急，一分押金都没要。那时候我就觉着，青山镇离了大百货能过，离了这间老铺子可真不方便。
+那时候我就觉着，青山镇离了大百货能过，离了这间老铺子可真不方便。
 
 ### Choices
 - [“张叔，这几天看着大伙来来往往，我好像有点明白爷爷为什么总按老价钱做买卖了。”] -> reply_growth

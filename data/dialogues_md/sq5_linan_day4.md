@@ -22,7 +22,7 @@ entry: start
 ### Choices
 - [把找来的百科全书递给他] -> yes_book
   - requireItem: encyclopedia
-  - do: TakePlayerItem encyclopedia 1, RecordNeighborHelp 1
+  - do: TakePlayerItem encyclopedia 1, SetFlag sq5_city_3_done 1, SetFlag sq5_city_4 1, RecordNeighborHelp 1
 - [告诉他今天先留着，暂不送出] -> decline_understand
 
 ## no_busy
@@ -148,6 +148,5 @@ entry: start
 - speaker: 林望洋
 - portrait: t5
 - expression: smile
-- enter: SetFlag sq5_city_3_done 1, SetFlag sq5_city_4 1
 
 是的！老板再见！

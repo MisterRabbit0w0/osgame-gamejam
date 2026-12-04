@@ -109,6 +109,8 @@
           "actions": [
             { "type": "TakePlayerItem", "target": "rubiks_cube", "amount": 1 },
             { "type": "AdjustCash", "target": "", "amount": 12 },
+            { "type": "SetFlag", "target": "sq5_city_1_done", "amount": 1 },
+            { "type": "SetFlag", "target": "sq5_city_2", "amount": 1 },
             { "type": "RecordNeighborHelp", "target": "", "amount": 1 }
           ]
         },
@@ -157,11 +159,7 @@
       "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "smile",
-      "text": "我会记住的。谢谢老板！",
-      "onEnterActions": [
-        { "type": "SetFlag", "target": "sq5_city_1_done", "amount": 1 },
-        { "type": "SetFlag", "target": "sq5_city_2", "amount": 1 }
-      ]
+      "text": "我会记住的。谢谢老板！"
     }
   }
 }

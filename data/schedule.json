@@ -191,7 +191,7 @@
     },
     "time": {
       "minDay": 4,
-      "maxDay": 8,
+      "maxDay": 9,
       "cooldownDays": 1
     },
     "lock": {
@@ -211,7 +211,7 @@
     },
     "time": {
       "minDay": 6,
-      "maxDay": 10,
+      "maxDay": 11,
       "cooldownDays": 1,
       "minDaysAfterEvent": {
         "sq2_du_stage_1": 2
@@ -236,7 +236,7 @@
     },
     "time": {
       "minDay": 8,
-      "maxDay": 12,
+      "maxDay": 13,
       "cooldownDays": 1,
       "minDaysAfterEvent": {
         "sq2_du_stage_2": 2
@@ -290,7 +290,7 @@
       "maxDay": 15,
       "cooldownDays": 1,
       "minDaysAfterEvent": {
-        "sq2_du_stage_4": 4
+        "sq2_du_stage_4": 1
       }
     },
     "lock": {
@@ -648,7 +648,7 @@
       "minDay": 11,
       "maxDay": 15,
       "minDaysAfterEvent": {
-        "sq5_linan_stage_4": 2
+        "sq5_linan_stage_4": 1
       }
     },
     "lock": {

@@ -40,7 +40,7 @@ public partial class OverlaysView : Control
     private VBoxContainer _footerBox = null!;
     private string? _armedCommissionRecipeId;
     private float _armedCommissionTimer;
-    private string? _armedDiscardItemId;
+    private string? _armedDiscardToken;
     private float _armedDiscardTimer;
 
     public OverlayMode CurrentMode => _mode;
@@ -182,7 +182,7 @@ public partial class OverlaysView : Control
                 }
             }
         }
-        if (_armedDiscardItemId is not null)
+        if (_armedDiscardToken is not null)
         {
             _armedDiscardTimer -= dt;
             if (_armedDiscardTimer <= 0f)
@@ -286,7 +286,7 @@ public partial class OverlaysView : Control
 
     private void ClearDiscardConfirmation()
     {
-        _armedDiscardItemId = null;
+        _armedDiscardToken = null;
         _armedDiscardTimer = 0f;
     }
 
@@ -431,14 +431,19 @@ public partial class OverlaysView : Control
         var memorials = _session.GetMemorialItems();
         bool canManage = _session.CanManageInventory;
 
-        // Collect unplaced tradable items (overflow) using the exact same placement keys as StorageLayout.Sync()
-        var unplacedItemIds = new List<string>();
+        // Collect unplaced tradable entries (overflow) using the exact same placement keys as StorageLayout.Sync()
+        var unplacedEntries = new List<(string ItemId, string EntryKey)>();
+        if (st.CounterItem is { } counter && !string.IsNullOrWhiteSpace(counter.ItemId) &&
+            (st.StoragePlacements is null || !st.StoragePlacements.ContainsKey(counter.InstanceId)))
+        {
+            unplacedEntries.Add((counter.ItemId, counter.InstanceId));
+        }
         foreach (var w in st.WarehouseItems)
         {
             if (w is not null && !string.IsNullOrWhiteSpace(w.ItemId) &&
                 (st.StoragePlacements is null || !st.StoragePlacements.ContainsKey(w.InstanceId)))
             {
-                unplacedItemIds.Add(w.ItemId);
+                unplacedEntries.Add((w.ItemId, w.InstanceId));
             }
         }
         var pendingOrdinals = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -450,34 +455,35 @@ public partial class OverlaysView : Control
             string pendingKey = $"pending:{pid}#{idx}";
             if (st.StoragePlacements is null || !st.StoragePlacements.ContainsKey(pendingKey))
             {
-                unplacedItemIds.Add(pid);
+                unplacedEntries.Add((pid, pendingKey));
             }
         }
 
-        var summaryText = unplacedItemIds.Count > 0
-            ? $"货架现存 {totalUnits} 件   ·   待整理 {unplacedItemIds.Count} 件   ·   转售总估值 ¥{totalSellValue}"
+        var summaryText = unplacedEntries.Count > 0
+            ? $"货架现存 {totalUnits} 件   ·   待整理 {unplacedEntries.Count} 件   ·   转售总估值 ¥{totalSellValue}"
             : $"货架现存 {totalUnits} 件   ·   转售总估值 ¥{totalSellValue}   ·   留念库 {memorials.Count} 件";
         _contentBox.AddChild(ShopTheme.MakeLabel(summaryText, 13, ShopTheme.InkSecondary));
         _contentBox.AddChild(new PaperInkLine());
 
-        if (unplacedItemIds.Count > 0)
+        if (unplacedEntries.Count > 0)
         {
             var pendingBox = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             pendingBox.AddThemeConstantOverride("separation", 6);
             _contentBox.AddChild(pendingBox);
 
-            pendingBox.AddChild(ShopTheme.MakeHeading($"待整理  {unplacedItemIds.Count}", 14, ShopTheme.StampRed));
+            pendingBox.AddChild(ShopTheme.MakeHeading($"待整理  {unplacedEntries.Count}", 14, ShopTheme.StampRed));
 
             var flow = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             flow.AddThemeConstantOverride("h_separation", 10);
             flow.AddThemeConstantOverride("v_separation", 6);
             pendingBox.AddChild(flow);
 
-            foreach (var grp in unplacedItemIds.GroupBy(id => id, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
+            foreach (var grp in unplacedEntries.GroupBy(e => e.ItemId, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
             {
                 var def = _session.Data.GetItem(grp.Key);
                 if (def is null) continue;
                 int count = grp.Count();
+                string entryKey = grp.Last().EntryKey;
 
                 var chip = new PanelContainer();
                 chip.AddThemeStyleboxOverride("panel", ShopTheme.MakeBox(ShopTheme.PaperSubtle, ShopTheme.StampRed, ShopTheme.RadiusSmall, 8, 4, 1));
@@ -494,6 +500,50 @@ public partial class OverlaysView : Control
                 nameCol.AddChild(ShopTheme.MakeHeading(def.Name, 13, ShopTheme.Ink));
                 nameCol.AddChild(ShopTheme.MakeLabel($"{def.StorageWidth}×{def.StorageHeight}", 11, ShopTheme.InkMuted));
                 chipRow.AddChild(nameCol);
+
+                if (canManage && !def.IsNonSellableKeepsake)
+                {
+                    string token = $"entry:{entryKey}";
+                    bool isArmed = string.Equals(_armedDiscardToken, token, StringComparison.Ordinal);
+                    var chipDiscardBtn = new Button
+                    {
+                        Name = $"PendingDiscardButton_{def.Id}",
+                        Text = isArmed ? "确认丢弃" : "丢弃",
+                        CustomMinimumSize = new Vector2(isArmed ? 72 : 46, 24),
+                        SizeFlagsVertical = SizeFlags.ShrinkCenter,
+                        FocusMode = FocusModeEnum.None,
+                        MouseDefaultCursorShape = CursorShape.PointingHand
+                    };
+                    if (isArmed)
+                    {
+                        ShopTheme.StyleStampButton(chipDiscardBtn, padH: 8, padV: 2, fontSize: 12);
+                    }
+                    else
+                    {
+                        ShopTheme.StylePaperButton(chipDiscardBtn, padH: 8, padV: 2, fontSize: 12);
+                        chipDiscardBtn.AddThemeColorOverride("font_color", ShopTheme.DangerInk);
+                    }
+
+                    var targetKey = entryKey;
+                    var targetToken = token;
+                    chipDiscardBtn.Pressed += () =>
+                    {
+                        if (!_session.CanManageInventory) return;
+                        if (!string.Equals(_armedDiscardToken, targetToken, StringComparison.Ordinal))
+                        {
+                            _armedDiscardToken = targetToken;
+                            _armedDiscardTimer = 3.0f;
+                            Sfx.Play(SfxId.UiArm);
+                            Refresh();
+                            return;
+                        }
+
+                        ClearDiscardConfirmation();
+                        _session.DiscardOwnedEntry(targetKey);
+                        Refresh();
+                    };
+                    chipRow.AddChild(chipDiscardBtn);
+                }
             }
 
             _contentBox.AddChild(new PaperInkLine());
@@ -569,15 +619,11 @@ public partial class OverlaysView : Control
                 costLbl.HorizontalAlignment = HorizontalAlignment.Right;
                 priceCol.AddChild(costLbl);
 
-                // Inline 2-click armed discard when managing inventory and a warehouse instance exists
-                var discardableInst = canManage && !def.IsNonSellableKeepsake
-                    ? (st.WarehouseItems.LastOrDefault(w => string.Equals(w.ItemId, itemId, StringComparison.Ordinal) &&
-                                                            (st.StoragePlacements is null || !st.StoragePlacements.ContainsKey(w.InstanceId)))
-                       ?? st.WarehouseItems.LastOrDefault(w => string.Equals(w.ItemId, itemId, StringComparison.Ordinal)))
-                    : null;
-                if (discardableInst is not null)
+                // Inline 2-click armed discard for any owned tradable stock (covers pending, warehouse, and counter)
+                if (canManage && !def.IsNonSellableKeepsake && qty > 0)
                 {
-                    bool isArmed = string.Equals(_armedDiscardItemId, itemId, StringComparison.Ordinal);
+                    string token = $"item:{itemId}";
+                    bool isArmed = string.Equals(_armedDiscardToken, token, StringComparison.Ordinal);
                     var discardBtn = new Button
                     {
                         Name = $"InventoryDiscardButton_{itemId}",
@@ -598,13 +644,13 @@ public partial class OverlaysView : Control
                     }
 
                     var targetId = itemId;
-                    var instId = discardableInst.InstanceId;
+                    var targetToken = token;
                     discardBtn.Pressed += () =>
                     {
                         if (!_session.CanManageInventory) return;
-                        if (!string.Equals(_armedDiscardItemId, targetId, StringComparison.Ordinal))
+                        if (!string.Equals(_armedDiscardToken, targetToken, StringComparison.Ordinal))
                         {
-                            _armedDiscardItemId = targetId;
+                            _armedDiscardToken = targetToken;
                             _armedDiscardTimer = 3.0f;
                             Sfx.Play(SfxId.UiArm);
                             Refresh();
@@ -612,7 +658,7 @@ public partial class OverlaysView : Control
                         }
 
                         ClearDiscardConfirmation();
-                        TryDiscardStockItem(targetId, instId);
+                        TryDiscardStockItem(targetId);
                         Refresh();
                     };
                     priceCol.AddChild(discardBtn);
@@ -664,12 +710,11 @@ public partial class OverlaysView : Control
         }
     }
 
-    private void TryDiscardStockItem(string itemId, string? warehouseInstanceId)
+    private void TryDiscardStockItem(string itemId)
     {
-        // Hook: post-merge wires directly to _session.DiscardItemById(itemId) to also cover pure pending-delivery stock.
-        if (!string.IsNullOrWhiteSpace(warehouseInstanceId))
+        if (!string.IsNullOrWhiteSpace(itemId))
         {
-            _session.DiscardWarehouseItem(warehouseInstanceId);
+            _session.DiscardItemById(itemId);
         }
     }
 

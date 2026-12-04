@@ -614,9 +614,26 @@ public partial class GameRoot : Control
 
     private void SyncSceneBgm(GamePhase phase, DayPeriod period)
     {
-        // Post-merge audio-build hook: pass (phase, period, isStoryDialogue, _session.State.Day)
-        // and drive BgmPlayer.SetDialogueDucking(...) once BgmPlayer.cs lands.
-        BgmPlayer.SyncScene(phase, period);
+        bool isStoryDialogue = phase is GamePhase.MorningBriefing
+                                   or GamePhase.CustomerServe
+                                   or GamePhase.ClosingSettlement
+                                   or GamePhase.AfterHours &&
+                               _session.State.CurrentVisit is { Kind: VisitKind.StoryDialogue } &&
+                               _session.ActiveDialogue is not null;
+
+        string? activeDialogueId = isStoryDialogue
+            ? (!string.IsNullOrWhiteSpace(_session.ActiveDialogue!.Graph.Id)
+                ? _session.ActiveDialogue.Graph.Id
+                : _session.State.CurrentVisit?.DialogueId)
+            : null;
+        string? activeExpression = isStoryDialogue
+            ? _session.ActiveDialogue!.CurrentNode.Expression
+            : null;
+
+        BgmPlayer.SyncScene(phase, period, activeDialogueId, activeExpression);
+        var resolvedMood = BgmPlayer.ResolveMood(phase, period, activeDialogueId, activeExpression);
+        bool shouldDuck = isStoryDialogue && resolvedMood is not (BgmMood.Somber or BgmMood.QuietNight);
+        BgmPlayer.SetDialogueDucking(shouldDuck);
     }
 
     private void SaveAutoGame()

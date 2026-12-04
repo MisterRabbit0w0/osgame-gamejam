@@ -287,7 +287,8 @@ public partial class ShopView
         _storage.Layout.Sync();
         _counterBoard.RefreshSize();
         _cabinetBoard.RefreshSize();
-        int overflowCount = _storage.Layout.UnplacedEntries.Count(e => !e.IsOffer);
+        int overflowCount = _storage.Layout.UnplacedEntries.Count(e =>
+            !e.IsOffer && !e.Key.StartsWith("memorial:", StringComparison.Ordinal));
         _overflowButton.Visible = overflowCount > 0;
         _overflowButton.Text = $"待整理 {overflowCount}";
     }

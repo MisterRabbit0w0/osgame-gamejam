@@ -61,9 +61,6 @@ public partial class ShopView : Control
         _lampGlow.Modulate = a.LampModulate.Lerp(b.LampModulate, t);
     }
 
-    // Legacy SmokeTestRunner stub; verifier will remove the call post-merge.
-    internal void SetSkipForTest(bool _) { }
-
     internal List<string> GetRenderedChoiceTexts()
     {
         var list = new List<string>();

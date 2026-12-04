@@ -630,10 +630,10 @@ public partial class GameRoot : Control
             ? _session.ActiveDialogue!.CurrentNode.Expression
             : null;
 
-        BgmPlayer.SyncScene(phase, period, activeDialogueId, activeExpression);
         var resolvedMood = BgmPlayer.ResolveMood(phase, period, activeDialogueId, activeExpression);
         bool shouldDuck = isStoryDialogue && resolvedMood is not (BgmMood.Somber or BgmMood.QuietNight);
         BgmPlayer.SetDialogueDucking(shouldDuck);
+        BgmPlayer.SetMood(resolvedMood);
     }
 
     private void SaveAutoGame()

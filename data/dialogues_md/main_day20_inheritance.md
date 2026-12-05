@@ -1,61 +1,320 @@
 ---
 id: main_day20_inheritance
-entry: start
+entry: n192
 ---
 
-## start
-- speaker: 王婶
-- portrait: town_aunt
+## n192
+- speaker: 秦相守
+- portrait: t4
 - expression: smile
-- enter: SetFlag main_day20_done 1, SetSonPerspective 3, RecordNeighborHelp 1
-- next: reflection_narration
+- enter: SetFlag main_day20_done 1, SetFlag sq4_stage_7 1, SetFlag sq4_completed 1, RecordNeighborHelp 1, SetSonPerspective 3
+- next: n193
 
-李霏，满十五天啦！一早拉开卷闸门，外头青石板路晒着晨光多亮堂。张叔他们听说你爷爷李霖给老友庆完生、今天忙完就该赶班车回镇了，托我头一个来道声辛苦。
+晚上好！
 
-## reflection_narration
-- portrait: town_aunt
-- expression: warm
-- next: reflection
-
-（王婶望了眼擦得锃亮的柜台和后面静静立着的陈列架，眼角满是笑意。）
-
-## reflection
-- speaker: 王婶
-- portrait: town_aunt
-- expression: warm
-
-这十五天，老街的这扇门一天没落空，来往的街坊谁不是带着笑脸出门的？你爷爷回来瞧见，心里准比吃蜜还甜。
-
-### Choices
-- [“这间小铺守着整条街的冷暖，以后得闲了我也常回来帮爷爷搭把手。”] -> end_inherit
-- [“等今天记完最后一笔账，我留着柜台灯等爷爷回来喝杯热茶。”] -> end_lamp
-
-## end_inherit
-- speaker: 王婶
-- portrait: town_aunt
-- expression: warm
-- next: end_inherit_close
-
-这话听着真舒坦！不耽误你迎早市第一拨客人了，我先上街买菜去，回头再来！
-
-## end_inherit_close
+## n193
 - speaker: 李霏
-- portrait: town_aunt
-- expression: warm
+- portrait: t4
+- expression: smile
+- next: n194
 
-您慢走。……上午的日光正好，该迎第十五天的街坊进门了。
+你来了！
 
-## end_lamp
-- speaker: 王婶
-- portrait: town_aunt
-- expression: warm
-- next: end_lamp_close
+## n194
+- speaker: 秦相守
+- portrait: t4
+- expression: smile
+- next: n195
 
-是这个理儿，爷孙俩凑在一块喝杯热茶才像样！那我先去早市忙活啦，你照应着最后这一天！
+看到我会让你开心吗？
 
-## end_lamp_close
+## n195
 - speaker: 李霏
-- portrait: town_aunt
-- expression: warm
+- portrait: t4
+- expression: smile
+- next: n196
 
-放心吧，王婶。这第十五天，我一定替爷爷守得周周全全的。
+不如说和这个小镇上的人打交道挺让我开心的
+
+## n196
+- speaker: 秦相守
+- portrait: t4
+- expression: surprised
+- next: n197
+
+很高兴听到你这么说。话说你桌上这瓶蓝蓝的东西有毒吗？
+
+## n197
+- speaker: 李霏
+- portrait: t4
+- expression: neutral
+- next: n198
+
+没有毒，这是我从城里带过来的。你要是想要我可以送给你
+
+## n198
+- speaker: 秦相守
+- portrait: t4
+- expression: surprised
+- next: n199_act
+
+哇！我之前就很好奇这个东西了
+
+## n199_act
+- portrait: t4
+- expression: surprised
+- next: n200
+
+（拿过瓶子，打开包装猛灌了一口）
+
+## n200
+- speaker: 秦相守
+- portrait: t4
+- expression: smile
+- next: n201
+
+味道很美妙。这是某种薄荷酒吗？
+
+## n201
+- speaker: 李霏
+- portrait: t4
+- expression: surprised
+- next: n202
+
+这是漱口水。一般而言，我们不会把它吞下去
+
+## n202
+- speaker: 秦相守
+- portrait: t4
+- expression: surprised
+- next: n203
+
+为什么用这种眼神看着我！我又不是不知道漱口水是什么东西
+
+## n203
+- speaker: 秦相守
+- portrait: t4
+- expression: nervous
+- next: n204
+
+只是这个东西蓝的有点不正常了，所以我想尝一口
+
+## n204
+- speaker: 李霏
+- portrait: t4
+- expression: nervous
+- next: n205
+
+我在想，你平常是不是被奇怪的料理摧毁了味觉，导致吃什么东西都觉得很好吃？
+
+## n205
+- speaker: 秦相守
+- portrait: t4
+- expression: nervous
+- next: n206
+
+我做的料理也没有多奇怪吧！也只做过全用老抽的糖醋排骨，用豆瓣酱代替所有盐的回锅肉。。。
+
+## n206
+- portrait: t4
+- expression: nervous
+- next: n207
+
+（我是不是该庆幸上次她带的真的是烤饼而不是某种在火里烤过的坐垫）
+
+## n207
+- speaker: 秦相守
+- portrait: t4
+- expression: smile
+- next: n208_act
+
+不管怎样，我今天带过来了我做的木头玩具
+
+## n208_act
+- portrait: t4
+- expression: neutral
+- next: n209
+
+（一份木头玩具，形状扭曲，大体上能看出来是什么东西）
+
+## n209
+- speaker: 李霏
+- portrait: t4
+- expression: surprised
+- next: n210
+
+噗
+
+## n210
+- speaker: 秦相守
+- portrait: t4
+- expression: surprised
+- next: n211
+
+你刚刚笑了吧，绝对笑了吧！
+
+## n211
+- speaker: 秦相守
+- portrait: t4
+- expression: serious
+- next: n212
+
+我向你保证，我脑袋里的绝对是一个很精致的玩具！
+
+## n212
+- speaker: 李霏
+- portrait: t4
+- expression: neutral
+- next: n213
+
+给你个建议，初学者不要学老师傅那样用锤子凿木头，直接用雕刻刀削木头更加容易掌握力度一些
+
+## n213
+- speaker: 秦相守
+- portrait: t4
+- expression: surprised
+- next: n214
+
+这是跟着谁学到的？
+
+## n214
+- speaker: 李霏
+- portrait: t4
+- expression: neutral
+- next: n215
+
+你应该能猜到
+
+## n215
+- speaker: 秦相守
+- portrait: t4
+- expression: smile
+- next: n216
+
+那他还真是多才多艺
+
+## n216
+- speaker: 秦相守
+- portrait: t4
+- expression: smile
+- next: n217
+
+我有和你说过吗？上次我和他顺路乘船，他在船上一拳撂翻了一个小偷！
+
+## n217
+- speaker: 李霏
+- portrait: t4
+- expression: surprised
+- next: n218
+
+原来他讲的那个故事是真的，我一直以为那是他在吹牛
+
+## n218
+- speaker: 李霏
+- portrait: t4
+- expression: nervous
+- next: n219_act
+
+如果这能补偿我之前突然大笑的话，我最近开始画画了
+
+## n219_act
+- portrait: t4
+- expression: surprised
+- next: n220
+
+（一幅画，画上的每滴墨水似乎都想要逃离）
+
+## n220
+- speaker: 秦相守
+- portrait: t4
+- expression: smile
+- next: n221
+
+很令人印象深刻的一幅画！
+
+## n221
+- speaker: 李霏
+- portrait: t4
+- expression: nervous
+- next: n222
+
+你可以说的更直白一些
+
+## n222
+- speaker: 秦相守
+- portrait: t4
+- expression: smile
+- next: n223
+
+不是这个意思。我从这幅画中读出了喜悦的感觉
+
+## n223
+- speaker: 秦相守
+- portrait: t4
+- expression: neutral
+- next: n224
+
+你是真心喜欢这家店吧？
+
+## n224
+- speaker: 李霏
+- portrait: t4
+- expression: nervous
+- next: n225
+
+你一定要让我说出来吗，这还挺让人害羞的
+
+## n225
+- speaker: 李霏
+- portrait: t4
+- expression: neutral
+- next: n226
+
+这家店赚钱不多，店面也不算大，设施也有很大年龄了
+
+## n226
+- speaker: 李霏
+- portrait: t4
+- expression: smile
+- next: n227
+
+但我确实喜欢这家店
+
+## n227
+- speaker: 李霏
+- portrait: t4
+- expression: serious
+- next: n228
+
+围绕着这家店，各种各样的回忆产生着
+
+## n228
+- speaker: 李霏
+- portrait: t4
+- expression: smile
+- next: n229
+
+我很高兴能够成为守望这些回忆的人
+
+## n229
+- speaker: 秦相守
+- portrait: t4
+- expression: smile
+- next: n230
+
+我也很高兴听到你这么说！
+
+## n230
+- speaker: 李霖
+- portrait: t4
+- expression: smile
+- next: n231
+
+我回来了。啊，相守和你都在啊。告诉我，我去给老友庆生的这么多天发生了什么？
+
+## n231
+- speaker: 李霏
+- portrait: t4
+- expression: smile
+
+欢迎回来，这里有很多故事可以说！

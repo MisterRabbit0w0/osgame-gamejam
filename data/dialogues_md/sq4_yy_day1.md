@@ -10,7 +10,7 @@ entry: n02
 - enter: SetFlag sq4_stage_1 1
 - next: n03
 
-下午好！
+下午好
 
 ## n03
 - speaker: 李霏
@@ -18,7 +18,7 @@ entry: n02
 - expression: neutral
 - next: n04
 
-欢迎光临。
+欢迎光临
 
 ## n04
 - speaker: 年轻姑娘
@@ -26,7 +26,7 @@ entry: n02
 - expression: nervous
 - next: n05
 
-……
+。。。
 
 ## n05
 - speaker: 李霏
@@ -34,7 +34,7 @@ entry: n02
 - expression: nervous
 - next: n06
 
-……
+。。。
 
 ## n06
 - speaker: 李霏
@@ -42,7 +42,7 @@ entry: n02
 - expression: neutral
 - next: n07
 
-你刚刚已经看过三次店名了。
+你刚刚已经看过三次店名了
 
 ## n07
 - speaker: 年轻姑娘
@@ -50,7 +50,7 @@ entry: n02
 - expression: nervous
 - next: n08
 
-我再确认一下，这里是守望小铺吧？平时守在柜台后面的是位老爷爷的那个？
+我再确认一下，这里是守望小铺吧？售货员是一个老爷爷的那个？
 
 ## n08
 - speaker: 李霏
@@ -58,7 +58,7 @@ entry: n02
 - expression: neutral
 - next: n09
 
-这里是守望小铺。
+这里是守望小铺
 
 ## n09
 - speaker: 年轻姑娘
@@ -66,7 +66,7 @@ entry: n02
 - expression: surprised
 - next: n10
 
-可你看起来年纪跟我差不多大呀。
+但你看起来不像年龄很大的样子
 
 ## n10
 - speaker: 李霏
@@ -74,7 +74,7 @@ entry: n02
 - expression: neutral
 - next: n11
 
-我是他孙子李霏。爷爷出门给老朋友庆生去了，这十五天让我替他照看铺子。
+我是他孙子李霏，老人家让我来代班
 
 ## n11
 - speaker: 年轻姑娘
@@ -82,7 +82,7 @@ entry: n02
 - expression: smile
 - next: n12
 
-那就好！最近手头画儿赶得紧，忙到现在才得空出来逛逛，还以为这家店已经易主了呢。
+那就好！最近订单很多，忙到现在我才有时间出来逛逛。还以为这家店已经易主了呢
 
 ## n12
 - speaker: 李霏
@@ -90,7 +90,7 @@ entry: n02
 - expression: neutral
 - next: n13
 
-所以你是来买什么的呢？这位姑娘……怎么称呼？
+所以你是来买什么的呢？这位小姐 。。。怎么称呼？
 
 ## n13
 - speaker: 秦相守
@@ -98,7 +98,7 @@ entry: n02
 - expression: smile
 - next: n14
 
-我叫秦相守。咱俩年纪相仿，叫我名字就好。
+秦相守。我们差不多大，叫我全名就好
 
 ## n14
 - speaker: 秦相守
@@ -106,7 +106,7 @@ entry: n02
 - expression: nervous
 - next: n15
 
-看来李爷爷没和你提起过我。
+看来老人家没和你提起过我
 
 ## n15
 - speaker: 李霏
@@ -114,7 +114,7 @@ entry: n02
 - expression: neutral
 - next: n16
 
-他连这家店平日怎么张罗都没细说。还好早上有位纪爷爷过来，帮我理了一遍门道。
+他连这家店是干什么的都没说明白。还好之前有位爷爷向我介绍了一下
 
 ## n16
 - speaker: 秦相守
@@ -122,7 +122,7 @@ entry: n02
 - expression: smile
 - next: n17
 
-那还真是符合他的风格。
+那还真是符合他的风格
 
 ## n17
 - speaker: 李霏
@@ -130,7 +130,7 @@ entry: n02
 - expression: neutral
 - next: n18
 
-从小到大我也习惯了。
+从小到大我也习惯了
 
 ## n18
 - speaker: 秦相守
@@ -138,7 +138,7 @@ entry: n02
 - expression: smile
 - next: n19
 
-不过你也不用太拘谨，这个小镇上没有那种人——没有那种咄咄逼人、专门盯着你做错的事不放的人。
+不过你也不用太紧张，这个小镇上是没有那种人的，没有那种咄咄逼人，盯着你做错的事情骂个狗血淋头的人
 
 ## n19
 - speaker: 李霏
@@ -146,7 +146,7 @@ entry: n02
 - expression: smile
 - next: n20
 
-听你这么说，倒是真让人放松了点。
+这么说还真是让我感觉有点放松
 
 ## n20
 - speaker: 秦相守
@@ -155,14 +155,14 @@ entry: n02
 - branch: item:wooden_toy>=1 -> n21_has
 - next: n21_none
 
-说回正事，我正在收集各种木头玩具作参考，要是店里有的话我会很开心的！
+不管怎样，我正在收集各种木头玩具，如果店铺里有的话我会很开心的！
 
 ## n21_has
 - speaker: 李霏
 - portrait: t4
 - expression: smile
 
-其实现在架上就有一件。
+其实现在就有
 
 ### Choices
 - [把架上的木头玩具卖给秦相守] -> n22
@@ -192,7 +192,7 @@ entry: n02
 - expression: smile
 - next: n23
 
-太感谢了！这个正是我想要的。
+太感谢了！这个就是我想要的
 
 ## n23
 - speaker: 李霏
@@ -200,7 +200,7 @@ entry: n02
 - expression: neutral
 - next: n24
 
-没什么，我也照价收了钱。
+没什么，我也拿到钱了
 
 ## n24
 - speaker: 秦相守
@@ -208,7 +208,7 @@ entry: n02
 - expression: smile
 - next: n25
 
-可要是没有你留着门、替我看顾货架，我有钱也买不到这些呀。
+但是如果没有你，我有钱也买不到这些
 
 ## n25
 - speaker: 秦相守
@@ -216,7 +216,7 @@ entry: n02
 - expression: smile
 - next: n26
 
-好了，我得赶快回去了，还得趁天黑前把约好的东西交到人家手里。
+好了，我得赶快回去了，今天我要把做好的东西送给预订的人
 
 ## n26
 - speaker: 秦相守
@@ -224,10 +224,10 @@ entry: n02
 - expression: smile
 - next: n27
 
-记得帮我留意一下木头玩具！
+记得留意一下木头玩具！
 
 ## n27
 - portrait: t4
 - expression: neutral
 
-（她那股亮堂的朝气，差点照得我有些发晃。）
+（她的阳光有点刺到我了）

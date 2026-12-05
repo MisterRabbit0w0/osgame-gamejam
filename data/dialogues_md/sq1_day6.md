@@ -9,7 +9,7 @@ entry: start
 - expression: neutral
 - next: n02
 
-欢迎光临，请问想买点什么？
+欢迎光临，请问是想买什么东西？
 
 ## n02
 - speaker: 中年男子
@@ -17,7 +17,7 @@ entry: start
 - expression: somber
 - next: n03
 
-请问你是李霖老爷子的孙子、在这里代班的李霏吗？
+请问你是这里的代理店主李先生吗？
 
 ## n03
 - speaker: 李霏
@@ -25,7 +25,7 @@ entry: start
 - expression: neutral
 - next: n04
 
-我是。您是……有什么急事吗？
+我是。是有什么事情吗
 
 ## n04
 - speaker: 纪秋兰
@@ -34,7 +34,7 @@ entry: start
 - branch: sq1_veg_bought >= 1 -> n04_bought
 - next: n04_none
 
-我叫纪秋兰，纪仪是我爸。……我爸这两天突发心肌梗塞，走得很突然。
+家尊纪仪先生在近日仙逝，他让我将这个纪念品送给你
 
 ## n04_bought
 - speaker: 纪秋兰
@@ -58,7 +58,7 @@ entry: start
 - enter: GiveMemorial memorial_snow_globe, SetFlag sq1_stage_6 1, SetFlag sq1_completed 1, SetSonPerspective 2, RecordNeighborHelp 1
 - next: n06
 
-（一只玻璃雪景球，方寸大小间大雪纷飞。）
+（一个雪景球，方寸大小间大雪纷飞）
 
 ## n06
 - speaker: 李霏
@@ -74,7 +74,7 @@ entry: start
 - expression: somber
 - next: n08
 
-节哀顺变，纪叔，谢谢您还特意跑这么一趟。
+节哀顺变，谢谢你跑这么一趟了
 
 ## n08
 - speaker: 纪秋兰
@@ -82,11 +82,11 @@ entry: start
 - expression: somber
 - next: n09
 
-话送到、东西交到，我就不多打扰了。
+那我就不多打扰了
 
 ## n09
 - speaker: 李霏
 - portrait: t1_son
 - expression: somber
 
-……纪叔慢走。
+……慢走

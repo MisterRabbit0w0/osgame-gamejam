@@ -18,7 +18,7 @@ entry: start
 - expression: nervous
 - next: no_understand
 
-抱歉，这几天手头比较忙，还没能替你找到……
+抱歉，最近比较忙……
 
 ## no_understand
 - speaker: 林望洋
@@ -26,14 +26,14 @@ entry: start
 - expression: neutral
 - next: no_leave
 
-啊，没事的！这东西本来也不好碰见。
+啊，没事的。这个要求确实太为难人了。
 
 ## no_leave
 - speaker: 林望洋
 - portrait: t5
 - expression: smile
 
-那我过两天放学再顺路过来问问，老板先忙！
+那我先走了。
 
 ## yes_cube
 - speaker: 李霏
@@ -41,7 +41,7 @@ entry: start
 - expression: neutral
 - next: yes_how
 
-找到了，你看这个——城里管它叫魔方。
+这个叫魔方
 
 ## yes_how
 - speaker: 林望洋
@@ -57,7 +57,7 @@ entry: start
 - expression: neutral
 - next: yes_excited
 
-你把它的颜色打乱，然后试着把它恢复到现在这样一面一色的整齐模样。
+你把它的颜色打乱，然后试着把它恢复到现在整齐的样子
 
 ## yes_excited
 - speaker: 林望洋
@@ -81,7 +81,7 @@ entry: start
 - expression: somber
 - next: yes_price
 
-没有。我长这么大，还从来没离开过这个镇子。
+没有。我之前从来没有出过这个镇
 
 ## yes_price
 - speaker: 林望洋
@@ -89,14 +89,14 @@ entry: start
 - expression: nervous
 - next: yes_discount
 
-这个要多少钱？我身上没带太多……
+这个要多少钱？我身上没带太多。。。
 
 ## yes_discount
 - speaker: 李霏
 - portrait: t5
 - expression: smile
 
-收你十二块钱，便宜卖给你。拿回去慢慢琢磨吧。
+便宜点卖给你。觉得好玩和我说一声，我再去进点来卖
 
 ### Choices
 - [把魔方卖给林望洋] -> yes_tip
@@ -134,7 +134,7 @@ entry: start
 - expression: neutral
 - next: yes_thanks
 
-哦对了，提醒你一句，别硬掰着单个角块使劲拧，要是卡错位装歪了，就真拼不回原样了。
+哦对了，提醒你一句，别拧魔方的八个角，否则你会很难把它拼起来
 
 ## yes_thanks
 - speaker: 林望洋

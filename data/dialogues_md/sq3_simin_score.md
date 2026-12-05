@@ -9,20 +9,20 @@ entry: start
 - expression: smile
 - next: stock
 
-大哥哥你看，我又考了90分！妈妈这次给了我买棒棒糖的零花钱！
+老板你看，我考了 90 分！妈妈这次给了我买棒棒糖的钱！
 
 ## stock
 - speaker: 李霏
 - portrait: t3
 - expression: neutral
 
-不错。让我看看店里还有没有棒棒糖。
+不错。让我看看店里有没有棒棒糖
 
 ### Choices
-- [把柜台上留着的棒棒糖卖给丰菜甲] -> sale
+- [把棒棒糖卖给丰菜甲] -> sale
   - requireItem: lollipop
   - do: TakePlayerItem lollipop 1, AdjustCash +2
-- [“真不巧，店里的棒棒糖刚好断货了。”] -> sold_out
+- [“不过，店里的棒棒糖卖完了。我下次再卖给你好吗？”] -> sold_out
 
 ## sold_out
 - speaker: 李霏
@@ -30,7 +30,7 @@ entry: start
 - expression: surprised
 - next: quiet
 
-真不巧，店里这会儿刚好断了货，上次留的糖没能留住。
+不过，店里的棒棒糖卖完了。我下次再卖给你好吗？
 
 ## quiet
 - speaker: 丰菜甲
@@ -54,7 +54,7 @@ entry: start
 - expression: somber
 - enter: SetFlag sq3_simin_ended 1
 
-没关系……那我再去别处看看吧，大哥哥再见。
+那我先走了……
 
 ## sale
 - speaker: 李霏

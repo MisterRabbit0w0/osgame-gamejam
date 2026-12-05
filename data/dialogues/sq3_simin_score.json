@@ -7,7 +7,7 @@
       "speaker": "丰菜甲",
       "portraitKey": "t3",
       "expression": "smile",
-      "text": "大哥哥你看，我又考了90分！妈妈这次给了我买棒棒糖的零花钱！",
+      "text": "老板你看，我考了 90 分！妈妈这次给了我买棒棒糖的钱！",
       "nextNodeId": "stock"
     },
     "stock": {
@@ -15,10 +15,10 @@
       "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "neutral",
-      "text": "不错。让我看看店里还有没有棒棒糖。",
+      "text": "不错。让我看看店里有没有棒棒糖",
       "choices": [
         {
-          "text": "把柜台上留着的棒棒糖卖给丰菜甲",
+          "text": "把棒棒糖卖给丰菜甲",
           "requireItemId": "lollipop",
           "nextNodeId": "sale",
           "actions": [
@@ -27,7 +27,7 @@
           ]
         },
         {
-          "text": "“真不巧，店里的棒棒糖刚好断货了。”",
+          "text": "“不过，店里的棒棒糖卖完了。我下次再卖给你好吗？”",
           "nextNodeId": "sold_out"
         }
       ]
@@ -37,7 +37,7 @@
       "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "surprised",
-      "text": "真不巧，店里这会儿刚好断了货，上次留的糖没能留住。",
+      "text": "不过，店里的棒棒糖卖完了。我下次再卖给你好吗？",
       "nextNodeId": "quiet"
     },
     "quiet": {
@@ -61,7 +61,7 @@
       "speaker": "丰菜甲",
       "portraitKey": "t3",
       "expression": "somber",
-      "text": "没关系……那我再去别处看看吧，大哥哥再见。",
+      "text": "那我先走了……",
       "onEnterActions": [
         { "type": "SetFlag", "target": "sq3_simin_ended", "amount": 1 }
       ]

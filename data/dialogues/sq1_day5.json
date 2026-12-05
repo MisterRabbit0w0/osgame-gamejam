@@ -7,7 +7,7 @@
       "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "看到你和镇上的人越来越熟，真让人开心。",
+      "text": "看到你和镇上的人越来越熟，真让人开心",
       "onEnterActions": [
         { "type": "AddFlagCounter", "target": "sq1_ji_visits", "amount": 1 },
         { "type": "SetFlag", "target": "sq1_stage_5", "amount": 1 },
@@ -20,7 +20,7 @@
       "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "纪爷爷好！今天也是来送菜的吗？",
+      "text": "纪爷爷好！今天也是来送菜的吗",
       "nextNodeId": "n03"
     },
     "n03": {
@@ -28,7 +28,7 @@
       "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "猜对喽，刚刚从园子里摘的，你看看要不要？",
+      "text": "猜对喽，刚刚从田里拿的，你看看要不要？",
       "choices": [
         {
           "text": "按固定价收下纪爷爷带来的新鲜蔬菜",
@@ -68,7 +68,7 @@
       "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "neutral",
-      "text": "纪爷爷，您年轻时候去过别的地方吗？",
+      "text": "纪爷爷，你去过别的地方吗？",
       "nextNodeId": "n05"
     },
     "n05": {
@@ -76,7 +76,7 @@
       "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "去过，年轻时走南闯北的，到了不少地方。",
+      "text": "去过，年轻时走南闯北的，到了不少地方",
       "nextNodeId": "n06"
     },
     "n06": {
@@ -84,7 +84,7 @@
       "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "到头来，还是这个小镇最适合我。",
+      "text": "到头来，还是这个小镇最适合我",
       "nextNodeId": "n07"
     },
     "n07": {
@@ -92,7 +92,7 @@
       "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "这是个很让人舒服的小镇。",
+      "text": "这是个很让人舒服的小镇",
       "nextNodeId": "n08"
     },
     "n08": {
@@ -100,7 +100,7 @@
       "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "听到从外边来的年轻人也这么说，我就知道自己没选错。",
+      "text": "听到从外边来的年轻人也这么说，我就知道自己没选错",
       "nextNodeId": "n09"
     },
     "n09": {
@@ -108,7 +108,7 @@
       "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "neutral",
-      "text": "我要回去伺候菜地了，剩下的等闲一点时再聊吧。",
+      "text": "我要回去种菜了，剩下的等闲一点时再聊吧",
       "branches": [
         {
           "condition": "sq1_veg_bought >= 1",
@@ -122,7 +122,7 @@
       "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "这阵子多亏你肯收我的菜，让街坊们还记着我老伴种菜的好手艺。下次来我带件纪念品给你，是我年轻时到外地攒下的小玩意儿，摆在店里也作个念想。",
+      "text": "下次来我送你些纪念品，是我年轻时到各种地方去拿到的，摆在店里也作个装饰",
       "nextNodeId": "n11"
     },
     "n10_no_veg": {
@@ -130,7 +130,7 @@
       "speaker": "纪仪",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "这几回菜虽没收成，可听你陪我这个老头子搭几句话，心里也热乎。下次来我带件纪念品给你，是我年轻时到外地攒下的小玩意儿，摆在店里添个生气。",
+      "text": "这几回菜虽没收成，但你乐意和我聊两句，我心里也高兴。下次来我送你些纪念品，是我年轻时到各种地方去拿到的，摆在店里也作个装饰",
       "nextNodeId": "n11"
     },
     "n11": {
@@ -138,7 +138,7 @@
       "speaker": "李霏",
       "portraitKey": "t1_older",
       "expression": "smile",
-      "text": "纪爷爷您慢走，路上小心。"
+      "text": "请慢走，欢迎下次再来！"
     }
   }
 }

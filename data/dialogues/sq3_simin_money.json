@@ -15,7 +15,7 @@
       "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "smile",
-      "text": "你好，小妹妹。",
+      "text": "你好，小妹妹",
       "nextNodeId": "found_it"
     },
     "found_it": {
@@ -26,12 +26,12 @@
       "text": "你找到棒棒糖了吗？",
       "choices": [
         {
-          "text": "“找到了，今天刚进到。”",
+          "text": "“找到了”",
           "requireItemId": "lollipop",
           "nextNodeId": "found"
         },
         {
-          "text": "“抱歉，还是没找着。”",
+          "text": "“对不起，我没有找到。”",
           "nextNodeId": "no_candy"
         }
       ]
@@ -41,7 +41,7 @@
       "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "nervous",
-      "text": "真对不住，我问过供货员了，还是没进到货。",
+      "text": "对不起，我没有找到。",
       "nextNodeId": "leave"
     },
     "leave": {
@@ -59,7 +59,7 @@
       "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "smile",
-      "text": "喏，刚给你留着的。",
+      "text": "找到了",
       "nextNodeId": "praise"
     },
     "praise": {
@@ -67,7 +67,7 @@
       "speaker": "小女孩",
       "portraitKey": "t3",
       "expression": "smile",
-      "text": "好厉害！跟李爷爷一样厉害！",
+      "text": "好厉害！和老爷爷一样厉害！",
       "nextNodeId": "buy_one"
     },
     "buy_one": {
@@ -107,7 +107,7 @@
       "speaker": "旁白",
       "portraitKey": "t3",
       "expression": "neutral",
-      "text": "（女孩掏出一张皱巴巴的百元大钞。）",
+      "text": "（女孩掏出一张皱巴巴的百元大钞）",
       "nextNodeId": "silence"
     },
     "silence": {
@@ -131,7 +131,7 @@
       "speaker": "丰菜甲",
       "portraitKey": "t3",
       "expression": "smile",
-      "text": "我叫丰菜甲。",
+      "text": "我叫丰菜甲",
       "nextNodeId": "pause"
     },
     "pause": {
@@ -139,7 +139,7 @@
       "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "neutral",
-      "text": "我平时不太爱管别人的闲事，不过……",
+      "text": "我没想过我会说这种话，但是……",
       "nextNodeId": "new_year"
     },
     "new_year": {
@@ -147,7 +147,7 @@
       "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "nervous",
-      "text": "这么大一张票子，小孩子平时哪来得了——要么得等人发工钱，要么得等过年收压岁钱。",
+      "text": "想要得到这种钞票，你要么得找份工作，要么得等到新年",
       "nextNodeId": "question"
     },
     "question": {
@@ -195,7 +195,7 @@
       "speaker": "丰菜甲",
       "portraitKey": "t3",
       "expression": "somber",
-      "text": "之前妈妈明明答应过，我考到90分就给我买棒棒糖。可上次我考了92分，她忙忘了，一直没给我买……",
+      "text": "之前妈妈说，我考到90分就给我买棒棒糖。但是上次考试我考了92分，妈妈也没有给我买……",
       "nextNodeId": "hurt"
     },
     "hurt": {
@@ -203,7 +203,7 @@
       "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "somber",
-      "text": "你看，你妈妈也许只是忙忘了给你买棒棒糖，可你因为这事难过，甚至想到悄悄拿妈妈的钱。",
+      "text": "你看，你妈妈也许只是忘了给你买棒棒糖，但你因为这件事很难过，甚至想到要悄悄拿妈妈的钱",
       "nextNodeId": "mother"
     },
     "mother": {
@@ -211,7 +211,7 @@
       "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "somber",
-      "text": "就算这糖本来是她答应给你的，可你就这么一声不响拿了家里的钱，你妈妈知道了会怎么想？",
+      "text": "那么即使你只是想拿钱买本来就属于你的棒棒糖，但你妈妈会怎么想？",
       "nextNodeId": "thinking"
     },
     "thinking": {
@@ -227,7 +227,7 @@
       "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "surprised",
-      "text": "所以今天这钱我不能收。不过我可以先送你一根棒棒糖，算替你妈妈补上那份奖励。",
+      "text": "所以说，今天我不会让你用这个钱买棒棒糖。但我可以送你一根，给你你妈妈忘记给的奖励。",
       "onEnterActions": [
         { "type": "TakePlayerItem", "target": "lollipop", "amount": 1 }
       ],
@@ -246,7 +246,7 @@
       "speaker": "李霏",
       "portraitKey": "t3",
       "expression": "neutral",
-      "text": "好了，快把钱放回盒子里吧。店里还给你留着棒棒糖呢，往后随时都能来买。",
+      "text": "好了，把这笔钱放回去吧。这里还有很多棒棒糖，不着急来买。",
       "nextNodeId": "goodbye"
     },
     "goodbye": {

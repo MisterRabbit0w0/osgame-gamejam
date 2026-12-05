@@ -10,7 +10,7 @@ entry: start
 - enter: AddFlagCounter sq1_ji_visits 1, SetFlag sq1_stage_2 1
 - next: n02
 
-李霏，头两天站柜台还顺手吗？
+小李好
 
 ## n02
 - speaker: 李霏
@@ -18,7 +18,7 @@ entry: start
 - expression: smile
 - next: n03
 
-纪爷爷好，您请进。
+欢迎光临
 
 ## n03
 - speaker: 纪仪
@@ -26,7 +26,7 @@ entry: start
 - expression: neutral
 - next: n04
 
-这两天生意怎么样？
+最近生意怎么样？
 
 ## n04
 - speaker: 李霏
@@ -34,14 +34,14 @@ entry: start
 - expression: smile
 - next: n05
 
-还算稳当，多亏了您第一天帮我熟悉这里。
+还算好，多亏了您第一天帮我熟悉这里
 
 ## n05
 - speaker: 纪仪
 - portrait: t1_older
 - expression: smile
 
-那就好。这是我早晨刚从园子里摘的菜，成色不错，你看着收吗？
+那就好。这是我新收的一些菜，如果你觉得成色不错就收下来吧
 
 ### Choices
 - [按固定价收下纪爷爷带来的新鲜蔬菜] -> n06
@@ -80,7 +80,7 @@ entry: start
 - expression: smile
 - next: n07
 
-说起来，方才看你站在这儿算账的样子，我就想起你爷爷头一回开店时的光景。
+看到你，我就想起你爷爷第一次开店时的样子
 
 ## n07
 - speaker: 纪仪
@@ -88,7 +88,7 @@ entry: start
 - expression: smile
 - next: n08
 
-那时候第一次来店里给他练手的也是我呢。
+那时候第一次来店里给他练手的也是我呢
 
 ## n08
 - speaker: 李霏
@@ -96,7 +96,7 @@ entry: start
 - expression: smile
 - next: n09
 
-让您当了我们爷孙两代人的陪练，真是辛苦了。
+让您当我们两代人的陪练，真是辛苦了
 
 ## n09
 - speaker: 纪仪
@@ -104,7 +104,7 @@ entry: start
 - expression: neutral
 - next: n10
 
-没事没事，当时我刚和前一个店主告了别，还以为这家店就这么关门了呢。
+没事没事，当时我刚和前一个店主告了别，还以为这家店就这么关门了呢
 
 ## n10
 - speaker: 纪仪
@@ -112,7 +112,7 @@ entry: start
 - expression: smile
 - next: n11
 
-结果第二天，你爷爷就坐到这个位置上了。
+结果第二天，你爷爷就坐到这个位置上了
 
 ## n11
 - speaker: 纪仪
@@ -120,7 +120,7 @@ entry: start
 - expression: smile
 - next: n12
 
-这间小铺能一直开下去，对老街上的街坊来说，真是个踏实去处。
+有一个一直能开下去的店，对这个镇上的居民来说挺幸福的
 
 ## n12
 - speaker: 纪仪
@@ -128,11 +128,11 @@ entry: start
 - expression: neutral
 - next: n13
 
-那我先走了。
+那我先走了
 
 ## n13
 - speaker: 李霏
 - portrait: t1_older
 - expression: smile
 
-纪爷爷您慢走。
+您慢走

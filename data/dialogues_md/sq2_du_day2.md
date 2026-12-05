@@ -13,7 +13,7 @@ entry: entry_router
 - expression: curious
 - next: covering_shift
 
-你居然还在这里。
+你居然还在这里
 
 ## covering_shift
 - speaker: 李霏
@@ -21,7 +21,7 @@ entry: entry_router
 - expression: neutral
 - next: city_person
 
-我上次说过，得替我爷爷看满十五天。
+我应该说过我是来代班的
 
 ## city_person
 - speaker: 男子
@@ -29,7 +29,7 @@ entry: entry_router
 - expression: neutral
 - next: good_relationship
 
-像你这种在城里生活的人，不该巴不得早点回城里去吗？
+像你这种在城市里生活的人不应该想尽方法回到城里吗？
 
 ## good_relationship
 - speaker: 李霏
@@ -37,7 +37,7 @@ entry: entry_router
 - expression: neutral
 - next: surname_li
 
-我和我爷爷关系不错，答应了他这十五天就得守完，不能半途甩手。至于城里……以前在酒店前台天天应付来来去去的住客，歇一阵换换手也好，在哪儿都是讨生活。
+我和我爷爷的关系很好，而且城里的生活没有太多吸引我的地方
 
 ## surname_li
 - speaker: 男子
@@ -45,7 +45,7 @@ entry: entry_router
 - expression: curious
 - next: confirm_li
 
-说到老爷子，你是不是也姓李？
+说到你爷爷，你是不是姓李
 
 ## confirm_li
 - speaker: 李霏
@@ -53,7 +53,7 @@ entry: entry_router
 - expression: neutral
 - next: father_rumors
 
-对，我叫李霏。
+对
 
 ## father_rumors
 - speaker: 男子
@@ -61,7 +61,7 @@ entry: entry_router
 - expression: curious
 - next: never_told
 
-你听过镇上那些关于你爷爷的传闻吗？比方说他跟人打赌，大冬天在河里游了五个来回？
+你知道这里有一些关于他的传闻吗？例如他有一次和别人打赌在河里游了五个来回？
 
 ## never_told
 - speaker: 李霏
@@ -69,7 +69,7 @@ entry: entry_router
 - expression: neutral
 - next: bizarre_rumors
 
-他倒从没跟我说过这些。
+他从没和我说过这些
 
 ## bizarre_rumors
 - speaker: 男子
@@ -77,7 +77,7 @@ entry: entry_router
 - expression: neutral
 - next: spread_stories
 
-还有一些听着挺离奇的，不太像现实里能发生的事情。
+还有一些我都觉得比较离奇的，不太像现实里能发生的事情
 
 ## spread_stories
 - speaker: 李霏
@@ -85,7 +85,7 @@ entry: entry_router
 - expression: nervous
 - next: pause_before_order
 
-说不定是他老人家自己传出去图个乐子……
+他或许自己散播了一些事迹，只是觉得这样很有意思……
 
 ## pause_before_order
 - speaker: 男子
@@ -101,7 +101,7 @@ entry: entry_router
 - expression: neutral
 - enter: SetFlag sq2_day2_intro_seen 1
 
-来一瓶白酒吧。
+来一瓶白酒吧
 
 ### Choices
 - [拿出一瓶白酒卖给客人] -> ask_name
@@ -143,7 +143,7 @@ entry: entry_router
 - expression: neutral
 - next: why_ask
 
-那个……请问您怎么称呼？
+能告诉我你的名字吗
 
 ## why_ask
 - speaker: 男子
@@ -151,7 +151,7 @@ entry: entry_router
 - expression: curious
 - next: for_ledger
 
-买瓶酒还要问名字？
+为什么要问这个？
 
 ## for_ledger
 - speaker: 李霏
@@ -159,7 +159,7 @@ entry: entry_router
 - expression: neutral
 - next: reveal_name
 
-看您常来，知道个称呼好打招呼。回头我爷爷回来问起店里来了哪些熟客，我也好答得上来。
+没什么，作为回头客，让我知道你的名字会对记账有帮助
 
 ## reveal_name
 - speaker: 杜子隐
@@ -167,7 +167,7 @@ entry: entry_router
 - expression: neutral
 - next: like_drinking
 
-杜子隐。
+杜子隐
 
 ## like_drinking
 - speaker: 李霏
@@ -175,7 +175,7 @@ entry: entry_router
 - expression: neutral
 - next: no_other_pastime
 
-好的，杜先生，我记下了。您平时很喜欢喝酒吗？
+好的，杜先生，我记下了。你喜欢喝酒吗？
 
 ## no_other_pastime
 - speaker: 杜子隐
@@ -183,7 +183,7 @@ entry: entry_router
 - expression: somber
 - next: after_busy_day
 
-谈不上喜欢，只不过收工以后，实在没有别的消遣了。
+谈不上喜欢，只不过我没有其他消遣方式了
 
 ## after_busy_day
 - speaker: 杜子隐
@@ -191,7 +191,7 @@ entry: entry_router
 - expression: somber
 - next: just_that
 
-忙活完一天回到屋里，想好好松口气的时候……
+在我忙碌完一天之后，想要好好放松一下时
 
 ## just_that
 - speaker: 杜子隐
@@ -199,7 +199,7 @@ entry: entry_router
 - expression: neutral
 - next: two_days_one_bottle
 
-能抓在手里的也就这杯酒了。怎么突然问这个？
+我选择的方式是喝酒。仅此而已。为什么突然提起这个？
 
 ## two_days_one_bottle
 - speaker: 李霏
@@ -207,7 +207,7 @@ entry: entry_router
 - expression: neutral
 - next: know_my_body
 
-没什么，只是觉得两天喝完一瓶白酒，挺伤身子的。
+没什么。我只是觉得不是所有人都能两天喝下一瓶白酒
 
 ## know_my_body
 - speaker: 杜子隐
@@ -215,7 +215,7 @@ entry: entry_router
 - expression: neutral
 - next: leaving
 
-我自己的身子骨自己有数，用不着外人操心。
+我知道自己的身体是什么样的。你不用担心
 
 ## leaving
 - speaker: 杜子隐
@@ -223,11 +223,11 @@ entry: entry_router
 - expression: neutral
 - next: welcome_again
 
-如果没别的事，我就先走了。
+如果没其他事，我就先走了
 
 ## welcome_again
 - speaker: 李霏
 - portrait: t2
 - expression: neutral
 
-您慢走。
+欢迎下次再来

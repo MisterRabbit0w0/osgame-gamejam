@@ -10,7 +10,7 @@ entry: start
 - enter: AddFlagCounter sq1_ji_visits 1, SetFlag sq1_stage_4 1
 - next: n02
 
-李霏，我又来了。
+小李，我又来了
 
 ## n02
 - speaker: 李霏
@@ -18,14 +18,14 @@ entry: start
 - expression: smile
 - next: n03
 
-纪爷爷好！
+您好！
 
 ## n03
 - speaker: 纪仪
 - portrait: t1_older
 - expression: smile
 
-我又收了点菜，你看看能收下吗？
+我又收了点菜，你看看能收下吗
 
 ### Choices
 - [按固定价收下纪爷爷带来的新鲜蔬菜] -> n03_accept
@@ -59,7 +59,7 @@ entry: start
 - expression: neutral
 - next: n05
 
-纪爷爷，您认识杜子隐吗？
+纪爷爷，你认识杜子隐吗？
 
 ## n05
 - speaker: 纪仪
@@ -67,7 +67,7 @@ entry: start
 - expression: neutral
 - next: n06
 
-认识，这人本性不坏，就是闲下来光顾着喝酒。
+认识，这个小伙子人还不错，就是太爱喝酒了些
 
 ## n06
 - speaker: 李霏
@@ -75,7 +75,7 @@ entry: start
 - expression: serious
 - next: n07
 
-他这阵子来买了两回白酒，隔一天就买一瓶，瞧着不像只是图个消遣。
+他已经来这里买了两次酒了，两次之间只隔了一天
 
 ## n07
 - speaker: 李霏
@@ -83,7 +83,7 @@ entry: start
 - expression: serious
 - next: n08
 
-我总觉得他心里头憋着什么事。
+我感觉这有点超脱小饮怡情的范畴了
 
 ## n08
 - speaker: 纪仪
@@ -91,7 +91,7 @@ entry: start
 - expression: somber
 - next: n09
 
-我和他也不太熟，贸然劝他反倒讨嫌。
+我和他也不太熟，没办法劝劝他
 
 ## n09
 - speaker: 纪仪
@@ -99,7 +99,7 @@ entry: start
 - expression: serious
 - next: n10
 
-你要是看他下回再闷头来买酒，平时多搭一两句话。人在心里发闷的时候，有人肯应一声，总强过一个人干熬。
+但要我说，你下次卖酒给他时，可以让他试试新东西
 
 ## n10
 - speaker: 李霏
@@ -107,7 +107,7 @@ entry: start
 - expression: neutral
 - next: n11
 
-嗯，我知道分寸。
+我懂了，他需要一些新东西把他从酒里吸引走
 
 ## n11
 - speaker: 纪仪
@@ -115,7 +115,7 @@ entry: start
 - expression: smile
 - next: n12
 
-我就喜欢你这稳重性子。
+聪明！我喜欢和你这样的年轻人打交道
 
 ## n12
 - speaker: 纪仪
@@ -123,14 +123,14 @@ entry: start
 - expression: neutral
 - next: n13
 
-我先走了，园子里还有事等着我打理。
+我先走了，田里还有事等着我打理
 
 ## n13
 - speaker: 李霏
 - portrait: t1_older
 - expression: smile
 
-纪爷爷您慢走。
+您慢走
 
 ## n04_unnamed
 - speaker: 李霏

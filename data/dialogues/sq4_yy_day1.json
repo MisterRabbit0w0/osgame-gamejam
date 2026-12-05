@@ -7,7 +7,7 @@
       "speaker": "年轻姑娘",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "下午好！",
+      "text": "下午好",
       "onEnterActions": [
         { "type": "SetFlag", "target": "sq4_stage_1", "amount": 1 }
       ],
@@ -18,7 +18,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "欢迎光临。",
+      "text": "欢迎光临",
       "nextNodeId": "n04"
     },
     "n04": {
@@ -26,7 +26,7 @@
       "speaker": "年轻姑娘",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "……",
+      "text": "。。。",
       "nextNodeId": "n05"
     },
     "n05": {
@@ -34,7 +34,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "……",
+      "text": "。。。",
       "nextNodeId": "n06"
     },
     "n06": {
@@ -42,7 +42,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "你刚刚已经看过三次店名了。",
+      "text": "你刚刚已经看过三次店名了",
       "nextNodeId": "n07"
     },
     "n07": {
@@ -50,7 +50,7 @@
       "speaker": "年轻姑娘",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "我再确认一下，这里是守望小铺吧？平时守在柜台后面的是位老爷爷的那个？",
+      "text": "我再确认一下，这里是守望小铺吧？售货员是一个老爷爷的那个？",
       "nextNodeId": "n08"
     },
     "n08": {
@@ -58,7 +58,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "这里是守望小铺。",
+      "text": "这里是守望小铺",
       "nextNodeId": "n09"
     },
     "n09": {
@@ -66,7 +66,7 @@
       "speaker": "年轻姑娘",
       "portraitKey": "t4",
       "expression": "surprised",
-      "text": "可你看起来年纪跟我差不多大呀。",
+      "text": "但你看起来不像年龄很大的样子",
       "nextNodeId": "n10"
     },
     "n10": {
@@ -74,7 +74,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "我是他孙子李霏。爷爷出门给老朋友庆生去了，这十五天让我替他照看铺子。",
+      "text": "我是他孙子李霏，老人家让我来代班",
       "nextNodeId": "n11"
     },
     "n11": {
@@ -82,7 +82,7 @@
       "speaker": "年轻姑娘",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "那就好！最近手头画儿赶得紧，忙到现在才得空出来逛逛，还以为这家店已经易主了呢。",
+      "text": "那就好！最近订单很多，忙到现在我才有时间出来逛逛。还以为这家店已经易主了呢",
       "nextNodeId": "n12"
     },
     "n12": {
@@ -90,7 +90,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "所以你是来买什么的呢？这位姑娘……怎么称呼？",
+      "text": "所以你是来买什么的呢？这位小姐 。。。怎么称呼？",
       "nextNodeId": "n13"
     },
     "n13": {
@@ -98,7 +98,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "我叫秦相守。咱俩年纪相仿，叫我名字就好。",
+      "text": "秦相守。我们差不多大，叫我全名就好",
       "nextNodeId": "n14"
     },
     "n14": {
@@ -106,7 +106,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "看来李爷爷没和你提起过我。",
+      "text": "看来老人家没和你提起过我",
       "nextNodeId": "n15"
     },
     "n15": {
@@ -114,7 +114,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "他连这家店平日怎么张罗都没细说。还好早上有位纪爷爷过来，帮我理了一遍门道。",
+      "text": "他连这家店是干什么的都没说明白。还好之前有位爷爷向我介绍了一下",
       "nextNodeId": "n16"
     },
     "n16": {
@@ -122,7 +122,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "那还真是符合他的风格。",
+      "text": "那还真是符合他的风格",
       "nextNodeId": "n17"
     },
     "n17": {
@@ -130,7 +130,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "从小到大我也习惯了。",
+      "text": "从小到大我也习惯了",
       "nextNodeId": "n18"
     },
     "n18": {
@@ -138,7 +138,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "不过你也不用太拘谨，这个小镇上没有那种人——没有那种咄咄逼人、专门盯着你做错的事不放的人。",
+      "text": "不过你也不用太紧张，这个小镇上是没有那种人的，没有那种咄咄逼人，盯着你做错的事情骂个狗血淋头的人",
       "nextNodeId": "n19"
     },
     "n19": {
@@ -146,7 +146,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "听你这么说，倒是真让人放松了点。",
+      "text": "这么说还真是让我感觉有点放松",
       "nextNodeId": "n20"
     },
     "n20": {
@@ -154,7 +154,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "说回正事，我正在收集各种木头玩具作参考，要是店里有的话我会很开心的！",
+      "text": "不管怎样，我正在收集各种木头玩具，如果店铺里有的话我会很开心的！",
       "branches": [
         {
           "condition": "item:wooden_toy>=1",
@@ -168,7 +168,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "其实现在架上就有一件。",
+      "text": "其实现在就有",
       "choices": [
         {
           "text": "把架上的木头玩具卖给秦相守",
@@ -208,7 +208,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "太感谢了！这个正是我想要的。",
+      "text": "太感谢了！这个就是我想要的",
       "nextNodeId": "n23"
     },
     "n23": {
@@ -216,7 +216,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "没什么，我也照价收了钱。",
+      "text": "没什么，我也拿到钱了",
       "nextNodeId": "n24"
     },
     "n24": {
@@ -224,7 +224,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "可要是没有你留着门、替我看顾货架，我有钱也买不到这些呀。",
+      "text": "但是如果没有你，我有钱也买不到这些",
       "nextNodeId": "n25"
     },
     "n25": {
@@ -232,7 +232,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "好了，我得赶快回去了，还得趁天黑前把约好的东西交到人家手里。",
+      "text": "好了，我得赶快回去了，今天我要把做好的东西送给预订的人",
       "nextNodeId": "n26"
     },
     "n26": {
@@ -240,7 +240,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "记得帮我留意一下木头玩具！",
+      "text": "记得留意一下木头玩具！",
       "nextNodeId": "n27"
     },
     "n27": {
@@ -248,7 +248,7 @@
       "speaker": "",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "（她那股亮堂的朝气，差点照得我有些发晃。）"
+      "text": "（她的阳光有点刺到我了）"
     }
   }
 }

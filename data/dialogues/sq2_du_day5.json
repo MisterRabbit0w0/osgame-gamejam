@@ -21,7 +21,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "我要两本书。",
+      "text": "我要两本书",
       "nextNodeId": "confirm_identity"
     },
     "confirm_identity": {
@@ -29,7 +29,7 @@
       "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "curious",
-      "text": "我确认一下，您是杜子隐先生吗？",
+      "text": "我确认一下，你是杜子隐先生吗？",
       "nextNodeId": "appearance_changed"
     },
     "appearance_changed": {
@@ -45,7 +45,7 @@
       "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "warm",
-      "text": "别在意，只是有些惊奇。",
+      "text": "别在意，只是很惊奇",
       "onEnterActions": [
         { "type": "SetFlag", "target": "sq2_day5_intro_seen", "amount": 1 }
       ],
@@ -111,7 +111,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "ashamed",
-      "text": "如果你真想知道我这阵子的近况的话……",
+      "text": "如果你真的想知道我的近况的话",
       "nextNodeId": "first_day_half"
     },
     "first_day_half": {
@@ -119,7 +119,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "头一天我只是喝酒时把书拿起来随手看看，等到放下书才发现，自己喝的酒只有平时的一半。",
+      "text": "第一天我只是喝酒时把书拿起来随手看看，但结束时我发现自己喝的酒只有平时的一半",
       "nextNodeId": "less_and_less"
     },
     "less_and_less": {
@@ -127,7 +127,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "打那以后，我喝酒的量就一天比一天少。",
+      "text": "接着我喝酒的量继续不断减少",
       "nextNodeId": "switched_to_tea"
     },
     "switched_to_tea": {
@@ -135,7 +135,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "curious",
-      "text": "后来干脆改喝茶了。一沾酒就犯迷糊，书里那堆人物谁跟谁搭着关系，喝了酒根本记不住。",
+      "text": "直到最后我改喝茶了，因为喝酒阻止我记忆人物的关系网",
       "nextNodeId": "half_bottle_left"
     },
     "half_bottle_left": {
@@ -143,7 +143,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "warm",
-      "text": "剩下的小半瓶酒还摆在我的桌子上，但我已经习惯不沾酒的日子了。",
+      "text": "剩下的小半瓶酒还在我的桌子上，但我已经习惯不喝酒的生活了",
       "nextNodeId": "goal_achieved"
     },
     "goal_achieved": {
@@ -151,7 +151,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "ashamed",
-      "text": "说白了，你当初往袋子里塞那本书要是存了这份心思，现在算是成了——这酒，我算戒了。",
+      "text": "所以是的，如果你送我书是抱着某种目的，那现在你已经达到了",
       "nextNodeId": "leaving_today"
     },
     "leaving_today": {
@@ -159,7 +159,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "今天就这样，我先走了。",
+      "text": "今天就这样，我要走了",
       "nextNodeId": "oh_right"
     },
     "oh_right": {
@@ -167,7 +167,7 @@
       "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "哦对了，杜先生。",
+      "text": "哦对了，杜先生",
       "nextNodeId": "what_is_it"
     },
     "what_is_it": {
@@ -183,7 +183,7 @@
       "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "warm",
-      "text": "您看起来比第一天见到时有精神多了。",
+      "text": "你看起来比第一天见到你时有精神多了",
       "nextNodeId": "maybe_so"
     },
     "maybe_so": {
@@ -191,7 +191,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "warm",
-      "text": "也许是吧。",
+      "text": "也许是吧",
       "nextNodeId": "remembered_father"
     },
     "remembered_father": {
@@ -199,7 +199,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "我也稍微记起来点事情，以前你爷爷坐在这里看店那会儿，我其实来过几回。刚才看着你，突然发现一件事。",
+      "text": "我也稍微记起来点事情，之前你爷爷坐在这里时我来过几次。然后我发现了一件事",
       "nextNodeId": "found_what"
     },
     "found_what": {
@@ -207,7 +207,7 @@
       "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "curious",
-      "text": "您发现了什么？",
+      "text": "你发现了什么？",
       "nextNodeId": "just_like_him"
     },
     "just_like_him": {
@@ -215,7 +215,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "warm",
-      "text": "现在你简直和他一模一样。",
+      "text": "现在你简直和他一模一样",
       "nextNodeId": "outlive_me"
     },
     "outlive_me": {
@@ -223,7 +223,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "warm",
-      "text": "好好把这家店经营下去吧，我盼着它能比我活得更长久些。",
+      "text": "把这家店经营好点吧，我希望它比我长寿一些",
       "onEnterActions": [
         { "type": "SetSonPerspective", "target": "", "amount": 2 }
       ]

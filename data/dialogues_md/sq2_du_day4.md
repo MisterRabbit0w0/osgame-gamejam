@@ -13,7 +13,7 @@ entry: entry_router
 - expression: neutral
 - next: rank_second
 
-一瓶白酒。
+一瓶白酒
 
 ## rank_second
 - speaker: 李霏
@@ -21,7 +21,7 @@ entry: entry_router
 - expression: neutral
 - next: who_is_first
 
-杜先生，算上今天，您已经隔两天就来提一瓶白酒了。
+你知道吗？在我这里的“求购相同物品次数排行榜”里，你能排名第二
 
 ## who_is_first
 - speaker: 杜子隐
@@ -29,7 +29,7 @@ entry: entry_router
 - expression: curious
 - next: not_liquor
 
-怎么，嫌我来得勤，还是店里酒不够卖了？
+第一是谁？
 
 ## not_liquor
 - speaker: 李霏
@@ -37,7 +37,7 @@ entry: entry_router
 - expression: warm
 - next: not_tavern
 
-不是嫌您来得勤，只是这里毕竟不是酒馆，老看着您一个人这么喝，总觉得不是滋味。
+反正她买的不是酒
 
 ## not_tavern
 - speaker: 杜子隐
@@ -45,7 +45,7 @@ entry: entry_router
 - expression: neutral
 - enter: SetFlag sq2_day4_intro_seen 1
 
-我当然知道这里不是酒馆。可除了往这儿跑一趟，我实在不知道下班后还能干点什么。
+我当然知道，这里毕竟不是酒馆
 
 ### Choices
 - [拿出一瓶白酒卖给杜子隐] -> sneak_book
@@ -94,7 +94,7 @@ entry: entry_router
 - expression: curious
 - next: city_book
 
-你往袋子里还塞了什么？……书？
+你还往袋子里放了什么？书？
 
 ## city_book
 - speaker: 李霏
@@ -102,7 +102,7 @@ entry: entry_router
 - expression: warm
 - next: dont_count_on_it
 
-我从城里带过来的旧小说，自己翻过几遍了。您晚上要是闷得慌，顺手翻两页解解闷——要是合胃口，回头我再托人多捎两本留着。
+我从城市里带过来的，看了几遍了。你要是喝酒时无聊可以看看
 
 ## dont_count_on_it
 - speaker: 杜子隐
@@ -110,4 +110,4 @@ entry: entry_router
 - expression: ashamed
 - enter: UnlockCommission comm_book_bundle
 
-……别指望靠这个就能顶什么用。
+……别指望这个

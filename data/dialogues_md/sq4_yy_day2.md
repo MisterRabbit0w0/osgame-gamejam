@@ -10,7 +10,7 @@ entry: n30
 - enter: SetFlag sq4_stage_2 1
 - next: n31
 
-我又来啦。
+我又来啦
 
 ## n31
 - speaker: 李霏
@@ -18,7 +18,7 @@ entry: n30
 - expression: neutral
 - next: n32
 
-欢迎光临。
+欢迎光临
 
 ## n32
 - speaker: 秦相守
@@ -26,7 +26,7 @@ entry: n30
 - expression: nervous
 - next: n33
 
-你要不改一改这个习惯？我们都认识了你还像对陌生人一样说「欢迎光临」。
+你要不改一改这个习惯？我们都认识了你还像个陌生人一样‘欢迎光临’
 
 ## n33
 - speaker: 李霏
@@ -34,7 +34,7 @@ entry: n30
 - expression: serious
 - next: n34
 
-之前干活时养成的习惯。这么看来那份差事没留下什么让人留恋的东西。
+之前工作时习惯了，这么看来那份工作没留下什么美好的东西
 
 ## n34
 - speaker: 秦相守
@@ -42,7 +42,7 @@ entry: n30
 - expression: neutral
 - next: n35
 
-听王婶她们提过，你是从城里回来替李爷爷看店的。你原先在城里是做什么的？
+我记得你是从城里来的。你之前是做什么工作的？
 
 ## n35
 - speaker: 李霏
@@ -58,7 +58,7 @@ entry: n30
 - expression: surprised
 - next: n37
 
-这份工作听着能认识好多人！
+这份工作感觉能认识到很多人！
 
 ## n37
 - speaker: 李霏
@@ -66,7 +66,7 @@ entry: n30
 - expression: serious
 - next: n38
 
-没有你想的那么好。无论什么情况下，你都得挂着笑脸，对着一堆压根不认识的人摆出最热络的关心。
+没有你想象的那么好。无论什么情况下，你都要面带微笑，对着一堆自己不认识的人展现最大的关心
 
 ## n38
 - speaker: 秦相守
@@ -75,14 +75,14 @@ entry: n30
 - branch: item:wooden_toy>=1 -> n39
 - next: n39_none
 
-啊，这个我懂，所以我是绝对干不来这种差事的。
+啊，这个我懂，所以我是永远不会做这样的工作的
 
 ## n39
 - speaker: 秦相守
 - portrait: t4
 - expression: smile
 
-换个话题吧：现在店里有木头玩具吗？
+我们换个话题吧：现在这里有木头玩具吗？
 
 ### Choices
 - [拿出木头玩具卖给秦相守] -> n40_sold
@@ -144,7 +144,7 @@ entry: n30
 - expression: neutral
 - next: n43
 
-我给人画画。
+我给人画画
 
 ## n43
 - speaker: 李霏
@@ -168,7 +168,7 @@ entry: n30
 - expression: surprised
 - next: n46
 
-这个小镇里住着一位画家，还挺让人意外的。
+这个小镇里有一个画家还真是让人意外
 
 ## n46
 - speaker: 秦相守
@@ -176,7 +176,7 @@ entry: n30
 - expression: smile
 - next: n47
 
-我就是特意搬来这镇上定居的。每天画画，琢磨菜谱和木头玩具，累了就在院子里晒着太阳打盹，这简直是我打小梦想过的日子。
+我喜欢这个小镇。每天画画，研究菜谱和木头玩具，然后在阳光下睡午觉。这简直是我小时候梦想的生活
 
 ## n47
 - speaker: 李霏
@@ -184,7 +184,7 @@ entry: n30
 - expression: serious
 - next: n48
 
-你没想过再拼一拼，多挣些钱、往后不用再操劳吗，就像城里有些出名的画师那样？
+你有考虑过努力一点，赚大钱然后提早退休吗，就像城里的某些画家一样
 
 ## n48
 - speaker: 秦相守
@@ -192,7 +192,7 @@ entry: n30
 - expression: nervous
 - next: n49
 
-攒够钱清闲下来之后呢？我往后想过的日子是什么样的？
+提早退休之后呢？我的退休生活是什么样的？
 
 ## n49
 - speaker: 李霏
@@ -200,7 +200,7 @@ entry: n30
 - expression: neutral
 - next: n50
 
-你可以琢磨菜谱和木头玩具，在院子的太阳底下打盹……
+你可以研究菜谱和木头玩具，然后在阳光下睡午觉。。。
 
 ## n50
 - speaker: 李霏
@@ -208,7 +208,7 @@ entry: n30
 - expression: surprised
 - next: n51
 
-哦。
+哦
 
 ## n51
 - speaker: 秦相守
@@ -216,7 +216,7 @@ entry: n30
 - expression: smile
 - next: n52
 
-你好像自己先想明白了一点。
+你似乎领悟了一些东西
 
 ## n52
 - speaker: 李霏
@@ -224,7 +224,7 @@ entry: n30
 - expression: neutral
 - next: n53
 
-算你说服我了。
+你说服我了
 
 ## n53
 - speaker: 秦相守
@@ -240,11 +240,11 @@ entry: n30
 - expression: smile
 - next: n55
 
-我得回去啦，得瞧瞧怎么把鱼肉酿到青椒里头去。
+我得走了。我要看看怎么把鱼肉塞到辣椒里面
 
 ## n55
 - speaker: 李霏
 - portrait: t4
 - expression: neutral
 
-再见。
+再见

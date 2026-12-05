@@ -623,8 +623,7 @@ public class TimeflowMatrixTests
             ["sq2_du_stage_5"] = (14, DayPeriod.Afternoon, PhaseMoment.During),
             ["sq1_stage_7"] = (15, DayPeriod.Forenoon, PhaseMoment.During),
             ["sq3_simin_essay"] = (15, DayPeriod.Afternoon, PhaseMoment.During),
-            ["sq4_yy_stage_7"] = (14, DayPeriod.Closing, PhaseMoment.Before),
-            ["main_day20_inheritance"] = (15, DayPeriod.Forenoon, PhaseMoment.During),
+            ["main_day20_inheritance"] = (15, DayPeriod.Night, PhaseMoment.After),
         };
 
         Assert.Equal(repo.ScheduledVisits.Count, expected.Count);
@@ -634,6 +633,46 @@ public class TimeflowMatrixTests
             Assert.True(observed.TryGetValue(eventId, out var actualSlot), $"Event '{eventId}' did not trigger.");
             Assert.Equal(expectedSlot, actualSlot);
         }
+    }
+
+    [Fact]
+    public void Finale_AfterFinalSettlement_PlaysQinAndGrandfatherOnceWithoutSideQuestPrerequisites()
+    {
+        var repo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+        session.State.Day = repo.Config.TotalDays;
+        session.State.Cash = 200;
+        session.State.Phase = GamePhase.ClosingSettlement;
+        session.State.Period = DayPeriod.Closing;
+        session.State.Moment = PhaseMoment.During;
+        session.State.TodaySettlementApplied = true;
+        session.State.CurrentVisit = null;
+
+        Assert.False(session.State.Story.HasFlag("sq4_stage_6"));
+        session.ProceedFromSettlement();
+        Assert.Equal("main_day20_inheritance", session.State.CurrentVisit?.ScheduledEventId);
+        Assert.Equal("秦相守", session.ActiveDialogue?.CurrentNode.Speaker);
+        Assert.Equal(DayPeriod.Night, session.State.Period);
+        Assert.Equal(PhaseMoment.After, session.State.Moment);
+
+        var lines = new List<(string Speaker, string Text)>();
+        for (int guard = 0; session.ActiveDialogue is not null && guard < 80; guard++)
+        {
+            var node = session.ActiveDialogue.CurrentNode;
+            lines.Add((node.Speaker, node.Text));
+            session.AdvanceDialogue();
+        }
+        Assert.Null(session.ActiveDialogue);
+        Assert.DoesNotContain(lines, line => line.Speaker == "王婶");
+        Assert.Equal("李霖", lines[^2].Speaker);
+        Assert.Equal("欢迎回来，这里有很多故事可以说！", lines[^1].Text);
+        Assert.True(session.State.Story.HasFlag("main_day20_done"));
+        Assert.True(session.State.Story.HasFlag("sq4_completed"));
+        Assert.True(session.IsAwaitingEndDay);
+        session.EndDay();
+        Assert.Equal(GamePhase.GoodEnding, session.State.Phase);
+        Assert.Empty(session.Story.GetEligibleStoryVisitsForSlot(session.State, repo, DayPeriod.Night, PhaseMoment.After));
     }
 
     private static void DeclineAndFinishVisit(GameSession session)

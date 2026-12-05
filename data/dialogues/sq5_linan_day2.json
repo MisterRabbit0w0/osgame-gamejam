@@ -21,7 +21,7 @@
       "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "nervous",
-      "text": "抱歉，这几天手头比较忙，还没能替你找到……",
+      "text": "抱歉，最近比较忙……",
       "nextNodeId": "no_understand"
     },
     "no_understand": {
@@ -29,7 +29,7 @@
       "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "neutral",
-      "text": "啊，没事的！这东西本来也不好碰见。",
+      "text": "啊，没事的。这个要求确实太为难人了。",
       "nextNodeId": "no_leave"
     },
     "no_leave": {
@@ -37,14 +37,14 @@
       "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "smile",
-      "text": "那我过两天放学再顺路过来问问，老板先忙！"
+      "text": "那我先走了。"
     },
     "yes_cube": {
       "id": "yes_cube",
       "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "neutral",
-      "text": "找到了，你看这个——城里管它叫魔方。",
+      "text": "这个叫魔方",
       "nextNodeId": "yes_how"
     },
     "yes_how": {
@@ -60,7 +60,7 @@
       "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "neutral",
-      "text": "你把它的颜色打乱，然后试着把它恢复到现在这样一面一色的整齐模样。",
+      "text": "你把它的颜色打乱，然后试着把它恢复到现在整齐的样子",
       "nextNodeId": "yes_excited"
     },
     "yes_excited": {
@@ -84,7 +84,7 @@
       "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "somber",
-      "text": "没有。我长这么大，还从来没离开过这个镇子。",
+      "text": "没有。我之前从来没有出过这个镇",
       "nextNodeId": "yes_price"
     },
     "yes_price": {
@@ -92,7 +92,7 @@
       "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "nervous",
-      "text": "这个要多少钱？我身上没带太多……",
+      "text": "这个要多少钱？我身上没带太多。。。",
       "nextNodeId": "yes_discount"
     },
     "yes_discount": {
@@ -100,7 +100,7 @@
       "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "smile",
-      "text": "收你十二块钱，便宜卖给你。拿回去慢慢琢磨吧。",
+      "text": "便宜点卖给你。觉得好玩和我说一声，我再去进点来卖",
       "choices": [
         {
           "text": "把魔方卖给林望洋",
@@ -151,7 +151,7 @@
       "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "neutral",
-      "text": "哦对了，提醒你一句，别硬掰着单个角块使劲拧，要是卡错位装歪了，就真拼不回原样了。",
+      "text": "哦对了，提醒你一句，别拧魔方的八个角，否则你会很难把它拼起来",
       "nextNodeId": "yes_thanks"
     },
     "yes_thanks": {

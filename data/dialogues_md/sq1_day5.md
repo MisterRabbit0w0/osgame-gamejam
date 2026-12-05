@@ -1,4 +1,4 @@
-<!-- 原稿第55行为“王叔好！今天也是来送菜的吗”，结合上下文统一修正为“纪爷爷好！” -->
+<!-- 原稿称“纪叔”，按当前人物辈分沿用“纪爷爷”。 -->
 ---
 id: sq1_day5
 entry: start
@@ -11,7 +11,7 @@ entry: start
 - enter: AddFlagCounter sq1_ji_visits 1, SetFlag sq1_stage_5 1, SetSonPerspective 1
 - next: n02
 
-看到你和镇上的人越来越熟，真让人开心。
+看到你和镇上的人越来越熟，真让人开心
 
 ## n02
 - speaker: 李霏
@@ -19,14 +19,14 @@ entry: start
 - expression: smile
 - next: n03
 
-纪爷爷好！今天也是来送菜的吗？
+纪爷爷好！今天也是来送菜的吗
 
 ## n03
 - speaker: 纪仪
 - portrait: t1_older
 - expression: smile
 
-猜对喽，刚刚从园子里摘的，你看看要不要？
+猜对喽，刚刚从田里拿的，你看看要不要？
 
 ### Choices
 - [按固定价收下纪爷爷带来的新鲜蔬菜] -> n03_accept
@@ -56,7 +56,7 @@ entry: start
 - expression: neutral
 - next: n05
 
-纪爷爷，您年轻时候去过别的地方吗？
+纪爷爷，你去过别的地方吗？
 
 ## n05
 - speaker: 纪仪
@@ -64,7 +64,7 @@ entry: start
 - expression: smile
 - next: n06
 
-去过，年轻时走南闯北的，到了不少地方。
+去过，年轻时走南闯北的，到了不少地方
 
 ## n06
 - speaker: 纪仪
@@ -72,7 +72,7 @@ entry: start
 - expression: smile
 - next: n07
 
-到头来，还是这个小镇最适合我。
+到头来，还是这个小镇最适合我
 
 ## n07
 - speaker: 李霏
@@ -80,7 +80,7 @@ entry: start
 - expression: smile
 - next: n08
 
-这是个很让人舒服的小镇。
+这是个很让人舒服的小镇
 
 ## n08
 - speaker: 纪仪
@@ -88,7 +88,7 @@ entry: start
 - expression: smile
 - next: n09
 
-听到从外边来的年轻人也这么说，我就知道自己没选错。
+听到从外边来的年轻人也这么说，我就知道自己没选错
 
 ## n09
 - speaker: 纪仪
@@ -97,7 +97,7 @@ entry: start
 - branch: sq1_veg_bought >= 1 -> n10
 - next: n10_no_veg
 
-我要回去伺候菜地了，剩下的等闲一点时再聊吧。
+我要回去种菜了，剩下的等闲一点时再聊吧
 
 ## n10
 - speaker: 纪仪
@@ -105,7 +105,7 @@ entry: start
 - expression: smile
 - next: n11
 
-这阵子多亏你肯收我的菜，让街坊们还记着我老伴种菜的好手艺。下次来我带件纪念品给你，是我年轻时到外地攒下的小玩意儿，摆在店里也作个念想。
+下次来我送你些纪念品，是我年轻时到各种地方去拿到的，摆在店里也作个装饰
 
 ## n10_no_veg
 - speaker: 纪仪
@@ -113,11 +113,11 @@ entry: start
 - expression: smile
 - next: n11
 
-这几回菜虽没收成，可听你陪我这个老头子搭几句话，心里也热乎。下次来我带件纪念品给你，是我年轻时到外地攒下的小玩意儿，摆在店里添个生气。
+这几回菜虽没收成，但你乐意和我聊两句，我心里也高兴。下次来我送你些纪念品，是我年轻时到各种地方去拿到的，摆在店里也作个装饰
 
 ## n11
 - speaker: 李霏
 - portrait: t1_older
 - expression: smile
 
-纪爷爷您慢走，路上小心。
+请慢走，欢迎下次再来！

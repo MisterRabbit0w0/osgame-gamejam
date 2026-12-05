@@ -10,7 +10,7 @@ entry: start
 - enter: AddFlagCounter sq1_ji_visits 1, SetFlag sq1_stage_3 1
 - next: n02
 
-李霏，今天生意怎么样？
+小李好，今天生意怎么样？
 
 ## n02
 - speaker: 李霏
@@ -18,7 +18,7 @@ entry: start
 - expression: smile
 - next: n03
 
-纪爷爷好！和平常一样，大差不差。
+纪爷爷您好！和平常一样，大差不差
 
 ## n03
 - speaker: 纪仪
@@ -63,7 +63,7 @@ entry: start
 - expression: smile
 - next: n06
 
-不小了，把每个季节收的菜放一起，足够把这儿放得满满当当。
+不小了，把每个季节收的菜放一起，足够把这里放的满满当当
 
 ## n06
 - speaker: 李霏
@@ -79,7 +79,7 @@ entry: start
 - expression: neutral
 - next: n08
 
-大部分要么吃了，要么送人了。
+大部分要么吃了，要么送人了
 
 ## n08
 - speaker: 纪仪
@@ -87,7 +87,7 @@ entry: start
 - expression: smile
 - next: n09
 
-留一些像这样卖出来，攒些钱来年买种子种。
+留一些像这样卖出来，赚些钱来年买种子种
 
 ## n09
 - speaker: 李霏
@@ -95,7 +95,7 @@ entry: start
 - expression: neutral
 - next: n10
 
-您费这么大功夫侍弄这片菜园，是打从年轻时就喜欢种地吗？
+我能问一下您为什么要种菜吗？
 
 ## n10
 - speaker: 纪仪
@@ -103,7 +103,7 @@ entry: start
 - expression: neutral
 - next: n11
 
-以前是我老伴在种。
+以前是我老伴在种
 
 ## n11
 - speaker: 纪仪
@@ -111,7 +111,7 @@ entry: start
 - expression: somber
 - next: n12
 
-老伴走后，我看着这些没打理的菜地，心里空落落的。
+老伴走后，我看着这些没打理的田，心里空落落的
 
 ## n12
 - speaker: 纪仪
@@ -119,7 +119,7 @@ entry: start
 - expression: somber
 - next: n13
 
-知道我老伴的人越来越少了，知道我老伴喜欢种菜的人也越来越少了。
+知道我老伴的人越来越少了，知道我老伴喜欢种菜的人也越来越少了
 
 ## n13
 - speaker: 纪仪
@@ -127,7 +127,7 @@ entry: start
 - expression: serious
 - next: n14
 
-种些东西拿去和别人讲，就会有新的人知道，我老伴是喜欢种菜的。
+种些东西拿去和别人讲，就会有新的人知道，我老伴是喜欢种菜的
 
 ## n14
 - speaker: 李霏
@@ -135,7 +135,7 @@ entry: start
 - expression: serious
 - next: n15
 
-您老伴生前，一定是个顶好的人。
+您妻子一定是一位很好的人
 
 ## n15
 - speaker: 纪仪
@@ -143,7 +143,7 @@ entry: start
 - expression: smile
 - next: n16
 
-那是当然。
+那是当然
 
 ## n16
 - speaker: 纪仪
@@ -151,11 +151,11 @@ entry: start
 - expression: neutral
 - next: n17
 
-天阴了，要下雨，我就先走了。
+要下雨了，我就先走了
 
 ## n17
 - speaker: 李霏
 - portrait: t1_older
 - expression: smile
 
-纪爷爷，您路上慢着点儿！
+谢谢光临！

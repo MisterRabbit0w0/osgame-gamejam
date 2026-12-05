@@ -520,30 +520,6 @@
     }
   },
   {
-    "id": "sq4_yy_stage_7",
-    "storyArcId": "sq4",
-    "customerId": "customer_yangyi",
-    "dialogueId": "sq4_yy_day7",
-    "priority": 95,
-    "urgent": true,
-    "timing": {
-      "period": "Closing",
-      "moment": "Before"
-    },
-    "time": {
-      "minDay": 14,
-      "maxDay": 15,
-      "minDaysAfterEvent": {
-        "sq4_yy_stage_6": 1
-      }
-    },
-    "lock": {
-      "requiredCompletedEvents": ["sq4_yy_stage_6"],
-      "requiredFlags": ["sq4_stage_6"],
-      "forbiddenFlags": ["sq4_completed"]
-    }
-  },
-  {
     "id": "sq5_linan_stage_1",
     "storyArcId": "sq5",
     "customerId": "customer_linan",
@@ -660,18 +636,17 @@
   {
     "id": "main_day20_inheritance",
     "storyArcId": "main",
-    "customerId": "town_aunt_wang",
+    "customerId": "customer_yangyi",
     "dialogueId": "main_day20_inheritance",
     "priority": 94,
     "urgent": true,
     "timing": {
-      "period": "Forenoon",
-      "moment": "During"
+      "period": "Night",
+      "moment": "After"
     },
     "time": {
       "minDay": 15,
-      "maxDay": 15,
-      "customerSlot": 1
+      "maxDay": 15
     },
     "lock": {
       "forbiddenFlags": ["main_day20_done"]

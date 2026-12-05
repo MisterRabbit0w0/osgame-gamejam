@@ -7,7 +7,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "今天你看起来比上回累一些？",
+      "text": "今天你看起来比上次累一些？",
       "onEnterActions": [
         { "type": "SetFlag", "target": "sq4_stage_4", "amount": 1 }
       ],
@@ -24,7 +24,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "前阵子有位常来买酒的街坊，说话间总像心里压着解不开的闷气，听久了让人心里跟着沉。",
+      "text": "上一位和我说话的顾客有点。。。悲伤",
       "nextNodeId": "n110"
     },
     "n109": {
@@ -40,7 +40,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "还好你一直心情不错。",
+      "text": "还好你一直心情不错",
       "nextNodeId": "n111"
     },
     "n111": {
@@ -48,7 +48,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "哪有的事。只不过我心情差的时候，根本不会上街来晃悠。",
+      "text": "没有这回事。只不过我心情差的时候根本不会到街上来",
       "nextNodeId": "n112"
     },
     "n112": {
@@ -56,7 +56,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "至少在我看来，你已经比绝大多数人要快活了。",
+      "text": "至少从我的视角看，你已经比绝大多数人要开心了",
       "nextNodeId": "n113"
     },
     "n113": {
@@ -72,7 +72,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "很多人不知道自己喜欢什么、什么能让自个儿开心，但你知道，而且还把它做成了每天的正经营生。",
+      "text": "很多人不知道自己喜欢什么，不知道什么能让自己开心，但是你知道。而且这件事情成为了你的工作",
       "nextNodeId": "n115"
     },
     "n115": {
@@ -80,7 +80,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "我只是碰巧赶上了好时候而已。想想从前那些最喜欢刻活字印版的手艺人。",
+      "text": "我只是幸运而已。想一想一个认为刻活字印刷版很好玩的人",
       "nextNodeId": "n116"
     },
     "n116": {
@@ -88,7 +88,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "时代往前走的时候，可不会管这门手艺是不是你打心眼儿里喜欢的。",
+      "text": "时代不会管这个东西是不是你喜欢的",
       "nextNodeId": "n117"
     },
     "n117": {
@@ -96,7 +96,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "nervous",
-      "text": "说不定往后哪天，也会冒出什么新玩意儿把我的画画变得不值一提，只不过眼下我还能过自个儿喜欢的日子罢了。",
+      "text": "或许将来也有一个东西把我的工作变成毫无价值的，只是现在我还能过我喜欢的生活而已",
       "nextNodeId": "n118"
     },
     "n118": {
@@ -104,7 +104,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "surprised",
-      "text": "这是我们认识以来你说过最沉得住气的话了，平日里你看着倒像个甩掉烦人劲儿的小孩。",
+      "text": "这是我们认识之后你说过最严肃的话了，其他时候你简直像一个抛去讨人厌的那部分的小孩子",
       "branches": [
         {
           "condition": "item:wooden_toy>=1",
@@ -118,7 +118,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "我就当夸奖收下啦！还有，我正需要更多木头玩具作参考呢！",
+      "text": "我就当作夸奖收下这句话了。还有，我需要更多的木头玩具！",
       "choices": [
         {
           "text": "拿出木头玩具卖给秦相守",
@@ -182,7 +182,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "你为什么这么执着于收集木头玩具呢？",
+      "text": "你为什么喜欢收集木头玩具呢？",
       "nextNodeId": "n121"
     },
     "n121": {
@@ -190,7 +190,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "因为我想照着这些玩具做参考，自己雕一件木头玩具。",
+      "text": "因为我想做一套玩具",
       "nextNodeId": "n122"
     },
     "n122": {
@@ -198,7 +198,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "我喜欢画画，可我发现好些人买了我的画回去，只是往墙上一挂，日久天长，画就变成了屋里头随处可见的一块摆设。",
+      "text": "我喜欢画画，但我发现很多人买到我的画之后，只是把它挂在家里的某个地方，让它逐渐成为环境的一部分",
       "nextNodeId": "n123"
     },
     "n123": {
@@ -206,7 +206,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "可我要的不是这样。我想让人真切去体会画里那份情感，不管是欢喜、畅快，还是难过、憋闷。",
+      "text": "但我想要的不是这样子的。我想要人们去体会画中事物的情感。无论这种情感是开心、喜悦还是难过、痛苦",
       "nextNodeId": "n124"
     },
     "n124": {
@@ -214,7 +214,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "serious",
-      "text": "因为所有的情感都值得被记下来、守下去。",
+      "text": "因为所有情感都值得记录与守望",
       "nextNodeId": "n125"
     },
     "n125": {
@@ -222,7 +222,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "倒是另一样东西，大伙儿带回家以后还会常拿起来摩挲把玩。在很多人手里传着看，比挂在墙上的画更能让人摸到那份心意。",
+      "text": "但有一样东西，是人们买回家之后依然会拿起来把玩的。是只要看到了就会有想要上手探索一番的动力的",
       "nextNodeId": "n126"
     },
     "n126": {
@@ -230,7 +230,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "neutral",
-      "text": "这种东西就是木头玩具。我明白了。",
+      "text": "这种东西就是玩具。我明白了",
       "nextNodeId": "n127"
     },
     "n127": {
@@ -238,7 +238,7 @@
       "speaker": "秦相守",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "我得走啦，还得去见个订画的熟客。我手里那件木头玩具已经在收尾打磨了，等弄好了带过来给你瞧瞧！",
+      "text": "我要走了。我还要去见一个客户。我已经做好了两个木头了，下次来可以带给你看一下！",
       "nextNodeId": "n128"
     },
     "n128": {
@@ -246,7 +246,7 @@
       "speaker": "李霏",
       "portraitKey": "t4",
       "expression": "smile",
-      "text": "再见，那我等着看你的成品。"
+      "text": "再见。我会期待这件事的！"
     }
   }
 }

@@ -17,7 +17,7 @@ entry: start
 - expression: neutral
 - next: blue_bottle
 
-他是我爷爷李霖，出门给老朋友庆生去了，这十五天店里暂时由我照看。你想买什么？
+他出门给老朋友庆生去了，这里暂时归我管。你想要买什么？
 
 ## blue_bottle
 - speaker: 小女孩
@@ -33,7 +33,7 @@ entry: start
 - expression: surprised
 - next: ask_candy
 
-是漱口水，不是什么好喝的东西。
+是漱口水，不是什么好喝的东西
 
 ## ask_candy
 - speaker: 小女孩
@@ -43,7 +43,7 @@ entry: start
 那我要买棒棒糖！
 
 ### Choices
-- [“真不巧，货架上还没进棒棒糖。”] -> sold_out
+- [“棒棒糖……现在店里没有棒棒糖”] -> sold_out
 
 ## sold_out
 - speaker: 李霏
@@ -51,7 +51,7 @@ entry: start
 - expression: nervous
 - next: disappointed
 
-店里这会儿确实还没进棒棒糖。
+棒棒糖……现在店里没有棒棒糖
 
 ## disappointed
 - speaker: 小女孩
@@ -67,7 +67,7 @@ entry: start
 - expression: nervous
 - next: saved_for_kids
 
-我爷爷以前也会给你卖棒棒糖吗？
+之前坐在这里的那个老爷爷会给你卖棒棒糖吗？
 
 ## saved_for_kids
 - speaker: 小女孩
@@ -75,7 +75,7 @@ entry: start
 - expression: smile
 - next: promise
 
-会！他和我说过，会专门给小朋友留几根棒棒糖。
+会！他和我说会为小朋友专门存一些棒棒糖卖
 
 ## promise
 - speaker: 李霏
@@ -83,7 +83,7 @@ entry: start
 - expression: neutral
 - next: goodbye
 
-那我回头找找他是从哪儿进的货，下回你来没准就能见到了。
+那我去找找他从哪里弄到这些的，下次你来应该就能见到了
 
 ## goodbye
 - speaker: 小女孩

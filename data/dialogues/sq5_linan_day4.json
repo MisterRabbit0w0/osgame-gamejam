@@ -45,7 +45,7 @@
       "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "nervous",
-      "text": "抱歉，最近店里事多，还没能替你寻着……",
+      "text": "抱歉，最近比较忙……",
       "nextNodeId": "no_understand"
     },
     "no_understand": {
@@ -53,7 +53,7 @@
       "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "neutral",
-      "text": "没事的，那种厚书本来就不好找。",
+      "text": "啊，没事的。这个要求确实太为难人了",
       "nextNodeId": "no_leave"
     },
     "no_leave": {
@@ -61,7 +61,7 @@
       "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "smile",
-      "text": "我过两天再顺路过来问问，老板别急！"
+      "text": "那我先走了"
     },
     "decline_understand": {
       "id": "decline_understand",
@@ -86,7 +86,7 @@
       "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "smile",
-      "text": "给你，翻翻看合不合心意。",
+      "text": "给你",
       "nextNodeId": "yes_encyclopedia"
     },
     "yes_encyclopedia": {
@@ -110,7 +110,7 @@
       "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "smile",
-      "text": "不用给钱，送你吧。这书原本就是专程给你捎回来的，搁在我这儿也是落灰，给你看才算派上用场。",
+      "text": "送给你都没问题。这本书在我这里积了太久了",
       "nextNodeId": "yes_father"
     },
     "yes_father": {
@@ -126,7 +126,7 @@
       "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "neutral",
-      "text": "他和我不一样。他年轻时走南闯北去过不少地方，我是在城里实打实生活过。",
+      "text": "他和我不一样。他在城里旅游过，我在城里生活过",
       "nextNodeId": "yes_what_like"
     },
     "yes_what_like": {
@@ -142,7 +142,7 @@
       "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "neutral",
-      "text": "没有一些人说的那么好，也没有一些人说的那么糟。",
+      "text": "没有一些人说的那么好，也没有一些人说的那么糟",
       "nextNodeId": "yes_see_yourself"
     },
     "yes_see_yourself": {
@@ -150,7 +150,7 @@
       "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "smile",
-      "text": "真想知道的话，最好的办法是你自己去看一看。",
+      "text": "最好的方法是，你自己去看一看",
       "nextNodeId": "yes_getting_late"
     },
     "yes_getting_late": {

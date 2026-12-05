@@ -9,7 +9,7 @@ entry: start
 - expression: neutral
 - next: supplier
 
-（走进商店，你想起今天白天来的、想要棒棒糖的小妹妹。）
+（走进商店，你想起今天白天来的、想要棒棒糖的小妹妹）
 
 ## supplier
 - speaker: 供货员
@@ -25,7 +25,7 @@ entry: start
 - expression: smile
 - enter: UnlockCommission comm_snack_order, SetFlag sq3_snacks_open 1
 
-个人爱好。
+个人爱好
 
 ### Choices
 - [向供货员订两根棒棒糖]

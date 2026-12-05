@@ -7,7 +7,7 @@
       "speaker": "旁白",
       "portraitKey": "npc_male_001",
       "expression": "neutral",
-      "text": "（走进商店，你想起今天白天来的、想要棒棒糖的小妹妹。）",
+      "text": "（走进商店，你想起今天白天来的、想要棒棒糖的小妹妹）",
       "nextNodeId": "supplier"
     },
     "supplier": {
@@ -23,7 +23,7 @@
       "speaker": "李霏",
       "portraitKey": "npc_male_001",
       "expression": "smile",
-      "text": "个人爱好。",
+      "text": "个人爱好",
       "onEnterActions": [
         { "type": "UnlockCommission", "target": "comm_snack_order", "amount": 1 },
         { "type": "SetFlag", "target": "sq3_snacks_open", "amount": 1 }

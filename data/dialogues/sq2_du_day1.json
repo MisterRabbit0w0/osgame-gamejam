@@ -7,7 +7,7 @@
       "speaker": "男子",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "老板，一瓶白酒。",
+      "text": "老板，一瓶白酒",
       "onEnterActions": [
         { "type": "SetFlag", "target": "sq2_met", "amount": 1 }
       ],
@@ -52,7 +52,7 @@
       "speaker": "男子",
       "portraitKey": "t2",
       "expression": "curious",
-      "text": "你一直盯着我看，有事？",
+      "text": "你一直在打量我，怎么了？",
       "branches": [
         {
           "condition": "sq2_day1_revisit",
@@ -66,7 +66,7 @@
       "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "没什么，只是您是头几位跟我初次打照面，却没多问「原来的老店主哪儿去了」的人。",
+      "text": "你是少数几个和我第一次见面，却没有问“原来的老板到哪里去了”的人",
       "nextNodeId": "what_happened"
     },
     "few_people_revisit": {
@@ -82,7 +82,7 @@
       "speaker": "男子",
       "portraitKey": "t2",
       "expression": "curious",
-      "text": "我只知道以前坐在这里的人不是个年轻人。怎么，人不在镇上了？",
+      "text": "我只知道之前坐在这里的人不是一个年轻人。发生了什么？",
       "nextNodeId": "father_travel"
     },
     "father_travel": {
@@ -90,7 +90,7 @@
       "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "以前看店的是我爷爷李霖。他出门给老朋友庆生去了，托我替他照看这十五天铺子。",
+      "text": "之前这里是我爷爷，他出去为好友庆生了，把这里交给我管理",
       "nextNodeId": "not_bad"
     },
     "not_bad": {
@@ -98,7 +98,7 @@
       "speaker": "男子",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "……是吗，行。",
+      "text": "是吗，不错。",
       "nextNodeId": "silence"
     },
     "silence": {
@@ -114,7 +114,7 @@
       "speaker": "男子",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "没别的事，我先走了。",
+      "text": "没有其他事情了吗，那我走了",
       "nextNodeId": "welcome_again"
     },
     "welcome_again": {
@@ -122,7 +122,7 @@
       "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "您慢走，有需要再来。",
+      "text": "欢迎下次再来",
       "nextNodeId": "inner_thought"
     },
     "inner_thought": {
@@ -130,7 +130,7 @@
       "speaker": "",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "（他话没多说，转身推门出去了。以前在酒店前台见过不少拒人千里之外的客人，可在这个小镇上，这样的人倒真少见。）"
+      "text": "（我看过很多这样的人，但在这个镇上这种人还真少见）"
     }
   }
 }

@@ -2138,7 +2138,7 @@ public sealed class StoryProcessorTests
 
     private static void StepPassivelyOnce(GameSession session)
     {
-        if (session.State.Phase != GamePhase.CustomerServe) return;
+        if (session.State.Phase is not (GamePhase.CustomerServe or GamePhase.AfterHours)) return;
         if (session.IsAwaitingCloseShop)
         {
             session.CloseShopForToday();
@@ -2153,7 +2153,7 @@ public sealed class StoryProcessorTests
         if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
         {
             int guard = 0;
-            while (session.State.Phase == GamePhase.CustomerServe &&
+            while ((session.State.Phase is GamePhase.CustomerServe or GamePhase.AfterHours) &&
                    ReferenceEquals(session.State.CurrentVisit, visit) &&
                    session.ActiveDialogue is not null &&
                    guard++ < 200)
@@ -2304,7 +2304,16 @@ public sealed class StoryProcessorTests
                 if (lastTrackedVisitId != nightVisit.VisitId)
                 {
                     lastTrackedVisitId = nightVisit.VisitId;
-                    if (nightEvtId.StartsWith("sq4_yy_stage_", StringComparison.Ordinal))
+                    if (nightEvtId == "main_day20_inheritance")
+                    {
+                        day15MainSlotIndex = nightVisit.QueueSlot - 1;
+                        stageTriggerDays["sq4_yy_stage_7"] = day;
+                        stage7SlotIndex = nightVisit.QueueSlot - 1;
+                        stage7QueueCount = 0;
+                        sq4CompletedBeforeEnding = session.State.Story.HasFlag("sq4_milestone_3") &&
+                                                   session.State.Story.HasFlag("sq4_completed");
+                    }
+                    else if (nightEvtId.StartsWith("sq4_yy_stage_", StringComparison.Ordinal))
                     {
                         Assert.False(stageTriggerDays.ContainsKey(nightEvtId), $"Stage '{nightEvtId}' triggered twice.");
                         stageTriggerDays[nightEvtId] = day;
@@ -2339,9 +2348,9 @@ public sealed class StoryProcessorTests
 
         Assert.True(stageTriggerDays["sq4_yy_stage_3"] - stageTriggerDays["sq4_yy_stage_2"] >= 2);
         Assert.Equal(session.State.Story.FlagSetDay["sq1_completed"], stageTriggerDays["sq4_yy_stage_6"]);
-        Assert.Equal(14, stageTriggerDays["sq4_yy_stage_7"]);
-        Assert.Equal(0, day15MainSlotIndex);
-        Assert.Equal(stage7QueueCount, stage7SlotIndex);
+        Assert.Equal(15, stageTriggerDays["sq4_yy_stage_7"]);
+        Assert.Equal(-1, day15MainSlotIndex);
+        Assert.Equal(stage7QueueCount - 1, stage7SlotIndex);
         Assert.True(stageTriggerDays["sq4_yy_stage_7"] - stageTriggerDays["sq4_yy_stage_6"] >= 1);
         Assert.True(sq4CompletedBeforeEnding == true);
 
@@ -2514,6 +2523,15 @@ public sealed class StoryProcessorTests
                 }
                 else if (session.State.Phase == GamePhase.AfterHours && session.ActiveDialogue is not null)
                 {
+                    if (session.State.CurrentVisit?.ScheduledEventId == "main_day20_inheritance")
+                    {
+                        stage7Day = session.State.Day;
+                        stage7Slot = session.State.CurrentVisit.QueueSlot - 1;
+                        stage7QueueCount = 0;
+                        mainDay15Slot = stage7Slot;
+                        sq4CompletedBeforeEnding = session.State.Story.HasFlag("sq4_completed") &&
+                                                   session.State.Story.HasFlag("sq4_milestone_3");
+                    }
                     if (session.ActiveDialogue.Choices.Count > 0)
                     {
                         var first = session.ActiveDialogue.Choices.First(c => c.IsAvailable);
@@ -2528,9 +2546,9 @@ public sealed class StoryProcessorTests
 
             var salesCount = session.State.Story.GetFlag("sq4_toy_sales");
             Assert.Equal(GamePhase.GoodEnding, session.State.Phase);
-            Assert.InRange(stage7Day, 14, 15);
-            Assert.Equal(0, mainDay15Slot);
-            Assert.Equal(stage7QueueCount, stage7Slot);
+            Assert.Equal(15, stage7Day);
+            Assert.Equal(-1, mainDay15Slot);
+            Assert.Equal(stage7QueueCount - 1, stage7Slot);
             Assert.True(sq4CompletedBeforeEnding, $"Seed {seed}: expected sq4_completed before Day 15 ending evaluation.");
             Assert.True(salesCount >= 3, $"Seed {seed}: expected natural sq4_toy_sales >= 3, got {salesCount}.");
             Assert.True(session.State.Story.HasFlag("sq4_milestone_3"), $"Seed {seed}: sq4_milestone_3 missing.");
@@ -2637,7 +2655,14 @@ public sealed class StoryProcessorTests
             {
                 var nightVisit = session.State.CurrentVisit!;
                 var nightEvtId = nightVisit.ScheduledEventId ?? string.Empty;
-                if (nightEvtId.StartsWith("sq4_yy_stage_", StringComparison.Ordinal))
+                if (nightEvtId == "main_day20_inheritance")
+                {
+                    stageDays["sq4_yy_stage_7"] = session.State.Day;
+                    day15MainSlot = nightVisit.QueueSlot - 1;
+                    stage7Slot = nightVisit.QueueSlot - 1;
+                    stage7QueueCount = 0;
+                }
+                else if (nightEvtId.StartsWith("sq4_yy_stage_", StringComparison.Ordinal))
                 {
                     stageDays[nightEvtId] = session.State.Day;
                 }
@@ -2656,9 +2681,9 @@ public sealed class StoryProcessorTests
         Assert.Equal(GamePhase.GoodEnding, session.State.Phase);
         Assert.Equal(sq1Day, session.State.Story.FlagSetDay["sq1_completed"]);
         Assert.Equal(sq1Day, stageDays["sq4_yy_stage_6"]);
-        Assert.Equal(sq1Day + 1, stageDays["sq4_yy_stage_7"]);
-        Assert.Equal(0, day15MainSlot);
-        Assert.Equal(stage7QueueCount, stage7Slot);
+        Assert.Equal(15, stageDays["sq4_yy_stage_7"]);
+        Assert.Equal(-1, day15MainSlot);
+        Assert.Equal(stage7QueueCount - 1, stage7Slot);
         Assert.True(session.State.Story.HasFlag("sq4_completed"));
         Assert.Contains(session.BuildEndingPresentation().Notes, n => n.Contains("木头玩具") || n.Contains("木雕"));
     }

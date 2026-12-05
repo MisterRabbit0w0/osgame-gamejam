@@ -10,14 +10,14 @@ entry: start
 - enter: SetFlag sq1_stage_7 1
 - next: n02
 
-纪叔？您今天怎么拎着菜过来了？
+欢迎光临，你是……
 
 ## n02
 - speaker: 纪秋兰
 - portrait: t1_son
 - expression: neutral
 
-李霏，这是园子里新采的蔬菜，你看看品相怎么样？
+老板，这是田里新采的蔬菜，你看看品相好不好？
 
 ### Choices
 - [按固定价收下园子里新采的蔬菜] -> n02_accept
@@ -47,7 +47,7 @@ entry: start
 - expression: neutral
 - next: n04
 
-现在纪爷爷那片菜园，是您接手打理了吗？
+现在纪爷爷的菜田是由你打理的吗？
 
 ## n04
 - speaker: 纪秋兰
@@ -55,7 +55,7 @@ entry: start
 - expression: somber
 - next: n05
 
-是我接过来了。我平常还有自己的工作要跑，难免会有些力不从心……
+是由我打理的。我还有自己的工作要做，难免会有些力不从心……
 
 ## n05
 - speaker: 纪秋兰
@@ -64,7 +64,7 @@ entry: start
 - branch: sq1_day7_bought -> n06_bought
 - next: n06_none
 
-不过我不想让父亲一直在的菜园荒废下去，能打理多少是多少吧。
+但我不想让这些菜田荒废下去，所以尽力而为吧
 
 ## n06_bought
 - speaker: 李霏
@@ -72,7 +72,7 @@ entry: start
 - expression: warm
 - next: n07
 
-往后只要铺子周转得开，您就把菜捎过来。园子里要是有需要搭把手的杂活，也尽管跟我说就是了。
+如果有我能帮上忙的地方，尽管和我说就是了
 
 ## n06_none
 - speaker: 李霏
@@ -88,7 +88,7 @@ entry: start
 - expression: warm
 - next: n08
 
-谢谢你，李霏。
+谢谢你
 
 ## n08
 - speaker: 李霏
@@ -96,7 +96,7 @@ entry: start
 - expression: smile
 - next: n09
 
-不用谢，我也想替纪爷爷守着这份念想。
+不用谢，我也想为纪爷爷做些事情
 
 ## n09
 - speaker: 纪秋兰
@@ -104,11 +104,11 @@ entry: start
 - expression: neutral
 - next: n10
 
-我先走了，今天还有工作要忙。
+我要走了，今天还有工作要忙
 
 ## n10
 - speaker: 李霏
 - portrait: t1_son
 - expression: smile
 
-纪叔您慢走，有空常来。
+欢迎下次再来

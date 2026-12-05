@@ -31,7 +31,7 @@ entry: start
 - expression: nervous
 - next: no_understand
 
-抱歉，最近店里事多，还没能替你寻着……
+抱歉，最近比较忙……
 
 ## no_understand
 - speaker: 林望洋
@@ -39,14 +39,14 @@ entry: start
 - expression: neutral
 - next: no_leave
 
-没事的，那种厚书本来就不好找。
+啊，没事的。这个要求确实太为难人了
 
 ## no_leave
 - speaker: 林望洋
 - portrait: t5
 - expression: smile
 
-我过两天再顺路过来问问，老板别急！
+那我先走了
 
 ## decline_understand
 - speaker: 林望洋
@@ -70,7 +70,7 @@ entry: start
 - expression: smile
 - next: yes_encyclopedia
 
-给你，翻翻看合不合心意。
+给你
 
 ## yes_encyclopedia
 - speaker: 林望洋
@@ -94,7 +94,7 @@ entry: start
 - expression: smile
 - next: yes_father
 
-不用给钱，送你吧。这书原本就是专程给你捎回来的，搁在我这儿也是落灰，给你看才算派上用场。
+送给你都没问题。这本书在我这里积了太久了
 
 ## yes_father
 - speaker: 林望洋
@@ -110,7 +110,7 @@ entry: start
 - expression: neutral
 - next: yes_what_like
 
-他和我不一样。他年轻时走南闯北去过不少地方，我是在城里实打实生活过。
+他和我不一样。他在城里旅游过，我在城里生活过
 
 ## yes_what_like
 - speaker: 林望洋
@@ -126,7 +126,7 @@ entry: start
 - expression: neutral
 - next: yes_see_yourself
 
-没有一些人说的那么好，也没有一些人说的那么糟。
+没有一些人说的那么好，也没有一些人说的那么糟
 
 ## yes_see_yourself
 - speaker: 李霏
@@ -134,7 +134,7 @@ entry: start
 - expression: smile
 - next: yes_getting_late
 
-真想知道的话，最好的办法是你自己去看一看。
+最好的方法是，你自己去看一看
 
 ## yes_getting_late
 - speaker: 李霏

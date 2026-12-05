@@ -21,7 +21,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "一瓶白酒。",
+      "text": "一瓶白酒",
       "nextNodeId": "rank_second"
     },
     "rank_second": {
@@ -29,7 +29,7 @@
       "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "杜先生，算上今天，您已经隔两天就来提一瓶白酒了。",
+      "text": "你知道吗？在我这里的“求购相同物品次数排行榜”里，你能排名第二",
       "nextNodeId": "who_is_first"
     },
     "who_is_first": {
@@ -37,7 +37,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "curious",
-      "text": "怎么，嫌我来得勤，还是店里酒不够卖了？",
+      "text": "第一是谁？",
       "nextNodeId": "not_liquor"
     },
     "not_liquor": {
@@ -45,7 +45,7 @@
       "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "warm",
-      "text": "不是嫌您来得勤，只是这里毕竟不是酒馆，老看着您一个人这么喝，总觉得不是滋味。",
+      "text": "反正她买的不是酒",
       "nextNodeId": "not_tavern"
     },
     "not_tavern": {
@@ -53,7 +53,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "neutral",
-      "text": "我当然知道这里不是酒馆。可除了往这儿跑一趟，我实在不知道下班后还能干点什么。",
+      "text": "我当然知道，这里毕竟不是酒馆",
       "onEnterActions": [
         { "type": "SetFlag", "target": "sq2_day4_intro_seen", "amount": 1 }
       ],
@@ -127,7 +127,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "curious",
-      "text": "你往袋子里还塞了什么？……书？",
+      "text": "你还往袋子里放了什么？书？",
       "nextNodeId": "city_book"
     },
     "city_book": {
@@ -135,7 +135,7 @@
       "speaker": "李霏",
       "portraitKey": "t2",
       "expression": "warm",
-      "text": "我从城里带过来的旧小说，自己翻过几遍了。您晚上要是闷得慌，顺手翻两页解解闷——要是合胃口，回头我再托人多捎两本留着。",
+      "text": "我从城市里带过来的，看了几遍了。你要是喝酒时无聊可以看看",
       "nextNodeId": "dont_count_on_it"
     },
     "dont_count_on_it": {
@@ -143,7 +143,7 @@
       "speaker": "杜子隐",
       "portraitKey": "t2",
       "expression": "ashamed",
-      "text": "……别指望靠这个就能顶什么用。",
+      "text": "……别指望这个",
       "onEnterActions": [
         { "type": "UnlockCommission", "target": "comm_book_bundle", "amount": 1 }
       ]

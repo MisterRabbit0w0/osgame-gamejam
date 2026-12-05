@@ -17,7 +17,7 @@ entry: start
 - expression: smile
 - next: found_it
 
-你好，小妹妹。
+你好，小妹妹
 
 ## found_it
 - speaker: 小女孩
@@ -27,9 +27,9 @@ entry: start
 你找到棒棒糖了吗？
 
 ### Choices
-- [“找到了，今天刚进到。”] -> found
+- [“找到了”] -> found
   - requireItem: lollipop
-- [“抱歉，还是没找着。”] -> no_candy
+- [“对不起，我没有找到。”] -> no_candy
 
 ## no_candy
 - speaker: 李霏
@@ -37,7 +37,7 @@ entry: start
 - expression: nervous
 - next: leave
 
-真对不住，我问过供货员了，还是没进到货。
+对不起，我没有找到。
 
 ## leave
 - speaker: 小女孩
@@ -53,7 +53,7 @@ entry: start
 - expression: smile
 - next: praise
 
-喏，刚给你留着的。
+找到了
 
 ## praise
 - speaker: 小女孩
@@ -61,7 +61,7 @@ entry: start
 - expression: smile
 - next: buy_one
 
-好厉害！跟李爷爷一样厉害！
+好厉害！和老爷爷一样厉害！
 
 ## buy_one
 - speaker: 李霏
@@ -101,7 +101,7 @@ entry: start
 - expression: neutral
 - next: silence
 
-（女孩掏出一张皱巴巴的百元大钞。）
+（女孩掏出一张皱巴巴的百元大钞）
 
 ## silence
 - speaker: 李霏
@@ -125,7 +125,7 @@ entry: start
 - expression: smile
 - next: pause
 
-我叫丰菜甲。
+我叫丰菜甲
 
 ## pause
 - speaker: 李霏
@@ -133,7 +133,7 @@ entry: start
 - expression: neutral
 - next: new_year
 
-我平时不太爱管别人的闲事，不过……
+我没想过我会说这种话，但是……
 
 ## new_year
 - speaker: 李霏
@@ -141,7 +141,7 @@ entry: start
 - expression: nervous
 - next: question
 
-这么大一张票子，小孩子平时哪来得了——要么得等人发工钱，要么得等过年收压岁钱。
+想要得到这种钞票，你要么得找份工作，要么得等到新年
 
 ## question
 - speaker: 李霏
@@ -189,7 +189,7 @@ entry: start
 - expression: somber
 - next: hurt
 
-之前妈妈明明答应过，我考到90分就给我买棒棒糖。可上次我考了92分，她忙忘了，一直没给我买……
+之前妈妈说，我考到90分就给我买棒棒糖。但是上次考试我考了92分，妈妈也没有给我买……
 
 ## hurt
 - speaker: 李霏
@@ -197,7 +197,7 @@ entry: start
 - expression: somber
 - next: mother
 
-你看，你妈妈也许只是忙忘了给你买棒棒糖，可你因为这事难过，甚至想到悄悄拿妈妈的钱。
+你看，你妈妈也许只是忘了给你买棒棒糖，但你因为这件事很难过，甚至想到要悄悄拿妈妈的钱
 
 ## mother
 - speaker: 李霏
@@ -205,7 +205,7 @@ entry: start
 - expression: somber
 - next: thinking
 
-就算这糖本来是她答应给你的，可你就这么一声不响拿了家里的钱，你妈妈知道了会怎么想？
+那么即使你只是想拿钱买本来就属于你的棒棒糖，但你妈妈会怎么想？
 
 ## thinking
 - speaker: 丰菜甲
@@ -222,7 +222,7 @@ entry: start
 - enter: TakePlayerItem lollipop 1
 - next: thanks
 
-所以今天这钱我不能收。不过我可以先送你一根棒棒糖，算替你妈妈补上那份奖励。
+所以说，今天我不会让你用这个钱买棒棒糖。但我可以送你一根，给你你妈妈忘记给的奖励。
 
 ## thanks
 - speaker: 丰菜甲
@@ -238,7 +238,7 @@ entry: start
 - expression: neutral
 - next: goodbye
 
-好了，快把钱放回盒子里吧。店里还给你留着棒棒糖呢，往后随时都能来买。
+好了，把这笔钱放回去吧。这里还有很多棒棒糖，不着急来买。
 
 ## goodbye
 - speaker: 丰菜甲

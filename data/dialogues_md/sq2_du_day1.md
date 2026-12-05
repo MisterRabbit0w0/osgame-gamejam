@@ -9,7 +9,7 @@ entry: start
 - expression: neutral
 - enter: SetFlag sq2_met 1
 
-老板，一瓶白酒。
+老板，一瓶白酒
 
 ### Choices
 - [拿出一瓶白酒卖给客人] -> staring
@@ -40,7 +40,7 @@ entry: start
 - branch: sq2_day1_revisit -> few_people_revisit
 - next: few_people
 
-你一直盯着我看，有事？
+你一直在打量我，怎么了？
 
 ## few_people
 - speaker: 李霏
@@ -48,7 +48,7 @@ entry: start
 - expression: neutral
 - next: what_happened
 
-没什么，只是您是头几位跟我初次打照面，却没多问「原来的老店主哪儿去了」的人。
+你是少数几个和我第一次见面，却没有问“原来的老板到哪里去了”的人
 
 ## few_people_revisit
 - speaker: 李霏
@@ -64,7 +64,7 @@ entry: start
 - expression: curious
 - next: father_travel
 
-我只知道以前坐在这里的人不是个年轻人。怎么，人不在镇上了？
+我只知道之前坐在这里的人不是一个年轻人。发生了什么？
 
 ## father_travel
 - speaker: 李霏
@@ -72,7 +72,7 @@ entry: start
 - expression: neutral
 - next: not_bad
 
-以前看店的是我爷爷李霖。他出门给老朋友庆生去了，托我替他照看这十五天铺子。
+之前这里是我爷爷，他出去为好友庆生了，把这里交给我管理
 
 ## not_bad
 - speaker: 男子
@@ -80,7 +80,7 @@ entry: start
 - expression: neutral
 - next: silence
 
-……是吗，行。
+是吗，不错。
 
 ## silence
 - speaker: 李霏
@@ -96,7 +96,7 @@ entry: start
 - expression: neutral
 - next: welcome_again
 
-没别的事，我先走了。
+没有其他事情了吗，那我走了
 
 ## welcome_again
 - speaker: 李霏
@@ -104,10 +104,10 @@ entry: start
 - expression: neutral
 - next: inner_thought
 
-您慢走，有需要再来。
+欢迎下次再来
 
 ## inner_thought
 - portrait: t2
 - expression: neutral
 
-（他话没多说，转身推门出去了。以前在酒店前台见过不少拒人千里之外的客人，可在这个小镇上，这样的人倒真少见。）
+（我看过很多这样的人，但在这个镇上这种人还真少见）

@@ -13,7 +13,7 @@ entry: entry_router
 - expression: neutral
 - next: curious_question
 
-一瓶白酒。
+一瓶白酒
 
 ## curious_question
 - speaker: 李霏
@@ -21,7 +21,7 @@ entry: entry_router
 - expression: curious
 - next: go_ahead
 
-杜先生，我有个问题比较好奇。
+杜先生，我有个问题比较好奇
 
 ## go_ahead
 - speaker: 杜子隐
@@ -29,7 +29,7 @@ entry: entry_router
 - expression: neutral
 - next: ask_father_shop
 
-你说。
+你说
 
 ## ask_father_shop
 - speaker: 李霏
@@ -37,7 +37,7 @@ entry: entry_router
 - expression: neutral
 - next: liked_other_shop
 
-我爷爷在店里的时候，您也常来买酒吗？
+在我爷爷在这里时，他也会像这样给你卖酒吗？
 
 ## liked_other_shop
 - speaker: 杜子隐
@@ -45,7 +45,7 @@ entry: entry_router
 - expression: neutral
 - next: other_shop_closed
 
-之前我没在这里买过酒，我喜欢去另一家。
+之前我没在这里买过酒，我喜欢去另一家
 
 ## other_shop_closed
 - speaker: 杜子隐
@@ -53,7 +53,7 @@ entry: entry_router
 - expression: somber
 - enter: SetFlag sq2_day3_intro_seen 1
 
-不过另一家现在关门了，所以我只能到这里来买酒。
+不过另一家现在关门了，所以我只能到这里来买酒
 
 ### Choices
 - [拿出一瓶白酒卖给杜子隐] -> empty_feeling
@@ -102,7 +102,7 @@ entry: entry_router
 - expression: somber
 - next: describe_more
 
-你不觉得心里有种空落落的感觉吗？
+你不觉得有种空落落的感觉吗
 
 ## describe_more
 - speaker: 李霏
@@ -110,7 +110,7 @@ entry: entry_router
 - expression: neutral
 - next: fading_ties
 
-这话怎么说？
+详细描述一下？
 
 ## fading_ties
 - speaker: 杜子隐
@@ -118,7 +118,7 @@ entry: entry_router
 - expression: somber
 - next: red_fruit_trees
 
-之前的朋友关系会变淡，过去喜欢的店会关门。
+之前的朋友关系会变淡，过去喜欢的店会关门
 
 ## red_fruit_trees
 - speaker: 杜子隐
@@ -126,7 +126,7 @@ entry: entry_router
 - expression: warm
 - next: yellow_spots
 
-以前这里种过一片红果子树，那个果子是我吃过最好吃的。
+以前这里种过一片红果子树，那个果子是我吃过最好吃的
 
 ## yellow_spots
 - speaker: 杜子隐
@@ -134,7 +134,7 @@ entry: entry_router
 - expression: somber
 - next: hard_to_erase
 
-但在一个春天，它们的叶子上都起了黄斑，到了立夏它们就全不见了。
+但在一个春天，它们的叶子上都起了黄斑，到了立夏它们就全不见了
 
 ## hard_to_erase
 - speaker: 李霏
@@ -142,7 +142,7 @@ entry: entry_router
 - expression: somber
 - next: tried_anything
 
-我懂你说的是什么感觉了。有些东西空了以后，确实很难补上。
+我懂你说的是什么感觉了。这种感觉很难消除
 
 ## tried_anything
 - speaker: 李霏
@@ -150,7 +150,7 @@ entry: entry_router
 - expression: neutral
 - next: start_drinking
 
-您尝试过做些别的事情，让自己不再去想这些吗？
+你尝试过做一些事情，让自己不再去想这种感觉吗？
 
 ## start_drinking
 - speaker: 杜子隐
@@ -158,7 +158,7 @@ entry: entry_router
 - expression: somber
 - next: silence
 
-试过了，没什么用。每到心里泛起这种念头的时候，最后还是会端起酒杯。
+我尝试过。所以每当这种时候我就会开始喝酒
 
 ## silence
 - speaker: 李霏
@@ -174,11 +174,11 @@ entry: entry_router
 - expression: somber
 - next: what_else
 
-到头来，还是靠喝酒撑着吧。
+这是一种习惯，对吗？
 
 ## what_else
 - speaker: 杜子隐
 - portrait: t2
 - expression: somber
 
-不这么做，我还能做什么呢？
+不这么做我还能做什么呢？

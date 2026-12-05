@@ -7,7 +7,7 @@
       "speaker": "学生",
       "portraitKey": "t5",
       "expression": "nervous",
-      "text": "你好……我还以为这家店的老板是一位老爷爷。",
+      "text": "你好。。。我还以为这家店的老板是一位老爷爷",
       "nextNodeId": "welcome"
     },
     "welcome": {
@@ -15,7 +15,7 @@
       "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "neutral",
-      "text": "欢迎光临。他是我爷爷李霖，出门给老朋友庆生了，这十五天由我代班。怎么称呼你？",
+      "text": "欢迎光临，他是我爷爷，现在这里由我代班。怎么称呼你？",
       "nextNodeId": "intro"
     },
     "intro": {
@@ -23,7 +23,7 @@
       "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "smile",
-      "text": "我叫林望洋，是镇上高中的学生。你这里有什么来自城里的东西吗？",
+      "text": "我叫林望洋，盼望的望，海洋的洋。你有什么来自城里的东西吗？",
       "nextNodeId": "ask_detail"
     },
     "ask_detail": {
@@ -31,7 +31,7 @@
       "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "neutral",
-      "text": "城里的东西？你可以具体说说看吗？",
+      "text": "城里的东西？你可以具体描述一下吗？",
       "nextNodeId": "anything_new"
     },
     "anything_new": {
@@ -39,7 +39,7 @@
       "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "smile",
-      "text": "只要是我没见过的都行。我想见识一下城里面有什么好玩的。",
+      "text": "只要是我没见过的都行。我想见识一下城里面有什么好玩的",
       "nextNodeId": "mouthwash"
     },
     "mouthwash": {
@@ -47,7 +47,7 @@
       "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "neutral",
-      "text": "眼下我只有一瓶从城里带来的漱口水。",
+      "text": "现在我只有一瓶来自城里的漱口水",
       "nextNodeId": "bordeaux"
     },
     "bordeaux": {
@@ -55,7 +55,7 @@
       "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "serious",
-      "text": "那个看起来像加了水的波尔多液，我想要更好玩的东西！",
+      "text": "那个看起来像加水的波尔多液，我想要更好玩的东西！",
       "nextNodeId": "promise_find"
     },
     "promise_find": {
@@ -63,7 +63,7 @@
       "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "neutral",
-      "text": "这样吧，我替你找找，过两天兴许能捎来一些。",
+      "text": "这样吧，我去找找，几天之后应该能搞到一些",
       "nextNodeId": "too_much_trouble"
     },
     "too_much_trouble": {
@@ -79,7 +79,7 @@
       "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "neutral",
-      "text": "你不是唯一跟我提进货主意的人，而且做买卖嘛，有钱赚我也没有拒绝的理由。",
+      "text": "你不是唯一对我提进货建议的人，而且为了赚钱我也没有拒绝的理由",
       "nextNodeId": "thanks"
     },
     "thanks": {
@@ -87,7 +87,7 @@
       "speaker": "林望洋",
       "portraitKey": "t5",
       "expression": "smile",
-      "text": "谢谢你！那我明后天再来！",
+      "text": "谢谢你！我后天再来！",
       "nextNodeId": "goodbye"
     },
     "goodbye": {
@@ -95,7 +95,7 @@
       "speaker": "李霏",
       "portraitKey": "t5",
       "expression": "smile",
-      "text": "再见。",
+      "text": "再见",
       "onEnterActions": [
         { "type": "SetFlag", "target": "sq5_city_1", "amount": 1 },
         { "type": "UnlockCommission", "target": "comm_city_cube", "amount": 1 }

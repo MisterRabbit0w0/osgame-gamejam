@@ -1,19 +1,27 @@
 {
   "id": "sq2_du_day2",
-  "entryNodeId": "start",
+  "entryNodeId": "entry_router",
   "nodes": {
-    "start": {
-      "id": "start",
-      "speaker": "男子",
-      "portraitKey": "t2",
-      "expression": "curious",
-      "text": "你居然还在这里。",
+    "entry_router": {
+      "id": "entry_router",
+      "speaker": "",
+      "portraitKey": "",
+      "expression": "neutral",
+      "text": "",
       "branches": [
         {
           "condition": "sq2_day2_intro_seen",
           "nextNodeId": "retry_order"
         }
       ],
+      "nextNodeId": "start"
+    },
+    "start": {
+      "id": "start",
+      "speaker": "男子",
+      "portraitKey": "t2",
+      "expression": "curious",
+      "text": "你居然还在这里。",
       "nextNodeId": "covering_shift"
     },
     "covering_shift": {

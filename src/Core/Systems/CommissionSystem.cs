@@ -15,7 +15,8 @@ public enum CommissionUnavailableKind
     DailyRecipeLimitReached,
     InsufficientCash,
     MissingMaterial,
-    WarehouseFull
+    WarehouseFull,
+    PastFinalDay
 }
 
 public readonly record struct CommissionCheckResult(
@@ -74,11 +75,12 @@ public sealed class CommissionSystem
             : GameConfig.DefaultDailyCommissionPerRecipeLimit;
 
     public int GetTodayDispatchedCount(GameState state) =>
-        state.ActiveCommissions.Count(c => c.StartDay == state.Day);
+        state.ActiveCommissions.Count(c => c.StartDay == state.Day && !c.IgnoredDailyLimit);
 
     public int GetTodayRecipeDispatchedCount(GameState state, string recipeId) =>
         state.ActiveCommissions.Count(c =>
             c.StartDay == state.Day &&
+            !c.IgnoredDailyLimit &&
             string.Equals(c.RecipeId, recipeId, StringComparison.Ordinal));
 
     public CommissionCheckResult CanStartCommission(
@@ -103,6 +105,15 @@ public sealed class CommissionSystem
                 "该委托尚未解锁。",
                 ActionErrorCode.CommissionLocked,
                 CommissionUnavailableKind.Locked);
+        }
+        int dueDay = state.Day + Math.Max(1, recipe.LeadDays);
+        if (data.Config.TotalDays > 0 && dueDay > data.Config.TotalDays)
+        {
+            return new CommissionCheckResult(
+                false,
+                $"工期已超出第 {data.Config.TotalDays} 日，无法按期送达。",
+                ActionErrorCode.CommissionPastFinalDay,
+                CommissionUnavailableKind.PastFinalDay);
         }
         if (!ignoreDailyLimits)
         {
@@ -179,7 +190,8 @@ public sealed class CommissionSystem
             RecipeId = recipe.Id,
             StartDay = state.Day,
             DueDay = state.Day + Math.Max(1, recipe.LeadDays),
-            Claimed = false
+            Claimed = false,
+            IgnoredDailyLimit = ignoreDailyLimits
         };
         state.ActiveCommissions.Add(active);
 
@@ -234,34 +246,68 @@ public sealed class CommissionSystem
 
         var (w, h) = _economy.GetItemFootprint(data, recipe.OutputItemId);
 
-        // Atomically plan placement for every produced unit into warehouse -> fallback empty counter.
+        // Atomically plan placement for every produced unit into warehouse (unrotated then rotated) -> fallback empty counter.
         var simulatedRects = state.WarehouseItems
             .Select(i => (i.X, i.Y, i.Width, i.Height))
             .ToList();
         bool counterAvailable = state.CounterItem is null;
-        var placements = new List<(bool ToCounter, int X, int Y)>(qty);
+        var placements = new List<(bool ToCounter, bool ToPending, int X, int Y, int W, int H)>(qty);
+        bool legacyFitsAll = true;
 
         for (int k = 0; k < qty; k++)
         {
-            if (TryFindSimulatedFreeSlot(state.WarehouseWidth, state.WarehouseHeight, simulatedRects, w, h, out int fx, out int fy))
+            if (TryFindSimulatedFreeSlotAllowRotate(
+                    state.WarehouseWidth,
+                    state.WarehouseHeight,
+                    simulatedRects,
+                    w,
+                    h,
+                    out int fx,
+                    out int fy,
+                    out int fw,
+                    out int fh))
             {
-                simulatedRects.Add((fx, fy, w, h));
-                placements.Add((false, fx, fy));
+                simulatedRects.Add((fx, fy, fw, fh));
+                placements.Add((false, false, fx, fy, fw, fh));
             }
             else if (counterAvailable)
             {
                 counterAvailable = false;
-                placements.Add((true, 0, 0));
+                placements.Add((true, false, 0, 0, w, h));
             }
             else
             {
-                return new ActionResult(false, "仓库已满，请先腾出空间再领取。", ActionErrorCode.WarehouseFull);
+                legacyFitsAll = false;
+                break;
             }
         }
 
-        foreach (var (toCounter, px, py) in placements)
+        if (!legacyFitsAll)
         {
-            if (toCounter)
+            // When StorageLayout is active (StoragePlacements.Count > 0), honor the player's actual cabinet + counter
+            // layout (including drags and rotations) before reporting WarehouseFull. Remaining units are placed via
+            // PendingDeliveryItemIds (keeping WarehouseItems 100% collision-free) so StorageLayout.Sync() packs them
+            // directly into the verified open cabinet/counter cells.
+            if (state.StoragePlacements is null ||
+                state.StoragePlacements.Count == 0 ||
+                !StorageLayout.CanReceiveMultiple(state, data.GetItem, recipe.OutputItemId, qty))
+            {
+                return new ActionResult(false, "仓库已满，请先腾出空间再领取。", ActionErrorCode.WarehouseFull);
+            }
+
+            while (placements.Count < qty)
+            {
+                placements.Add((false, true, 0, 0, w, h));
+            }
+        }
+
+        foreach (var (toCounter, toPending, px, py, pw, ph) in placements)
+        {
+            if (toPending)
+            {
+                state.PendingDeliveryItemIds.Add(recipe.OutputItemId);
+            }
+            else if (toCounter)
             {
                 state.CounterItem = new CounterItem
                 {
@@ -282,8 +328,8 @@ public sealed class CommissionSystem
                     ItemId = recipe.OutputItemId,
                     X = px,
                     Y = py,
-                    Width = w,
-                    Height = h,
+                    Width = pw,
+                    Height = ph,
                     AcquiredDay = Math.Max(1, state.Day),
                     AcquiredFromCommission = true,
                     AcquiredFromOrdinaryPurchase = false
@@ -332,6 +378,36 @@ public sealed class CommissionSystem
         }
 
         return deliveredNames;
+    }
+
+    private static bool TryFindSimulatedFreeSlotAllowRotate(
+        int gridW,
+        int gridH,
+        List<(int X, int Y, int W, int H)> occupied,
+        int itemW,
+        int itemH,
+        out int foundX,
+        out int foundY,
+        out int placedW,
+        out int placedH)
+    {
+        if (TryFindSimulatedFreeSlot(gridW, gridH, occupied, itemW, itemH, out foundX, out foundY))
+        {
+            placedW = itemW;
+            placedH = itemH;
+            return true;
+        }
+
+        if (itemW != itemH && TryFindSimulatedFreeSlot(gridW, gridH, occupied, itemH, itemW, out foundX, out foundY))
+        {
+            placedW = itemH;
+            placedH = itemW;
+            return true;
+        }
+
+        placedW = itemW;
+        placedH = itemH;
+        return false;
     }
 
     private static bool TryFindSimulatedFreeSlot(

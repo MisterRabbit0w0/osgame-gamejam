@@ -62,7 +62,6 @@ entry: start
 - portrait: t1_son
 - expression: serious
 - branch: sq1_day7_bought -> n06_bought
-- branch: sq1_veg_bought >= 1 -> n06_bought
 - next: n06_none
 
 不过我不想让父亲一直在的菜园荒废下去，能打理多少是多少吧。

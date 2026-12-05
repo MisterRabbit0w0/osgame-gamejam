@@ -1,13 +1,16 @@
 ---
 id: sq2_du_day4
-entry: start
+entry: entry_router
 ---
+
+## entry_router
+- branch: sq2_day4_intro_seen -> retry_order
+- next: start
 
 ## start
 - speaker: 杜子隐
 - portrait: t2
 - expression: neutral
-- branch: sq2_day4_intro_seen -> retry_order
 - next: rank_second
 
 一瓶白酒。

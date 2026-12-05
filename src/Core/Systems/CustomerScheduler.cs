@@ -102,7 +102,8 @@ public sealed class CustomerScheduler
 
         // Count future pinned stories (deduplicated by customer) so unpinned stories respect
         // daily caps, trade-slot reservation, and last-ordinary-slot pity guarantees.
-        int futurePinnedCount = CountFuturePinnedStories(eligibleStories, nextSlot, quota);
+        var futurePinned = CollectFuturePinnedStories(eligibleStories, nextSlot, quota);
+        int futurePinnedCount = futurePinned.Count;
 
         // 2. Unpinned story visits (ordered: last-chance -> urgent -> priority -> id).
         int maxStoryPerDay = quota <= 5 ? 2 : 3;
@@ -128,12 +129,15 @@ public sealed class CustomerScheduler
 
         // 3. Ordinary trade visitor.
         int afternoonBlockedByStories = state.Period == DayPeriod.Forenoon
-            ? Math.Min(
+            ? CountAfternoonBlockedByStories(
+                _story.GetEligibleStoryVisitsForSlot(state, data, DayPeriod.Afternoon, PhaseMoment.During),
                 afternoonQuota,
-                Math.Min(
-                    Math.Max(0, maxStoryPerDay - effectiveStoryCount),
-                    _story.GetEligibleStoryVisitsForSlot(state, data, DayPeriod.Afternoon, PhaseMoment.During)
-                        .Count(p => !p.CustomerSlot.HasValue)))
+                forenoonQuota,
+                quota,
+                futurePinned,
+                effectiveStoryCount,
+                maxStoryPerDay,
+                maxUrgentNonPinned)
             : 0;
         int remainingOrdinarySlots = Math.Max(1, remainingSlots - futurePinnedCount - afternoonBlockedByStories);
         bool isLastOrdinarySlot = remainingSlots - futurePinnedCount - afternoonBlockedByStories <= 1;
@@ -165,10 +169,10 @@ public sealed class CustomerScheduler
         return Math.Clamp(customerSlot, 1, quota);
     }
 
-    private static int CountFuturePinnedStories(List<PlannedStoryVisit> eligibleStories, int nextSlot, int quota)
+    private static List<PlannedStoryVisit> CollectFuturePinnedStories(List<PlannedStoryVisit> eligibleStories, int nextSlot, int quota)
     {
         var countedCustomers = new HashSet<string>(StringComparer.Ordinal);
-        int count = 0;
+        var planned = new List<PlannedStoryVisit>();
         foreach (var plan in eligibleStories
                      .Where(p => p.CustomerSlot.HasValue && ResolveTargetSlot(p.CustomerSlot.Value, quota) > nextSlot)
                      .OrderByDescending(p => p.Event.Priority)
@@ -178,9 +182,103 @@ public sealed class CustomerScheduler
             {
                 continue;
             }
-            count++;
+            planned.Add(plan);
         }
-        return count;
+        return planned;
+    }
+
+    private static int CountAfternoonBlockedByStories(
+        List<PlannedStoryVisit> afternoonStories,
+        int afternoonQuota,
+        int forenoonQuota,
+        int quota,
+        List<PlannedStoryVisit> futurePinnedInCurrentPeriod,
+        int effectiveStoryCount,
+        int maxStoryPerDay,
+        int maxUrgentNonPinned)
+    {
+        if (afternoonQuota <= 0 || afternoonStories.Count == 0)
+        {
+            return 0;
+        }
+
+        var alreadyCountedEventIds = new HashSet<string>(StringComparer.Ordinal);
+        var countedCustomers = new HashSet<string>(StringComparer.Ordinal);
+        int pinnedOverflowIntoAfternoon = 0;
+        foreach (var plan in futurePinnedInCurrentPeriod)
+        {
+            alreadyCountedEventIds.Add(plan.Event.Id);
+            if (!plan.Event.AllowSameCustomerMultipleVisits)
+            {
+                countedCustomers.Add(plan.Customer.Id);
+            }
+            if (plan.CustomerSlot.HasValue && ResolveTargetSlot(plan.CustomerSlot.Value, quota) > forenoonQuota)
+            {
+                pinnedOverflowIntoAfternoon++;
+            }
+        }
+
+        int remainingAfternoonCapacity = Math.Max(0, afternoonQuota - pinnedOverflowIntoAfternoon);
+        if (remainingAfternoonCapacity <= 0)
+        {
+            return 0;
+        }
+
+        int blocked = 0;
+
+        // 1. Pinned Afternoon story visits always consume Afternoon slots (unconstrained by unpinned caps)
+        //    and increment the running story count seen by subsequent unpinned Afternoon visits.
+        foreach (var plan in afternoonStories
+                     .Where(p => p.CustomerSlot.HasValue && !alreadyCountedEventIds.Contains(p.Event.Id))
+                     .OrderByDescending(p => p.Event.Priority)
+                     .ThenBy(p => p.Event.Id, StringComparer.Ordinal))
+        {
+            if (blocked >= remainingAfternoonCapacity)
+            {
+                return remainingAfternoonCapacity;
+            }
+            if (!plan.Event.AllowSameCustomerMultipleVisits && !countedCustomers.Add(plan.Customer.Id))
+            {
+                continue;
+            }
+            alreadyCountedEventIds.Add(plan.Event.Id);
+            blocked++;
+            effectiveStoryCount++;
+        }
+
+        // 2. Unpinned Afternoon story visits mirror Afternoon's exact priority and caps:
+        //    urgent/last-chance up to maxUrgentNonPinned, non-urgent up to maxStoryPerDay.
+        foreach (var plan in afternoonStories
+                     .Where(p => !p.CustomerSlot.HasValue && !alreadyCountedEventIds.Contains(p.Event.Id))
+                     .OrderByDescending(p => p.IsLastChance ? 1 : 0)
+                     .ThenByDescending(p => p.IsUrgent ? 1 : 0)
+                     .ThenByDescending(p => p.Event.Priority)
+                     .ThenBy(p => p.Event.Id, StringComparer.Ordinal))
+        {
+            if (blocked >= remainingAfternoonCapacity)
+            {
+                return remainingAfternoonCapacity;
+            }
+            if (!plan.Event.AllowSameCustomerMultipleVisits && countedCustomers.Contains(plan.Customer.Id))
+            {
+                continue;
+            }
+
+            int cap = (plan.IsUrgent || plan.IsLastChance) ? maxUrgentNonPinned : maxStoryPerDay;
+            if (effectiveStoryCount >= cap)
+            {
+                continue;
+            }
+
+            if (!plan.Event.AllowSameCustomerMultipleVisits)
+            {
+                countedCustomers.Add(plan.Customer.Id);
+            }
+            blocked++;
+            effectiveStoryCount++;
+        }
+
+        return blocked;
     }
 
     private static CustomerVisit SpawnStoryVisit(

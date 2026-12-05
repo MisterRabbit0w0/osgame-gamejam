@@ -1,19 +1,27 @@
 {
   "id": "sq2_du_day5",
-  "entryNodeId": "start",
+  "entryNodeId": "entry_router",
   "nodes": {
-    "start": {
-      "id": "start",
-      "speaker": "杜子隐",
-      "portraitKey": "t2",
+    "entry_router": {
+      "id": "entry_router",
+      "speaker": "",
+      "portraitKey": "",
       "expression": "neutral",
-      "text": "我要两本书。",
+      "text": "",
       "branches": [
         {
           "condition": "sq2_day5_intro_seen",
           "nextNodeId": "retry_order"
         }
       ],
+      "nextNodeId": "start"
+    },
+    "start": {
+      "id": "start",
+      "speaker": "杜子隐",
+      "portraitKey": "t2",
+      "expression": "neutral",
+      "text": "我要两本书。",
       "nextNodeId": "confirm_identity"
     },
     "confirm_identity": {

@@ -80,10 +80,6 @@
         {
           "condition": "sq1_day7_bought",
           "nextNodeId": "n06_bought"
-        },
-        {
-          "condition": "sq1_veg_bought >= 1",
-          "nextNodeId": "n06_bought"
         }
       ],
       "nextNodeId": "n06_none"

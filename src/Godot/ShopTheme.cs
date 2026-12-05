@@ -535,6 +535,7 @@ public static class ShopTheme
         CommissionUnavailableKind.DailyLimitReached => "今日已满",
         CommissionUnavailableKind.Locked => "未解锁",
         CommissionUnavailableKind.WarehouseFull => "仓库已满",
+        CommissionUnavailableKind.PastFinalDay => "工期不及",
         _ => "不可用"
     };
 

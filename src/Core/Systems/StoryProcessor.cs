@@ -545,11 +545,11 @@ public sealed class StoryProcessor
 
         foreach (var (evtId, minDays) in time.MinDaysAfterEvent)
         {
-            if (minDays <= 0) continue;
             if (!state.Story.HasCompletedEvent(evtId))
             {
                 return false;
             }
+            if (minDays <= 0) continue;
             var completedDay = state.Story.GetEventCompletedDay(evtId);
             if (completedDay.HasValue && state.Day - completedDay.Value < minDays)
             {
@@ -559,11 +559,11 @@ public sealed class StoryProcessor
 
         foreach (var (flag, minDays) in time.MinDaysAfterFlag)
         {
-            if (minDays <= 0) continue;
             if (!state.Story.HasFlag(flag))
             {
                 return false;
             }
+            if (minDays <= 0) continue;
             if (state.Story.FlagSetDay.TryGetValue(flag, out var setDay) &&
                 setDay > 0 &&
                 state.Day - setDay < minDays)

@@ -132,45 +132,8 @@ public partial class ShopView
         _rackBody.AddChild(_dragTrashZone);
     }
 
-    private bool CanDiscardEntryKey(string entryKey)
-    {
-        if (_session is null || !_session.CanManageInventory || string.IsNullOrWhiteSpace(entryKey)) return false;
-        if (entryKey.StartsWith("memorial:", StringComparison.Ordinal) ||
-            entryKey.StartsWith("offer:", StringComparison.Ordinal) ||
-            entryKey.StartsWith("story_offer:", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (_session.State.CounterItem is { } counter &&
-            string.Equals(counter.InstanceId, entryKey, StringComparison.Ordinal))
-        {
-            return !_session.Economy.IsMemorialStorageItem(_session.Data, counter.ItemId);
-        }
-
-        if (_session.Economy.GetWarehouseItem(_session.State, entryKey) is { } w)
-        {
-            return !_session.Economy.IsMemorialStorageItem(_session.Data, w.ItemId);
-        }
-
-        const string pendingPrefix = "pending:";
-        if (entryKey.StartsWith(pendingPrefix, StringComparison.Ordinal))
-        {
-            int hashIdx = entryKey.LastIndexOf('#');
-            if (hashIdx > pendingPrefix.Length &&
-                hashIdx < entryKey.Length - 1 &&
-                int.TryParse(entryKey.AsSpan(hashIdx + 1), out int ordinal) &&
-                ordinal >= 0)
-            {
-                string pendingItemId = entryKey[pendingPrefix.Length..hashIdx];
-                int matches = _session.State.PendingDeliveryItemIds.Count(id =>
-                    string.Equals(id, pendingItemId, StringComparison.Ordinal));
-                return ordinal < matches && !_session.Economy.IsMemorialStorageItem(_session.Data, pendingItemId);
-            }
-        }
-
-        return false;
-    }
+    private bool CanDiscardEntryKey(string entryKey) =>
+        _session?.CanDiscardOwnedEntry(entryKey) ?? false;
 
     private bool TryDiscardOwnedEntry(string entryKey) =>
         _session.DiscardOwnedEntry(entryKey).Success;

@@ -558,13 +558,15 @@ public partial class ShopView
         string portraitKey = !string.IsNullOrWhiteSpace(node.PortraitKey) ? node.PortraitKey : visit.PortraitKey;
         var glyph = string.IsNullOrEmpty(visit.DisplayName) ? "客" : visit.DisplayName[..1];
 
+        string eventKey = string.IsNullOrWhiteSpace(visit.ScheduledEventId) ? dlg.Graph.Id : visit.ScheduledEventId;
+
         UpdateCharacterSprite(
             portraitKey,
             node.Expression,
             visit.PortraitKey,
             glyph,
             isProtagonist,
-            $"story|{visit.VisitId}|{node.Id}");
+            $"story|{visit.VisitId}|{eventKey}|{node.Id}");
 
         string speaker = isPureNarration ? string.Empty : node.Speaker;
 
@@ -577,7 +579,7 @@ public partial class ShopView
             speaker: speaker,
             isProtagonist: isProtagonist,
             text: isPureNarration ? narrationText : node.Text,
-            signature: $"dlg|{visit.VisitId}|{node.Id}",
+            signature: $"dlg|{visit.VisitId}|{eventKey}|{node.Id}",
             allowsClickAdvance: linearCanAdvance,
             ctcSymbol: ctcSymbol,
             isNarration: isPureNarration);

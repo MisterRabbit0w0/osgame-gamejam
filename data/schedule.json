@@ -169,7 +169,7 @@
       "minDay": 15,
       "maxDay": 15,
       "minDaysAfterEvent": {
-        "sq1_stage_6": 2
+        "sq1_stage_6": 1
       }
     },
     "lock": {

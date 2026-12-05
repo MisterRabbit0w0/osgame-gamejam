@@ -57,6 +57,9 @@ public sealed class DialogueHistory
         if (visit.Kind == VisitKind.StoryDialogue && session.ActiveDialogue is not null)
         {
             var node = session.ActiveDialogue.CurrentNode;
+            string eventKey = string.IsNullOrWhiteSpace(visit.ScheduledEventId)
+                ? session.ActiveDialogue.Graph.Id
+                : visit.ScheduledEventId;
             if (ShopTheme.TryUnwrapPureNarration(node.Text, out var narration))
             {
                 RecordLine(
@@ -64,7 +67,7 @@ public sealed class DialogueHistory
                     "旁白",
                     narration,
                     LogEntryKind.Notice,
-                    $"dlg|{st.Day}|{visit.VisitId}|{node.Id}");
+                    $"dlg|{st.Day}|{visit.VisitId}|{eventKey}|{node.Id}");
             }
             else
             {
@@ -73,7 +76,7 @@ public sealed class DialogueHistory
                     node.Speaker,
                     node.Text,
                     LogEntryKind.Dialogue,
-                    $"dlg|{st.Day}|{visit.VisitId}|{node.Id}");
+                    $"dlg|{st.Day}|{visit.VisitId}|{eventKey}|{node.Id}");
             }
         }
         else if (visit.IsInPostTradeDialogue && visit.CurrentPostTradeLine is { } farewellLine)

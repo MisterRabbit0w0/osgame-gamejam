@@ -342,14 +342,19 @@ public sealed class InventoryEncounterDirector
         var calendarPityDirectives = supplyDirectives
             .Where(d => d.PityDays.Contains(state.Day) &&
                         !state.TodayOfferedItemIds.Contains(d.ItemId) &&
-                        data.Items.ContainsKey(d.ItemId))
+                        data.Items.TryGetValue(d.ItemId, out var def) &&
+                        snapshot.Space.CanReceiveFootprint(def.GridWidth, def.GridHeight) &&
+                        state.Cash >= def.BuyPrice)
+            .OrderByDescending(IsSideQuestDirective)
             .ToList();
         var statefulHardPityDirectives = supplyDirectives
             .Where(d => IsInBoostWindow(d, state.Day) &&
                         !state.TodayOfferedItemIds.Contains(d.ItemId) &&
                         data.Items.TryGetValue(d.ItemId, out var def) &&
                         state.Director.DirectiveDroughtVisits.GetValueOrDefault(d.Id) >= (d.HardPityVisits ?? cfg.DirectiveHardPitySellerVisits) &&
-                        snapshot.Space.CanReceiveFootprint(def.GridWidth, def.GridHeight))
+                        snapshot.Space.CanReceiveFootprint(def.GridWidth, def.GridHeight) &&
+                        state.Cash >= def.BuyPrice)
+            .OrderByDescending(IsSideQuestDirective)
             .ToList();
 
         bool hasNonProtectedStock = snapshot.LiveTradableStock.Any(kv =>
@@ -842,7 +847,12 @@ public sealed class InventoryEncounterDirector
         var compactTraces = new List<CandidateWeightTrace>();
 
         // --- Tier 1: Story Item Directive Hard Pity (Calendar deadline or Stateful drought cap) ---
-        var forcedDirective = calendarPityDirectives.FirstOrDefault() ?? statefulHardPityDirectives.FirstOrDefault();
+        // Prefer feasible side-quest directives (StoryArcId != "main") over optional main-arc craft directives.
+        var forcedDirective =
+            calendarPityDirectives.FirstOrDefault(IsSideQuestDirective) ??
+            statefulHardPityDirectives.FirstOrDefault(IsSideQuestDirective) ??
+            calendarPityDirectives.FirstOrDefault() ??
+            statefulHardPityDirectives.FirstOrDefault();
         if (forcedDirective is not null && data.Items.TryGetValue(forcedDirective.ItemId, out var forcedItem))
         {
             bool isCalendar = calendarPityDirectives.Contains(forcedDirective);
@@ -1342,6 +1352,10 @@ public sealed class InventoryEncounterDirector
         directive.PityDays.Count > 0 ||
         directive.SoftPityVisits.HasValue ||
         directive.HardPityVisits.HasValue;
+
+    private static bool IsSideQuestDirective(StoryItemDirectiveDef directive) =>
+        !string.IsNullOrWhiteSpace(directive.StoryArcId) &&
+        !string.Equals(directive.StoryArcId, "main", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsInBoostWindow(StoryItemDirectiveDef directive, int day) =>
         (!directive.BoostMinDay.HasValue || day >= directive.BoostMinDay.Value) &&

@@ -28,6 +28,7 @@ public enum ActionErrorCode
     CommissionAlreadyClaimed,
     CommissionDailyLimitReached,
     CommissionRecipeDailyLimitReached,
+    CommissionPastFinalDay,
     MailNotFound,
     MailNotArrived
 }
@@ -177,6 +178,35 @@ public sealed class EconomySystem
 
         x = -1;
         y = -1;
+        return false;
+    }
+
+    public bool TryFindFreeSlotAllowRotate(
+        GameState state,
+        int width,
+        int height,
+        out int x,
+        out int y,
+        out int placedWidth,
+        out int placedHeight,
+        string? ignoreInstanceId = null)
+    {
+        if (TryFindFreeSlot(state, width, height, out x, out y, ignoreInstanceId))
+        {
+            placedWidth = width;
+            placedHeight = height;
+            return true;
+        }
+
+        if (width != height && TryFindFreeSlot(state, height, width, out x, out y, ignoreInstanceId))
+        {
+            placedWidth = height;
+            placedHeight = width;
+            return true;
+        }
+
+        placedWidth = width;
+        placedHeight = height;
         return false;
     }
 
@@ -330,6 +360,8 @@ public sealed class EconomySystem
         var (w, h) = GetItemFootprint(data, itemId);
         int tx;
         int ty;
+        int placedW = w;
+        int placedH = h;
 
         if (preferredX.HasValue && preferredY.HasValue)
         {
@@ -344,7 +376,7 @@ public sealed class EconomySystem
                 return new ActionResult(false, "该位置已被占用。", ActionErrorCode.CellOccupied);
             }
         }
-        else if (!TryFindFreeSlot(state, w, h, out tx, out ty))
+        else if (!TryFindFreeSlotAllowRotate(state, w, h, out tx, out ty, out placedW, out placedH))
         {
             return new ActionResult(false, "仓库已满。", ActionErrorCode.WarehouseFull);
         }
@@ -355,8 +387,8 @@ public sealed class EconomySystem
             ItemId = itemId,
             X = tx,
             Y = ty,
-            Width = w,
-            Height = h,
+            Width = placedW,
+            Height = placedH,
             AcquiredDay = Math.Max(1, state.Day)
         };
         state.WarehouseItems.Add(placed);
@@ -421,21 +453,35 @@ public sealed class EconomySystem
         }
 
         var remaining = new List<string>();
+        var remainingOrdinals = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var itemId in state.PendingDeliveryItemIds)
         {
+            int liveOrdinal = remainingOrdinals.GetValueOrDefault(itemId);
             if (IsMemorialStorageItem(data, itemId))
             {
                 AddMemorial(state, itemId);
+                RemoveAndShiftPendingPlacement(state.StoragePlacements, itemId, liveOrdinal);
                 continue;
             }
 
             if (TryAddItemToWarehouse(state, data, itemId, out var placed).Success && placed is not null)
             {
                 materialized.Add(placed);
+                if (state.StoragePlacements is not null)
+                {
+                    string pendingKey = $"pending:{itemId}#{liveOrdinal}";
+                    if (state.StoragePlacements.TryGetValue(pendingKey, out var savedPlacement) &&
+                        savedPlacement is not null)
+                    {
+                        state.StoragePlacements[placed.InstanceId] = savedPlacement.Copy();
+                    }
+                    RemoveAndShiftPendingPlacement(state.StoragePlacements, itemId, liveOrdinal);
+                }
             }
             else
             {
                 remaining.Add(itemId);
+                remainingOrdinals[itemId] = liveOrdinal + 1;
             }
         }
 
@@ -617,12 +663,30 @@ public sealed class EconomySystem
             return new ActionResult(false, "留念物不能放入仓库。", ActionErrorCode.ItemNotTradable);
         }
 
-        if (!TryFindFreeSlot(state, counter.Width, counter.Height, out int x, out int y))
+        if (!TryFindFreeSlotAllowRotate(state, counter.Width, counter.Height, out int x, out int y, out int placedW, out int placedH))
         {
             return new ActionResult(false, "仓库已满。", ActionErrorCode.WarehouseFull);
         }
 
-        return MoveCounterToWarehouse(state, x, y, data);
+        if (placedW == counter.Width && placedH == counter.Height)
+        {
+            return MoveCounterToWarehouse(state, x, y, data);
+        }
+
+        state.CounterItem = null;
+        state.WarehouseItems.Add(new WarehouseItem
+        {
+            InstanceId = counter.InstanceId,
+            ItemId = counter.ItemId,
+            X = x,
+            Y = y,
+            Width = placedW,
+            Height = placedH,
+            AcquiredDay = counter.AcquiredDay,
+            AcquiredFromCommission = counter.AcquiredFromCommission,
+            AcquiredFromOrdinaryPurchase = counter.AcquiredFromOrdinaryPurchase
+        });
+        return new ActionResult(true, "已将柜台物品收入仓库。");
     }
 
     public ActionResult DiscardWarehouseItem(GameState state, string instanceId)

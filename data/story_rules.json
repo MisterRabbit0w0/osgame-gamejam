@@ -47,7 +47,7 @@
       "boostMinDay": 2,
       "boostMaxDay": 12,
       "boostChance": 0.4,
-      "pityDays": [4, 7, 10, 14],
+      "pityDays": [4, 7, 10],
       "softPityVisits": 2,
       "hardPityVisits": 5,
       "protectFromOrdinaryBuyers": true
@@ -106,17 +106,81 @@
       "id": "sq2_baijiu_supply",
       "storyArcId": "sq2",
       "itemId": "baijiu",
+      "time": { "maxDay": 9 },
       "lock": {
-        "forbiddenFlags": ["sq2_stage_4", "sq2_completed"],
+        "forbiddenFlags": ["sq2_stage_1", "sq2_stage_4", "sq2_completed"],
         "forbidInventoryItems": [
           { "itemId": "baijiu", "quantity": 1 }
         ],
         "forbiddenActiveCommissions": ["comm_baijiu_restock"]
       },
       "boostMinDay": 2,
+      "boostMaxDay": 9,
+      "boostChance": 0.65,
+      "pityDays": [2, 5, 7, 8],
+      "softPityVisits": 2,
+      "hardPityVisits": 4,
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq2_baijiu_supply_stage2",
+      "storyArcId": "sq2",
+      "itemId": "baijiu",
+      "time": { "maxDay": 11 },
+      "lock": {
+        "requiredFlags": ["sq2_stage_1"],
+        "forbiddenFlags": ["sq2_stage_2", "sq2_stage_4", "sq2_completed"],
+        "forbidInventoryItems": [
+          { "itemId": "baijiu", "quantity": 1 }
+        ],
+        "forbiddenActiveCommissions": ["comm_baijiu_restock"]
+      },
+      "boostMinDay": 4,
+      "boostMaxDay": 11,
+      "boostChance": 0.65,
+      "pityDays": [5, 7, 8, 10, 11],
+      "softPityVisits": 2,
+      "hardPityVisits": 4,
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq2_baijiu_supply_stage3",
+      "storyArcId": "sq2",
+      "itemId": "baijiu",
+      "time": { "maxDay": 13 },
+      "lock": {
+        "requiredFlags": ["sq2_stage_2"],
+        "forbiddenFlags": ["sq2_stage_3", "sq2_stage_4", "sq2_completed"],
+        "forbidInventoryItems": [
+          { "itemId": "baijiu", "quantity": 1 }
+        ],
+        "forbiddenActiveCommissions": ["comm_baijiu_restock"]
+      },
+      "boostMinDay": 6,
+      "boostMaxDay": 13,
+      "boostChance": 0.65,
+      "pityDays": [7, 8, 10, 11, 13],
+      "softPityVisits": 2,
+      "hardPityVisits": 4,
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq2_baijiu_supply_stage4",
+      "storyArcId": "sq2",
+      "itemId": "baijiu",
+      "time": { "maxDay": 14 },
+      "lock": {
+        "requiredFlags": ["sq2_stage_3"],
+        "forbiddenFlags": ["sq2_stage_4", "sq2_completed"],
+        "forbidInventoryItems": [
+          { "itemId": "baijiu", "quantity": 1 }
+        ],
+        "forbiddenActiveCommissions": ["comm_baijiu_restock"]
+      },
+      "boostMinDay": 8,
       "boostMaxDay": 14,
       "boostChance": 0.65,
-      "pityDays": [2, 5, 7, 8, 10, 11, 13],
+      "pityDays": [8, 10, 11, 13],
       "softPityVisits": 2,
       "hardPityVisits": 4,
       "protectFromOrdinaryBuyers": true
@@ -125,7 +189,41 @@
       "id": "sq2_protect_baijiu",
       "storyArcId": "sq2",
       "itemId": "baijiu",
+      "time": { "maxDay": 9 },
       "lock": {
+        "forbiddenFlags": ["sq2_stage_1", "sq2_stage_4", "sq2_completed"]
+      },
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq2_protect_baijiu_stage2",
+      "storyArcId": "sq2",
+      "itemId": "baijiu",
+      "time": { "maxDay": 11 },
+      "lock": {
+        "requiredFlags": ["sq2_stage_1"],
+        "forbiddenFlags": ["sq2_stage_2", "sq2_stage_4", "sq2_completed"]
+      },
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq2_protect_baijiu_stage3",
+      "storyArcId": "sq2",
+      "itemId": "baijiu",
+      "time": { "maxDay": 13 },
+      "lock": {
+        "requiredFlags": ["sq2_stage_2"],
+        "forbiddenFlags": ["sq2_stage_3", "sq2_stage_4", "sq2_completed"]
+      },
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq2_protect_baijiu_stage4",
+      "storyArcId": "sq2",
+      "itemId": "baijiu",
+      "time": { "maxDay": 15 },
+      "lock": {
+        "requiredFlags": ["sq2_stage_3"],
         "forbiddenFlags": ["sq2_stage_4", "sq2_completed"]
       },
       "protectFromOrdinaryBuyers": true
@@ -154,7 +252,52 @@
       "id": "sq2_protect_novel_book",
       "storyArcId": "sq2",
       "itemId": "novel_book",
+      "time": { "maxDay": 9 },
       "lock": {
+        "forbiddenFlags": ["sq2_stage_1", "sq2_completed"]
+      },
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq2_protect_novel_book_stage2",
+      "storyArcId": "sq2",
+      "itemId": "novel_book",
+      "time": { "maxDay": 11 },
+      "lock": {
+        "requiredFlags": ["sq2_stage_1"],
+        "forbiddenFlags": ["sq2_stage_2", "sq2_completed"]
+      },
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq2_protect_novel_book_stage3",
+      "storyArcId": "sq2",
+      "itemId": "novel_book",
+      "time": { "maxDay": 13 },
+      "lock": {
+        "requiredFlags": ["sq2_stage_2"],
+        "forbiddenFlags": ["sq2_stage_3", "sq2_completed"]
+      },
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq2_protect_novel_book_stage4",
+      "storyArcId": "sq2",
+      "itemId": "novel_book",
+      "time": { "maxDay": 14 },
+      "lock": {
+        "requiredFlags": ["sq2_stage_3"],
+        "forbiddenFlags": ["sq2_stage_4", "sq2_completed"]
+      },
+      "protectFromOrdinaryBuyers": true
+    },
+    {
+      "id": "sq2_protect_novel_book_stage5",
+      "storyArcId": "sq2",
+      "itemId": "novel_book",
+      "time": { "maxDay": 15 },
+      "lock": {
+        "requiredFlags": ["sq2_stage_4"],
         "forbiddenFlags": ["sq2_completed"]
       },
       "protectFromOrdinaryBuyers": true
@@ -174,7 +317,7 @@
       "boostMinDay": 3,
       "boostMaxDay": 12,
       "boostChance": 0.45,
-      "pityDays": [4, 7, 11],
+      "pityDays": [4, 7, 9],
       "softPityVisits": 2,
       "hardPityVisits": 4,
       "protectFromOrdinaryBuyers": true
@@ -183,6 +326,7 @@
       "id": "sq5_protect_rubiks_cube",
       "storyArcId": "sq5",
       "itemId": "rubiks_cube",
+      "time": { "maxDay": 12 },
       "lock": {
         "forbiddenFlags": ["sq5_city_2", "sq5_ended"]
       },

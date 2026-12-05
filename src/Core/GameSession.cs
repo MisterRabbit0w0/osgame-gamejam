@@ -122,6 +122,13 @@ public sealed class GameSession
         ArgumentNullException.ThrowIfNull(loaded);
         State = loaded;
         State.EnsureNormalized();
+        if (State.TodaySettlementApplied &&
+            State.LedgerHistory.Count > 0 &&
+            State.LedgerHistory[^1] is not null &&
+            State.LedgerHistory[^1].Day == State.Day)
+        {
+            State.LedgerHistory[^1] = State.TodayLedger;
+        }
         var dirCfg = Data.Config.EncounterDirector ?? new EncounterDirectorConfig();
         State.Director.EnsureNormalized(dirCfg.MinAdaptationFactor, dirCfg.MaxAdaptationFactor);
         Director.ClearTraceHistory();
@@ -441,8 +448,12 @@ public sealed class GameSession
         }
 
         var existing = Economy.GetWarehouseItem(State, instanceId);
+        if (existing is not null && GuardActiveDialogueTakeItemDiscard(existing.ItemId) is { } blocked)
+        {
+            return blocked;
+        }
         var itemName = existing is not null ? Data.GetItem(existing.ItemId)?.Name ?? existing.ItemId : null;
-        bool hadPendingOverflow = State.PendingDeliveryItemIds.Count > 0;
+        bool hadPendingOverflow = HasPendingStorageOverflow();
 
         var result = Economy.DiscardWarehouseItem(State, instanceId);
         if (result.Success)
@@ -473,8 +484,12 @@ public sealed class GameSession
         }
 
         var existing = State.CounterItem;
+        if (existing is not null && GuardActiveDialogueTakeItemDiscard(existing.ItemId) is { } blocked)
+        {
+            return blocked;
+        }
         var itemName = existing is not null ? Data.GetItem(existing.ItemId)?.Name ?? existing.ItemId : null;
-        bool hadPendingOverflow = State.PendingDeliveryItemIds.Count > 0;
+        bool hadPendingOverflow = HasPendingStorageOverflow();
 
         var result = Economy.DiscardCounterItem(State);
         if (result.Success)
@@ -495,6 +510,45 @@ public sealed class GameSession
             CommitMutation(notes, changes: SessionChangeKind.Inventory);
         }
         return result;
+    }
+
+    public bool CanDiscardOwnedEntry(string storageKey)
+    {
+        if (!CanManageInventory || string.IsNullOrWhiteSpace(storageKey))
+        {
+            return false;
+        }
+
+        if (storageKey.StartsWith("memorial:", StringComparison.Ordinal) ||
+            storageKey.StartsWith("offer:", StringComparison.Ordinal) ||
+            storageKey.StartsWith("story_offer:", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (State.CounterItem is { } counter &&
+            string.Equals(counter.InstanceId, storageKey, StringComparison.Ordinal))
+        {
+            return !Economy.IsMemorialStorageItem(Data, counter.ItemId) &&
+                   GuardActiveDialogueTakeItemDiscard(counter.ItemId) is null;
+        }
+
+        if (Economy.GetWarehouseItem(State, storageKey) is { } warehouseItem)
+        {
+            return !Economy.IsMemorialStorageItem(Data, warehouseItem.ItemId) &&
+                   GuardActiveDialogueTakeItemDiscard(warehouseItem.ItemId) is null;
+        }
+
+        if (TryParsePendingKey(storageKey, out var pendingItemId, out int pendingOrdinal))
+        {
+            int matches = State.PendingDeliveryItemIds.Count(id =>
+                string.Equals(id, pendingItemId, StringComparison.Ordinal));
+            return pendingOrdinal < matches &&
+                   !Economy.IsMemorialStorageItem(Data, pendingItemId) &&
+                   GuardActiveDialogueTakeItemDiscard(pendingItemId) is null;
+        }
+
+        return false;
     }
 
     public ActionResult DiscardOwnedEntry(string storageKey)
@@ -542,12 +596,20 @@ public sealed class GameSession
             {
                 return new ActionResult(false, "留念物不能销毁。", ActionErrorCode.ItemNotTradable);
             }
+            if (GuardActiveDialogueTakeItemDiscard(pendingItemId) is { } blocked)
+            {
+                return blocked;
+            }
 
+            bool hadPendingOverflow = HasPendingStorageOverflow();
             var pendingName = Data.GetItem(pendingItemId)?.Name ?? pendingItemId;
             var res = Economy.DiscardPendingDeliveryItem(State, pendingItemId, pendingOrdinal);
             if (res.Success)
             {
-                Director.OnOverflowStress(State, Data);
+                if (hadPendingOverflow)
+                {
+                    Director.OnOverflowStress(State, Data);
+                }
                 var notes = new List<SessionNotification>
                 {
                     new(SessionNotificationKind.ItemDiscarded, $"已丢弃「{pendingName}」。")
@@ -652,6 +714,119 @@ public sealed class GameSession
         itemId = storageKey[prefix.Length..hashIdx];
         ordinal = parsed;
         return !string.IsNullOrWhiteSpace(itemId);
+    }
+
+    private bool HasPendingStorageOverflow() =>
+        State.PendingDeliveryItemIds.Count > 0 &&
+        (State.StoragePlacements is null ||
+         State.StoragePlacements.Count == 0 ||
+         StorageLayout.AnalyzeCapacity(State, Data.GetItem).HasOverflow);
+
+    private ActionResult? GuardActiveDialogueTakeItemDiscard(string itemId)
+    {
+        int requiredCount = GetActiveDialogueRequiredTakeCount(itemId);
+        if (requiredCount <= 0)
+        {
+            return null;
+        }
+
+        int currentOwned = Economy.GetItemCount(
+            State,
+            itemId,
+            includeCounter: true,
+            includePending: true,
+            includeMemorials: false);
+        if (currentOwned - 1 < requiredCount)
+        {
+            var name = Data.GetItem(itemId)?.Name ?? itemId;
+            return new ActionResult(
+                false,
+                $"当前对话需交付「{name}」，暂不能丢弃。",
+                ActionErrorCode.ItemNotTradable);
+        }
+
+        return null;
+    }
+
+    private int GetActiveDialogueRequiredTakeCount(string itemId)
+    {
+        if (ActiveDialogue is null || string.IsNullOrWhiteSpace(itemId))
+        {
+            return 0;
+        }
+
+        var graph = ActiveDialogue.Graph;
+        if (graph.Nodes.Count == 0)
+        {
+            return 0;
+        }
+
+        int maxRequired = 0;
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<(DialogueNodeDef Node, bool IsStart)>();
+        queue.Enqueue((ActiveDialogue.CurrentNode, true));
+        visited.Add(ActiveDialogue.CurrentNode.Id);
+
+        while (queue.Count > 0)
+        {
+            var (node, isStart) = queue.Dequeue();
+
+            // OnEnterActions on CurrentNode already executed on entry; only guard downstream OnEnterActions.
+            if (!isStart)
+            {
+                int enterNeed = 0;
+                foreach (var act in node.OnEnterActions)
+                {
+                    if (act.Type == DialogueActionType.TakePlayerItem &&
+                        string.Equals(act.Target, itemId, StringComparison.Ordinal))
+                    {
+                        enterNeed += Math.Max(1, act.Amount);
+                    }
+                }
+                if (enterNeed > maxRequired)
+                {
+                    maxRequired = enterNeed;
+                }
+            }
+
+            foreach (var choice in node.Choices)
+            {
+                int choiceNeed = 0;
+                foreach (var act in choice.Actions)
+                {
+                    if (act.Type == DialogueActionType.TakePlayerItem &&
+                        string.Equals(act.Target, itemId, StringComparison.Ordinal))
+                    {
+                        choiceNeed += Math.Max(1, act.Amount);
+                    }
+                }
+                if (choiceNeed > maxRequired)
+                {
+                    maxRequired = choiceNeed;
+                }
+
+                EnqueueIfPresent(choice.NextNodeId);
+            }
+
+            foreach (var branch in node.Branches)
+            {
+                EnqueueIfPresent(branch.NextNodeId);
+            }
+
+            EnqueueIfPresent(node.NextNodeId);
+        }
+
+        return maxRequired;
+
+        void EnqueueIfPresent(string? nextId)
+        {
+            if (!string.IsNullOrWhiteSpace(nextId) &&
+                visited.Add(nextId) &&
+                graph.Nodes.TryGetValue(nextId, out var nextNode))
+            {
+                queue.Enqueue((nextNode, false));
+            }
+        }
     }
 
     public int TryDrainPendingDeliveries()
@@ -1315,7 +1490,7 @@ public sealed class GameSession
             var outName = recipe is not null ? Data.GetItem(recipe.OutputItemId)?.Name ?? recipe.OutputItemId : pendingComm.RecipeId;
             notes.Add(new SessionNotification(SessionNotificationKind.Warning, $"委托成品「{outName}」已完工，仓库腾出空位后可领取。"));
         }
-        if (blocked.Count > 0 || State.PendingDeliveryItemIds.Count > 0)
+        if (blocked.Count > 0 || HasPendingStorageOverflow())
         {
             Director.OnOverflowStress(State, Data);
         }
@@ -1654,6 +1829,8 @@ public sealed class GameSession
     {
         ActiveDialogue = null;
         State.ActiveDialogueNodeId = null;
+
+        SyncStoryProgress(notes);
 
         var visit = State.CurrentVisit;
         if (visit is not null)

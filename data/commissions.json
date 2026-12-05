@@ -11,8 +11,13 @@
     "outputItemId": "lollipop",
     "outputQuantity": 2,
     "unlockedByDefault": false,
+    "time": { "maxDay": 14 },
     "lock": {
-      "forbiddenFlags": ["sq3_simin_ended", "sq3_candy_sale", "sq3_snacks_declined"]
+      "forbiddenFlags": ["sq3_simin_ended", "sq3_candy_sale", "sq3_snacks_declined"],
+      "forbidInventoryItems": [
+        { "itemId": "lollipop", "quantity": 1 }
+      ],
+      "forbiddenActiveCommissions": ["comm_snack_order"]
     }
   },
   {
@@ -43,6 +48,7 @@
     "outputItemId": "working_radio",
     "outputQuantity": 1,
     "unlockedByDefault": true,
+    "time": { "maxDay": 13 },
     "setFlagsOnComplete": ["crafted_working_radio"]
   },
   {
@@ -71,6 +77,7 @@
     "outputItemId": "baijiu",
     "outputQuantity": 2,
     "unlockedByDefault": true,
+    "time": { "maxDay": 14 },
     "lock": {
       "requiredFlags": ["sq2_met"],
       "forbiddenFlags": ["sq2_stage_4", "sq2_completed"]
@@ -88,6 +95,7 @@
     "outputItemId": "novel_book",
     "outputQuantity": 2,
     "unlockedByDefault": false,
+    "time": { "maxDay": 14 },
     "lock": {
       "forbiddenFlags": ["sq2_completed"]
     }
@@ -104,6 +112,7 @@
     "outputItemId": "rubiks_cube",
     "outputQuantity": 1,
     "unlockedByDefault": false,
+    "time": { "maxDay": 11 },
     "lock": {
       "forbiddenFlags": ["sq5_ended", "sq5_city_2"]
     }
@@ -120,6 +129,7 @@
     "outputItemId": "encyclopedia",
     "outputQuantity": 1,
     "unlockedByDefault": false,
+    "time": { "maxDay": 14 },
     "lock": {
       "forbiddenFlags": ["sq5_ended", "sq5_city_4"]
     }

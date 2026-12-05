@@ -127,7 +127,7 @@ public sealed class StorageLayout(GameState state, Func<string, ItemDef?> findIt
         }
 
         bool hasUnplacedTradable = layout.UnplacedEntries.Any(e => !e.IsOffer && !layout.IsMemorial(e));
-        bool hasOverflow = hasUnplacedTradable || sourceState.PendingDeliveryItemIds.Count > 0;
+        bool hasOverflow = hasUnplacedTradable;
 
         bool can1x1 = false;
         bool can2x1 = false;
@@ -172,6 +172,93 @@ public sealed class StorageLayout(GameState state, Func<string, ItemDef?> findIt
             CanReceive1x1: can1x1,
             CanReceive2x1: can2x1,
             CanReceive2x2: can2x2);
+    }
+
+    /// <summary>
+    /// Pure read-only check verifying whether <paramref name="quantity"/> copies of <paramref name="itemId"/>
+    /// can all be placed across the continuous cabinet (6x5) + counter (3x3) layout (including rotation and
+    /// tradable-over-memorial priority) without mutating <paramref name="sourceState"/>.
+    /// </summary>
+    public static bool CanReceiveMultiple(
+        GameState sourceState,
+        Func<string, ItemDef?> findItem,
+        string itemId,
+        int quantity)
+    {
+        ArgumentNullException.ThrowIfNull(sourceState);
+        ArgumentNullException.ThrowIfNull(findItem);
+
+        if (quantity <= 0)
+        {
+            return true;
+        }
+        if (string.IsNullOrWhiteSpace(itemId))
+        {
+            return false;
+        }
+
+        var item = findItem(itemId);
+        if (item is not null && item.IsNonSellableKeepsake)
+        {
+            return true;
+        }
+
+        var probeState = new GameState
+        {
+            Phase = GamePhase.MorningBriefing,
+            WarehouseWidth = sourceState.WarehouseWidth,
+            WarehouseHeight = sourceState.WarehouseHeight,
+            NextItemSerial = Math.Max(1, sourceState.NextItemSerial),
+            WarehouseItems = sourceState.WarehouseItems
+                .Where(w => w is not null)
+                .Select(w => w.Copy())
+                .ToList(),
+            CounterItem = sourceState.CounterItem?.Copy(),
+            PendingDeliveryItemIds = new List<string>(sourceState.PendingDeliveryItemIds),
+            MemorialItems = sourceState.MemorialItems
+                .Where(m => m is not null)
+                .Select(m => m.Copy())
+                .ToList(),
+            StoragePlacements = sourceState.StoragePlacements is null
+                ? new Dictionary<string, StoragePlacement>(StringComparer.Ordinal)
+                : sourceState.StoragePlacements
+                    .Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && kv.Value is not null)
+                    .ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.Ordinal)
+        };
+
+        var layout = new StorageLayout(probeState, findItem);
+        layout.Sync();
+        if (layout.UnplacedEntries.Any(e => !e.IsOffer && !layout.IsMemorial(e)))
+        {
+            return false;
+        }
+
+        bool evictedMemorials = false;
+        for (int k = 0; k < quantity; k++)
+        {
+            var candidate = new StorageEntry($"probe-multi:{k}:{itemId}", itemId);
+            layout.Entries.Add(candidate);
+            var spot = layout.FindSpace(candidate, "cabinet") ?? layout.FindSpace(candidate, "counter");
+            if (spot is null && !evictedMemorials && probeState.StoragePlacements is not null)
+            {
+                evictedMemorials = true;
+                foreach (var mem in layout.Entries.Where(layout.IsMemorial))
+                {
+                    probeState.StoragePlacements.Remove(mem.Key);
+                }
+                spot = layout.FindSpace(candidate, "cabinet") ?? layout.FindSpace(candidate, "counter");
+            }
+
+            if (spot is null)
+            {
+                return false;
+            }
+
+            probeState.StoragePlacements ??= new Dictionary<string, StoragePlacement>(StringComparer.Ordinal);
+            probeState.StoragePlacements[candidate.Key] = spot;
+        }
+
+        return true;
     }
 
     public List<StorageEntry> Entries { get; } = new();
@@ -279,17 +366,59 @@ public sealed class StorageLayout(GameState state, Func<string, ItemDef?> findIt
 
         // 2. Auto-pack newly acquired tradable stock: counter-origin items stay on counter first;
         //    other stock (starting inventory, commissions) packs into cabinet first, then counter.
-        foreach (var entry in tradableOwned)
+        //    Preserve original deterministic order whenever everything fits; only if any new entry
+        //    remains unplaced, retry those newly acquired entries largest-footprint-first so 1x1
+        //    items do not shatter 2x2/2x1 holes on tight boards.
+        var newTradable = tradableOwned
+            .Where(e => !state.StoragePlacements.ContainsKey(e.Key))
+            .ToList();
+
+        void AutoPackTradable(IEnumerable<StorageEntry> entries)
         {
-            if (state.StoragePlacements.ContainsKey(entry.Key)) continue;
-            bool preferCounter = state.CounterItem is not null &&
-                                 string.Equals(state.CounterItem.InstanceId, entry.Key, StringComparison.Ordinal);
-            var free = preferCounter
-                ? (FindSpace(entry, "counter") ?? FindSpace(entry, "cabinet"))
-                : (FindSpace(entry, "cabinet") ?? FindSpace(entry, "counter"));
-            if (free is not null)
+            foreach (var entry in entries)
             {
-                state.StoragePlacements[entry.Key] = free;
+                bool preferCounter = state.CounterItem is not null &&
+                                     string.Equals(state.CounterItem.InstanceId, entry.Key, StringComparison.Ordinal);
+                var free = preferCounter
+                    ? (FindSpace(entry, "counter") ?? FindSpace(entry, "cabinet"))
+                    : (FindSpace(entry, "cabinet") ?? FindSpace(entry, "counter"));
+                if (free is not null)
+                {
+                    state.StoragePlacements[entry.Key] = free;
+                }
+            }
+        }
+
+        AutoPackTradable(newTradable);
+        int initialUnplaced = newTradable.Count(e => !state.StoragePlacements.ContainsKey(e.Key));
+        if (initialUnplaced > 0 && newTradable.Count > 1)
+        {
+            var initialPlacements = new Dictionary<string, StoragePlacement>(StringComparer.Ordinal);
+            foreach (var entry in newTradable)
+            {
+                if (state.StoragePlacements.Remove(entry.Key, out var placed))
+                {
+                    initialPlacements[entry.Key] = placed;
+                }
+            }
+
+            AutoPackTradable(newTradable.OrderByDescending(e =>
+            {
+                var (fw, fh) = Footprint(e, rotated: false);
+                return fw * fh;
+            }));
+
+            int repackUnplaced = newTradable.Count(e => !state.StoragePlacements.ContainsKey(e.Key));
+            if (repackUnplaced >= initialUnplaced)
+            {
+                foreach (var entry in newTradable)
+                {
+                    state.StoragePlacements.Remove(entry.Key);
+                }
+                foreach (var (k, v) in initialPlacements)
+                {
+                    state.StoragePlacements[k] = v;
+                }
             }
         }
 

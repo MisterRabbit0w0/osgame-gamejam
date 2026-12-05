@@ -1,13 +1,16 @@
 ---
 id: sq2_du_day2
-entry: start
+entry: entry_router
 ---
+
+## entry_router
+- branch: sq2_day2_intro_seen -> retry_order
+- next: start
 
 ## start
 - speaker: 男子
 - portrait: t2
 - expression: curious
-- branch: sq2_day2_intro_seen -> retry_order
 - next: covering_shift
 
 你居然还在这里。

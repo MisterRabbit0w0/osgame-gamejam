@@ -114,10 +114,13 @@ public partial class GameRoot : Control
         _shopView.Bind(_session);
         _settingsService.SettingsChanged += _shopView.ApplySettings;
         _shopView.OpenCommissionsRequested += () => OpenOverlay(OverlayMode.Commissions);
-        _shopView.OpenStorageOverflowRequested += () => OpenOverlay(OverlayMode.Inventory);
-        _shopView.OpenLedgerRequested += () => OpenOverlay(OverlayMode.Ledger);
         _shopView.OpenBacklogRequested += () => OpenOverlay(OverlayMode.Backlog);
         _shopView.OpenSettingsRequested += OpenInGameSettings;
+        _shopView.ConfirmCounterLeaveRequested += (confirmText, bodyContext, onConfirmed) =>
+        {
+            _overlaysView.OpenCounterLeaveConfirm(confirmText, bodyContext, onConfirmed);
+            _shopView.SetActiveOverlay(_overlaysView.IsOpen ? _overlaysView.CurrentMode : OverlayMode.None);
+        };
         _shopView.ChoiceSelectedForLog += text =>
             _history.RecordLine(_session.State.Day, "李霏", text, LogEntryKind.Choice);
         AddChild(_shopView);

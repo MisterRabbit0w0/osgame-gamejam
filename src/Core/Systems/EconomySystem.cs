@@ -26,6 +26,8 @@ public enum ActionErrorCode
     CommissionLocked,
     CommissionNotDue,
     CommissionAlreadyClaimed,
+    CommissionDailyLimitReached,
+    CommissionRecipeDailyLimitReached,
     MailNotFound,
     MailNotArrived
 }

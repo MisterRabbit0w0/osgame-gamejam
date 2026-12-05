@@ -152,9 +152,19 @@ internal sealed class SmokeTestRunner
         await _ctx.WaitFrames(1);
         if (!_ctx.AssertCheck(Session.IsAwaitingOpenShop, "Pressing Space does not bypass Morning '开门' gate")) return;
 
-        // Verify Commission two-click confirmation during Morning prep
+        // Verify Commission two-click confirmation, frameless icon close, quota header, and absence of tab switchers during Morning prep
         OverlaysView.Open(OverlayMode.Commissions);
         await _ctx.WaitFrames(1);
+        var overlayCloseBtn = OverlaysView.FindChild("OverlayCloseButton", owned: false) as ShopIcons.VectorIconButton;
+        var quotaLbl = OverlaysView.FindChild("CommissionQuotaLabel", owned: false) as Label;
+        if (!_ctx.AssertCheck(
+                overlayCloseBtn is not null &&
+                overlayCloseBtn.Kind == ShopIconKind.Close &&
+                string.IsNullOrEmpty(overlayCloseBtn.Text) &&
+                OverlaysView.FindChild("OverlayTab_Commissions", owned: false) is null &&
+                OverlaysView.FindChild("OverlayTab_Backlog", owned: false) is null &&
+                quotaLbl is { Visible: true, Text: "今日 0/3" },
+                $"Commissions overlay uses Close icon, removes top tabs, and shows daily quota (quota='{quotaLbl?.Text}')")) return;
         var shoesDispatchBtn = OverlaysView.FindChild("CommissionDispatchButton_comm_cloth_shoes", owned: false) as Button;
         if (!_ctx.AssertCheck(shoesDispatchBtn is not null && !shoesDispatchBtn.Disabled, "Commission dispatch button ready in Morning")) return;
         int cashBeforeCommArm = Session.State.Cash;
@@ -273,9 +283,7 @@ internal sealed class SmokeTestRunner
                 ShopView.FindChild("Letters", owned: false) is null,
                 "Removed newspaper/mailbox and shortcut buttons are absent from ShopView")) return;
 
-        OverlaysView.Open(OverlayMode.Inventory);
         OverlaysView.Open(OverlayMode.Commissions);
-        OverlaysView.Open(OverlayMode.Ledger);
         OverlaysView.Open(OverlayMode.Backlog);
         _ctx.PushMouseClick(new Vector2(640, 360), MouseButton.Right);
         if (!_ctx.AssertCheck(!OverlaysView.IsOpen, "Right-click closes non-Settlement overlay")) return;
@@ -1117,26 +1125,12 @@ internal sealed class SmokeTestRunner
                 ShopView.LastCashDeltaText == ShopTheme.FormatSignedMoney(-candyBuyPrice),
                 $"Buying candy emits cash delta popup '{ShopTheme.FormatSignedMoney(-candyBuyPrice)}' (got '{ShopView.LastCashDeltaText}')")) return false;
 
-        // Verify clicking FloatingCash opens Ledger, workbench tabs reach Backlog with trade log, and WheelUp works during trade visits
-        var cashPlaque = ShopView.FindChild("FloatingCash", owned: false) as Control;
-        if (!_ctx.AssertCheck(cashPlaque is not null, "FloatingCash plaque exists")) return false;
-        _ctx.PushMouseClick(cashPlaque!.GetGlobalRect().GetCenter(), MouseButton.Left);
-        await _ctx.WaitFrames(1);
-        if (!_ctx.AssertCheck(OverlaysView.IsOpen && OverlaysView.CurrentMode == OverlayMode.Ledger, "Clicking FloatingCash opens Ledger overlay")) return false;
-        var backlogTab = OverlaysView.FindChild("OverlayTab_Backlog", owned: false) as Button;
-        if (!_ctx.AssertCheck(backlogTab is not null, "Workbench exposes Backlog tab")) return false;
-        backlogTab!.EmitSignal(BaseButton.SignalName.Pressed);
-        await _ctx.WaitFrames(1);
-        if (!_ctx.AssertCheck(
-                OverlaysView.CurrentMode == OverlayMode.Backlog && History.Entries.Any(e => e.Kind == LogEntryKind.Trade),
-                "Workbench Backlog tab exposes recorded trade logs")) return false;
-        OverlaysView.Close();
-        ShopView.SetActiveOverlay(OverlayMode.None);
-        await _ctx.WaitFrames(1);
-
+        // Verify WheelUp opens Backlog with recorded trade logs during post-trade dialogue
         _ctx.PushMouseClick(new Vector2(400, 220), MouseButton.WheelUp);
         await _ctx.WaitFrames(1);
-        if (!_ctx.AssertCheck(OverlaysView.IsOpen && OverlaysView.CurrentMode == OverlayMode.Backlog, "WheelUp on stage during ordinary trade opens Backlog")) return false;
+        if (!_ctx.AssertCheck(
+                OverlaysView.IsOpen && OverlaysView.CurrentMode == OverlayMode.Backlog && History.Entries.Any(e => e.Kind == LogEntryKind.Trade),
+                "WheelUp on stage during ordinary trade opens Backlog with recorded trade logs")) return false;
         OverlaysView.Close();
         ShopView.SetActiveOverlay(OverlayMode.None);
         await _ctx.WaitFrames(1);
@@ -1165,6 +1159,13 @@ internal sealed class SmokeTestRunner
                 Sfx.RecentPlayed.Contains(SfxId.DoorLeave) &&
                 Session.State.TodayLedger.CustomersServed == 1,
                 "Advancing post-trade dialogue plays DoorLeave SFX and completes Visit A")) return false;
+
+        // Verify clicking FloatingCash does not open removed Ledger page
+        var cashPlaque = ShopView.FindChild("FloatingCash", owned: false) as Control;
+        if (!_ctx.AssertCheck(cashPlaque is not null, "FloatingCash plaque exists")) return false;
+        _ctx.PushMouseClick(cashPlaque!.GetGlobalRect().GetCenter(), MouseButton.Left);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(!OverlaysView.IsOpen, "Clicking FloatingCash does not open removed Ledger overlay")) return false;
 
         // Player manually puts acquired milk_candy into 6x5 cabinet so subsequent counter sale starts clean
         var candyCabSpot = cabinet.Interaction.Layout.FindSpace(acquiredCandy!, "cabinet");
@@ -1461,28 +1462,89 @@ internal sealed class SmokeTestRunner
         Session.LoadState(Session.State);
         await _ctx.WaitFrames(2);
 
-        // Click '打烊' -> Settlement receipt displays dog-theft warning for counter items (including unstored memorial)
+        // Click '打烊' -> BEFORE closing/settlement, opens CounterLeaveConfirm two-step popup modal
+        Sfx.ClearRecentPlayed();
         tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
-        var dogWarnLbl = OverlaysView.FindChild("SettlementCounterDogWarning", owned: false) as Label;
-        var settlementBtn = OverlaysView.FindChild("SettlementProceedButton", owned: false) as Button;
+        var confirmMsgLbl = OverlaysView.FindChild("CounterLeaveConfirmMessage", owned: false) as Label;
+        var cancelConfirmBtn = OverlaysView.FindChild("CounterLeaveCancelButton", owned: false) as Button;
+        var proceedConfirmBtn = OverlaysView.FindChild("CounterLeaveConfirmButton", owned: false) as Button;
+        if (!_ctx.AssertCheck(
+                Session.IsAwaitingCloseShop &&
+                Session.State.Phase == GamePhase.CustomerServe &&
+                OverlaysView.IsOpen &&
+                OverlaysView.CurrentMode == OverlayMode.CounterLeaveConfirm &&
+                Sfx.RecentPlayed.Contains(SfxId.UiArm) &&
+                confirmMsgLbl is { Visible: true } &&
+                confirmMsgLbl.Text.Contains("狗", StringComparison.Ordinal) &&
+                confirmMsgLbl.Text.Contains("偷走", StringComparison.Ordinal) &&
+                confirmMsgLbl.Text.Contains("消失", StringComparison.Ordinal) &&
+                confirmMsgLbl.Text.Contains("铁皮暖水瓶", StringComparison.Ordinal) &&
+                confirmMsgLbl.Text.Contains("铁盒奶糖", StringComparison.Ordinal) &&
+                confirmMsgLbl.Text.Contains("雪景球", StringComparison.Ordinal) &&
+                !confirmMsgLbl.Text.Contains("丰菜甲的作文", StringComparison.Ordinal) &&
+                cancelConfirmBtn is { Visible: true, Text: "返回收起" } &&
+                proceedConfirmBtn is { Visible: true, Text: "仍要打烊" } &&
+                IsRectInViewport(OverlaysView.ModalCardGlobalRect, vp),
+                $"Clicking '打烊' with items on counter opens CounterLeaveConfirm popup before closing (mode={OverlaysView.CurrentMode}, text='{confirmMsgLbl?.Text}', rect={OverlaysView.ModalCardGlobalRect})"))
+        {
+            return false;
+        }
+        if (!AssertNoExplanatoryUiCopy(OverlaysView, "OverlaysView.CounterLeaveConfirm")) return false;
+
+        // Cancel ('返回收起') returns to Closing.Before so player can rescue milk_candy into cabinet
+        cancelConfirmBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        if (!_ctx.AssertCheck(
+                !OverlaysView.IsOpen && Session.IsAwaitingCloseShop,
+                "Clicking '返回收起' closes popup and stays at Closing.Before"))
+        {
+            return false;
+        }
+        if (!_ctx.AssertCheck(
+                cabinet.Interaction.Layout.TryMove(cntCandy.InstanceId, new StoragePlacement { Area = "cabinet", X = 2, Y = 0 }),
+                "Player rescues milk_candy from counter into cabinet after canceling close popup"))
+        {
+            return false;
+        }
+        ShopView.Refresh();
+        await _ctx.WaitFrames(1);
+
+        // Click '打烊' again -> popup reopens listing only the remaining counter items (thermos + snow globe)
+        tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        confirmMsgLbl = OverlaysView.FindChild("CounterLeaveConfirmMessage", owned: false) as Label;
+        proceedConfirmBtn = OverlaysView.FindChild("CounterLeaveConfirmButton", owned: false) as Button;
         if (!_ctx.AssertCheck(
                 OverlaysView.IsOpen &&
-                OverlaysView.CurrentMode == OverlayMode.Settlement &&
-                dogWarnLbl is { Visible: true } &&
-                dogWarnLbl.Text.Contains("狗", StringComparison.Ordinal) &&
-                dogWarnLbl.Text.Contains("偷走", StringComparison.Ordinal) &&
-                dogWarnLbl.Text.Contains("铁皮暖水瓶", StringComparison.Ordinal) &&
-                dogWarnLbl.Text.Contains("铁盒奶糖", StringComparison.Ordinal) &&
-                dogWarnLbl.Text.Contains("雪景球", StringComparison.Ordinal) &&
-                !dogWarnLbl.Text.Contains("丰菜甲的作文", StringComparison.Ordinal) &&
-                IsRectInViewport(OverlaysView.ModalCardGlobalRect, vp),
-                $"Settlement overlay warns that uncollected counter items and memorials will be stolen by a dog (text='{dogWarnLbl?.Text}', rect={OverlaysView.ModalCardGlobalRect})"))
+                OverlaysView.CurrentMode == OverlayMode.CounterLeaveConfirm &&
+                confirmMsgLbl is { Visible: true } &&
+                confirmMsgLbl.Text.Contains("铁皮暖水瓶", StringComparison.Ordinal) &&
+                confirmMsgLbl.Text.Contains("雪景球", StringComparison.Ordinal) &&
+                !confirmMsgLbl.Text.Contains("铁盒奶糖", StringComparison.Ordinal),
+                $"Second '打烊' popup reflects remaining counter items after rescue (text='{confirmMsgLbl?.Text}')"))
         {
             return false;
         }
 
-        // Click '结束一天' -> dog logically steals counter items & counter memorial, cabinet items & cabinet memorial survive
+        // Confirm ('仍要打烊') enters Settlement WITHOUT showing dog warning inside Settlement
+        Sfx.ClearRecentPlayed();
+        proceedConfirmBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        var settlementBtn = OverlaysView.FindChild("SettlementProceedButton", owned: false) as Button;
+        if (!_ctx.AssertCheck(
+                Session.State.Phase == GamePhase.ClosingSettlement &&
+                OverlaysView.IsOpen &&
+                OverlaysView.CurrentMode == OverlayMode.Settlement &&
+                Sfx.RecentPlayed.Contains(SfxId.ShutterClose) &&
+                OverlaysView.FindChild("SettlementCounterDogWarning", owned: false) is null &&
+                IsRectInViewport(OverlaysView.ModalCardGlobalRect, vp),
+                "Confirming '仍要打烊' enters Settlement without embedding the dog warning inside Settlement"))
+        {
+            return false;
+        }
+
+        // Click '结束一天' -> dog logically steals remaining counter items (thermos + snow globe); rescued milk_candy + cabinet survive
         int dayBeforeEnd = Session.State.Day;
         Sfx.ClearRecentPlayed();
         settlementBtn!.EmitSignal(BaseButton.SignalName.Pressed);
@@ -1497,16 +1559,18 @@ internal sealed class SmokeTestRunner
                 Session.State.Day == dayBeforeEnd + 1 &&
                 Session.State.Phase == GamePhase.MorningBriefing &&
                 Session.Economy.GetItemCount(Session.State, "thermos") == 0 &&
-                Session.Economy.GetItemCount(Session.State, "milk_candy") == 0 &&
+                Session.Economy.GetItemCount(Session.State, "milk_candy") == 1 &&
                 Session.Economy.GetItemCount(Session.State, "comic_book") == 1 &&
                 !Session.Economy.HasMemorial(Session.State, "memorial_snow_globe") &&
                 Session.Economy.HasMemorial(Session.State, "simin_essay") &&
                 !Session.State.StoragePlacements.Values.Any(p => p.Area == "counter") &&
                 Session.State.StoragePlacements.TryGetValue(cabComic.InstanceId, out var cabPos) &&
                 cabPos.Area == "cabinet" &&
+                Session.State.StoragePlacements.TryGetValue(cntCandy.InstanceId, out var rescuedPos) &&
+                rescuedPos.Area == "cabinet" &&
                 Session.State.StoragePlacements.TryGetValue("memorial:simin_essay", out var cabMemPos) &&
                 cabMemPos.Area == "cabinet",
-                "EndDay logically removes counter items and counter memorials while preserving cabinet items and cabinet memorials"))
+                "EndDay logically removes uncollected counter items/memorial while preserving cabinet and rescued items"))
         {
             return false;
         }
@@ -1517,8 +1581,8 @@ internal sealed class SmokeTestRunner
                 morningStolenLabel.Text.Contains("狗", StringComparison.Ordinal) &&
                 morningStolenLabel.Text.Contains("偷走", StringComparison.Ordinal) &&
                 morningStolenLabel.Text.Contains("铁皮暖水瓶", StringComparison.Ordinal) &&
-                morningStolenLabel.Text.Contains("铁盒奶糖", StringComparison.Ordinal) &&
                 morningStolenLabel.Text.Contains("雪景球", StringComparison.Ordinal) &&
+                !morningStolenLabel.Text.Contains("铁盒奶糖", StringComparison.Ordinal) &&
                 IsRectInViewport(GetScreenRect(morningStolenNotice), vp) &&
                 (counterNode is null || !RectsOverlap(GetScreenRect(morningStolenNotice), GetScreenRect(counterNode))),
                 $"Next morning displays non-overlapping dog-theft notice above counter (text='{morningStolenLabel?.Text}', rect={GetScreenRect(morningStolenNotice!)})"))
@@ -1534,7 +1598,50 @@ internal sealed class SmokeTestRunner
             return false;
         }
 
-        return AssertNoExplanatoryUiCopy(ShopView, "ShopView.MorningAfterDogTheft");
+        if (!AssertNoExplanatoryUiCopy(ShopView, "ShopView.MorningAfterDogTheft")) return false;
+
+        // 3. Also verify Night.After ('结束一天') gate triggers confirmation popup, Esc cancels cleanly, and confirm steals counter item
+        Session.State.Phase = GamePhase.AfterHours;
+        Session.State.Period = DayPeriod.Night;
+        Session.State.Moment = PhaseMoment.After;
+        Session.State.CurrentVisit = null;
+        Session.State.StoragePlacements[cabComic.InstanceId] = new StoragePlacement { Area = "counter", X = 0, Y = 0 };
+        Session.LoadState(Session.State);
+        await _ctx.WaitFrames(2);
+
+        tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        var nightConfirmBtn = OverlaysView.FindChild("CounterLeaveConfirmButton", owned: false) as Button;
+        if (!_ctx.AssertCheck(
+                Session.IsAwaitingEndDay &&
+                OverlaysView.IsOpen &&
+                OverlaysView.CurrentMode == OverlayMode.CounterLeaveConfirm &&
+                nightConfirmBtn is { Visible: true, Text: "仍要结束" },
+                $"Night.After '结束一天' opens CounterLeaveConfirm popup with '仍要结束' (text='{nightConfirmBtn?.Text}')"))
+        {
+            return false;
+        }
+
+        // Esc dismisses popup without ending day or opening Settings
+        _ctx.PushKeyPress(Key.Escape);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                !OverlaysView.IsOpen && !SettingsView.IsOpen && Session.IsAwaitingEndDay,
+                "Esc cancels Night.After CounterLeaveConfirm popup without opening Settings or ending day"))
+        {
+            return false;
+        }
+
+        int nightDayBefore = Session.State.Day;
+        tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        nightConfirmBtn = OverlaysView.FindChild("CounterLeaveConfirmButton", owned: false) as Button;
+        nightConfirmBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        return _ctx.AssertCheck(
+            Session.State.Day == nightDayBefore + 1 &&
+            Session.Economy.GetItemCount(Session.State, "comic_book") == 0,
+            "Confirming Night.After '仍要结束' advances day and steals counter comic_book");
     }
 
     private async System.Threading.Tasks.Task<bool> VerifyModalsSaveLoadEndingAndTitleAsync()
@@ -1549,9 +1656,9 @@ internal sealed class SmokeTestRunner
                 "All three views expose SettingsButton")) return false;
 
         // Esc closes non-Settlement overlay first, second Esc opens Settings
-        OverlaysView.Open(OverlayMode.Inventory);
+        OverlaysView.Open(OverlayMode.Commissions);
         _ctx.PushKeyPress(Key.Escape);
-        if (!_ctx.AssertCheck(!OverlaysView.IsOpen && !SettingsView.IsOpen, "Esc closes Inventory overlay first")) return false;
+        if (!_ctx.AssertCheck(!OverlaysView.IsOpen && !SettingsView.IsOpen, "Esc closes Commissions overlay first")) return false;
         _ctx.PushKeyPress(Key.Escape);
         if (!_ctx.AssertCheck(SettingsView.IsOpen && SettingsView.CurrentContext == SettingsContext.InGame, "Second Esc opens InGame Settings")) return false;
         var settingsTexts = CollectDescendantLabelTexts(SettingsView);
@@ -2300,109 +2407,20 @@ internal sealed class SmokeTestRunner
             return false;
         }
 
-        // Path 1: Click StorageOverflowButton -> OverlaysView.Inventory -> Pending chip 2-click discard (DiscardOwnedEntry)
+        // Path 1: StorageOverflowButton stays passive (Inventory overlay removed) and exposes pending names in tooltip
         overflowBtn!.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
-        if (!_ctx.AssertCheck(OverlaysView.IsOpen && OverlaysView.CurrentMode == OverlayMode.Inventory, "Clicking StorageOverflowButton opens Inventory overlay")) return false;
-
-        int vegCountBefore = Session.Economy.GetItemCount(Session.State, "vegetables");
-        var pendingVegBtn = OverlaysView.FindChild("PendingDiscardButton_vegetables", owned: false) as Button;
-        if (!_ctx.AssertCheck(pendingVegBtn is { Visible: true, Text: "丢弃" }, $"Pending chip discard button present for vegetables (text='{pendingVegBtn?.Text}')")) return false;
-
-        Sfx.ClearRecentPlayed();
-        pendingVegBtn!.EmitSignal(BaseButton.SignalName.Pressed);
-        await _ctx.WaitFrames(1);
-        var pendingVegArmed = OverlaysView.FindChild("PendingDiscardButton_vegetables", owned: false) as Button;
         if (!_ctx.AssertCheck(
-                pendingVegArmed?.Text == "确认丢弃" &&
-                Sfx.RecentPlayed.Contains(SfxId.UiArm) &&
-                Session.Economy.GetItemCount(Session.State, "vegetables") == vegCountBefore,
-                $"First click on PendingDiscardButton arms '确认丢弃' without removing item (text='{pendingVegArmed?.Text}')"))
+                !OverlaysView.IsOpen &&
+                overflowBtn.TooltipText.Contains("千层底手工布鞋", StringComparison.Ordinal) &&
+                overflowBtn.TooltipText.Contains("新鲜蔬菜", StringComparison.Ordinal),
+                $"StorageOverflowButton stays passive without opening deleted Inventory overlay (tooltip='{overflowBtn.TooltipText}')"))
         {
             return false;
         }
 
-        Sfx.ClearRecentPlayed();
-        pendingVegArmed!.EmitSignal(BaseButton.SignalName.Pressed);
-        await _ctx.WaitFrames(2);
-        if (!_ctx.AssertCheck(
-                Sfx.RecentPlayed.Contains(SfxId.TradeDecline) &&
-                Session.Economy.GetItemCount(Session.State, "vegetables") == 0 &&
-                overflowBtn.Visible &&
-                overflowBtn.Text == "待整理 1" &&
-                History.Entries.Any(e => e.Kind == LogEntryKind.Trade && e.Text.Contains("已丢弃", StringComparison.Ordinal)),
-                $"Second click on PendingDiscardButton discards pending vegetables and drops overflow to 1 (btn='{overflowBtn.Text}')"))
-        {
-            return false;
-        }
-
-        // Path 2: Inline row 2-click discard of working_radio (2x2) frees space and auto-drains pending cloth_shoes (2x1)
-        int radioCountBefore = Session.Economy.GetItemCount(Session.State, "working_radio");
-        var radioRowBtn = OverlaysView.FindChild("InventoryDiscardButton_working_radio", owned: false) as Button;
-        if (!_ctx.AssertCheck(radioRowBtn is { Visible: true, Text: "丢弃" }, $"Inline Inventory discard button ready for working_radio (text='{radioRowBtn?.Text}')")) return false;
-
-        Sfx.ClearRecentPlayed();
-        radioRowBtn!.EmitSignal(BaseButton.SignalName.Pressed);
-        await _ctx.WaitFrames(1);
-        var radioRowArmed = OverlaysView.FindChild("InventoryDiscardButton_working_radio", owned: false) as Button;
-        if (!_ctx.AssertCheck(
-                radioRowArmed?.Text == "确认丢弃" &&
-                Sfx.RecentPlayed.Contains(SfxId.UiArm) &&
-                Session.Economy.GetItemCount(Session.State, "working_radio") == radioCountBefore,
-                "First click on InventoryDiscardButton arms '确认丢弃'"))
-        {
-            return false;
-        }
-
-        Sfx.ClearRecentPlayed();
-        radioRowArmed!.EmitSignal(BaseButton.SignalName.Pressed);
-        await _ctx.WaitFrames(2);
-        if (!_ctx.AssertCheck(
-                Sfx.RecentPlayed.Contains(SfxId.TradeDecline) &&
-                Session.Economy.GetItemCount(Session.State, "working_radio") == radioCountBefore - 1 &&
-                Session.Economy.GetItemCount(Session.State, "cloth_shoes") == 1 &&
-                !ShopView.CabinetBoard.Interaction.Layout.UnplacedEntries.Any(e => !e.IsOffer) &&
-                !overflowBtn.Visible &&
-                ShopView.CabinetBoard.Interaction.Layout.CanReceive("enamel_mug"),
-                $"Inline discard frees 2x2 cells, auto-drains cloth_shoes onto cabinet, and clears overflow button (visible={overflowBtn.Visible})"))
-        {
-            return false;
-        }
-
-        // Verify keepsakes cannot be discarded in Inventory or ItemDetailCard
-        Session.Economy.AddMemorial(Session.State, "memorial_snow_globe");
-        ShopView.Refresh();
-        OverlaysView.Refresh();
-        await _ctx.WaitFrames(1);
-        if (!_ctx.AssertCheck(
-                OverlaysView.FindChild("InventoryDiscardButton_memorial_snow_globe", owned: false) is null &&
-                OverlaysView.FindChild("PendingDiscardButton_memorial_snow_globe", owned: false) is null,
-                "Keepsake memorial exposes no discard button in Inventory overlay"))
-        {
-            return false;
-        }
-
-        OverlaysView.Close();
-        ShopView.SetActiveOverlay(OverlayMode.None);
-        await _ctx.WaitFrames(2);
-
-        // Path 3: ItemDetailCard 2-click discard on cabinet item + keepsake non-discardable guard
+        // Path 2: ItemDetailCard 2-click discard on cabinet working_radio (2x2) frees 4 cells and auto-drains BOTH overflow items
         var cab = ShopView.CabinetBoard;
-        var snowEntry = cab.Interaction.Layout.Entries.FirstOrDefault(e => e.ItemId == "memorial_snow_globe");
-        if (!_ctx.AssertCheck(snowEntry is not null, "Memorial snow globe placed onto freed cabinet cell")) return false;
-        var snowCenter = cab.GetGlobalRect().Position + cab.ItemRect(snowEntry!.Key).GetCenter();
-        _ctx.PushMouseClick(snowCenter, MouseButton.Left);
-        await _ctx.WaitFrames(2);
-        var keepsakeDiscardBtn = ShopView.ItemDetailCard.FindChild("ItemDetailDiscardButton", owned: false) as Button;
-        if (!_ctx.AssertCheck(
-                ShopView.IsItemDetailOpen &&
-                (keepsakeDiscardBtn is null || !keepsakeDiscardBtn.IsVisibleInTree()),
-                "ItemDetailCard hides discard action for non-sellable keepsakes"))
-        {
-            return false;
-        }
-        ShopView.DismissItemDetail(playSfx: false);
-
         var radioEntry = cab.Interaction.Layout.Entries.FirstOrDefault(e =>
             !e.IsOffer &&
             e.ItemId == "working_radio" &&
@@ -2442,12 +2460,38 @@ internal sealed class SmokeTestRunner
         Sfx.ClearRecentPlayed();
         detailDiscardBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
-        return _ctx.AssertCheck(
-            Sfx.RecentPlayed.Contains(SfxId.TradeDecline) &&
-            !ShopView.IsItemDetailOpen &&
-            Session.Economy.GetItemCount(Session.State, "working_radio") == radiosBeforeDetail - 1 &&
+        if (!_ctx.AssertCheck(
+                Sfx.RecentPlayed.Contains(SfxId.TradeDecline) &&
+                !ShopView.IsItemDetailOpen &&
+                Session.Economy.GetItemCount(Session.State, "working_radio") == radiosBeforeDetail - 1 &&
+                Session.Economy.GetItemCount(Session.State, "cloth_shoes") == 1 &&
+                Session.Economy.GetItemCount(Session.State, "vegetables") == 1 &&
+                !ShopView.CabinetBoard.Interaction.Layout.UnplacedEntries.Any(e => !e.IsOffer) &&
+                !overflowBtn.Visible &&
+                ShopView.CabinetBoard.Interaction.Layout.CanReceive("enamel_mug") &&
+                History.Entries.Any(e => e.Kind == LogEntryKind.Trade && e.Text.Contains("已丢弃", StringComparison.Ordinal)),
+                $"Second ItemDetailCard discard frees 2x2 cells, auto-drains overflow onto cabinet, and clears overflow indicator (visible={overflowBtn.Visible})"))
+        {
+            return false;
+        }
+
+        // Path 3: Keepsake memorial placed onto freed cell hides discard action in ItemDetailCard
+        Session.Economy.AddMemorial(Session.State, "memorial_snow_globe");
+        ShopView.Refresh();
+        await _ctx.WaitFrames(2);
+        var snowEntry = cab.Interaction.Layout.Entries.FirstOrDefault(e => e.ItemId == "memorial_snow_globe");
+        if (!_ctx.AssertCheck(snowEntry is not null, "Memorial snow globe placed onto freed cabinet cell")) return false;
+        var snowCenter = cab.GetGlobalRect().Position + cab.ItemRect(snowEntry!.Key).GetCenter();
+        _ctx.PushMouseClick(snowCenter, MouseButton.Left);
+        await _ctx.WaitFrames(2);
+        var keepsakeDiscardBtn = ShopView.ItemDetailCard.FindChild("ItemDetailDiscardButton", owned: false) as Button;
+        bool keepsakeSafe = _ctx.AssertCheck(
+            ShopView.IsItemDetailOpen &&
+            (keepsakeDiscardBtn is null || !keepsakeDiscardBtn.IsVisibleInTree()) &&
             Session.Economy.HasMemorial(Session.State, "memorial_snow_globe"),
-            "Second ItemDetailCard discard click discards item, dismisses card, and preserves keepsake");
+            "ItemDetailCard hides discard action for non-sellable keepsakes");
+        ShopView.DismissItemDetail(playSfx: false);
+        return keepsakeSafe;
     }
 
     private async System.Threading.Tasks.Task<bool> VerifyBgmPlayerTransitionsAsync()
@@ -2744,9 +2788,9 @@ internal sealed class SmokeTestRunner
             await _ctx.WaitFrames(1);
         }
 
-        // 3. OverlaysView all 5 modes (viewport bounds, unified torn-paper Backlog, IconActionButton margins, zero explanatory copy)
-        Rect2? inventorySize = null;
-        foreach (var mode in new[] { OverlayMode.Inventory, OverlayMode.Commissions, OverlayMode.Ledger, OverlayMode.Backlog, OverlayMode.Settlement })
+        // 3. OverlaysView remaining 3 modes (viewport bounds, unified torn-paper Backlog, frameless Close icon, zero nested boxes)
+        Rect2? commissionsSize = null;
+        foreach (var mode in new[] { OverlayMode.Commissions, OverlayMode.Backlog, OverlayMode.Settlement })
         {
             if (mode == OverlayMode.Settlement)
             {
@@ -2757,13 +2801,54 @@ internal sealed class SmokeTestRunner
             await _ctx.WaitFrames(2);
             var modalRect = OverlaysView.ModalCardGlobalRect;
             if (!_ctx.AssertCheck(IsRectInViewport(modalRect, vp), $"OverlaysView.{mode} inside 1280x720 viewport (rect={modalRect})")) return false;
-            if (mode == OverlayMode.Inventory) inventorySize = modalRect;
-            if (mode == OverlayMode.Backlog && inventorySize is { } invRect)
+            if (mode == OverlayMode.Commissions)
+            {
+                commissionsSize = modalRect;
+                // Verify per-recipe daily limit ('今日已派') and total daily limit ('今日已满' + '今日 3/3') render in UI
+                int savedDay = Session.State.Day;
+                var savedPhase = Session.State.Phase;
+                var savedActive = new List<ActiveCommission>(Session.State.ActiveCommissions);
+                Session.State.Phase = GamePhase.MorningBriefing;
+                Session.State.ActiveCommissions.Clear();
+                Session.State.ActiveCommissions.Add(new ActiveCommission { InstanceId = "ui_lim_1", RecipeId = "comm_cloth_shoes", StartDay = savedDay, DueDay = savedDay + 1 });
+                OverlaysView.Refresh();
+                await _ctx.WaitFrames(1);
+                var q1 = OverlaysView.FindChild("CommissionQuotaLabel", owned: false) as Label;
+                var shoesBtn1 = OverlaysView.FindChild("CommissionDispatchButton_comm_cloth_shoes", owned: false) as Button;
+                if (!_ctx.AssertCheck(
+                        q1?.Text == "今日 1/3" &&
+                        shoesBtn1 is { Disabled: true, Text: "今日已派" },
+                        $"Commissions UI shows '今日 1/3' and disables dispatched recipe as '今日已派' (q='{q1?.Text}', btn='{shoesBtn1?.Text}')"))
+                {
+                    return false;
+                }
+
+                Session.State.ActiveCommissions.Add(new ActiveCommission { InstanceId = "ui_lim_2", RecipeId = "comm_fix_radio", StartDay = savedDay, DueDay = savedDay + 2 });
+                Session.State.ActiveCommissions.Add(new ActiveCommission { InstanceId = "ui_lim_3", RecipeId = "comm_baijiu_restock", StartDay = savedDay, DueDay = savedDay + 1 });
+                OverlaysView.Refresh();
+                await _ctx.WaitFrames(1);
+                var q3 = OverlaysView.FindChild("CommissionQuotaLabel", owned: false) as Label;
+                var lampBtn3 = OverlaysView.FindChild("CommissionDispatchButton_comm_refurb_lamp", owned: false) as Button;
+                if (!_ctx.AssertCheck(
+                        q3?.Text == "今日 3/3" &&
+                        lampBtn3 is { Disabled: true, Text: "今日已满" },
+                        $"Commissions UI shows '今日 3/3' and disables remaining recipes as '今日已满' (q='{q3?.Text}', btn='{lampBtn3?.Text}')"))
+                {
+                    return false;
+                }
+
+                Session.State.ActiveCommissions.Clear();
+                Session.State.ActiveCommissions.AddRange(savedActive);
+                Session.State.Phase = savedPhase;
+                OverlaysView.Refresh();
+                await _ctx.WaitFrames(1);
+            }
+            if (mode == OverlayMode.Backlog && commissionsSize is { } commRect)
             {
                 if (!_ctx.AssertCheck(
-                        MathF.Abs(modalRect.Size.X - invRect.Size.X) <= 2f &&
-                        MathF.Abs(modalRect.Size.Y - invRect.Size.Y) <= 2f,
-                        $"Backlog shares unified workbench dimensions with Inventory (backlog={modalRect.Size}, inv={invRect.Size})"))
+                        MathF.Abs(modalRect.Size.X - commRect.Size.X) <= 2f &&
+                        MathF.Abs(modalRect.Size.Y - commRect.Size.Y) <= 2f,
+                        $"Backlog shares unified dimensions with Commissions (backlog={modalRect.Size}, comm={commRect.Size})"))
                 {
                     return false;
                 }

@@ -9,10 +9,9 @@ namespace Shopkeeper.GodotUI.Views;
 public partial class ShopView : Control
 {
     public event Action? OpenCommissionsRequested;
-    public event Action? OpenStorageOverflowRequested;
-    public event Action? OpenLedgerRequested;
     public event Action? OpenBacklogRequested;
     public event Action? OpenSettingsRequested;
+    public event Action<string, string, Action>? ConfirmCounterLeaveRequested;
     public event Action<string>? ChoiceSelectedForLog;
 
     public Func<bool>? IsOverlayBlockingInput { get; set; }

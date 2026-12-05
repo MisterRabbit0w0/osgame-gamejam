@@ -11,6 +11,8 @@ public enum CommissionUnavailableKind
     NotFound,
     Locked,
     AlreadyActive,
+    DailyLimitReached,
+    DailyRecipeLimitReached,
     InsufficientCash,
     MissingMaterial,
     WarehouseFull
@@ -61,7 +63,29 @@ public sealed class CommissionSystem
             .ToList();
     }
 
-    public CommissionCheckResult CanStartCommission(GameState state, GameDataRepository data, string recipeId)
+    public int GetDailyLimit(GameDataRepository data) =>
+        data.Config.DailyCommissionLimit > 0
+            ? data.Config.DailyCommissionLimit
+            : GameConfig.DefaultDailyCommissionLimit;
+
+    public int GetPerRecipeDailyLimit(GameDataRepository data) =>
+        data.Config.DailyCommissionPerRecipeLimit > 0
+            ? data.Config.DailyCommissionPerRecipeLimit
+            : GameConfig.DefaultDailyCommissionPerRecipeLimit;
+
+    public int GetTodayDispatchedCount(GameState state) =>
+        state.ActiveCommissions.Count(c => c.StartDay == state.Day);
+
+    public int GetTodayRecipeDispatchedCount(GameState state, string recipeId) =>
+        state.ActiveCommissions.Count(c =>
+            c.StartDay == state.Day &&
+            string.Equals(c.RecipeId, recipeId, StringComparison.Ordinal));
+
+    public CommissionCheckResult CanStartCommission(
+        GameState state,
+        GameDataRepository data,
+        string recipeId,
+        bool ignoreDailyLimits = false)
     {
         var recipe = data.GetCommission(recipeId);
         if (recipe is null)
@@ -79,6 +103,28 @@ public sealed class CommissionSystem
                 "该委托尚未解锁。",
                 ActionErrorCode.CommissionLocked,
                 CommissionUnavailableKind.Locked);
+        }
+        if (!ignoreDailyLimits)
+        {
+            int perRecipeLimit = GetPerRecipeDailyLimit(data);
+            if (GetTodayRecipeDispatchedCount(state, recipe.Id) >= perRecipeLimit)
+            {
+                return new CommissionCheckResult(
+                    false,
+                    $"「{recipe.Title}」今日已派发（每类每日限 {perRecipeLimit} 次）。",
+                    ActionErrorCode.CommissionRecipeDailyLimitReached,
+                    CommissionUnavailableKind.DailyRecipeLimitReached);
+            }
+
+            int dailyLimit = GetDailyLimit(data);
+            if (GetTodayDispatchedCount(state) >= dailyLimit)
+            {
+                return new CommissionCheckResult(
+                    false,
+                    $"今日委托已达上限（{dailyLimit}/{dailyLimit}）。",
+                    ActionErrorCode.CommissionDailyLimitReached,
+                    CommissionUnavailableKind.DailyLimitReached);
+            }
         }
         if (state.Cash < recipe.Fee)
         {
@@ -106,9 +152,13 @@ public sealed class CommissionSystem
         return new CommissionCheckResult(true, "可派发委托。");
     }
 
-    public ActionResult StartCommission(GameState state, GameDataRepository data, string recipeId)
+    public ActionResult StartCommission(
+        GameState state,
+        GameDataRepository data,
+        string recipeId,
+        bool ignoreDailyLimits = false)
     {
-        var check = CanStartCommission(state, data, recipeId);
+        var check = CanStartCommission(state, data, recipeId, ignoreDailyLimits);
         if (!check.Success)
         {
             return check.ToActionResult();

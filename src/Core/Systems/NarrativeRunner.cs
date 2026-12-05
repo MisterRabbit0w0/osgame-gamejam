@@ -352,7 +352,7 @@ public sealed class NarrativeRunner
                     else if (act.Type == DialogueActionType.StartCommission)
                     {
                         var recipe = data.GetCommission(act.Target);
-                        var check = _story.Commissions.CanStartCommission(state, data, act.Target);
+                        var check = _story.Commissions.CanStartCommission(state, data, act.Target, ignoreDailyLimits: true);
                         if (!check.Success && check.UnavailableKind != CommissionUnavailableKind.InsufficientCash)
                         {
                             available = false;

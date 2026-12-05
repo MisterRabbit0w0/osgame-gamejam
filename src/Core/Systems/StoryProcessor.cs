@@ -367,7 +367,7 @@ public sealed class StoryProcessor
                     break;
                 case DialogueActionType.StartCommission:
                 {
-                    var result = Commissions.StartCommission(state, data, act.Target);
+                    var result = Commissions.StartCommission(state, data, act.Target, ignoreDailyLimits: true);
                     if (!string.IsNullOrWhiteSpace(result.Message))
                     {
                         notifications.Add(new SessionNotification(

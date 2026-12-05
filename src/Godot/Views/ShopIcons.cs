@@ -703,21 +703,21 @@ public static partial class ShopIcons
                 }
                 else if (mode is BaseButton.DrawMode.Pressed or BaseButton.DrawMode.HoverPressed)
                 {
-                    bg = ShopTheme.StampRedPressed;
-                    border = ShopTheme.StageRuleStrong;
-                    ink = Colors.White;
+                    bg = _useStagePalette ? ShopTheme.StampRedPressed : ShopTheme.PaperRule;
+                    border = _useStagePalette ? ShopTheme.StageRuleStrong : null;
+                    ink = _useStagePalette ? Colors.White : ShopTheme.StampRedPressed;
                 }
                 else if (mode == BaseButton.DrawMode.Hover)
                 {
                     bg = hoverSurface;
-                    border = _useStagePalette ? ShopTheme.StageRuleStrong : ShopTheme.InkSecondary;
-                    ink = ShopTheme.Ink;
+                    border = _useStagePalette ? ShopTheme.StageRuleStrong : null;
+                    ink = _useStagePalette ? ShopTheme.Ink : ShopTheme.StampRed;
                 }
                 else
                 {
                     bg = baseSurface;
                     border = _useStagePalette ? baseBorder : null;
-                    ink = _hasNotice && _useStagePalette ? ShopTheme.StampRed : ShopTheme.Ink;
+                    ink = _useStagePalette ? (_hasNotice ? ShopTheme.StampRed : ShopTheme.Ink) : ShopTheme.InkSecondary;
                 }
 
                 if (HasFocus())

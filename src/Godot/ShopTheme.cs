@@ -531,6 +531,8 @@ public static class ShopTheme
         CommissionUnavailableKind.InsufficientCash => "资金不足",
         CommissionUnavailableKind.MissingMaterial => "缺原料",
         CommissionUnavailableKind.AlreadyActive => "进行中",
+        CommissionUnavailableKind.DailyRecipeLimitReached => "今日已派",
+        CommissionUnavailableKind.DailyLimitReached => "今日已满",
         CommissionUnavailableKind.Locked => "未解锁",
         CommissionUnavailableKind.WarehouseFull => "仓库已满",
         _ => "不可用"

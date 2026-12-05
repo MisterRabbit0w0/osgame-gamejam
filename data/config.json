@@ -5,6 +5,8 @@
   "bankruptcyThreshold": 0,
   "warehouseWidth": 6,
   "warehouseHeight": 5,
+  "dailyCommissionLimit": 3,
+  "dailyCommissionPerRecipeLimit": 1,
   "normalNpcBuyProbability": 0.5,
   "normalNpcInStockBuyWeight": 12.0,
   "normalNpcOutOfStockBuyWeight": 1.0,

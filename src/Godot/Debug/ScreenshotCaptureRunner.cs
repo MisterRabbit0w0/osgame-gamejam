@@ -224,13 +224,23 @@ internal sealed class ScreenshotCaptureRunner
             SaveScreenshot(outDir, "04c_connected_storage.png");
         }
 
-        OverlaysView.Open(OverlayMode.Inventory);
-        await _ctx.WaitFrames(2);
-        SaveScreenshot(outDir, "05_workbench_inventory.png");
-
         OverlaysView.Open(OverlayMode.Commissions);
         await _ctx.WaitFrames(2);
         SaveScreenshot(outDir, "06_workbench_commissions.png");
+
+        // Also capture Commissions with an active in-flight order + armed confirmation + per-recipe daily limit ('今日已派')
+        if (OverlaysView.FindChild("CommissionDispatchButton_comm_cloth_shoes", owned: false) is Button capShoesBtn && !capShoesBtn.Disabled)
+        {
+            capShoesBtn.EmitSignal(BaseButton.SignalName.Pressed);
+            await _ctx.WaitFrames(2);
+            SaveScreenshot(outDir, "06b_commissions_armed.png");
+            if (OverlaysView.FindChild("CommissionDispatchButton_comm_cloth_shoes", owned: false) is Button capShoesConfirm)
+            {
+                capShoesConfirm.EmitSignal(BaseButton.SignalName.Pressed);
+                await _ctx.WaitFrames(2);
+                SaveScreenshot(outDir, "06c_commissions_active_limit.png");
+            }
+        }
 
         OverlaysView.Open(OverlayMode.Backlog);
         await _ctx.WaitFrames(2);
@@ -275,11 +285,6 @@ internal sealed class ScreenshotCaptureRunner
         {
             Session.EndDay();
         }
-        OverlaysView.Open(OverlayMode.Ledger);
-        await _ctx.WaitFrames(2);
-        SaveScreenshot(outDir, "10_workbench_ledger.png");
-        OverlaysView.Close();
-        ShopView.SetActiveOverlay(OverlayMode.None);
 
         // Capture Good Ending (collapsed & expanded drawers) and Bankruptcy Ending
         ShopView.Visible = false;
@@ -588,31 +593,19 @@ internal sealed class ScreenshotCaptureRunner
             ShopView.DismissItemDetail(playSfx: false);
         }
 
-        if (ShopView.OverflowButton.Visible)
+        // Confirm discarding 1 working_radio (2x2) via ItemDetailCard to verify overflow auto-places onto cabinet
+        if (radioEntry is not null)
         {
-            ShopView.OverflowButton.EmitSignal(BaseButton.SignalName.Pressed);
-            await _ctx.WaitFrames(3);
-            if (OverlaysView.FindChild("InventoryDiscardButton_comic_book", owned: false) is Button armBtn)
+            var center = cab.GetGlobalRect().Position + cab.ItemRect(radioEntry.Key).GetCenter();
+            _ctx.PushMouseClick(center, MouseButton.Left);
+            await _ctx.WaitFrames(2);
+            if (ShopView.ItemDetailCard.FindChild("ItemDetailDiscardButton", owned: false) is Button armBtn)
             {
+                armBtn.EmitSignal(BaseButton.SignalName.Pressed);
+                await _ctx.WaitFrames(1);
                 armBtn.EmitSignal(BaseButton.SignalName.Pressed);
                 await _ctx.WaitFrames(2);
             }
-            SaveScreenshot(outDir, "25c_overflow_inventory_modal.png");
-
-            // Confirm discarding 1 working_radio (2x2) to verify overflow auto-places onto cabinet
-            if (OverlaysView.FindChild("InventoryDiscardButton_working_radio", owned: false) is Button radioArmBtn)
-            {
-                radioArmBtn.EmitSignal(BaseButton.SignalName.Pressed);
-                await _ctx.WaitFrames(1);
-            }
-            if (OverlaysView.FindChild("InventoryDiscardButton_working_radio", owned: false) is Button radioConfirmBtn)
-            {
-                radioConfirmBtn.EmitSignal(BaseButton.SignalName.Pressed);
-                await _ctx.WaitFrames(2);
-            }
-            OverlaysView.Close();
-            ShopView.SetActiveOverlay(OverlayMode.None);
-            await _ctx.WaitFrames(2);
             SaveScreenshot(outDir, "25d_overflow_after_recover.png");
         }
     }

@@ -22,6 +22,14 @@ public static class GameDataValidator
             errors.Add(
                 $"Config warehouse size {repo.Config.WarehouseWidth}x{repo.Config.WarehouseHeight} must be at least 2x2.");
         }
+        if (repo.Config.DailyCommissionLimit <= 0)
+        {
+            errors.Add($"Config dailyCommissionLimit {repo.Config.DailyCommissionLimit} must be positive.");
+        }
+        if (repo.Config.DailyCommissionPerRecipeLimit <= 0)
+        {
+            errors.Add($"Config dailyCommissionPerRecipeLimit {repo.Config.DailyCommissionPerRecipeLimit} must be positive.");
+        }
         if (repo.Config.NormalNpcBuyProbability is < 0.0 or > 1.0)
         {
             errors.Add($"Config normalNpcBuyProbability {repo.Config.NormalNpcBuyProbability} must be in [0, 1].");

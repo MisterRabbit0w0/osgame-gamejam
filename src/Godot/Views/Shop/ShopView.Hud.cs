@@ -36,19 +36,16 @@ public partial class ShopView
             AnchorTop = 0f,
             AnchorBottom = 0f,
             OffsetLeft = 20,
-            OffsetRight = 176,
+            OffsetRight = 132,
             OffsetTop = 20,
             OffsetBottom = 68,
-            MouseFilter = MouseFilterEnum.Stop,
-            MouseDefaultCursorShape = CursorShape.PointingHand,
-            TooltipText = "流水"
+            MouseFilter = MouseFilterEnum.Stop
         };
-        _cashPlaque.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("786149"), 20, 6));
-        _cashPlaque.GuiInput += OnCashPlaqueGuiInput;
+        _cashPlaque.AddThemeStyleboxOverride("panel", WoodSurface.Make(new Color("786149"), 16, 6));
         _uiRoot.AddChild(_cashPlaque);
 
         var hbox = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        hbox.AddThemeConstantOverride("separation", 10);
+        hbox.AddThemeConstantOverride("separation", 0);
         _cashPlaque.AddChild(hbox);
 
         _dayLabel = ShopTheme.MakeHeading("第 1 / 15 日", 15, ShopTheme.StageInk);
@@ -56,22 +53,11 @@ public partial class ShopView
         hbox.AddChild(_dayLabel);
 
         _cashLabel = ShopTheme.MakeHeading("¥150", 18, ShopTheme.StageInkBrass);
+        _cashLabel.HorizontalAlignment = HorizontalAlignment.Center;
         _cashLabel.VerticalAlignment = VerticalAlignment.Center;
+        _cashLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _cashLabel.MouseFilter = MouseFilterEnum.Ignore;
         hbox.AddChild(_cashLabel);
-
-        var ledgerGlyph = new ShopIcons.VectorIconControl
-        {
-            Kind = ShopIconKind.Ledger,
-            IconSize = 15f,
-            IconColor = new Color(ShopTheme.StageInkBrass, 0.85f),
-            StrokeWidth = 1.6f
-        };
-        hbox.AddChild(ledgerGlyph);
-
-        var tools = new HBoxContainer();
-        tools.AddThemeConstantOverride("separation", 8);
-        hbox.AddChild(tools);
 
         _commBtn = new Button
         {
@@ -82,7 +68,7 @@ public partial class ShopView
         };
         WoodSurface.StyleButton(_commBtn, 15);
         _commBtn.Pressed += () => OpenCommissionsRequested?.Invoke();
-        tools.AddChild(_commBtn);
+        hbox.AddChild(_commBtn);
 
         // Tiny flat signal dot (6x6, no halo, no pulse) shown when a commission is ready to dispatch or claim
         _commDot = new ColorRect
@@ -110,20 +96,7 @@ public partial class ShopView
         };
         WoodSurface.StyleButton(_settingsBtn, 15);
         _settingsBtn.Pressed += () => OpenSettingsRequested?.Invoke();
-        tools.AddChild(_settingsBtn);
-    }
-
-    private void OnCashPlaqueGuiInput(InputEvent @event)
-    {
-        if (!Visible || _session is null || _isUiHidden) return;
-        if (IsOverlayBlockingInput?.Invoke() == true) return;
-        if (IsStorageDragging) return;
-
-        if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
-        {
-            OpenLedgerRequested?.Invoke();
-            AcceptEvent();
-        }
+        hbox.AddChild(_settingsBtn);
     }
 
     private void ConfigureWoodenHudAndFooter()
@@ -189,7 +162,7 @@ public partial class ShopView
             AnchorRight = 0.67f,
             AnchorTop = 0f,
             AnchorBottom = 0f,
-            OffsetLeft = 194,
+            OffsetLeft = 152,
             OffsetRight = -18,
             OffsetTop = 18,
             OffsetBottom = 170,
@@ -402,7 +375,7 @@ public partial class ShopView
         var popup = ShopTheme.MakeHeading(text, 18, color);
         popup.Name = "CashDeltaPopup";
         popup.MouseFilter = MouseFilterEnum.Ignore;
-        popup.Position = new Vector2(186f, startY);
+        popup.Position = new Vector2(142f, startY);
         popup.AddThemeColorOverride("font_outline_color", new Color("1D120B"));
         popup.AddThemeConstantOverride("outline_size", 3);
         popup.AddThemeColorOverride("font_shadow_color", new Color("1D120B"));

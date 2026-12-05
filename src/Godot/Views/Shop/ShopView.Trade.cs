@@ -203,12 +203,33 @@ public partial class ShopView
             else if (_session.IsAwaitingCloseShop)
             {
                 ResetDeclineConfirmation();
+                if (_session.GetCounterItemNames().Count > 0 && ConfirmCounterLeaveRequested is not null)
+                {
+                    ConfirmCounterLeaveRequested.Invoke("仍要打烊", "打烊后", () =>
+                    {
+                        if (!_session.IsAwaitingCloseShop) return;
+                        Sfx.Play(SfxId.ShutterClose);
+                        _session.CloseShopForToday();
+                    });
+                    return;
+                }
                 Sfx.Play(SfxId.ShutterClose);
                 _session.CloseShopForToday();
             }
             else if (_session.IsAwaitingEndDay)
             {
                 ResetDeclineConfirmation();
+                if (_session.GetCounterItemNames().Count > 0 && ConfirmCounterLeaveRequested is not null)
+                {
+                    var confirmLabel = _session.State.Day >= _session.Data.Config.TotalDays ? "仍要继续" : "仍要结束";
+                    ConfirmCounterLeaveRequested.Invoke(confirmLabel, "结束一天后", () =>
+                    {
+                        if (!_session.IsAwaitingEndDay) return;
+                        Sfx.Play(SfxId.DayEnd);
+                        _session.EndDay();
+                    });
+                    return;
+                }
                 Sfx.Play(SfxId.DayEnd);
                 _session.EndDay();
             }

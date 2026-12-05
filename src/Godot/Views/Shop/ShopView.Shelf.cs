@@ -57,10 +57,10 @@ public partial class ShopView
         {
             Name = "StorageOverflowButton",
             Visible = false,
-            FocusMode = FocusModeEnum.None
+            FocusMode = FocusModeEnum.None,
+            MouseDefaultCursorShape = CursorShape.Arrow
         };
         WoodSurface.StyleButton(_overflowButton, 12, WoodButtonTone.ConfirmDanger);
-        _overflowButton.Pressed += () => OpenStorageOverflowRequested?.Invoke();
         stockHeader.AddChild(_overflowButton);
 
         vbox.AddChild(ShopTheme.MakeRule(ShopTheme.StageRule, 1));
@@ -319,10 +319,14 @@ public partial class ShopView
         }
         _counterBoard.RefreshSize();
         _cabinetBoard.RefreshSize();
-        int overflowCount = _storage.Layout.UnplacedEntries.Count(e =>
-            !e.IsOffer && !e.Key.StartsWith("memorial:", StringComparison.Ordinal));
-        _overflowButton.Visible = overflowCount > 0;
-        _overflowButton.Text = $"待整理 {overflowCount}";
+        var overflowEntries = _storage.Layout.UnplacedEntries
+            .Where(e => !e.IsOffer && !e.Key.StartsWith("memorial:", StringComparison.Ordinal))
+            .ToList();
+        _overflowButton.Visible = overflowEntries.Count > 0;
+        _overflowButton.Text = $"待整理 {overflowEntries.Count}";
+        _overflowButton.TooltipText = overflowEntries.Count > 0
+            ? string.Join("、", overflowEntries.Select(e => _session.Data.GetItem(e.ItemId)?.Name ?? e.ItemId))
+            : string.Empty;
     }
 
     private void BuildItemDetailCard()

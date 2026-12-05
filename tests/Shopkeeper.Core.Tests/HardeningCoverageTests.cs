@@ -676,6 +676,47 @@ public sealed class HardeningCoverageTests
         Assert.Equal("cloth_bundle", missingMat.MissingItemId);
         Assert.Equal(1, missingMat.MissingItemQty);
 
+        // 1b. Daily total limit (3) & per-recipe daily limit (1), next-day reset, and dialogue bypass
+        session.State.Cash = 500;
+        session.State.Story.SetFlag("sq2_met", 1);
+        session.State.Story.Unlock("comm_city_cube");
+        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, repo, "cloth_bundle", out _).Success);
+        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, repo, "cloth_bundle", out _).Success);
+        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, repo, "radio_parts", out _).Success);
+        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, repo, "radio_parts", out _).Success);
+        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, repo, "broken_radio", out _).Success);
+
+        Assert.True(session.StartCommission("comm_cloth_shoes").Success);
+        var dupRecipe = session.Commissions.CanStartCommission(session.State, repo, "comm_cloth_shoes");
+        Assert.False(dupRecipe.Success);
+        Assert.Equal(CommissionUnavailableKind.DailyRecipeLimitReached, dupRecipe.UnavailableKind);
+        Assert.Equal(ActionErrorCode.CommissionRecipeDailyLimitReached, dupRecipe.ErrorCode);
+        Assert.Equal(ActionErrorCode.CommissionRecipeDailyLimitReached, session.StartCommission("comm_cloth_shoes").ErrorCode);
+
+        Assert.True(session.StartCommission("comm_refurb_lamp").Success);
+        Assert.True(session.StartCommission("comm_fix_radio").Success);
+        Assert.Equal(3, session.Commissions.GetTodayDispatchedCount(session.State));
+
+        var fourthToday = session.Commissions.CanStartCommission(session.State, repo, "comm_baijiu_restock");
+        Assert.False(fourthToday.Success);
+        Assert.Equal(CommissionUnavailableKind.DailyLimitReached, fourthToday.UnavailableKind);
+        Assert.Equal(ActionErrorCode.CommissionDailyLimitReached, fourthToday.ErrorCode);
+        Assert.Equal(ActionErrorCode.CommissionDailyLimitReached, session.StartCommission("comm_baijiu_restock").ErrorCode);
+
+        // Scripted story dialogue StartCommission bypasses daytime daily quota (e.g. night sq3_simin_shop)
+        session.State.Story.Unlock("comm_snack_order");
+        var storyBypass = session.Commissions.CanStartCommission(session.State, repo, "comm_snack_order", ignoreDailyLimits: true);
+        Assert.True(storyBypass.Success);
+
+        // Next day resets both total and per-recipe daily counters
+        session.State.Day = 2;
+        Assert.Equal(0, session.Commissions.GetTodayDispatchedCount(session.State));
+        Assert.True(session.Commissions.CanStartCommission(session.State, repo, "comm_cloth_shoes").Success);
+        Assert.True(session.StartCommission("comm_cloth_shoes").Success);
+        session.State.ActiveCommissions.Clear();
+        session.State.WarehouseItems.Clear();
+        session.State.CounterItem = null;
+
         // 2. ChoiceUnavailableKind structured checks (sq1_day2 cash gate & sq2_du_day5 multi-item gate)
         session.State.Day = 3;
         session.State.Cash = 5;

@@ -2790,6 +2790,8 @@ internal sealed class SmokeTestRunner
 
         // 3. OverlaysView remaining 3 modes (viewport bounds, unified torn-paper Backlog, frameless Close icon, zero nested boxes)
         Rect2? commissionsSize = null;
+        Rect2? commissionsCloseRect = null;
+        Rect2? commissionsRuleRect = null;
         foreach (var mode in new[] { OverlayMode.Commissions, OverlayMode.Backlog, OverlayMode.Settlement })
         {
             if (mode == OverlayMode.Settlement)
@@ -2804,6 +2806,8 @@ internal sealed class SmokeTestRunner
             if (mode == OverlayMode.Commissions)
             {
                 commissionsSize = modalRect;
+                commissionsCloseRect = (OverlaysView.FindChild("OverlayCloseButton", owned: false) as Control)?.GetGlobalRect();
+                commissionsRuleRect = (OverlaysView.FindChild("OverlayHeaderRule", owned: false) as Control)?.GetGlobalRect();
                 // Verify per-recipe daily limit ('今日已派') and total daily limit ('今日已满' + '今日 3/3') render in UI
                 int savedDay = Session.State.Day;
                 var savedPhase = Session.State.Phase;
@@ -2845,10 +2849,20 @@ internal sealed class SmokeTestRunner
             }
             if (mode == OverlayMode.Backlog && commissionsSize is { } commRect)
             {
+                var backlogCloseRect = (OverlaysView.FindChild("OverlayCloseButton", owned: false) as Control)?.GetGlobalRect();
+                var backlogRuleRect = (OverlaysView.FindChild("OverlayHeaderRule", owned: false) as Control)?.GetGlobalRect();
                 if (!_ctx.AssertCheck(
-                        MathF.Abs(modalRect.Size.X - commRect.Size.X) <= 2f &&
-                        MathF.Abs(modalRect.Size.Y - commRect.Size.Y) <= 2f,
-                        $"Backlog shares unified dimensions with Commissions (backlog={modalRect.Size}, comm={commRect.Size})"))
+                        MathF.Abs(modalRect.Position.X - commRect.Position.X) <= 1f &&
+                        MathF.Abs(modalRect.Position.Y - commRect.Position.Y) <= 1f &&
+                        MathF.Abs(modalRect.Size.X - commRect.Size.X) <= 1f &&
+                        MathF.Abs(modalRect.Size.Y - commRect.Size.Y) <= 1f &&
+                        commissionsCloseRect is { } cClose && backlogCloseRect is { } bClose &&
+                        (cClose.Position - bClose.Position).Length() <= 1f &&
+                        (cClose.Size - bClose.Size).Length() <= 1f &&
+                        commissionsRuleRect is { } cRule && backlogRuleRect is { } bRule &&
+                        MathF.Abs(cRule.Position.Y - bRule.Position.Y) <= 1f &&
+                        MathF.Abs(cRule.Size.X - bRule.Size.X) <= 1f,
+                        $"Backlog shares identical frame, header rule, and close icon geometry with Commissions (backlog={modalRect}, comm={commRect})"))
                 {
                     return false;
                 }

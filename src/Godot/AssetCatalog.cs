@@ -16,6 +16,7 @@ public static class AssetCatalog
     private const string ItemsDir = "res://assets/sprites/items/";
     private const string CounterPropsDir = "res://assets/sprites/counter/";
     private const string WordmarksDir = "res://assets/sprites/wordmarks/";
+    private const string UiDir = "res://assets/sprites/ui/";
 
     private static readonly Dictionary<string, Texture2D?> Cache = new(StringComparer.OrdinalIgnoreCase);
     private static IReadOnlyDictionary<string, string> _itemIconPaths = new Dictionary<string, string>();
@@ -117,7 +118,13 @@ public static class AssetCatalog
 
     public static Texture2D? GetWordmark(string key) => LoadTexture($"{WordmarksDir}{key}.png");
 
-    public static Texture2D? LoadTexture(string resPath)
+    public static Texture2D? GetUiSprite(string key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return null;
+        return LoadTexture($"{UiDir}{key}.png", generateMipmaps: true);
+    }
+
+    public static Texture2D? LoadTexture(string resPath, bool generateMipmaps = false)
     {
         if (Cache.TryGetValue(resPath, out var cached))
         {
@@ -136,7 +143,7 @@ public static class AssetCatalog
         if (texture is null)
         {
             var globalPath = ProjectSettings.GlobalizePath(resPath);
-            texture = TryLoadImageTextureFromDisk(globalPath);
+            texture = TryLoadImageTextureFromDisk(globalPath, generateMipmaps);
         }
 
         // 2. Fallback relative to executable base directory.
@@ -144,7 +151,7 @@ public static class AssetCatalog
         {
             var rel = resPath["res://".Length..].Replace('/', Path.DirectorySeparatorChar);
             var localPath = Path.Combine(AppContext.BaseDirectory, rel);
-            texture = TryLoadImageTextureFromDisk(localPath);
+            texture = TryLoadImageTextureFromDisk(localPath, generateMipmaps);
         }
 
         // 3. Packed/exported build fallback via Godot ResourceLoader.
@@ -203,11 +210,17 @@ public static class AssetCatalog
             if (LoadTexture($"res://assets/sprites/main_menu_book/{menuArt}.png") is not null) loaded++;
         }
 
+        foreach (var uiSprite in new[] { "commission_alert" })
+        {
+            expected++;
+            if (GetUiSprite(uiSprite) is not null) loaded++;
+        }
+
         return (loaded, expected);
     }
 #endif
 
-    private static Texture2D? TryLoadImageTextureFromDisk(string filePath)
+    private static Texture2D? TryLoadImageTextureFromDisk(string filePath, bool generateMipmaps = false)
     {
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
         {
@@ -220,6 +233,11 @@ public static class AssetCatalog
             if (image is null || image.IsEmpty())
             {
                 return null;
+            }
+
+            if (generateMipmaps && !image.HasMipmaps())
+            {
+                image.GenerateMipmaps();
             }
 
             return ImageTexture.CreateFromImage(image);

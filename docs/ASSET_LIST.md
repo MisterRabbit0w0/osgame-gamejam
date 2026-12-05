@@ -2,7 +2,7 @@
 
 本清单依据 [IDEA.md](IDEA.md)、`data/` 全部策划与 32 份 Markdown 对话剧本、`src/Godot/` 表现层代码以及磁盘真实资产盘点同步而成。
 
-当前仓库内已有 **71 个 PNG 图像文件**（场景背景 2 张、角色立绘与表情差分 35 张、物品平涂图标 23 个、前景柜台道具 2 张、主菜单书本组件 8 张、应用图标 1 张）、**3 个内置商用开源中文字体 OTF**（思源宋体 Regular + 思源黑体 Regular/Medium，共 27.8 MB，已全量接入 `ShopTheme`/`ShopClock` 替代 `SystemFont`）、**4 条无缝循环 BGM/环境音 WAV**（22.05 kHz / 16-bit Stereo，经 Godot 原生 QOA `compress/mode=2` + `edit/loop_mode=2` 导入后 `.pck` 仅占 2.39 MB，由 [BgmPlayer.cs](../src/Godot/BgmPlayer.cs) 驱动）以及 **24 个交互与经营音效 SFX WAV**（44.1 kHz / 16-bit Mono，共 1.25 MB，来源于 Kenney / Wikimedia / `code4fukui/sound-cc0` CC0/PD 实录拟音 + 3 个纯净原声和弦，见 [LICENSE.txt](../assets/audio/sfx/LICENSE.txt)，由 [Sfx.cs](../src/Godot/Sfx.cs) 的 12 路优先级音声池驱动）。全部 102 项媒体与字体资产均已配齐 Godot `.import` 元数据并通过 [verify_sfx.py](../tools/verify_sfx.py) 自动化门禁校验。
+当前仓库内已有 **72 个 PNG 图像文件**（场景背景 2 张、角色立绘与表情差分 35 张、物品平涂图标 23 个、前景柜台道具 2 张、主菜单书本组件 8 张、UI 提示角标 1 张、应用图标 1 张）、**3 个内置商用开源中文字体 OTF**（思源宋体 Regular + 思源黑体 Regular/Medium，共 27.8 MB，已全量接入 `ShopTheme`/`ShopClock` 替代 `SystemFont`）、**4 条无缝循环 BGM/环境音 WAV**（22.05 kHz / 16-bit Stereo，经 Godot 原生 QOA `compress/mode=2` + `edit/loop_mode=2` 导入后 `.pck` 仅占 2.39 MB，由 [BgmPlayer.cs](../src/Godot/BgmPlayer.cs) 驱动）以及 **24 个交互与经营音效 SFX WAV**（44.1 kHz / 16-bit Mono，共 1.25 MB，来源于 Kenney / Wikimedia / `code4fukui/sound-cc0` CC0/PD 实录拟音 + 3 个纯净原声和弦，见 [LICENSE.txt](../assets/audio/sfx/LICENSE.txt)，由 [Sfx.cs](../src/Godot/Sfx.cs) 的 12 路优先级音声池驱动）。全部 103 项媒体与字体资产均已配齐 Godot `.import` 元数据并通过 [verify_sfx.py](../tools/verify_sfx.py) 自动化门禁校验。
 
 项目现状约定：
 - **物品图标已 100% 独立补齐**：`data/items.json` 全部 23 件物品（含 `lollipop`、`simin_essay`、`vegetables`、`memorial_snow_globe`、`baijiu`、`novel_book`）均具备独立 256×256 RGBA 透明底 PNG，已清理历史遗留孤儿图标（`memorial_pocket_watch`、`memorial_teacup`）及停用字标（`shop_sign`、`newspaper_masthead`）。
@@ -24,11 +24,11 @@
 | 场景背景与结局插画 | **2 张** PNG | 9 张（含暂缓 1） | 0 张 | 2 张（`shop_bg`、`title_bg`） | 7 张（晨/暮背景、结局与支线 CG、旧仓库） |
 | 角色立绘与表情差分 | **35 张** PNG | 43 张 | 33 张（普通顾客 5 + 支线 28） | 0（2 张剪影占位：`town_aunt`/`town_uncle`） | 8 张（王婶/张叔正式立绘与差分、纪秋兰差分、主角/爷爷/手艺人头像） |
 | 物品平涂图标 | **23 个** PNG | 26 个（含暂缓 3） | 0 个 | 23 个（覆盖 `items.json` 全部 23 件） | 3 个（旧仓库暂缓扩展） |
-| 前景道具、书本菜单、字体与图标 | **11 张 PNG + 3 个 OTF** | 完整闭环已就绪 | 3 套思源 OTF（SIL OFL） | 8 张书本菜单 + 2 张柜台道具 + 1 张应用图标 | 宣传封面、印章/指针等可选增强项 |
+| 前景道具、书本菜单、字体与图标 | **12 张 PNG + 3 个 OTF** | 完整闭环已就绪 | 3 套思源 OTF（SIL OFL） | 8 张书本菜单 + 2 张柜台道具 + 1 张委托提示角标 + 1 张应用图标 | 宣传封面、印章/指针等可选增强项 |
 | 背景音乐 BGM | **2 首** WAV（QOA 循环） | 9 首（含暂缓 1） | 0 首 | 2 首（`bgm_day`、`bgm_night`，配 6 档情绪混音） | 7 首（如需专属标题/感伤/结局/旧仓库独立编曲） |
 | 环境音 Ambience | **2 条** WAV（QOA 循环） | 3 条 | 0 条 | 2 条（`ambience_day`、`ambience_night`） | 1 条（如需独立清晨早市底噪） |
 | 交互与剧情音效 SFX | **24 个** WAV | 24 个 | 21 个（CC0/PD 实录拟音）+ 3 个原声和弦 | 0 | 0（核心交互全覆盖） |
-| **合计（磁盘可导入资产）** | **102 项（71 PNG + 3 OTF + 28 WAV）** | — | **57 项（含字体/立绘/SFX）** | **45 项（背景/道具/物品/图标/BGM）** | — |
+| **合计（磁盘可导入资产）** | **103 项（72 PNG + 3 OTF + 28 WAV）** | — | **57 项（含字体/立绘/SFX）** | **46 项（背景/道具/物品/图标/BGM）** | — |
 
 ---
 
@@ -80,6 +80,7 @@
 | 柜台两侧前景道具 | 320×240 RGBA PNG（2 张），算盘/账本/包裹与牛皮纸/印章/糖罐 | [counter_props_left.png](../assets/sprites/counter/counter_props_left.png)、[counter_props_right.png](../assets/sprites/counter/counter_props_right.png)，已接入 `ShopView.Trade.cs` |
 | 主菜单书本组件 | 8 张 PNG，书桌、书脊、3 枚书签与 3 帧翻页 | `assets/sprites/main_menu_book/{desk,book_body,bookmark_1..3,book_flip_1..3}.png`，已接入 `TitleView.cs` |
 | 内置商用中文字体 | 3 个 OTF（SIL OFL 1.1），共 27.8 MB | [SourceHanSerifCN-Regular.otf](../assets/fonts/SourceHanSerifCN-Regular.otf)（叙事/书封/手记/时钟）、[SourceHanSansCN-Regular.otf](../assets/fonts/SourceHanSansCN-Regular.otf) & [SourceHanSansCN-Medium.otf](../assets/fonts/SourceHanSansCN-Medium.otf)（HUD/按钮/账目数字），许可证见同目录 `SourceHan*-LICENSE.txt` |
+| 委托栏感叹号角标 `commission_alert` | 128×256 RGBA PNG（开启 `mipmaps/generate=true`），手绘朱红独立感叹号 | [commission_alert.png](../assets/sprites/ui/commission_alert.png)，已接入 `ShopView.Hud.cs` 替代旧 6×6 红点 |
 | 应用图标 `config/icon` | 256×256 RGBA PNG，暖胡桃木铜边煤油灯徽章 | [icon.png](../assets/icon.png)，已配置在 `project.godot` (`config/icon="res://assets/icon.png"`) 及 [export_presets.cfg.template](export_presets.cfg.template) |
 | 宣传封面 / 平台缩略图 | 16:9 封面与商店横幅 | 待正式游戏名定稿后由人工构图排版 |
 

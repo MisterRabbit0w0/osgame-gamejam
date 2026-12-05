@@ -152,6 +152,39 @@ internal sealed class SmokeTestRunner
         await _ctx.WaitFrames(1);
         if (!_ctx.AssertCheck(Session.IsAwaitingOpenShop, "Pressing Space does not bypass Morning '开门' gate")) return;
 
+        // Verify Commission exclamation badge sprite visibility, bounds, and non-overlap with SettingsButton
+        var commAlertBadge = ShopView.FindChild("CommissionAlertBadge", owned: false) as TextureRect;
+        var settingsFooterBtn = ShopView.FindChild("SettingsButton", owned: false) as Control;
+        if (!_ctx.AssertCheck(
+                commAlertBadge is not null &&
+                commAlertBadge.Texture is not null &&
+                !commAlertBadge.Visible &&
+                commAlertBadge.Size.X >= 20f &&
+                commAlertBadge.Size.Y >= 40f,
+                $"CommissionAlertBadge uses prominent sprite texture and stays hidden without notice (size={commAlertBadge?.Size}, tex={commAlertBadge?.Texture is not null})")) return;
+
+        Session.State.ActiveCommissions.Add(new ActiveCommission
+        {
+            InstanceId = "smoke_ready_comm",
+            RecipeId = "comm_cloth_shoes",
+            StartDay = 1,
+            DueDay = 1
+        });
+        ShopView.Refresh(SessionChangeKind.Commissions);
+        await _ctx.WaitFrames(1);
+        var badgeRect = GetScreenRect(commAlertBadge!);
+        var settingsRectFooter = GetScreenRect(settingsFooterBtn!);
+        var vpEarly = _ctx.Host.GetViewportRect().Size;
+        if (!_ctx.AssertCheck(
+                commAlertBadge!.Visible &&
+                IsRectInViewport(badgeRect, vpEarly) &&
+                !RectsOverlap(badgeRect, settingsRectFooter),
+                $"CommissionAlertBadge becomes visible inside viewport without overlapping SettingsButton when ready (badge={badgeRect}, settings={settingsRectFooter})")) return;
+        Session.State.ActiveCommissions.RemoveAll(c => c.InstanceId == "smoke_ready_comm");
+        ShopView.Refresh(SessionChangeKind.Commissions);
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(!commAlertBadge.Visible, "CommissionAlertBadge hides once no commission notice remains")) return;
+
         // Verify Commission two-click confirmation, frameless icon close, quota header, and absence of tab switchers during Morning prep
         OverlaysView.Open(OverlayMode.Commissions);
         await _ctx.WaitFrames(1);

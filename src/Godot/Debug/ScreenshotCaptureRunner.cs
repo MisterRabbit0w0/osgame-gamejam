@@ -363,6 +363,15 @@ internal sealed class ScreenshotCaptureRunner
         await _ctx.WaitFrames(3);
         SaveScreenshot(outDir, "14_showcase_footprints.png");
 
+        // Capture prominent Commission exclamation badge on active '委托 1' button
+        Session.State.ActiveCommissions[0].DueDay = Session.State.Day;
+        ShopView.Refresh(SessionChangeKind.Commissions);
+        await _ctx.WaitFrames(2);
+        SaveScreenshot(outDir, "14c_commission_alert.png");
+        Session.State.ActiveCommissions[0].DueDay = Session.State.Day + 1;
+        ShopView.Refresh(SessionChangeKind.Commissions);
+        await _ctx.WaitFrames(1);
+
         // Capture left-click item detail card on cabinet (with commission hint) and on counter offer
         var showcaseRadioParts = cabinet.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "radio_parts");
         if (showcaseRadioParts is not null)

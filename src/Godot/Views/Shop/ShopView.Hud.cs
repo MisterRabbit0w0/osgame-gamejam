@@ -7,6 +7,10 @@ namespace Shopkeeper.GodotUI.Views;
 public partial class ShopView
 {
     private const int MaxTradeFeedItems = 3;
+    private const float CommAlertBadgeWidth = 24f;
+    private const float CommAlertBadgeHeight = 44f;
+    private const float CommAlertBadgeTopOffset = -9f;
+    private const float CommAlertBadgeRightMargin = 5f;
 
     // Top HUD & right-bottom footer buttons
     private PanelContainer _cashPlaque = null!;
@@ -16,7 +20,8 @@ public partial class ShopView
     private ShopClock _clock = null!;
     private Label _cashLabel = null!;
     private Button _commBtn = null!;
-    private ColorRect _commDot = null!;
+    private TextureRect _commAlertBadge = null!;
+    private Tween? _commAlertTween;
     private Button _settingsBtn = null!;
 
     // Visible left-stage stacked trade feed & floating cash delta
@@ -70,22 +75,29 @@ public partial class ShopView
         _commBtn.Pressed += () => OpenCommissionsRequested?.Invoke();
         hbox.AddChild(_commBtn);
 
-        // Tiny flat signal dot (6x6, no halo, no pulse) shown when a commission is ready to dispatch or claim
-        _commDot = new ColorRect
+        // Prominent standalone red exclamation mark shown on the top-right corner when a commission is ready to dispatch or claim
+        _commAlertBadge = new TextureRect
         {
-            Color = ShopTheme.StampRed,
-            CustomMinimumSize = new Vector2(6, 6),
-            Size = new Vector2(6, 6),
+            Name = "CommissionAlertBadge",
+            Texture = AssetCatalog.GetUiSprite("commission_alert"),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            TextureFilter = TextureFilterEnum.LinearWithMipmaps,
+            CustomMinimumSize = new Vector2(CommAlertBadgeWidth, CommAlertBadgeHeight),
+            Size = new Vector2(CommAlertBadgeWidth, CommAlertBadgeHeight),
+            PivotOffset = new Vector2(CommAlertBadgeWidth * 0.5f, CommAlertBadgeHeight * 0.5f),
             AnchorLeft = 1f,
             AnchorRight = 1f,
-            OffsetLeft = -10,
-            OffsetRight = -4,
-            OffsetTop = 4,
-            OffsetBottom = 10,
+            AnchorTop = 0f,
+            AnchorBottom = 0f,
+            OffsetLeft = -(CommAlertBadgeWidth + CommAlertBadgeRightMargin),
+            OffsetRight = -CommAlertBadgeRightMargin,
+            OffsetTop = CommAlertBadgeTopOffset,
+            OffsetBottom = CommAlertBadgeTopOffset + CommAlertBadgeHeight,
             MouseFilter = MouseFilterEnum.Ignore,
             Visible = false
         };
-        _commBtn.AddChild(_commDot);
+        _commBtn.AddChild(_commAlertBadge);
 
         _settingsBtn = new Button
         {
@@ -185,12 +197,68 @@ public partial class ShopView
         _lastKnownCash = null;
         _lastCashDeltaText = string.Empty;
         _cashPulseTween?.Kill();
+        _cashPulseTween = null;
+        StopCommissionAlertMotion();
         if (_cashLabel is not null && IsInstanceValid(_cashLabel))
         {
             _cashLabel.Modulate = Colors.White;
         }
         ShopTheme.ClearChildrenImmediate(_tradeFeed);
         ShopTheme.ClearChildrenImmediate(_cashDeltaHost);
+    }
+
+    private void StopCommissionAlertMotion()
+    {
+        _commAlertTween?.Kill();
+        _commAlertTween = null;
+        if (_commAlertBadge is not null && IsInstanceValid(_commAlertBadge))
+        {
+            _commAlertBadge.Scale = Vector2.One;
+            _commAlertBadge.OffsetTop = CommAlertBadgeTopOffset;
+            _commAlertBadge.OffsetBottom = CommAlertBadgeTopOffset + CommAlertBadgeHeight;
+        }
+    }
+
+    private void UpdateCommissionAlertBadge(bool visible)
+    {
+        if (_commAlertBadge is null || !IsInstanceValid(_commAlertBadge)) return;
+
+        bool wasVisible = _commAlertBadge.Visible;
+        _commAlertBadge.Visible = visible;
+
+        if (!visible || IsInstantTextForced || !IsInsideTree())
+        {
+            StopCommissionAlertMotion();
+            return;
+        }
+
+        if (wasVisible && _commAlertTween is not null && _commAlertTween.IsValid())
+        {
+            return;
+        }
+
+        StopCommissionAlertMotion();
+        _commAlertTween = CreateTween();
+        _commAlertTween.SetLoops();
+        _commAlertTween.TweenInterval(1.5f);
+        _commAlertTween.TweenProperty(_commAlertBadge, "offset_top", CommAlertBadgeTopOffset - 3f, 0.22f)
+            .SetTrans(Tween.TransitionType.Sine)
+            .SetEase(Tween.EaseType.Out);
+        _commAlertTween.Parallel().TweenProperty(_commAlertBadge, "offset_bottom", CommAlertBadgeTopOffset + CommAlertBadgeHeight - 3f, 0.22f)
+            .SetTrans(Tween.TransitionType.Sine)
+            .SetEase(Tween.EaseType.Out);
+        _commAlertTween.Parallel().TweenProperty(_commAlertBadge, "scale", new Vector2(1.08f, 1.08f), 0.22f)
+            .SetTrans(Tween.TransitionType.Sine)
+            .SetEase(Tween.EaseType.Out);
+        _commAlertTween.Chain().TweenProperty(_commAlertBadge, "offset_top", CommAlertBadgeTopOffset, 0.24f)
+            .SetTrans(Tween.TransitionType.Sine)
+            .SetEase(Tween.EaseType.InOut);
+        _commAlertTween.Parallel().TweenProperty(_commAlertBadge, "offset_bottom", CommAlertBadgeTopOffset + CommAlertBadgeHeight, 0.24f)
+            .SetTrans(Tween.TransitionType.Sine)
+            .SetEase(Tween.EaseType.InOut);
+        _commAlertTween.Parallel().TweenProperty(_commAlertBadge, "scale", Vector2.One, 0.24f)
+            .SetTrans(Tween.TransitionType.Sine)
+            .SetEase(Tween.EaseType.InOut);
     }
 
     public void ShowQuickStatusToast(string text, SessionNotificationKind kind = SessionNotificationKind.Info)
@@ -449,7 +517,7 @@ public partial class ShopView
             bool canOperateComm = _session.CanManageInventory;
             bool hasNotice = canOperateComm && (hasStoryCraftable || hasReadyComm);
             _commBtn.Text = activeComm > 0 ? $"委托 {activeComm}" : "委托";
-            _commDot.Visible = hasNotice;
+            UpdateCommissionAlertBadge(hasNotice);
             WoodSurface.StyleButton(_commBtn, 22, hasNotice ? WoodButtonTone.Gate : WoodButtonTone.Standard);
         }
     }

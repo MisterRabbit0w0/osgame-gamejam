@@ -137,6 +137,7 @@ public partial class ShopView : Control
 
     public override void _ExitTree()
     {
+        StopCommissionAlertMotion();
         if (_session is not null)
         {
             _session.NotificationRaised -= OnNotificationRaised;

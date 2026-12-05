@@ -356,7 +356,8 @@ public sealed class EconomySystem
             X = tx,
             Y = ty,
             Width = w,
-            Height = h
+            Height = h,
+            AcquiredDay = Math.Max(1, state.Day)
         };
         state.WarehouseItems.Add(placed);
 
@@ -396,7 +397,8 @@ public sealed class EconomySystem
                 InstanceId = NextInstanceId(state),
                 ItemId = itemId,
                 Width = w,
-                Height = h
+                Height = h,
+                AcquiredDay = Math.Max(1, state.Day)
             };
             return ItemPlacementLocation.Counter;
         }
@@ -488,7 +490,10 @@ public sealed class EconomySystem
             InstanceId = item.InstanceId,
             ItemId = item.ItemId,
             Width = item.Width,
-            Height = item.Height
+            Height = item.Height,
+            AcquiredDay = item.AcquiredDay,
+            AcquiredFromCommission = item.AcquiredFromCommission,
+            AcquiredFromOrdinaryPurchase = item.AcquiredFromOrdinaryPurchase
         };
         return new ActionResult(true, "已将物品放到柜台。");
     }
@@ -538,14 +543,20 @@ public sealed class EconomySystem
             X = destX,
             Y = destY,
             Width = counter.Width,
-            Height = counter.Height
+            Height = counter.Height,
+            AcquiredDay = counter.AcquiredDay,
+            AcquiredFromCommission = counter.AcquiredFromCommission,
+            AcquiredFromOrdinaryPurchase = counter.AcquiredFromOrdinaryPurchase
         });
         state.CounterItem = new CounterItem
         {
             InstanceId = source.InstanceId,
             ItemId = source.ItemId,
             Width = source.Width,
-            Height = source.Height
+            Height = source.Height,
+            AcquiredDay = source.AcquiredDay,
+            AcquiredFromCommission = source.AcquiredFromCommission,
+            AcquiredFromOrdinaryPurchase = source.AcquiredFromOrdinaryPurchase
         };
         return new ActionResult(true, "已互换柜台与仓库物品。");
     }
@@ -585,7 +596,10 @@ public sealed class EconomySystem
             X = targetX,
             Y = targetY,
             Width = counter.Width,
-            Height = counter.Height
+            Height = counter.Height,
+            AcquiredDay = counter.AcquiredDay,
+            AcquiredFromCommission = counter.AcquiredFromCommission,
+            AcquiredFromOrdinaryPurchase = counter.AcquiredFromOrdinaryPurchase
         });
         return new ActionResult(true, "已将柜台物品收入仓库。");
     }
@@ -1124,7 +1138,10 @@ public sealed class EconomySystem
             InstanceId = NextInstanceId(state),
             ItemId = item.Id,
             Width = w,
-            Height = h
+            Height = h,
+            AcquiredDay = Math.Max(1, state.Day),
+            AcquiredFromOrdinaryPurchase = true,
+            AcquiredFromCommission = false
         };
         state.TodayLedger.PurchaseExpense += item.BuyPrice;
         state.TodayLedger.TradesCompleted++;

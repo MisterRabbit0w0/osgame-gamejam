@@ -95,6 +95,8 @@ public sealed class StoryItemDirectiveDef
     public int? BoostMaxDay { get; set; }
     public double BoostChance { get; set; }
     public List<int> PityDays { get; set; } = new();
+    public int? SoftPityVisits { get; set; }
+    public int? HardPityVisits { get; set; }
     public bool ProtectFromOrdinaryBuyers { get; set; }
 }
 

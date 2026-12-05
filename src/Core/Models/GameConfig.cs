@@ -19,6 +19,7 @@ public sealed class GameConfig
     public double NormalNpcInStockBuyWeight { get; set; } = 12.0;
     public double NormalNpcOutOfStockBuyWeight { get; set; } = 1.0;
     public double NormalNpcPreferredItemMultiplier { get; set; } = 1.5;
+    public EncounterDirectorConfig EncounterDirector { get; set; } = new();
     public Dictionary<string, int> StartingInventory { get; set; } = new();
     public List<DayQuotaBand> DailyQuotaBands { get; set; } = new()
     {

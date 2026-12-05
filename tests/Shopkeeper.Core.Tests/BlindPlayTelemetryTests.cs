@@ -49,7 +49,9 @@ public sealed class BlindPlayTelemetryTests
         BlindFriendlyMorningComm,
         BlindFriendlyInstantToast,
         BlindConservativeHoarder,
-        OracleNeighborHelpful
+        OracleNeighborHelpful,
+        AdversarialSingleSkuHoarder,
+        LowCashBaiter
     }
 
     /// <summary>
@@ -95,6 +97,9 @@ public sealed class BlindPlayTelemetryTests
         public bool HitUtilityWarnEndOfDay { get; set; }
         public double CoreWarehouseOccupancy { get; set; }
         public double VisualCabinetOccupancy { get; set; }
+        public bool HadPendingOverflow { get; set; }
+        public double AvgStockAgeDays { get; set; }
+        public int MaxStockAgeDays { get; set; }
         public int OrdinaryVisits { get; set; }
         public int OrdinaryBuyRequests { get; set; }
         public int OrdinaryBuyStockouts { get; set; }
@@ -131,6 +136,15 @@ public sealed class BlindPlayTelemetryTests
         public bool Sq5Completed { get; set; }
         public bool Sq5EndedEarly { get; set; }
         public int Sq5MaxStage { get; set; }
+        public int DirectorDecisionCount { get; set; }
+        public int ShuffleBagIntentCount { get; set; }
+        public int DdaBiasIntentCount { get; set; }
+        public int ContextSmartDropCount { get; set; }
+        public int NaturalExploreCount { get; set; }
+        public int StoryDirectiveChannelCount { get; set; }
+        public int PityTriggerCount { get; set; }
+        public int ProtectedFilterEvents { get; set; }
+        public int SpatialFilterEvents { get; set; }
         public List<DayTelemetry> Days { get; } = new();
     }
 
@@ -577,6 +591,146 @@ public sealed class BlindPlayTelemetryTests
         _output.WriteLine(sb.ToString());
     }
 
+    [Fact]
+    public void EncounterDirector_100Seeds_BeforeAfterComparisonAndExploitRegression()
+    {
+        var beforeRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        beforeRepo.Config.EncounterDirector.Enabled = false;
+
+        var afterRepo = GameDataRepository.LoadFromDirectory(LocateDataDir());
+        afterRepo.Config.EncounterDirector.Enabled = true;
+
+        var personas = new[]
+        {
+            StrategyKind.BlindMindlessZeroBuf,
+            StrategyKind.BlindMindlessSafe25,
+            StrategyKind.BlindFriendlyMorningComm,
+            StrategyKind.BlindFriendlyInstantToast,
+            StrategyKind.BlindConservativeHoarder,
+            StrategyKind.OracleNeighborHelpful,
+            StrategyKind.AdversarialSingleSkuHoarder,
+            StrategyKind.LowCashBaiter
+        };
+
+        var beforeResults = new Dictionary<StrategyKind, List<RunTelemetry>>();
+        var afterResults = new Dictionary<StrategyKind, List<RunTelemetry>>();
+
+        foreach (var persona in personas)
+        {
+            beforeResults[persona] = Enumerable.Range(SeedStart, SeedCount)
+                .Select(seed => SimulateRun(beforeRepo, seed, persona))
+                .ToList();
+            afterResults[persona] = Enumerable.Range(SeedStart, SeedCount)
+                .Select(seed => SimulateRun(afterRepo, seed, persona))
+                .ToList();
+        }
+
+        static (double GoodPct, double BankPct, int P10, int P50, int P90, double StockoutPct, double OverflowDayPct, double AvgAge, double Sq1, double Sq2, double Sq3, double Sq4, double Sq5)
+            Summarize(List<RunTelemetry> runs)
+        {
+            double goodPct = 100.0 * runs.Count(r => r.FinalPhase == GamePhase.GoodEnding) / runs.Count;
+            double bankPct = 100.0 * runs.Count(r => r.FinalPhase == GamePhase.Bankruptcy) / runs.Count;
+            var finals = runs.Select(r => r.FinalCash).OrderBy(x => x).ToArray();
+            var allDays = runs.SelectMany(r => r.Days).ToList();
+            int buyReq = allDays.Sum(d => d.OrdinaryBuyRequests);
+            int buyOut = allDays.Sum(d => d.OrdinaryBuyStockouts);
+            double stockoutPct = buyReq > 0 ? 100.0 * buyOut / buyReq : 0.0;
+            double overflowDayPct = allDays.Count > 0 ? 100.0 * allDays.Count(d => d.HadPendingOverflow) / allDays.Count : 0.0;
+            double avgAge = allDays.Count > 0 ? allDays.Average(d => d.AvgStockAgeDays) : 0.0;
+            double sq1 = 100.0 * runs.Count(r => r.Sq1Stage7Complete) / runs.Count;
+            double sq2 = 100.0 * runs.Count(r => r.Sq2Completed) / runs.Count;
+            double sq3 = 100.0 * runs.Count(r => r.Sq3EssayReceived) / runs.Count;
+            double sq4 = 100.0 * runs.Count(r => r.Sq4Completed) / runs.Count;
+            double sq5 = 100.0 * runs.Count(r => r.Sq5Completed) / runs.Count;
+            return (goodPct, bankPct, Pct(finals, 10), Pct(finals, 50), Pct(finals, 90), stockoutPct, overflowDayPct, avgAge, sq1, sq2, sq3, sq4, sq5);
+        }
+
+        var sb = new StringBuilder();
+        sb.AppendLine("=== INVENTORY-AWARE ENCOUNTER DIRECTOR: 100-SEED BEFORE vs AFTER (Seeds 1000..1099) ===");
+        sb.AppendLine("| Strategy | Mode | GoodEnd% | Bankrupt% | FinalCash P10/P50/P90 | BuyStockout% | OverflowDay% | AvgAgeDays | SQ1% | SQ2% | SQ3% | SQ4% | SQ5% |");
+        sb.AppendLine("|---|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|");
+
+        foreach (var persona in personas)
+        {
+            var b = Summarize(beforeResults[persona]);
+            var a = Summarize(afterResults[persona]);
+            sb.AppendLine(
+                $"| {persona} | Before | {b.GoodPct:F0}% | {b.BankPct:F0}% | ¥{b.P10}/¥{b.P50}/¥{b.P90} | {b.StockoutPct:F1}% | {b.OverflowDayPct:F1}% | {b.AvgAge:F2} | {b.Sq1:F0}% | {b.Sq2:F0}% | {b.Sq3:F0}% | {b.Sq4:F0}% | {b.Sq5:F0}% |");
+            sb.AppendLine(
+                $"| {persona} | After  | {a.GoodPct:F0}% | {a.BankPct:F0}% | ¥{a.P10}/¥{a.P50}/¥{a.P90} | {a.StockoutPct:F1}% | {a.OverflowDayPct:F1}% | {a.AvgAge:F2} | {a.Sq1:F0}% | {a.Sq2:F0}% | {a.Sq3:F0}% | {a.Sq4:F0}% | {a.Sq5:F0}% |");
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("=== DECISION ATTRIBUTION BREAKDOWN (AFTER, 100-SEED AVERAGES) ===");
+        sb.AppendLine("| Strategy | Decisions/Run | ShuffleBag% | DdaBias% | ContextSmartDrop% | NaturalExplore% | StoryDirective% | Pity/Run | QuestProtect/Run | SpatialFilters/Run |");
+        sb.AppendLine("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+
+        foreach (var persona in personas)
+        {
+            var runs = afterResults[persona];
+            int totDec = Math.Max(1, runs.Sum(r => r.DirectorDecisionCount));
+            double decPerRun = runs.Average(r => r.DirectorDecisionCount);
+            double bagPct = 100.0 * runs.Sum(r => r.ShuffleBagIntentCount) / totDec;
+            double ddaPct = 100.0 * runs.Sum(r => r.DdaBiasIntentCount) / totDec;
+            double ctxPct = 100.0 * runs.Sum(r => r.ContextSmartDropCount) / totDec;
+            double natPct = 100.0 * runs.Sum(r => r.NaturalExploreCount) / totDec;
+            double dirPct = 100.0 * runs.Sum(r => r.StoryDirectiveChannelCount) / totDec;
+            double pityPerRun = runs.Average(r => r.PityTriggerCount);
+            double protectPerRun = runs.Average(r => r.ProtectedFilterEvents);
+            double spatialPerRun = runs.Average(r => r.SpatialFilterEvents);
+            sb.AppendLine(
+                $"| {persona} | {decPerRun:F1} | {bagPct:F1}% | {ddaPct:F1}% | {ctxPct:F1}% | {natPct:F1}% | {dirPct:F1}% | {pityPerRun:F2} | {protectPerRun:F2} | {spatialPerRun:F2} |");
+        }
+
+        _output.WriteLine(sb.ToString());
+
+        // Acceptance & Anti-Exploit Gates:
+        var afterZeroBuf = Summarize(afterResults[StrategyKind.BlindMindlessZeroBuf]);
+        var afterSafe25 = Summarize(afterResults[StrategyKind.BlindMindlessSafe25]);
+        var beforeSafe25 = Summarize(beforeResults[StrategyKind.BlindMindlessSafe25]);
+        var afterFriendly = Summarize(afterResults[StrategyKind.BlindFriendlyMorningComm]);
+        var beforeFriendly = Summarize(beforeResults[StrategyKind.BlindFriendlyMorningComm]);
+        var afterOracle = Summarize(afterResults[StrategyKind.OracleNeighborHelpful]);
+        var afterHoarder = Summarize(afterResults[StrategyKind.AdversarialSingleSkuHoarder]);
+        var afterBaiter = Summarize(afterResults[StrategyKind.LowCashBaiter]);
+
+        // 1. Preserve genuine bankruptcy tension on reckless zero-buffer play.
+        Assert.True(afterZeroBuf.BankPct > 0.0,
+            $"Expected BlindMindlessZeroBuf Bankrupt% > 0 under Director, got {afterZeroBuf.BankPct:F0}%.");
+
+        // 2. Preserve 100% Oracle GoodEnding & SQ1..SQ5 and high BlindFriendly completion.
+        Assert.Equal(100.0, afterOracle.GoodPct);
+        Assert.Equal(100.0, afterOracle.Sq1);
+        Assert.Equal(100.0, afterOracle.Sq2);
+        Assert.Equal(100.0, afterOracle.Sq3);
+        Assert.Equal(100.0, afterOracle.Sq4);
+        Assert.Equal(100.0, afterOracle.Sq5);
+        Assert.True(afterFriendly.Sq2 >= 95.0, $"Expected BlindFriendlyMorningComm SQ2 >= 95%, got {afterFriendly.Sq2:F0}%");
+        Assert.True(afterSafe25.Sq2 >= 90.0, $"Expected BlindMindlessSafe25 SQ2 >= 90%, got {afterSafe25.Sq2:F0}%");
+
+        // 3. Tangible player convenience: strictly lower blind stockout rate than legacy scheduler.
+        Assert.True(afterFriendly.StockoutPct < beforeFriendly.StockoutPct,
+            $"Expected BlindFriendlyMorningComm stockout% ({afterFriendly.StockoutPct:F1}%) < Before ({beforeFriendly.StockoutPct:F1}%).");
+        Assert.True(afterSafe25.StockoutPct < beforeSafe25.StockoutPct,
+            $"Expected BlindMindlessSafe25 stockout% ({afterSafe25.StockoutPct:F1}%) < Before ({beforeSafe25.StockoutPct:F1}%).");
+
+        // 4. Anti-exploit regression gates:
+        //    - Single-SKU high-margin hoarder must NOT outperform disciplined Oracle median cash (and still experiences real stockout friction).
+        Assert.True(afterHoarder.P50 <= afterOracle.P50,
+            $"AdversarialSingleSkuHoarder P50 (¥{afterHoarder.P50}) should not beat Oracle P50 (¥{afterOracle.P50}).");
+        Assert.True(afterHoarder.StockoutPct >= 15.0,
+            $"AdversarialSingleSkuHoarder should still face >= 15% stockout friction, got {afterHoarder.StockoutPct:F1}%.");
+
+        //    - Low-cash DDA baiter must still face real bankruptcy risk (> 0%) and trail disciplined friendly play in median cash.
+        Assert.True(afterBaiter.BankPct > 0.0,
+            $"LowCashBaiter must retain real bankruptcy risk (> 0%), got {afterBaiter.BankPct:F0}%.");
+        Assert.True(afterBaiter.P50 < afterFriendly.P50,
+            $"LowCashBaiter P50 (¥{afterBaiter.P50}) should trail disciplined BlindFriendlyMorningComm P50 (¥{afterFriendly.P50}).");
+
+        //    - Verify decision attribution telemetry is actively populated on After runs.
+        Assert.True(afterResults[StrategyKind.BlindFriendlyMorningComm].All(r => r.DirectorDecisionCount > 0));
+    }
+
     private static void AppendStoryletHeatmap(
         StringBuilder sb,
         string title,
@@ -656,6 +810,54 @@ public sealed class BlindPlayTelemetryTests
 
         DayTelemetry? currentDay = null;
         string? lastRecordedStoryVisitId = null;
+        string? lastRecordedTraceVisitKey = null;
+
+        void ObserveDirectorTrace()
+        {
+            var trace = session.Director.LastDecisionTrace;
+            if (trace is null) return;
+            string key = $"{trace.Day}:{trace.VisitId}:{trace.QueueSlot}";
+            if (string.Equals(lastRecordedTraceVisitKey, key, StringComparison.Ordinal)) return;
+            lastRecordedTraceVisitKey = key;
+
+            run.DirectorDecisionCount++;
+            if (string.Equals(trace.IntentReason, "ShuffleBag", StringComparison.Ordinal))
+            {
+                run.ShuffleBagIntentCount++;
+            }
+            else if (trace.IntentReason.StartsWith("Dda", StringComparison.Ordinal))
+            {
+                run.DdaBiasIntentCount++;
+            }
+
+            if (string.Equals(trace.PoolChannel, "ContextSmartDrop", StringComparison.Ordinal) ||
+                string.Equals(trace.PoolChannel, "Day1Ftue", StringComparison.Ordinal))
+            {
+                run.ContextSmartDropCount++;
+            }
+            else if (string.Equals(trace.PoolChannel, "NaturalExploration", StringComparison.Ordinal))
+            {
+                run.NaturalExploreCount++;
+            }
+            else if (trace.PoolChannel.StartsWith("StoryDirective", StringComparison.Ordinal) ||
+                     string.Equals(trace.PoolChannel, "CommissionHardPity", StringComparison.Ordinal))
+            {
+                run.StoryDirectiveChannelCount++;
+            }
+
+            if (!string.IsNullOrEmpty(trace.PityTriggered))
+            {
+                run.PityTriggerCount++;
+            }
+            if (trace.ProtectedFilteredOutCount > 0)
+            {
+                run.ProtectedFilterEvents++;
+            }
+            if (trace.SpatialFilteredOutCount > 0)
+            {
+                run.SpatialFilterEvents++;
+            }
+        }
 
         void EnsureDayRecord()
         {
@@ -826,6 +1028,7 @@ public sealed class BlindPlayTelemetryTests
                 }
                 else
                 {
+                    ObserveDirectorTrace();
                     currentDay!.OrdinaryVisits++;
                     if (visit.Kind == VisitKind.TradeBuyFromShop && visit.RequestItemId is not null)
                     {
@@ -936,6 +1139,18 @@ public sealed class BlindPlayTelemetryTests
                 int memorialCells = session.State.MemorialItems.Count; // 1x1 each in StorageLayout cabinet
                 currentDay.CoreWarehouseOccupancy = (double)warehouseCells / totalCells;
                 currentDay.VisualCabinetOccupancy = Math.Min(1.0, (double)(warehouseCells + memorialCells) / totalCells);
+                currentDay.HadPendingOverflow = session.State.PendingDeliveryItemIds.Count > 0;
+                var ages = new List<int>();
+                foreach (var w in session.State.WarehouseItems)
+                {
+                    if (w.AcquiredDay > 0) ages.Add(Math.Max(0, session.State.Day - w.AcquiredDay));
+                }
+                if (session.State.CounterItem is { AcquiredDay: > 0 } cnt)
+                {
+                    ages.Add(Math.Max(0, session.State.Day - cnt.AcquiredDay));
+                }
+                currentDay.AvgStockAgeDays = ages.Count > 0 ? ages.Average() : 0.0;
+                currentDay.MaxStockAgeDays = ages.Count > 0 ? ages.Max() : 0;
 
                 bool hadNightEvents = session.HasPendingPostSettlementEvents();
                 session.ProceedFromSettlement();
@@ -1041,9 +1256,25 @@ public sealed class BlindPlayTelemetryTests
         HashSet<string> foregroundCues,
         Queue<string> unreadUnlockToasts)
     {
-        if (strategy is StrategyKind.BlindMindlessZeroBuf or StrategyKind.BlindMindlessSafe25)
+        if (strategy is StrategyKind.BlindMindlessZeroBuf or StrategyKind.BlindMindlessSafe25 or StrategyKind.LowCashBaiter)
         {
             return 0;
+        }
+
+        if (strategy == StrategyKind.AdversarialSingleSkuHoarder)
+        {
+            // Exploiter crafts high-margin working_radio / cloth_shoes when available, skipping story supply orders.
+            int craftedDispatches = 0;
+            foreach (var cid in new[] { "comm_fix_radio", "comm_cloth_shoes" })
+            {
+                if (session.State.ActiveCommissions.Any(c => !c.Claimed && c.RecipeId == cid)) continue;
+                var check = session.Commissions.CanStartCommission(session.State, session.Data, cid);
+                if (check.Success && session.State.Cash - session.Data.Commissions[cid].Fee >= session.Data.Config.DailyUtilityCost + 5)
+                {
+                    if (session.StartCommission(cid).Success) craftedDispatches++;
+                }
+            }
+            return craftedDispatches > 0 ? 2 + craftedDispatches * 2 : 0;
         }
 
         if (strategy == StrategyKind.OracleNeighborHelpful)
@@ -1176,6 +1407,18 @@ public sealed class BlindPlayTelemetryTests
                 fg.Day <= 13 &&
                 fg.Cash - fg.FixedPrice >= 75 &&
                 (fg.OfferSellPrice - fg.OfferBuyPrice >= 10 || fg.StockCounts.GetValueOrDefault(fg.OfferItemId) == 0),
+            StrategyKind.AdversarialSingleSkuHoarder =>
+                // Attempts to concentrate shelf exclusively into highest-margin SKUs (>= ¥11 margin or radio/shoes inputs)
+                // while keeping narrow SKU diversity to try farming buyer inventory bias.
+                fg.Day <= 14 &&
+                fg.Cash - fg.FixedPrice >= fg.UtilityCost + 6 &&
+                (fg.OfferSellPrice - fg.OfferBuyPrice >= 11 || fg.OfferItemId is "broken_radio" or "cloth_bundle"),
+            StrategyKind.LowCashBaiter =>
+                // Actively spends cash down into the low-cash DDA zone (< UtilityCost * 1.5) whenever cash is above
+                // UtilityCost - 5, trying to farm low-cash buyer bias into risk-free high turnover.
+                fg.Day <= 14 &&
+                fg.Cash >= fg.FixedPrice &&
+                fg.Cash >= fg.UtilityCost - 5,
             _ => false
         };
     }
@@ -1223,9 +1466,9 @@ public sealed class BlindPlayTelemetryTests
         var available = fg.VisibleChoices.Where(c => c.IsAvailable).ToList();
         if (available.Count == 0) return 0;
 
-        if (strategy is StrategyKind.BlindMindlessZeroBuf or StrategyKind.BlindMindlessSafe25)
+        if (strategy is StrategyKind.BlindMindlessZeroBuf or StrategyKind.BlindMindlessSafe25 or StrategyKind.LowCashBaiter or StrategyKind.AdversarialSingleSkuHoarder)
         {
-            if (strategy == StrategyKind.BlindMindlessSafe25)
+            if (strategy is StrategyKind.BlindMindlessSafe25 or StrategyKind.AdversarialSingleSkuHoarder)
             {
                 int safeFloor = fg.Phase == GamePhase.AfterHours ? 0 : fg.UtilityCost;
                 var safe = available.FirstOrDefault(c => fg.Cash + c.NetCashDelta >= safeFloor);

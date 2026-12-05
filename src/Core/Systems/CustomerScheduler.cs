@@ -8,10 +8,15 @@ public sealed class CustomerScheduler
     private readonly EconomySystem _economy;
     private readonly StoryProcessor _story;
 
+    public InventoryEncounterDirector Director { get; }
+    public EncounterDecisionTrace? LastDecisionTrace => Director.LastDecisionTrace;
+    public IReadOnlyList<EncounterDecisionTrace> RecentDecisionTraces => Director.RecentDecisionTraces;
+
     public CustomerScheduler(EconomySystem economy, StoryProcessor? story = null)
     {
         _economy = economy;
         _story = story ?? new StoryProcessor(economy);
+        Director = new InventoryEncounterDirector(_economy, _story, _story.Commissions);
     }
 
     public CustomerVisit? PickStoryEventForSlot(
@@ -130,11 +135,23 @@ public sealed class CustomerScheduler
                     _story.GetEligibleStoryVisitsForSlot(state, data, DayPeriod.Afternoon, PhaseMoment.During)
                         .Count(p => !p.CustomerSlot.HasValue)))
             : 0;
+        int remainingOrdinarySlots = Math.Max(1, remainingSlots - futurePinnedCount - afternoonBlockedByStories);
         bool isLastOrdinarySlot = remainingSlots - futurePinnedCount - afternoonBlockedByStories <= 1;
         var reservedCustomerIds = eligibleStories
             .Where(p => !p.Event.AllowSameCustomerMultipleVisits)
             .Select(p => p.Customer.Id)
             .ToHashSet(StringComparer.Ordinal);
+
+        if (data.Config.EncounterDirector is null || data.Config.EncounterDirector.Enabled)
+        {
+            return Director.SelectOrdinaryVisit(
+                state,
+                data,
+                nextSlot,
+                isLastOrdinarySlot,
+                remainingOrdinarySlots,
+                reservedCustomerIds);
+        }
 
         return SpawnOrdinaryVisit(state, data, nextSlot, isLastOrdinarySlot, reservedCustomerIds);
     }

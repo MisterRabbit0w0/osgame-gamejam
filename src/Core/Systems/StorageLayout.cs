@@ -6,16 +6,173 @@ namespace Shopkeeper.Core.Systems;
 
 public sealed record StorageEntry(string Key, string ItemId, bool IsOffer = false);
 
+public sealed record StorageCapacitySnapshot(
+    int CabinetTotalCells,
+    int CabinetOccupiedCells,
+    int CabinetTradableOccupiedCells,
+    int CounterTotalCells,
+    int CounterOccupiedCells,
+    bool HasOverflow,
+    bool CanReceive1x1,
+    bool CanReceive2x1,
+    bool CanReceive2x2)
+{
+    public double CabinetOccupancy =>
+        CabinetTotalCells > 0 ? Math.Clamp((double)CabinetOccupiedCells / CabinetTotalCells, 0.0, 1.0) : 0.0;
+
+    public double CabinetTradableOccupancy =>
+        CabinetTotalCells > 0 ? Math.Clamp((double)CabinetTradableOccupiedCells / CabinetTotalCells, 0.0, 1.0) : 0.0;
+
+    public bool CanReceiveFootprint(int width, int height)
+    {
+        if (width <= 1 && height <= 1) return CanReceive1x1;
+        if (width >= 2 && height >= 2) return CanReceive2x2;
+        return CanReceive2x1;
+    }
+}
+
 /// <summary>
-/// Continuous cabinet (6x8) and counter (3x3) placement solver.
+/// Continuous cabinet (6x5) and counter (3x3) placement solver.
 /// Economic inventory quantities remain authoritative on <see cref="GameState"/>.
 /// </summary>
 public sealed class StorageLayout(GameState state, Func<string, ItemDef?> findItem)
 {
+    private const string Probe1x1ItemId = "__capacity_probe_1x1";
+    private const string Probe2x1ItemId = "__capacity_probe_2x1";
+    private const string Probe2x2ItemId = "__capacity_probe_2x2";
+
+    private static readonly ItemDef Probe1x1Def = new() { Id = Probe1x1ItemId, GridWidth = 1, GridHeight = 1, SellPrice = 1 };
+    private static readonly ItemDef Probe2x1Def = new() { Id = Probe2x1ItemId, GridWidth = 2, GridHeight = 1, SellPrice = 1 };
+    private static readonly ItemDef Probe2x2Def = new() { Id = Probe2x2ItemId, GridWidth = 2, GridHeight = 2, SellPrice = 1 };
+
     public const int CounterColumns = 3;
     public const int CounterRows = 3;
     public const int CabinetColumns = 6;
     public const int CabinetRowCount = 5;
+
+    /// <summary>
+    /// Pure read-only capacity and footprint feasibility snapshot matching <see cref="CanReceive"/> semantics
+    /// (including rotation and tradable-over-memorial priority) without mutating <paramref name="sourceState"/>.
+    /// </summary>
+    public static StorageCapacitySnapshot AnalyzeCapacity(GameState sourceState, Func<string, ItemDef?> findItem)
+    {
+        ArgumentNullException.ThrowIfNull(sourceState);
+        ArgumentNullException.ThrowIfNull(findItem);
+
+        // Shallow copy only the storage-relevant slices so probing never mutates live state or RNG/serials.
+        var probeState = new GameState
+        {
+            Phase = GamePhase.MorningBriefing,
+            WarehouseWidth = sourceState.WarehouseWidth,
+            WarehouseHeight = sourceState.WarehouseHeight,
+            NextItemSerial = Math.Max(1, sourceState.NextItemSerial),
+            WarehouseItems = sourceState.WarehouseItems
+                .Where(w => w is not null)
+                .Select(w => w.Copy())
+                .ToList(),
+            CounterItem = sourceState.CounterItem?.Copy(),
+            PendingDeliveryItemIds = new List<string>(sourceState.PendingDeliveryItemIds),
+            MemorialItems = sourceState.MemorialItems
+                .Where(m => m is not null)
+                .Select(m => m.Copy())
+                .ToList(),
+            StoragePlacements = sourceState.StoragePlacements is null
+                ? new Dictionary<string, StoragePlacement>(StringComparer.Ordinal)
+                : sourceState.StoragePlacements
+                    .Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && kv.Value is not null)
+                    .ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.Ordinal)
+        };
+
+        ItemDef? ProbeFind(string id) => id switch
+        {
+            Probe1x1ItemId => Probe1x1Def,
+            Probe2x1ItemId => Probe2x1Def,
+            Probe2x2ItemId => Probe2x2Def,
+            _ => findItem(id)
+        };
+
+        var layout = new StorageLayout(probeState, ProbeFind);
+        layout.Sync();
+
+        int cabinetTotal = CabinetColumns * layout.CabinetRows;
+        int counterTotal = CounterColumns * CounterRows;
+        int cabinetOccupied = 0;
+        int cabinetTradableOccupied = 0;
+        int counterOccupied = 0;
+
+        foreach (var entry in layout.Entries)
+        {
+            if (entry.IsOffer ||
+                probeState.StoragePlacements is null ||
+                !probeState.StoragePlacements.TryGetValue(entry.Key, out var placement) ||
+                placement is null)
+            {
+                continue;
+            }
+
+            var (w, h) = layout.Footprint(entry, placement.Rotated);
+            int area = Math.Max(1, w * h);
+            if (string.Equals(placement.Area, "cabinet", StringComparison.Ordinal))
+            {
+                cabinetOccupied += area;
+                if (!layout.IsMemorial(entry))
+                {
+                    cabinetTradableOccupied += area;
+                }
+            }
+            else if (string.Equals(placement.Area, "counter", StringComparison.Ordinal))
+            {
+                counterOccupied += area;
+            }
+        }
+
+        bool hasUnplacedTradable = layout.UnplacedEntries.Any(e => !e.IsOffer && !layout.IsMemorial(e));
+        bool hasOverflow = hasUnplacedTradable || sourceState.PendingDeliveryItemIds.Count > 0;
+
+        bool can1x1 = false;
+        bool can2x1 = false;
+        bool can2x2 = false;
+
+        if (!hasUnplacedTradable)
+        {
+            bool ProbeFits(string probeItemId)
+            {
+                var candidate = new StorageEntry("probe:" + probeItemId, probeItemId);
+                layout.Entries.Add(candidate);
+                bool fits = layout.FindSpace(candidate, "cabinet") is not null ||
+                            layout.FindSpace(candidate, "counter") is not null;
+                layout.Entries.Remove(candidate);
+                return fits;
+            }
+
+            can1x1 = ProbeFits(Probe1x1ItemId);
+            can2x1 = ProbeFits(Probe2x1ItemId);
+            can2x2 = ProbeFits(Probe2x2ItemId);
+
+            if ((!can1x1 || !can2x1 || !can2x2) && probeState.StoragePlacements is not null)
+            {
+                // Match CanReceive(): tradable stock takes priority over keepsake display.
+                foreach (var mem in layout.Entries.Where(layout.IsMemorial))
+                {
+                    probeState.StoragePlacements.Remove(mem.Key);
+                }
+                if (!can1x1) can1x1 = ProbeFits(Probe1x1ItemId);
+                if (!can2x1) can2x1 = ProbeFits(Probe2x1ItemId);
+                if (!can2x2) can2x2 = ProbeFits(Probe2x2ItemId);
+            }
+        }
+
+        return new StorageCapacitySnapshot(
+            CabinetTotalCells: cabinetTotal,
+            CabinetOccupiedCells: Math.Min(cabinetTotal, cabinetOccupied),
+            CabinetTradableOccupiedCells: Math.Min(cabinetTotal, cabinetTradableOccupied),
+            CounterTotalCells: counterTotal,
+            CounterOccupiedCells: Math.Min(counterTotal, counterOccupied),
+            HasOverflow: hasOverflow,
+            CanReceive1x1: can1x1,
+            CanReceive2x1: can2x1,
+            CanReceive2x2: can2x2);
+    }
 
     public List<StorageEntry> Entries { get; } = new();
     public GameState State => state;

@@ -46,6 +46,53 @@ public static class GameDataValidator
         {
             errors.Add($"Config normalNpcPreferredItemMultiplier {repo.Config.NormalNpcPreferredItemMultiplier} must be positive.");
         }
+        if (repo.Config.EncounterDirector is { } dirCfg)
+        {
+            if (dirCfg.BuySellBagSize < 2)
+            {
+                errors.Add($"Config encounterDirector.buySellBagSize {dirCfg.BuySellBagSize} must be >= 2.");
+            }
+            if (dirCfg.LowCashDeadbandMultiplier <= 0.0)
+            {
+                errors.Add($"Config encounterDirector.lowCashDeadbandMultiplier {dirCfg.LowCashDeadbandMultiplier} must be positive.");
+            }
+            if (dirCfg.HighOccupancyDeadband is <= 0.0 or >= 1.0)
+            {
+                errors.Add($"Config encounterDirector.highOccupancyDeadband {dirCfg.HighOccupancyDeadband} must be in (0, 1).");
+            }
+            if (dirCfg.MaxBuyBiasDelta is < 0.0 or > 0.5)
+            {
+                errors.Add($"Config encounterDirector.maxBuyBiasDelta {dirCfg.MaxBuyBiasDelta} must be in [0, 0.5].");
+            }
+            if (dirCfg.MinAdaptationFactor <= 0.0 || dirCfg.MaxAdaptationFactor < dirCfg.MinAdaptationFactor)
+            {
+                errors.Add($"Config encounterDirector adaptation range [{dirCfg.MinAdaptationFactor}, {dirCfg.MaxAdaptationFactor}] is invalid.");
+            }
+            if (dirCfg.BuyerContextSplitProbability is < 0.0 or > 1.0)
+            {
+                errors.Add($"Config encounterDirector.buyerContextSplitProbability {dirCfg.BuyerContextSplitProbability} must be in [0, 1].");
+            }
+            if (dirCfg.SellerContextSplitProbability is < 0.0 or > 1.0)
+            {
+                errors.Add($"Config encounterDirector.sellerContextSplitProbability {dirCfg.SellerContextSplitProbability} must be in [0, 1].");
+            }
+            if (dirCfg.MaxSingleItemUtilityMultiplier < 1.0)
+            {
+                errors.Add($"Config encounterDirector.maxSingleItemUtilityMultiplier {dirCfg.MaxSingleItemUtilityMultiplier} must be >= 1.");
+            }
+            if (dirCfg.StockoutSoftPityThreshold <= 0 || dirCfg.StockoutHardPityThreshold < dirCfg.StockoutSoftPityThreshold)
+            {
+                errors.Add($"Config encounterDirector stockout pity thresholds ({dirCfg.StockoutSoftPityThreshold}/{dirCfg.StockoutHardPityThreshold}) are invalid.");
+            }
+            if (dirCfg.DirectiveSoftPitySellerVisits <= 0 || dirCfg.DirectiveHardPitySellerVisits < dirCfg.DirectiveSoftPitySellerVisits)
+            {
+                errors.Add($"Config encounterDirector directive pity thresholds ({dirCfg.DirectiveSoftPitySellerVisits}/{dirCfg.DirectiveHardPitySellerVisits}) are invalid.");
+            }
+            if (dirCfg.CommissionInputSoftPitySellerVisits <= 0 || dirCfg.CommissionInputHardPitySellerVisits < dirCfg.CommissionInputSoftPitySellerVisits)
+            {
+                errors.Add($"Config encounterDirector commission input pity thresholds ({dirCfg.CommissionInputSoftPitySellerVisits}/{dirCfg.CommissionInputHardPitySellerVisits}) are invalid.");
+            }
+        }
 
         foreach (var item in repo.Items.Values)
         {
@@ -547,6 +594,18 @@ public static class GameDataValidator
                 {
                     errors.Add($"{ctx} has invalid pityDay {pityDay} (must be within 1..{repo.Config.TotalDays}).");
                 }
+            }
+            if (dir.SoftPityVisits.HasValue && dir.SoftPityVisits.Value <= 0)
+            {
+                errors.Add($"{ctx} has non-positive softPityVisits {dir.SoftPityVisits}.");
+            }
+            if (dir.HardPityVisits.HasValue && dir.HardPityVisits.Value <= 0)
+            {
+                errors.Add($"{ctx} has non-positive hardPityVisits {dir.HardPityVisits}.");
+            }
+            if (dir.SoftPityVisits.HasValue && dir.HardPityVisits.HasValue && dir.SoftPityVisits.Value > dir.HardPityVisits.Value)
+            {
+                errors.Add($"{ctx} has softPityVisits ({dir.SoftPityVisits}) > hardPityVisits ({dir.HardPityVisits}).");
             }
             ValidateStoryArcRef(dir.StoryArcId, ctx, knownArcIds, errors);
             if (dir.Time is not null)

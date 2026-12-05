@@ -48,6 +48,8 @@
       "boostMaxDay": 12,
       "boostChance": 0.4,
       "pityDays": [4, 7, 10, 14],
+      "softPityVisits": 2,
+      "hardPityVisits": 5,
       "protectFromOrdinaryBuyers": true
     },
     {
@@ -69,6 +71,8 @@
       "boostMaxDay": 14,
       "boostChance": 0.45,
       "pityDays": [8, 13],
+      "softPityVisits": 2,
+      "hardPityVisits": 4,
       "protectFromOrdinaryBuyers": true
     },
     {
@@ -85,6 +89,8 @@
       "boostMaxDay": 15,
       "boostChance": 0.78,
       "pityDays": [3, 6, 9, 10, 11, 12],
+      "softPityVisits": 2,
+      "hardPityVisits": 4,
       "protectFromOrdinaryBuyers": true
     },
     {
@@ -111,6 +117,8 @@
       "boostMaxDay": 14,
       "boostChance": 0.65,
       "pityDays": [2, 5, 7, 8, 10, 11, 13],
+      "softPityVisits": 2,
+      "hardPityVisits": 4,
       "protectFromOrdinaryBuyers": true
     },
     {
@@ -138,6 +146,8 @@
       "boostMaxDay": 15,
       "boostChance": 0.55,
       "pityDays": [11, 12, 13, 14, 15],
+      "softPityVisits": 2,
+      "hardPityVisits": 4,
       "protectFromOrdinaryBuyers": true
     },
     {
@@ -165,6 +175,8 @@
       "boostMaxDay": 12,
       "boostChance": 0.45,
       "pityDays": [4, 7, 11],
+      "softPityVisits": 2,
+      "hardPityVisits": 4,
       "protectFromOrdinaryBuyers": true
     },
     {
@@ -192,6 +204,8 @@
       "boostMaxDay": 15,
       "boostChance": 0.55,
       "pityDays": [8, 10, 12, 14],
+      "softPityVisits": 2,
+      "hardPityVisits": 4,
       "protectFromOrdinaryBuyers": true
     },
     {

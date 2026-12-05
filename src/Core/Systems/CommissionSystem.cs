@@ -268,7 +268,10 @@ public sealed class CommissionSystem
                     InstanceId = _economy.NextInstanceId(state),
                     ItemId = recipe.OutputItemId,
                     Width = w,
-                    Height = h
+                    Height = h,
+                    AcquiredDay = Math.Max(1, state.Day),
+                    AcquiredFromCommission = true,
+                    AcquiredFromOrdinaryPurchase = false
                 };
             }
             else
@@ -280,7 +283,10 @@ public sealed class CommissionSystem
                     X = px,
                     Y = py,
                     Width = w,
-                    Height = h
+                    Height = h,
+                    AcquiredDay = Math.Max(1, state.Day),
+                    AcquiredFromCommission = true,
+                    AcquiredFromOrdinaryPurchase = false
                 });
             }
         }

@@ -55,6 +55,7 @@ public sealed class GameSession
     public CommissionSystem Commissions { get; }
     public PressAndMailSystem PressAndMail { get; }
     public CustomerScheduler Scheduler { get; }
+    public InventoryEncounterDirector Director => Scheduler.Director;
     public NarrativeRunner Narrative { get; }
     public List<IAfterHoursActivity> AfterHoursActivities { get; } = new();
 
@@ -112,6 +113,7 @@ public sealed class GameSession
 
         ActiveDialogue = null;
         RecentNotifications.Clear();
+        Director.ClearTraceHistory();
         BeginMorning();
     }
 
@@ -120,6 +122,9 @@ public sealed class GameSession
         ArgumentNullException.ThrowIfNull(loaded);
         State = loaded;
         State.EnsureNormalized();
+        var dirCfg = Data.Config.EncounterDirector ?? new EncounterDirectorConfig();
+        State.Director.EnsureNormalized(dirCfg.MinAdaptationFactor, dirCfg.MaxAdaptationFactor);
+        Director.ClearTraceHistory();
         ActiveDialogue = null;
 
         if (State.CurrentVisit is not null)
@@ -437,10 +442,15 @@ public sealed class GameSession
 
         var existing = Economy.GetWarehouseItem(State, instanceId);
         var itemName = existing is not null ? Data.GetItem(existing.ItemId)?.Name ?? existing.ItemId : null;
+        bool hadPendingOverflow = State.PendingDeliveryItemIds.Count > 0;
 
         var result = Economy.DiscardWarehouseItem(State, instanceId);
         if (result.Success)
         {
+            if (hadPendingOverflow)
+            {
+                Director.OnOverflowStress(State, Data);
+            }
             if (existing is not null)
             {
                 State.StoragePlacements?.Remove(existing.InstanceId);
@@ -464,10 +474,15 @@ public sealed class GameSession
 
         var existing = State.CounterItem;
         var itemName = existing is not null ? Data.GetItem(existing.ItemId)?.Name ?? existing.ItemId : null;
+        bool hadPendingOverflow = State.PendingDeliveryItemIds.Count > 0;
 
         var result = Economy.DiscardCounterItem(State);
         if (result.Success)
         {
+            if (hadPendingOverflow)
+            {
+                Director.OnOverflowStress(State, Data);
+            }
             if (existing is not null)
             {
                 State.StoragePlacements?.Remove(existing.InstanceId);
@@ -532,6 +547,7 @@ public sealed class GameSession
             var res = Economy.DiscardPendingDeliveryItem(State, pendingItemId, pendingOrdinal);
             if (res.Success)
             {
+                Director.OnOverflowStress(State, Data);
                 var notes = new List<SessionNotification>
                 {
                     new(SessionNotificationKind.ItemDiscarded, $"已丢弃「{pendingName}」。")
@@ -722,6 +738,8 @@ public sealed class GameSession
             State.StoragePlacements[State.CounterItem.InstanceId] = offerPlace;
         }
 
+        Director.OnOrdinaryTradeAccepted(State, Data);
+
         var notes = new List<SessionNotification>
         {
             new(SessionNotificationKind.TradeBought, result.Message)
@@ -762,6 +780,8 @@ public sealed class GameSession
         {
             State.StoragePlacements?.Remove(soldInstanceId);
         }
+
+        Director.OnOrdinaryTradeAccepted(State, Data);
 
         var notes = new List<SessionNotification>
         {
@@ -825,25 +845,9 @@ public sealed class GameSession
         }
 
         var snapshotWarehouse = State.WarehouseItems
-            .Select(w => new WarehouseItem
-            {
-                InstanceId = w.InstanceId,
-                ItemId = w.ItemId,
-                X = w.X,
-                Y = w.Y,
-                Width = w.Width,
-                Height = w.Height
-            })
+            .Select(w => w.Copy())
             .ToList();
-        var snapshotCounter = State.CounterItem is null
-            ? null
-            : new CounterItem
-            {
-                InstanceId = State.CounterItem.InstanceId,
-                ItemId = State.CounterItem.ItemId,
-                Width = State.CounterItem.Width,
-                Height = State.CounterItem.Height
-            };
+        var snapshotCounter = State.CounterItem?.Copy();
         var snapshotPending = new List<string>(State.PendingDeliveryItemIds);
         int snapshotSerial = State.NextItemSerial;
         var snapshotPlacements = State.StoragePlacements?
@@ -916,7 +920,8 @@ public sealed class GameSession
                     InstanceId = Economy.NextInstanceId(State),
                     ItemId = selectedItemId,
                     Width = width,
-                    Height = height
+                    Height = height,
+                    AcquiredDay = Math.Max(1, State.Day)
                 };
             }
             else if (State.WarehouseItems.FirstOrDefault(w =>
@@ -958,7 +963,8 @@ public sealed class GameSession
                     InstanceId = Economy.NextInstanceId(State),
                     ItemId = selectedItemId,
                     Width = width,
-                    Height = height
+                    Height = height,
+                    AcquiredDay = Math.Max(1, State.Day)
                 };
             }
         }
@@ -997,6 +1003,7 @@ public sealed class GameSession
         if (State.CurrentVisit.TradeOutcome != TradeVisitOutcome.Pending) return;
 
         var visit = State.CurrentVisit;
+        Director.OnOrdinaryTradeDeclined(State, Data, visit);
         var displayName = !string.IsNullOrWhiteSpace(visit.DisplayName)
             ? visit.DisplayName
             : Data.GetCustomer(visit.CustomerId)?.Name ?? "顾客";
@@ -1308,6 +1315,11 @@ public sealed class GameSession
             var outName = recipe is not null ? Data.GetItem(recipe.OutputItemId)?.Name ?? recipe.OutputItemId : pendingComm.RecipeId;
             notes.Add(new SessionNotification(SessionNotificationKind.Warning, $"委托成品「{outName}」已完工，仓库腾出空位后可领取。"));
         }
+        if (blocked.Count > 0 || State.PendingDeliveryItemIds.Count > 0)
+        {
+            Director.OnOverflowStress(State, Data);
+        }
+        Director.PruneDailyTracking(State, Data);
 
         SyncStoryProgress(notes);
         EnterCurrentTimeSlot(notes);
@@ -1707,6 +1719,7 @@ public sealed class GameSession
         if (!State.TodaySettlementApplied)
         {
             Economy.ApplyClosingSettlement(State, Data);
+            Director.OnDayClosed(State, Data);
             State.TodaySettlementApplied = true;
         }
     }

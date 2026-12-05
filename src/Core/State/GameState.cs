@@ -67,6 +67,7 @@ public sealed class GameState
     public List<MemorialItem> MemorialItems { get; set; } = new();
     public List<ActiveCommission> ActiveCommissions { get; set; } = new();
     public StoryState Story { get; set; } = new();
+    public EncounterDirectorState Director { get; set; } = new();
     public DailyLedger TodayLedger { get; set; } = new();
     public List<DailyLedger> LedgerHistory { get; set; } = new();
 
@@ -117,6 +118,7 @@ public sealed class GameState
         snapshot.MemorialItems = MemorialItems.ConvertAll(item => item?.Copy()!);
         snapshot.ActiveCommissions = ActiveCommissions.ConvertAll(commission => commission?.Copy()!);
         snapshot.Story = Story.Copy();
+        snapshot.Director = Director.Copy();
         snapshot.TodayLedger = TodayLedger.Copy();
         snapshot.LedgerHistory = LedgerHistory.ConvertAll(ledger => ledger?.Copy()!);
         snapshot.CurrentVisit = CurrentVisit?.Copy();
@@ -188,6 +190,8 @@ public sealed class GameState
         ActiveCommissions ??= new List<ActiveCommission>();
         Story ??= new StoryState();
         Story.EnsureNormalized();
+        Director ??= new EncounterDirectorState();
+        Director.EnsureNormalized();
         TodayLedger ??= new DailyLedger();
         TodayLedger.CompletedCommissionOutputs ??= new List<string>();
         TodayLedger.StolenCounterItems ??= new List<string>();

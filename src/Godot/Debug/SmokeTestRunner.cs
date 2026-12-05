@@ -1078,12 +1078,25 @@ internal sealed class SmokeTestRunner
 
         if (!_ctx.AssertCheck(!ShopView.IsItemDetailOpen, "Completing counter buy auto-closes offer ItemDetailCard")) return false;
 
-        if (!_ctx.AssertCheck(Sfx.RecentPlayed.Contains(SfxId.TradeBuy) && Sfx.RecentPlayed.Contains(SfxId.DoorLeave),
-                "Buying customer item triggers TradeBuy and DoorLeave SFX")) return false;
+        if (!_ctx.AssertCheck(
+                Sfx.RecentPlayed.Contains(SfxId.TradeBuy) && !Sfx.RecentPlayed.Contains(SfxId.DoorLeave),
+                "Buying customer item triggers TradeBuy SFX and stays for post-trade dialogue")) return false;
+        var buyFarewellLine = Session.State.CurrentVisit?.CurrentPostTradeLine;
+        var buyFeedTexts = ShopView.GetVisibleTradeFeedTexts();
+        if (!_ctx.AssertCheck(
+                Session.IsInPostTradeDialogue &&
+                !string.IsNullOrWhiteSpace(buyFarewellLine) &&
+                ShopView.DialogueLabel.Text == ShopTheme.QuoteSpeech(buyFarewellLine!) &&
+                !tradeBtn.Disabled &&
+                tradeBtn.Text == (Session.State.CurrentVisit!.HasMorePostTradeLines ? "继续" : "送客") &&
+                declineBtn.Disabled,
+                $"Buying customer item displays post-trade small talk in AVG dialogue box (btn='{tradeBtn.Text}', dlg='{ShopView.DialogueLabel.Text}')")) return false;
         if (!_ctx.AssertCheck(
                 ShopView.VisibleTradeFeedCount >= 1 &&
+                buyFeedTexts.Any(t => t.Contains($"收购了「{candyDef.Name}」", StringComparison.Ordinal)) &&
+                !buyFeedTexts.Any(t => t.Contains(buyFarewellLine!, StringComparison.Ordinal)) &&
                 !ShopView.TradeFeedGlobalRect.Intersects(ShopView.CabinetHeaderGlobalRect),
-                $"Trade feed shows visible unoccluded entry left of CabinetHeader (count={ShopView.VisibleTradeFeedCount}, feed={ShopView.TradeFeedGlobalRect}, header={ShopView.CabinetHeaderGlobalRect})")) return false;
+                $"Trade feed keeps purchase record without post-trade small talk (feed='{string.Join(" | ", buyFeedTexts)}')")) return false;
         if (!_ctx.AssertCheck(
                 ShopView.LastCashDeltaText == ShopTheme.FormatSignedMoney(-candyBuyPrice),
                 $"Buying candy emits cash delta popup '{ShopTheme.FormatSignedMoney(-candyBuyPrice)}' (got '{ShopView.LastCashDeltaText}')")) return false;
@@ -1112,10 +1125,6 @@ internal sealed class SmokeTestRunner
         ShopView.SetActiveOverlay(OverlayMode.None);
         await _ctx.WaitFrames(1);
 
-        if (!_ctx.AssertCheck(
-                !Session.IsInPostTradeDialogue && Session.State.TodayLedger.CustomersServed == 1,
-                "Ordinary buy auto-flushes farewell toast and completes Visit A without extra click")) return false;
-
         var acquiredCandy = cabinet.Interaction.Layout.Entries.FirstOrDefault(e => !e.IsOffer && e.ItemId == "milk_candy" && !keysBeforeBuy.Contains(e.Key));
         if (!_ctx.AssertCheck(
                 Session.Economy.GetItemCount(Session.State, "milk_candy") == candyBefore + 1 &&
@@ -1124,7 +1133,21 @@ internal sealed class SmokeTestRunner
                 candyPlaced.Area == "cabinet",
                 "Buying customer item auto-shelves into 6x5 cabinet when space is available")) return false;
 
-        // Visit B: Verify Decline two-click confirmation for seller (arms '确认拒绝', second click flushes farewell & departs)
+        // Advance through post-trade farewell in dialogue box via Space until customer departs
+        Sfx.ClearRecentPlayed();
+        int buyFarewellGuard = 0;
+        while (Session.IsInPostTradeDialogue && buyFarewellGuard++ < 6)
+        {
+            _ctx.PushKeyPress(Key.Space);
+            await _ctx.WaitFrames(1);
+        }
+        if (!_ctx.AssertCheck(
+                !Session.IsInPostTradeDialogue &&
+                Sfx.RecentPlayed.Contains(SfxId.DoorLeave) &&
+                Session.State.TodayLedger.CustomersServed == 1,
+                "Advancing post-trade dialogue plays DoorLeave SFX and completes Visit A")) return false;
+
+        // Visit B: Verify Decline two-click confirmation for seller (arms '确认拒绝', second click enters decline farewell in dialogue box)
         Session.State.Period = DayPeriod.Forenoon;
         Session.State.Moment = PhaseMoment.During;
         Session.State.TodayLedger.CustomersServed = 1;
@@ -1153,15 +1176,33 @@ internal sealed class SmokeTestRunner
         Sfx.ClearRecentPlayed();
         declineBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
+        var declineFarewellLine = Session.State.CurrentVisit?.CurrentPostTradeLine;
+        var declineFeedTexts = ShopView.GetVisibleTradeFeedTexts();
         if (!_ctx.AssertCheck(
-                Sfx.RecentPlayed.Contains(SfxId.TradeDecline) && Sfx.RecentPlayed.Contains(SfxId.DoorLeave),
-                "Second decline click triggers TradeDecline and DoorLeave SFX")) return false;
+                Sfx.RecentPlayed.Contains(SfxId.TradeDecline) && !Sfx.RecentPlayed.Contains(SfxId.DoorLeave),
+                "Second decline click triggers TradeDecline SFX and enters post-trade dialogue")) return false;
+        if (!_ctx.AssertCheck(
+                Session.IsInPostTradeDialogue &&
+                Session.State.CurrentVisit?.TradeOutcome == TradeVisitOutcome.DeclinedSellToShop &&
+                !string.IsNullOrWhiteSpace(declineFarewellLine) &&
+                ShopView.DialogueLabel.Text == ShopTheme.QuoteSpeech(declineFarewellLine!) &&
+                declineFeedTexts.Any(t => t.Contains("婉拒了阿强", StringComparison.Ordinal)) &&
+                !declineFeedTexts.Any(t => t.Contains(declineFarewellLine!, StringComparison.Ordinal)),
+                $"Second decline click shows farewell in dialogue box while keeping decline record in trade feed (dlg='{ShopView.DialogueLabel.Text}', feed='{string.Join(" | ", declineFeedTexts)}')")) return false;
+        Sfx.ClearRecentPlayed();
+        int declineGuard = 0;
+        while (Session.IsInPostTradeDialogue && declineGuard++ < 6)
+        {
+            tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+            await _ctx.WaitFrames(1);
+        }
         if (!_ctx.AssertCheck(
                 !Session.IsInPostTradeDialogue &&
+                Sfx.RecentPlayed.Contains(SfxId.DoorLeave) &&
                 Session.State.CurrentVisit?.VisitId != "smoke_decline_confirm",
-                "Second decline click flushes ordinary farewell and advances immediately")) return false;
+                "Completing decline farewell plays DoorLeave SFX and advances Visit B")) return false;
 
-        // Visit B2: Out-of-stock ordinary buyer declines in 1 click without redundant arming
+        // Visit B2: Out-of-stock ordinary buyer declines in 1 click without redundant arming, showing farewell in dialogue box
         Session.State.WarehouseItems.RemoveAll(w => w.ItemId == "stamp_album");
         Session.State.Period = DayPeriod.Forenoon;
         Session.State.Moment = PhaseMoment.During;
@@ -1181,14 +1222,32 @@ internal sealed class SmokeTestRunner
         Sfx.ClearRecentPlayed();
         declineBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
+        var oosFarewellLine = Session.State.CurrentVisit?.CurrentPostTradeLine;
+        var oosFeedTexts = ShopView.GetVisibleTradeFeedTexts();
         if (!_ctx.AssertCheck(
                 !Sfx.RecentPlayed.Contains(SfxId.UiArm) &&
                 Sfx.RecentPlayed.Contains(SfxId.TradeDecline) &&
+                !Sfx.RecentPlayed.Contains(SfxId.DoorLeave) &&
+                Session.IsInPostTradeDialogue &&
+                Session.State.CurrentVisit?.TradeOutcome == TradeVisitOutcome.DeclinedBuyFromShop &&
+                !string.IsNullOrWhiteSpace(oosFarewellLine) &&
+                ShopView.DialogueLabel.Text == ShopTheme.QuoteSpeech(oosFarewellLine!) &&
+                !oosFeedTexts.Any(t => t.Contains(oosFarewellLine!, StringComparison.Ordinal)),
+                "Out-of-stock ordinary buyer declines in 1 click without arming and shows farewell in dialogue box")) return false;
+        Sfx.ClearRecentPlayed();
+        int oosGuard = 0;
+        while (Session.IsInPostTradeDialogue && oosGuard++ < 6)
+        {
+            tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+            await _ctx.WaitFrames(1);
+        }
+        if (!_ctx.AssertCheck(
+                !Session.IsInPostTradeDialogue &&
                 Sfx.RecentPlayed.Contains(SfxId.DoorLeave) &&
                 Session.State.CurrentVisit?.VisitId != "smoke_oos_buyer_decline",
-                "Out-of-stock ordinary buyer declines in 1 click without arming")) return false;
+                "Completing out-of-stock decline farewell plays DoorLeave SFX and advances Visit B2")) return false;
 
-        // Visit C: Customer requests thermos -> move thermos to counter -> sell succeeds, adds +¥37, enters farewell
+        // Visit C: Customer requests thermos -> move thermos to counter -> sell succeeds, adds sell price, enters farewell in dialogue box
         Session.State.Period = DayPeriod.Forenoon;
         Session.State.Moment = PhaseMoment.During;
         Session.State.TodayLedger.CustomersServed = 1;
@@ -1240,20 +1299,37 @@ internal sealed class SmokeTestRunner
         ShopView.Refresh();
         await _ctx.WaitFrames(1);
 
-        int thermosSellPrice = Session.Data.GetItem("thermos")!.SellPrice;
+        var thermosItem = Session.Data.GetItem("thermos")!;
+        int thermosSellPrice = thermosItem.SellPrice;
         if (!_ctx.AssertCheck(!tradeBtn.Disabled && tradeBtn.Text == $"交易（+{thermosSellPrice} 元）", $"CounterTradeButton enabled for thermos sale (got '{tradeBtn.Text}')")) return false;
         int cashBeforeSale = Session.State.Cash;
         Sfx.ClearRecentPlayed();
         tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
         await _ctx.WaitFrames(2);
+        var sellFarewellLine = Session.State.CurrentVisit?.CurrentPostTradeLine;
+        var sellFeedTexts = ShopView.GetVisibleTradeFeedTexts();
         if (!_ctx.AssertCheck(
-                Sfx.RecentPlayed.Contains(SfxId.TradeSell) && Sfx.RecentPlayed.Contains(SfxId.DoorLeave),
-                "Selling thermos triggers TradeSell (ca-ching) and DoorLeave SFX")) return false;
+                Sfx.RecentPlayed.Contains(SfxId.TradeSell) && !Sfx.RecentPlayed.Contains(SfxId.DoorLeave),
+                "Selling thermos triggers TradeSell (ca-ching) SFX and stays for post-trade dialogue")) return false;
         if (!_ctx.AssertCheck(ShopView.LastCashDeltaText == $"+¥{thermosSellPrice}", $"Selling thermos emits cash delta '+¥{thermosSellPrice}' (got '{ShopView.LastCashDeltaText}')")) return false;
         if (!_ctx.AssertCheck(
-                Session.State.Cash == cashBeforeSale + thermosSellPrice && !Session.IsInPostTradeDialogue,
-                $"Selling thermos from counter adds ¥{thermosSellPrice} ({cashBeforeSale} -> {Session.State.Cash}) and finishes cleanly")) return false;
-        return true;
+                Session.State.Cash == cashBeforeSale + thermosSellPrice &&
+                Session.IsInPostTradeDialogue &&
+                !string.IsNullOrWhiteSpace(sellFarewellLine) &&
+                ShopView.DialogueLabel.Text == ShopTheme.QuoteSpeech(sellFarewellLine!) &&
+                sellFeedTexts.Any(t => t.Contains($"售出了「{thermosItem.Name}」", StringComparison.Ordinal)) &&
+                !sellFeedTexts.Any(t => t.Contains(sellFarewellLine!, StringComparison.Ordinal)),
+                $"Selling thermos adds ¥{thermosSellPrice}, shows farewell in dialogue box, and keeps sale record in trade feed (dlg='{ShopView.DialogueLabel.Text}', feed='{string.Join(" | ", sellFeedTexts)}')")) return false;
+        Sfx.ClearRecentPlayed();
+        int sellGuard = 0;
+        while (Session.IsInPostTradeDialogue && sellGuard++ < 6)
+        {
+            tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+            await _ctx.WaitFrames(1);
+        }
+        return _ctx.AssertCheck(
+            !Session.IsInPostTradeDialogue && Sfx.RecentPlayed.Contains(SfxId.DoorLeave),
+            "Completing thermos sale farewell plays DoorLeave SFX and finishes cleanly");
     }
 
     private async System.Threading.Tasks.Task<bool> VerifyModalsSaveLoadEndingAndTitleAsync()

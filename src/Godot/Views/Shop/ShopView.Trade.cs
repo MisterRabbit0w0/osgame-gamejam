@@ -1,5 +1,4 @@
 using Godot;
-using Shopkeeper.Core;
 using Shopkeeper.Core.Models;
 using Shopkeeper.Core.State;
 using Shopkeeper.Core.Systems;
@@ -224,7 +223,6 @@ public partial class ShopView
 
                 ResetDeclineConfirmation();
                 _session.DeclineCurrentTrade();
-                FlushOrdinaryPostTradeFarewell();
             }
         };
         tools.AddChild(_declineButton);
@@ -493,26 +491,6 @@ public partial class ShopView
         RefreshCounterButtons();
     }
 
-    private void FlushOrdinaryPostTradeFarewell()
-    {
-        if (!_session.IsInPostTradeDialogue || _session.State.CurrentVisit is not { } visit)
-        {
-            return;
-        }
-
-        var line = visit.CurrentPostTradeLine;
-        if (!string.IsNullOrWhiteSpace(line))
-        {
-            ShowQuickStatusToast($"{visit.DisplayName}：「{line}」", SessionNotificationKind.Info);
-        }
-        Sfx.Play(SfxId.DoorLeave);
-        int guard = 0;
-        while (_session.IsInPostTradeDialogue && guard++ < 8)
-        {
-            _session.AdvancePostTradeDialogue();
-        }
-    }
-
     private void AcceptCounterTrade()
     {
         if (_session.State.CurrentVisit is { Kind: VisitKind.TradeBuyFromShop } buyingVisit)
@@ -562,10 +540,6 @@ public partial class ShopView
 
             RefreshWallRack(_session.State);
             RefreshCounterButtons();
-            if (sold.Success)
-            {
-                FlushOrdinaryPostTradeFarewell();
-            }
             return;
         }
 
@@ -607,9 +581,5 @@ public partial class ShopView
 
         RefreshWallRack(_session.State);
         RefreshCounterButtons();
-        if (result.Success)
-        {
-            FlushOrdinaryPostTradeFarewell();
-        }
     }
 }

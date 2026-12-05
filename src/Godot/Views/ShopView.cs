@@ -69,6 +69,17 @@ public partial class ShopView : Control
         return list;
     }
 
+    internal List<string> GetVisibleTradeFeedTexts()
+    {
+        var list = new List<string>();
+        if (_tradeFeed is null) return list;
+        foreach (var child in _tradeFeed.GetChildren().OfType<Control>().Where(c => c.Visible))
+        {
+            CollectLabelTexts(child, list);
+        }
+        return list;
+    }
+
     private static void CollectLabelTexts(Node node, List<string> acc)
     {
         if (node is Label lbl && !string.IsNullOrEmpty(lbl.Text))

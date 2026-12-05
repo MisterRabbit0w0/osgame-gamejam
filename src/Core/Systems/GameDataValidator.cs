@@ -64,6 +64,14 @@ public static class GameDataValidator
             {
                 errors.Add($"Config encounterDirector.maxBuyBiasDelta {dirCfg.MaxBuyBiasDelta} must be in [0, 0.5].");
             }
+            if (dirCfg.LowStockDeadbandUnits < 1)
+            {
+                errors.Add($"Config encounterDirector.lowStockDeadbandUnits {dirCfg.LowStockDeadbandUnits} must be >= 1.");
+            }
+            if (dirCfg.EmptyStockSellerBiasDelta is < -0.45 or > 0.0)
+            {
+                errors.Add($"Config encounterDirector.emptyStockSellerBiasDelta {dirCfg.EmptyStockSellerBiasDelta} must be in [-0.45, 0].");
+            }
             if (dirCfg.MinAdaptationFactor <= 0.0 || dirCfg.MaxAdaptationFactor < dirCfg.MinAdaptationFactor)
             {
                 errors.Add($"Config encounterDirector adaptation range [{dirCfg.MinAdaptationFactor}, {dirCfg.MaxAdaptationFactor}] is invalid.");

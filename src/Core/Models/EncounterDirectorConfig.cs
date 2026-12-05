@@ -16,7 +16,8 @@ public sealed class EncounterDirectorConfig
     public double LowCashDeadbandMultiplier { get; set; } = 1.6;
     public double HighOccupancyDeadband { get; set; } = 0.70;
     public double MaxBuyBiasDelta { get; set; } = 0.24;
-    public double EmptyStockSellerBiasDelta { get; set; } = -0.16;
+    public int LowStockDeadbandUnits { get; set; } = 3;
+    public double EmptyStockSellerBiasDelta { get; set; } = -0.32;
 
     // Bounded rolling Adaptation Factor (feedback damper)
     public double MinAdaptationFactor { get; set; } = 0.65;

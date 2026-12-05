@@ -357,8 +357,14 @@ public sealed class InventoryEncounterDirector
             .OrderByDescending(IsSideQuestDirective)
             .ToList();
 
-        bool hasNonProtectedStock = snapshot.LiveTradableStock.Any(kv =>
-            kv.Value > 0 && !snapshot.ProtectedItemIds.Contains(kv.Key));
+        int nonProtectedUnitCount = snapshot.LiveTradableStock
+            .Where(kv => kv.Value > 0 && !snapshot.ProtectedItemIds.Contains(kv.Key))
+            .Sum(kv => kv.Value);
+        bool hasNonProtectedStock = nonProtectedUnitCount > 0;
+        bool hasAffordableFeasibleOffer = allTradeItems.Any(i =>
+            i.BuyPrice <= snapshot.Cash &&
+            snapshot.Space.CanReceiveFootprint(i.GridWidth, i.GridHeight) &&
+            ordinaryPool.Any(c => c.SellPoolItemIds.Contains(i.Id)));
 
         // --- Stage A: Buy vs. Sell Intent (Storylet Salience > FTUE > Shuffle Bag + DDA Response Curve) ---
         double baseBuyProb = Math.Clamp(data.Config.NormalNpcBuyProbability, 0.0, 1.0);
@@ -418,16 +424,34 @@ public sealed class InventoryEncounterDirector
                 spacePressureSignal = snapshot.Space.HasOverflow ? Math.Max(0.85, SmoothStep(t)) : SmoothStep(t);
             }
 
-            double emptyShelfSignal = (!hasNonProtectedStock && snapshot.Cash >= snapshot.DailyUtilityCost) ? 1.0 : 0.0;
+            int lowStockDeadbandUnits = Math.Max(1, cfg.LowStockDeadbandUnits);
+            double lowStockSignal = 0.0;
+            if (hasAffordableFeasibleOffer)
+            {
+                if (!hasNonProtectedStock)
+                {
+                    // Completely empty sellable shelf: always prioritize restock sellers as long as the player
+                    // can afford at least one spatially feasible ordinary offer (even if Cash < DailyUtilityCost).
+                    lowStockSignal = 1.0;
+                }
+                else if (nonProtectedUnitCount < lowStockDeadbandUnits && cashRiskSignal <= 0.0)
+                {
+                    // Smooth proactive restock curve when only 1..2 sellable items remain and cash is healthy
+                    // (low-cash liquidation takes priority when cashRiskSignal > 0).
+                    double t = (double)(lowStockDeadbandUnits - nonProtectedUnitCount) / lowStockDeadbandUnits;
+                    lowStockSignal = SmoothStep(t) * 0.78;
+                }
+            }
 
             double positivePressure = Math.Max(cashRiskSignal, spacePressureSignal * 0.85) +
                                       0.20 * Math.Min(cashRiskSignal, spacePressureSignal);
             double adaptation = state.Director.AdaptationFactor;
             double maxDelta = Math.Max(0.0, cfg.MaxBuyBiasDelta);
+            double maxSellerRestockDelta = Math.Clamp(-cfg.EmptyStockSellerBiasDelta, 0.0, 0.45);
 
-            double rawDelta = (positivePressure * maxDelta * adaptation) +
-                              (emptyShelfSignal * cfg.EmptyStockSellerBiasDelta);
-            clampedBuyDelta = Math.Clamp(rawDelta, -maxDelta, maxDelta);
+            double positiveBias = Math.Clamp(positivePressure * maxDelta * adaptation, 0.0, maxDelta);
+            double negativeBias = Math.Clamp(lowStockSignal * maxSellerRestockDelta, 0.0, maxSellerRestockDelta);
+            clampedBuyDelta = positiveBias - negativeBias;
 
             if (clampedBuyDelta > 1e-6 && !wantToBuyFromShop)
             {
@@ -442,11 +466,13 @@ public sealed class InventoryEncounterDirector
             }
             else if (clampedBuyDelta < -1e-6 && wantToBuyFromShop)
             {
-                double flipProb = Math.Clamp((-clampedBuyDelta) / Math.Max(0.05, baseBuyProb), 0.0, 0.75);
+                double flipProb = Math.Clamp((-clampedBuyDelta) / Math.Max(0.05, baseBuyProb), 0.0, 0.85);
                 if (DeterministicRng.NextDouble(state) < flipProb)
                 {
                     wantToBuyFromShop = false;
-                    intentReason = "DdaEmptyShelfSellerBias";
+                    intentReason = !hasNonProtectedStock
+                        ? "DdaEmptyShelfSellerBias"
+                        : "DdaLowStockRestockBias";
                 }
             }
 

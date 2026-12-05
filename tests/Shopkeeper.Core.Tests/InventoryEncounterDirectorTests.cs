@@ -568,11 +568,108 @@ public sealed class InventoryEncounterDirectorTests
     }
 
     [Fact]
+    public void EmptyAndLowStockRestockBias_ActivatesBelowUtilityWhenAffordableAndRampsSmoothly()
+    {
+        var repo = LoadRepo();
+        var eco = new EconomySystem();
+        var story = new StoryProcessor(eco);
+        var scheduler = new CustomerScheduler(eco, story);
+
+        (double BuyRatio, double Ge4BuyDays, double ConsecGe3Days, int RestockFlips) RunScenario(int cash, int stockUnits)
+        {
+            int trials = 300;
+            int totalBuy = 0, totalSlots = 0, ge4Days = 0, consecGe3 = 0, restockFlips = 0;
+
+            for (int t = 0; t < trials; t++)
+            {
+                var st = new GameState
+                {
+                    Day = 8,
+                    Cash = cash,
+                    RngSeed = 20000 + t * 29,
+                    DayQuota = 6,
+                    TodayLedger = new DailyLedger { Day = 8 }
+                };
+                SuppressAllSideQuests(st);
+                for (int k = 0; k < stockUnits; k++)
+                {
+                    eco.TryAddItemToWarehouse(st, repo, "enamel_mug", out _);
+                }
+
+                int dayBuy = 0, curRun = 0, maxRun = 0;
+                for (int i = 0; i < 6; i++)
+                {
+                    var v = scheduler.PickNextVisitor(st, repo);
+                    Assert.NotNull(v);
+                    st.TodayLedger.CustomersServed++;
+                    totalSlots++;
+                    var reason = scheduler.LastDecisionTrace!.IntentReason;
+                    if (reason is "DdaEmptyShelfSellerBias" or "DdaLowStockRestockBias")
+                    {
+                        restockFlips++;
+                    }
+                    if (v!.Kind == VisitKind.TradeBuyFromShop)
+                    {
+                        dayBuy++;
+                        totalBuy++;
+                        curRun++;
+                        if (curRun > maxRun) maxRun = curRun;
+                    }
+                    else
+                    {
+                        curRun = 0;
+                    }
+                }
+
+                if (dayBuy >= 4) ge4Days++;
+                if (maxRun >= 3) consecGe3++;
+            }
+
+            return ((double)totalBuy / totalSlots, (double)ge4Days / trials, (double)consecGe3 / trials, restockFlips);
+        }
+
+        // 1. Empty shelf + Cash=20 (< DailyUtilityCost ¥28, yet >= cheapest ordinary item ¥10) MUST trigger strong seller bias!
+        var emptyLowCash = RunScenario(cash: 20, stockUnits: 0);
+        Assert.True(emptyLowCash.RestockFlips > 100);
+        Assert.InRange(emptyLowCash.BuyRatio, 0.12, 0.28);
+        Assert.True(emptyLowCash.Ge4BuyDays <= 0.02, $"Expected <= 2% days with >=4 buyers on empty shelf, got {emptyLowCash.Ge4BuyDays:P1}");
+        Assert.True(emptyLowCash.ConsecGe3Days <= 0.02, $"Expected <= 2% days with >=3 consecutive buyers on empty shelf, got {emptyLowCash.ConsecGe3Days:P1}");
+
+        // 2. Empty shelf + Cash=5 (cannot afford ANY ordinary seller item) must NOT trigger futile seller bias.
+        var emptyBroke = RunScenario(cash: 5, stockUnits: 0);
+        Assert.Equal(0, emptyBroke.RestockFlips);
+        Assert.InRange(emptyBroke.BuyRatio, 0.45, 0.55);
+
+        // 3. Smooth proactive low-stock ramp when cash is healthy: 0 items < 1 item < 2 items < 3 items (deadband 50%).
+        var emptyHealthy = RunScenario(cash: 100, stockUnits: 0);
+        var oneLeft = RunScenario(cash: 100, stockUnits: 1);
+        var twoLeft = RunScenario(cash: 100, stockUnits: 2);
+        var threeLeft = RunScenario(cash: 100, stockUnits: 3);
+
+        Assert.True(oneLeft.RestockFlips > 0);
+        Assert.True(twoLeft.RestockFlips > 0);
+        Assert.Equal(0, threeLeft.RestockFlips);
+        Assert.True(emptyHealthy.BuyRatio < oneLeft.BuyRatio &&
+                    oneLeft.BuyRatio < twoLeft.BuyRatio &&
+                    twoLeft.BuyRatio < threeLeft.BuyRatio,
+            $"Expected monotonic low-stock ramp: 0={emptyHealthy.BuyRatio:P1} < 1={oneLeft.BuyRatio:P1} < 2={twoLeft.BuyRatio:P1} < 3={threeLeft.BuyRatio:P1}");
+        Assert.InRange(threeLeft.BuyRatio, 0.46, 0.54);
+
+        // 4. Low stock + low cash (1 item left, Cash=15 < utility): cash-liquidation buyer bias takes precedence over restock!
+        var lowStockLowCash = RunScenario(cash: 15, stockUnits: 1);
+        Assert.Equal(0, lowStockLowCash.RestockFlips);
+        Assert.True(lowStockLowCash.BuyRatio > 0.58,
+            $"Expected low-cash liquidation priority when 1 item remains at Cash=15, got {lowStockLowCash.BuyRatio:P1}");
+    }
+
+    [Fact]
     public void GameDataValidator_CatchesInvalidEncounterDirectorAndDirectivePityConfigs()
     {
         var repo = LoadRepo();
         repo.Config.EncounterDirector.BuySellBagSize = 1;
         repo.Config.EncounterDirector.MaxBuyBiasDelta = 0.8;
+        repo.Config.EncounterDirector.LowStockDeadbandUnits = 0;
+        repo.Config.EncounterDirector.EmptyStockSellerBiasDelta = 0.1;
         repo.Config.EncounterDirector.MinAdaptationFactor = 1.5;
         repo.Config.EncounterDirector.MaxAdaptationFactor = 0.8;
         repo.StoryRules.ItemDirectives[0].SoftPityVisits = 6;
@@ -581,6 +678,8 @@ public sealed class InventoryEncounterDirectorTests
         var errors = GameDataValidator.Validate(repo);
         Assert.Contains(errors, e => e.Contains("buySellBagSize"));
         Assert.Contains(errors, e => e.Contains("maxBuyBiasDelta"));
+        Assert.Contains(errors, e => e.Contains("lowStockDeadbandUnits"));
+        Assert.Contains(errors, e => e.Contains("emptyStockSellerBiasDelta"));
         Assert.Contains(errors, e => e.Contains("adaptation range"));
         Assert.Contains(errors, e => e.Contains("softPityVisits"));
     }

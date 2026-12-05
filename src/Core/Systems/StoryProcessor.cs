@@ -311,7 +311,7 @@ public sealed class StoryProcessor
                     var itemName = data.GetItem(act.Target)?.Name ?? act.Target;
                     if (toMemorial > 0)
                     {
-                        notifications.Add(new SessionNotification(SessionNotificationKind.MemorialAcquired, $"已收入留念库「{itemName}」"));
+                        notifications.Add(new SessionNotification(SessionNotificationKind.MemorialAcquired, $"获得留念物「{itemName}」"));
                     }
                     else if (toPending > 0)
                     {
@@ -340,7 +340,7 @@ public sealed class StoryProcessor
                     break;
                 case DialogueActionType.GiveMemorial:
                     _economy.AddMemorial(state, act.Target);
-                    notifications.Add(new SessionNotification(SessionNotificationKind.MemorialAcquired, $"已将留念物「{data.GetItem(act.Target)?.Name ?? act.Target}」收入留念库"));
+                    notifications.Add(new SessionNotification(SessionNotificationKind.MemorialAcquired, $"获得留念物「{data.GetItem(act.Target)?.Name ?? act.Target}」"));
                     break;
                 case DialogueActionType.AdjustCash:
                     if (hasTakeItem && !hasGiveItem && act.Amount > 0)

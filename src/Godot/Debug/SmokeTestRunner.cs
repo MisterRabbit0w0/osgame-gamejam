@@ -520,8 +520,9 @@ internal sealed class SmokeTestRunner
         // Story BuyFromNpc (sq1_day2::n05, Ji Shu vegetables -¥8): offer preview on 3x3 counter, blocked dialogue click, 2-click decline, buy preserves placement
         if (!await VerifyStoryCounterTradesAsync()) return;
 
-        // 6. Verify Counter buy/sell flow & Memorial non-counter constraint
+        // 6. Verify Counter buy/sell flow, counter retention, Memorial non-counter constraint & end-of-day dog theft
         if (!await VerifyCounterTransactionsAsync()) return;
+        if (!await VerifyEndDayCounterDogTheftAsync()) return;
 
         // 6b. Verify full 32-script + customer/narrative text wrapping @ 20px & 23px + FitDialogueLabelToBox safety valve
         if (!await VerifyDialogueWrappingAndSafetyValveAsync()) return;
@@ -635,9 +636,13 @@ internal sealed class SmokeTestRunner
                 !counter.Interaction.Layout.Entries.Any(e => e.IsOffer),
                 "Second story decline click executes decline branch without buying and clears offer preview")) return false;
 
-        // Now accept story buy and verify auto-shelving into 6x5 cabinet when free space exists
+        // Now accept story buy and verify purchased item stays on 3x3 counter at offer spot (no auto-shelving)
         LoadStoryNode("smoke_story_buy_accept", "customer_oldman", "sq1_day2", "n05");
         await _ctx.WaitFrames(2);
+        var acceptOffer = counter.Interaction.Layout.Entries.FirstOrDefault(e => e.IsOffer && e.ItemId == "vegetables");
+        var acceptOfferPos = acceptOffer is not null && Session.State.StoragePlacements.TryGetValue(acceptOffer.Key, out var aop)
+            ? aop.Copy()
+            : null;
         var keysBeforeBuy = cabinet.Interaction.Layout.Entries.Where(e => !e.IsOffer).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
         Sfx.ClearRecentPlayed();
         tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
@@ -649,9 +654,20 @@ internal sealed class SmokeTestRunner
                 Session.State.Cash == 192 &&
                 Session.Economy.GetItemCount(Session.State, "vegetables") == vegBefore + 1 &&
                 boughtVeg is not null &&
+                acceptOfferPos is not null &&
                 Session.State.StoragePlacements.TryGetValue(boughtVeg.Key, out var boughtPos) &&
-                boughtPos.Area == "cabinet",
-                "Story BuyFromNpc deducts ¥8, advances to n06, and auto-shelves into 6x5 cabinet")) return false;
+                boughtPos.Area == "counter" &&
+                boughtPos.X == acceptOfferPos.X &&
+                boughtPos.Y == acceptOfferPos.Y &&
+                boughtPos.Rotated == acceptOfferPos.Rotated,
+                "Story BuyFromNpc deducts ¥8, advances to n06, and keeps acquired vegetables on 3x3 counter")) return false;
+
+        // Player manually puts acquired vegetables away into 6x5 cabinet before the next counter sale test
+        var vegCabSpot = cabinet.Interaction.Layout.FindSpace(boughtVeg!, "cabinet");
+        if (!_ctx.AssertCheck(vegCabSpot is not null && cabinet.Interaction.Layout.TryMove(boughtVeg!.Key, vegCabSpot),
+                "Player can drag story-purchased vegetables from counter into 6x5 cabinet")) return false;
+        ShopView.Refresh();
+        await _ctx.WaitFrames(1);
 
         // B. Story SellToNpc single item: Du Ziyin baijiu (+¥22) with 2 bottles (one rotated in cabinet)
         Session.State.WarehouseItems.RemoveAll(w => w.ItemId == "baijiu");
@@ -1130,8 +1146,11 @@ internal sealed class SmokeTestRunner
                 Session.Economy.GetItemCount(Session.State, "milk_candy") == candyBefore + 1 &&
                 acquiredCandy is not null &&
                 Session.State.StoragePlacements.TryGetValue(acquiredCandy.Key, out var candyPlaced) &&
-                candyPlaced.Area == "cabinet",
-                "Buying customer item auto-shelves into 6x5 cabinet when space is available")) return false;
+                candyPlaced.Area == "counter" &&
+                candyPlaced.X == offeredPos.X &&
+                candyPlaced.Y == offeredPos.Y &&
+                candyPlaced.Rotated == offeredPos.Rotated,
+                "Buying customer item keeps it on 3x3 counter at offer spot without auto-shelving")) return false;
 
         // Advance through post-trade farewell in dialogue box via Space until customer departs
         Sfx.ClearRecentPlayed();
@@ -1146,6 +1165,13 @@ internal sealed class SmokeTestRunner
                 Sfx.RecentPlayed.Contains(SfxId.DoorLeave) &&
                 Session.State.TodayLedger.CustomersServed == 1,
                 "Advancing post-trade dialogue plays DoorLeave SFX and completes Visit A")) return false;
+
+        // Player manually puts acquired milk_candy into 6x5 cabinet so subsequent counter sale starts clean
+        var candyCabSpot = cabinet.Interaction.Layout.FindSpace(acquiredCandy!, "cabinet");
+        if (!_ctx.AssertCheck(candyCabSpot is not null && cabinet.Interaction.Layout.TryMove(acquiredCandy!.Key, candyCabSpot),
+                "Player can drag bought milk_candy from counter into 6x5 cabinet")) return false;
+        ShopView.Refresh();
+        await _ctx.WaitFrames(1);
 
         // Visit B: Verify Decline two-click confirmation for seller (arms '确认拒绝', second click enters decline farewell in dialogue box)
         Session.State.Period = DayPeriod.Forenoon;
@@ -1277,9 +1303,13 @@ internal sealed class SmokeTestRunner
         Session.Economy.AddMemorial(Session.State, "memorial_snow_globe");
         ShopView.Refresh();
         await _ctx.WaitFrames(1);
-        var snowGlobeEntry = cabinet.Interaction.Layout.Entries.FirstOrDefault(e => e.ItemId == "memorial_snow_globe");
-        if (!_ctx.AssertCheck(snowGlobeEntry is not null, "Snow globe memorial placed in cabinet")) return false;
-        var snowGlobeCenter = cabinet.GetGlobalRect().Position + cabinet.ItemRect(snowGlobeEntry!.Key).GetCenter();
+        var snowGlobeEntry = counter.Interaction.Layout.Entries.FirstOrDefault(e => e.ItemId == "memorial_snow_globe");
+        if (!_ctx.AssertCheck(
+                snowGlobeEntry is not null &&
+                Session.State.StoragePlacements.TryGetValue(snowGlobeEntry.Key, out var snowInitialPos) &&
+                snowInitialPos.Area == "counter",
+                "Snow globe memorial enters on 3x3 counter first")) return false;
+        var snowGlobeCenter = counter.GetGlobalRect().Position + counter.ItemRect(snowGlobeEntry!.Key).GetCenter();
         _ctx.PushMouseClick(snowGlobeCenter, MouseButton.Left);
         await _ctx.WaitFrames(1);
         if (!_ctx.AssertCheck(
@@ -1289,8 +1319,21 @@ internal sealed class SmokeTestRunner
                 !ShopView.ItemDetailCard.IsPriceSectionVisible &&
                 ShopView.ItemDetailCard.DisplayedMeta.Contains("非卖留念", StringComparison.Ordinal) &&
                 ShopView.ItemDetailCard.DisplayedDescription.Contains("大雪纷飞", StringComparison.Ordinal),
-                $"Memorial keepsake hides price section and shows keepsake flavor text (name='{ShopView.ItemDetailCard.DisplayedName}', meta='{ShopView.ItemDetailCard.DisplayedMeta}')")) return false;
+                $"Memorial keepsake on counter hides price section and shows keepsake flavor text (name='{ShopView.ItemDetailCard.DisplayedName}', meta='{ShopView.ItemDetailCard.DisplayedMeta}')")) return false;
         ShopView.DismissItemDetail(playSfx: false);
+
+        // Player manually drags/moves snow globe memorial from counter into 6x5 cabinet
+        var snowCabSpot = cabinet.Interaction.Layout.FindSpace(snowGlobeEntry, "cabinet");
+        if (!_ctx.AssertCheck(
+                snowCabSpot is not null && cabinet.Interaction.Layout.TryMove(snowGlobeEntry.Key, snowCabSpot),
+                "Player can store snow globe memorial from counter into 6x5 cabinet")) return false;
+        ShopView.Refresh();
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                Session.State.StoragePlacements.TryGetValue(snowGlobeEntry.Key, out var snowStoredPos) &&
+                snowStoredPos.Area == "cabinet",
+                "Stored snow globe memorial remains in 6x5 cabinet after refresh")) return false;
+
         Session.State.MemorialItems.RemoveAll(m => m.ItemId == "memorial_snow_globe");
         ShopView.Refresh();
         await _ctx.WaitFrames(1);
@@ -1330,6 +1373,168 @@ internal sealed class SmokeTestRunner
         return _ctx.AssertCheck(
             !Session.IsInPostTradeDialogue && Sfx.RecentPlayed.Contains(SfxId.DoorLeave),
             "Completing thermos sale farewell plays DoorLeave SFX and finishes cleanly");
+    }
+
+    private async System.Threading.Tasks.Task<bool> VerifyEndDayCounterDogTheftAsync()
+    {
+        var cabinet = ShopView.CabinetBoard;
+        var counter = ShopView.CounterBoard;
+        var tradeBtn = (Button)ShopView.FindChild("CounterTradeButton", owned: false);
+        var vp = ShopView.GetViewportRect().Size;
+
+        // 1. Verify full 3x3 counter disables buying even when 6x5 cabinet is empty, and clearing a counter cell re-enables it
+        Session.StartNewGame(1995);
+        Session.State.Cash = 300;
+        Session.State.WarehouseItems.Clear();
+        Session.State.CounterItem = null;
+        Session.State.PendingDeliveryItemIds.Clear();
+        Session.State.StoragePlacements.Clear();
+        Session.State.MemorialItems.Clear();
+
+        var counterMugs = new List<WarehouseItem>();
+        for (int y = 0; y < StorageLayout.CounterRows; y++)
+        {
+            for (int x = 0; x < StorageLayout.CounterColumns; x++)
+            {
+                Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "enamel_mug", out var mug);
+                Session.State.StoragePlacements[mug!.InstanceId] = new StoragePlacement { Area = "counter", X = x, Y = y };
+                counterMugs.Add(mug);
+            }
+        }
+        Session.State.Phase = GamePhase.CustomerServe;
+        Session.State.Period = DayPeriod.Forenoon;
+        Session.State.Moment = PhaseMoment.During;
+        Session.State.DayQuota = 4;
+        Session.State.TodayLedger.CustomersServed = 0;
+        Session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = "smoke_full_counter_buy",
+            QueueSlot = 1,
+            CustomerId = "npc_male_001",
+            Kind = VisitKind.TradeSellToShop,
+            OfferItemId = "milk_candy"
+        };
+        Session.LoadState(Session.State);
+        await _ctx.WaitFrames(2);
+
+        if (!_ctx.AssertCheck(
+                tradeBtn.Disabled &&
+                tradeBtn.TooltipText == "柜台空间不足" &&
+                !counter.Interaction.Layout.CanReceiveOnCounter("milk_candy"),
+                $"Full 3x3 counter disables buy button even with empty cabinet (disabled={tradeBtn.Disabled}, tip='{tradeBtn.TooltipText}')"))
+        {
+            return false;
+        }
+
+        // Move one mug from counter to cabinet -> offer snaps onto counter and buy button enables
+        if (!_ctx.AssertCheck(
+                cabinet.Interaction.Layout.TryMove(counterMugs[0].InstanceId, new StoragePlacement { Area = "cabinet", X = 0, Y = 0 }),
+                "Moving mug from full counter to cabinet succeeds")) return false;
+        ShopView.Refresh();
+        await _ctx.WaitFrames(1);
+        if (!_ctx.AssertCheck(
+                !tradeBtn.Disabled && counter.Interaction.Layout.Entries.Any(e => e.IsOffer && e.ItemId == "milk_candy"),
+                "Freeing one counter cell places offer on counter and enables buy button")) return false;
+
+        // 2. Leave owned items + unstored memorial on counter (thermos + milk_candy + memorial_snow_globe)
+        //    and keep comic_book + stored memorial (simin_essay) in cabinet, then close shop & end day
+        Session.State.WarehouseItems.Clear();
+        Session.State.CounterItem = null;
+        Session.State.PendingDeliveryItemIds.Clear();
+        Session.State.StoragePlacements.Clear();
+        Session.State.MemorialItems.Clear();
+        Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "comic_book", out var cabComic, 0, 0);
+        Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "thermos", out var cntThermos, 2, 0);
+        Session.Economy.TryAddItemToWarehouse(Session.State, Session.Data, "milk_candy", out var cntCandy, 3, 0);
+        Session.Economy.AddMemorial(Session.State, "simin_essay");
+        Session.Economy.AddMemorial(Session.State, "memorial_snow_globe");
+        Session.State.StoragePlacements[cabComic!.InstanceId] = new StoragePlacement { Area = "cabinet", X = 0, Y = 0 };
+        Session.State.StoragePlacements["memorial:simin_essay"] = new StoragePlacement { Area = "cabinet", X = 5, Y = 4 };
+        Session.State.StoragePlacements[cntThermos!.InstanceId] = new StoragePlacement { Area = "counter", X = 0, Y = 0 };
+        Session.State.StoragePlacements[cntCandy!.InstanceId] = new StoragePlacement { Area = "counter", X = 2, Y = 0 };
+        Session.State.StoragePlacements["memorial:memorial_snow_globe"] = new StoragePlacement { Area = "counter", X = 1, Y = 0 };
+
+        Session.State.Phase = GamePhase.CustomerServe;
+        Session.State.Period = DayPeriod.Closing;
+        Session.State.Moment = PhaseMoment.Before;
+        Session.State.CurrentVisit = null;
+        Session.LoadState(Session.State);
+        await _ctx.WaitFrames(2);
+
+        // Click '打烊' -> Settlement receipt displays dog-theft warning for counter items (including unstored memorial)
+        tradeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+        var dogWarnLbl = OverlaysView.FindChild("SettlementCounterDogWarning", owned: false) as Label;
+        var settlementBtn = OverlaysView.FindChild("SettlementProceedButton", owned: false) as Button;
+        if (!_ctx.AssertCheck(
+                OverlaysView.IsOpen &&
+                OverlaysView.CurrentMode == OverlayMode.Settlement &&
+                dogWarnLbl is { Visible: true } &&
+                dogWarnLbl.Text.Contains("狗", StringComparison.Ordinal) &&
+                dogWarnLbl.Text.Contains("偷走", StringComparison.Ordinal) &&
+                dogWarnLbl.Text.Contains("铁皮暖水瓶", StringComparison.Ordinal) &&
+                dogWarnLbl.Text.Contains("铁盒奶糖", StringComparison.Ordinal) &&
+                dogWarnLbl.Text.Contains("雪景球", StringComparison.Ordinal) &&
+                !dogWarnLbl.Text.Contains("丰菜甲的作文", StringComparison.Ordinal) &&
+                IsRectInViewport(OverlaysView.ModalCardGlobalRect, vp),
+                $"Settlement overlay warns that uncollected counter items and memorials will be stolen by a dog (text='{dogWarnLbl?.Text}', rect={OverlaysView.ModalCardGlobalRect})"))
+        {
+            return false;
+        }
+
+        // Click '结束一天' -> dog logically steals counter items & counter memorial, cabinet items & cabinet memorial survive
+        int dayBeforeEnd = Session.State.Day;
+        Sfx.ClearRecentPlayed();
+        settlementBtn!.EmitSignal(BaseButton.SignalName.Pressed);
+        await _ctx.WaitFrames(2);
+
+        var morningStolenNotice = ShopView.FindChild("MorningStolenNotice", owned: false) as Control;
+        var morningStolenLabel = ShopView.FindChild("MorningStolenLabel", owned: false) as Label;
+        var counterNode = ShopView.FindChild("WoodenCounter", owned: false) as Control;
+        var morningFeedTexts = ShopView.GetVisibleTradeFeedTexts();
+
+        if (!_ctx.AssertCheck(
+                Session.State.Day == dayBeforeEnd + 1 &&
+                Session.State.Phase == GamePhase.MorningBriefing &&
+                Session.Economy.GetItemCount(Session.State, "thermos") == 0 &&
+                Session.Economy.GetItemCount(Session.State, "milk_candy") == 0 &&
+                Session.Economy.GetItemCount(Session.State, "comic_book") == 1 &&
+                !Session.Economy.HasMemorial(Session.State, "memorial_snow_globe") &&
+                Session.Economy.HasMemorial(Session.State, "simin_essay") &&
+                !Session.State.StoragePlacements.Values.Any(p => p.Area == "counter") &&
+                Session.State.StoragePlacements.TryGetValue(cabComic.InstanceId, out var cabPos) &&
+                cabPos.Area == "cabinet" &&
+                Session.State.StoragePlacements.TryGetValue("memorial:simin_essay", out var cabMemPos) &&
+                cabMemPos.Area == "cabinet",
+                "EndDay logically removes counter items and counter memorials while preserving cabinet items and cabinet memorials"))
+        {
+            return false;
+        }
+
+        if (!_ctx.AssertCheck(
+                morningStolenNotice is { Visible: true } &&
+                morningStolenLabel is { Visible: true } &&
+                morningStolenLabel.Text.Contains("狗", StringComparison.Ordinal) &&
+                morningStolenLabel.Text.Contains("偷走", StringComparison.Ordinal) &&
+                morningStolenLabel.Text.Contains("铁皮暖水瓶", StringComparison.Ordinal) &&
+                morningStolenLabel.Text.Contains("铁盒奶糖", StringComparison.Ordinal) &&
+                morningStolenLabel.Text.Contains("雪景球", StringComparison.Ordinal) &&
+                IsRectInViewport(GetScreenRect(morningStolenNotice), vp) &&
+                (counterNode is null || !RectsOverlap(GetScreenRect(morningStolenNotice), GetScreenRect(counterNode))),
+                $"Next morning displays non-overlapping dog-theft notice above counter (text='{morningStolenLabel?.Text}', rect={GetScreenRect(morningStolenNotice!)})"))
+        {
+            return false;
+        }
+
+        if (!_ctx.AssertCheck(
+                morningFeedTexts.Any(t => t.Contains("狗", StringComparison.Ordinal) && t.Contains("偷走", StringComparison.Ordinal)) &&
+                History.Entries.Any(e => e.Kind == LogEntryKind.Notice && e.Text.Contains("狗", StringComparison.Ordinal) && e.Text.Contains("偷走", StringComparison.Ordinal)),
+                $"Dog-theft notification appears in trade feed and Backlog (feed='{string.Join(" | ", morningFeedTexts)}')"))
+        {
+            return false;
+        }
+
+        return AssertNoExplanatoryUiCopy(ShopView, "ShopView.MorningAfterDogTheft");
     }
 
     private async System.Threading.Tasks.Task<bool> VerifyModalsSaveLoadEndingAndTitleAsync()

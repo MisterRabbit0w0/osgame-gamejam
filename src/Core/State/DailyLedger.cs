@@ -13,6 +13,7 @@ public sealed class DailyLedger
     public int CustomersServed { get; set; }
     public int TradesCompleted { get; set; }
     public List<string> CompletedCommissionOutputs { get; set; } = new();
+    public List<string> StolenCounterItems { get; set; } = new();
 
     public int NetChange => SalesIncome - PurchaseExpense - CommissionExpense - UtilityCost + OtherDelta;
 
@@ -22,6 +23,10 @@ public sealed class DailyLedger
         if (CompletedCommissionOutputs is not null)
         {
             copy.CompletedCommissionOutputs = new List<string>(CompletedCommissionOutputs);
+        }
+        if (StolenCounterItems is not null)
+        {
+            copy.StolenCounterItems = new List<string>(StolenCounterItems);
         }
         return copy;
     }

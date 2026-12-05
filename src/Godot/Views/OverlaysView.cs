@@ -1166,6 +1166,25 @@ public partial class OverlaysView : Control
             ledger.EndingCash < 0 ? ShopTheme.DangerInk : ShopTheme.Ink,
             bold: true);
 
+        bool bankrupt = st.Cash < _session.Data.Config.BankruptcyThreshold;
+        bool hasNightEvents = !bankrupt && _session.HasPendingPostSettlementEvents();
+
+        var counterItems = _session.GetCounterItemNames();
+        if (counterItems.Count > 0)
+        {
+            rv.AddChild(new PaperInkLine());
+            AddReceiptRow(rv, "柜台未收", $"{counterItems.Count} 件", ShopTheme.DangerInk);
+            var counterSummary = GameSession.FormatItemNameSummary(counterItems, wrapQuotes: true);
+            var dogWarnText = hasNightEvents
+                ? $"入夜前若不收起，柜台上的{counterSummary}会被狗偷走。"
+                : $"打烊未收，柜台上的{counterSummary}夜里会被狗偷走。";
+            var dogWarnLbl = ShopTheme.MakeLabel(dogWarnText, 13, ShopTheme.DangerInk, ShopTheme.FontNarrative);
+            dogWarnLbl.Name = "SettlementCounterDogWarning";
+            dogWarnLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            dogWarnLbl.AddThemeConstantOverride("line_spacing", 2);
+            rv.AddChild(dogWarnLbl);
+        }
+
         var reflection = _session.GetSonEveningReflection();
         if (!string.IsNullOrWhiteSpace(reflection))
         {
@@ -1176,8 +1195,6 @@ public partial class OverlaysView : Control
             rv.AddChild(reflectionLbl);
         }
 
-        bool bankrupt = st.Cash < _session.Data.Config.BankruptcyThreshold;
-        bool hasNightEvents = !bankrupt && _session.HasPendingPostSettlementEvents();
         var nextText = bankrupt
             ? "查看结局"
             : hasNightEvents

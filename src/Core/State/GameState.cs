@@ -189,7 +189,15 @@ public sealed class GameState
         Story ??= new StoryState();
         Story.EnsureNormalized();
         TodayLedger ??= new DailyLedger();
+        TodayLedger.CompletedCommissionOutputs ??= new List<string>();
+        TodayLedger.StolenCounterItems ??= new List<string>();
         LedgerHistory ??= new List<DailyLedger>();
+        foreach (var ledger in LedgerHistory)
+        {
+            if (ledger is null) continue;
+            ledger.CompletedCommissionOutputs ??= new List<string>();
+            ledger.StolenCounterItems ??= new List<string>();
+        }
         TodayVisitedCustomerIds = TodayVisitedCustomerIds is null
             ? new HashSet<string>(StringComparer.Ordinal)
             : new HashSet<string>(TodayVisitedCustomerIds, StringComparer.Ordinal);

@@ -285,6 +285,7 @@ public partial class ShopView
                 }
                 break;
             case SessionNotificationKind.Warning:
+            case SessionNotificationKind.CounterItemStolen:
                 Sfx.Play(SfxId.UiInvalid);
                 break;
         }
@@ -331,12 +332,14 @@ public partial class ShopView
 
         _tradeFeed.AddChild(row);
 
+        float holdSeconds = notification.Kind == SessionNotificationKind.CounterItemStolen ? 4.5f : 2.6f;
+
         if (!IsInstantTextForced)
         {
             row.Modulate = new Color(1f, 1f, 1f, 0f);
             var enterTween = CreateTween();
             enterTween.TweenProperty(row, "modulate:a", 1f, 0.12f);
-            enterTween.TweenInterval(2.6f);
+            enterTween.TweenInterval(holdSeconds);
             enterTween.TweenProperty(row, "modulate:a", 0f, 0.35f);
             enterTween.TweenCallback(Callable.From(() =>
             {
@@ -350,7 +353,7 @@ public partial class ShopView
         else
         {
             var holdTween = CreateTween();
-            holdTween.TweenInterval(2.6f);
+            holdTween.TweenInterval(holdSeconds);
             holdTween.TweenProperty(row, "modulate:a", 0f, 0.35f);
             holdTween.TweenCallback(Callable.From(() =>
             {
@@ -374,7 +377,7 @@ public partial class ShopView
                 : (new Color("E07A66"), ShopTheme.StageInk),
             SessionNotificationKind.MemorialAcquired or SessionNotificationKind.Milestone => (new Color("E6C47A"), ShopTheme.StageInkBrass),
             SessionNotificationKind.CommissionStarted or SessionNotificationKind.CommissionClaimed => (ShopTheme.StageInkBrass, ShopTheme.StageInk),
-            SessionNotificationKind.Warning => (new Color("D86452"), new Color("F6CFC7")),
+            SessionNotificationKind.Warning or SessionNotificationKind.CounterItemStolen => (new Color("D86452"), new Color("F6CFC7")),
             SessionNotificationKind.TradeDeclined or SessionNotificationKind.ItemDiscarded => (ShopTheme.StageRuleStrong, ShopTheme.StageInkMuted),
             _ => (ShopTheme.StageRuleStrong, ShopTheme.StageInk)
         };

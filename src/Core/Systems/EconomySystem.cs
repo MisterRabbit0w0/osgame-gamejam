@@ -632,6 +632,179 @@ public sealed class EconomySystem
         return new ActionResult(true, "已销毁柜台物品。");
     }
 
+    public List<string> GetCounterItemIds(GameState state, GameDataRepository? data = null)
+    {
+        var result = new List<string>();
+        var placements = state.StoragePlacements;
+
+        bool IsPlacedOnCounter(string? key) =>
+            placements is not null &&
+            !string.IsNullOrWhiteSpace(key) &&
+            placements.TryGetValue(key, out var place) &&
+            place is not null &&
+            string.Equals(place.Area, "counter", StringComparison.Ordinal);
+
+        foreach (var w in state.WarehouseItems)
+        {
+            if (w is null || string.IsNullOrWhiteSpace(w.ItemId))
+            {
+                continue;
+            }
+            if (IsPlacedOnCounter(w.InstanceId))
+            {
+                result.Add(w.ItemId);
+            }
+        }
+
+        if (state.CounterItem is { } counter &&
+            !string.IsNullOrWhiteSpace(counter.ItemId))
+        {
+            bool hasPlacement = placements is not null &&
+                                !string.IsNullOrWhiteSpace(counter.InstanceId) &&
+                                placements.TryGetValue(counter.InstanceId, out var counterPlace) &&
+                                counterPlace is not null;
+            if (!hasPlacement || IsPlacedOnCounter(counter.InstanceId))
+            {
+                result.Add(counter.ItemId);
+            }
+        }
+
+        if (placements is not null && state.PendingDeliveryItemIds.Count > 0)
+        {
+            var ordinals = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var pendingId in state.PendingDeliveryItemIds)
+            {
+                if (string.IsNullOrWhiteSpace(pendingId)) continue;
+                int ordinal = ordinals.GetValueOrDefault(pendingId);
+                ordinals[pendingId] = ordinal + 1;
+                if (IsPlacedOnCounter($"pending:{pendingId}#{ordinal}"))
+                {
+                    result.Add(pendingId);
+                }
+            }
+        }
+
+        if (placements is not null && state.MemorialItems.Count > 0)
+        {
+            foreach (var memorial in state.MemorialItems)
+            {
+                if (memorial is null || string.IsNullOrWhiteSpace(memorial.ItemId)) continue;
+                if (IsPlacedOnCounter("memorial:" + memorial.ItemId))
+                {
+                    result.Add(memorial.ItemId);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    public List<string> RemoveAllCounterItems(GameState state, GameDataRepository? data = null)
+    {
+        var removed = new List<string>();
+        var placements = state.StoragePlacements;
+
+        bool IsPlacedOnCounter(string? key) =>
+            placements is not null &&
+            !string.IsNullOrWhiteSpace(key) &&
+            placements.TryGetValue(key, out var place) &&
+            place is not null &&
+            string.Equals(place.Area, "counter", StringComparison.Ordinal);
+
+        var warehouseIndices = new List<int>();
+        for (int i = 0; i < state.WarehouseItems.Count; i++)
+        {
+            var w = state.WarehouseItems[i];
+            if (w is null || string.IsNullOrWhiteSpace(w.ItemId))
+            {
+                continue;
+            }
+            if (IsPlacedOnCounter(w.InstanceId))
+            {
+                removed.Add(w.ItemId);
+                warehouseIndices.Add(i);
+            }
+        }
+        for (int i = warehouseIndices.Count - 1; i >= 0; i--)
+        {
+            var w = state.WarehouseItems[warehouseIndices[i]];
+            placements?.Remove(w.InstanceId);
+            state.WarehouseItems.RemoveAt(warehouseIndices[i]);
+        }
+
+        if (state.CounterItem is { } counter &&
+            !string.IsNullOrWhiteSpace(counter.ItemId))
+        {
+            bool hasPlacement = placements is not null &&
+                                !string.IsNullOrWhiteSpace(counter.InstanceId) &&
+                                placements.TryGetValue(counter.InstanceId, out var counterPlace) &&
+                                counterPlace is not null;
+            if (!hasPlacement || IsPlacedOnCounter(counter.InstanceId))
+            {
+                removed.Add(counter.ItemId);
+                if (!string.IsNullOrWhiteSpace(counter.InstanceId))
+                {
+                    placements?.Remove(counter.InstanceId);
+                }
+                state.CounterItem = null;
+            }
+        }
+
+        if (placements is not null && state.PendingDeliveryItemIds.Count > 0)
+        {
+            var pendingMatches = new List<(int ListIndex, string ItemId, int Ordinal)>();
+            var ordinals = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (int i = 0; i < state.PendingDeliveryItemIds.Count; i++)
+            {
+                var pendingId = state.PendingDeliveryItemIds[i];
+                if (string.IsNullOrWhiteSpace(pendingId)) continue;
+                int ordinal = ordinals.GetValueOrDefault(pendingId);
+                ordinals[pendingId] = ordinal + 1;
+                if (IsPlacedOnCounter($"pending:{pendingId}#{ordinal}"))
+                {
+                    removed.Add(pendingId);
+                    pendingMatches.Add((i, pendingId, ordinal));
+                }
+            }
+
+            for (int i = pendingMatches.Count - 1; i >= 0; i--)
+            {
+                var (listIdx, itemId, ordinal) = pendingMatches[i];
+                state.PendingDeliveryItemIds.RemoveAt(listIdx);
+                RemoveAndShiftPendingPlacement(placements, itemId, ordinal);
+            }
+        }
+
+        if (placements is not null && state.MemorialItems.Count > 0)
+        {
+            var memorialIndices = new List<int>();
+            var stolenMemorialKeys = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < state.MemorialItems.Count; i++)
+            {
+                var memorial = state.MemorialItems[i];
+                if (memorial is null || string.IsNullOrWhiteSpace(memorial.ItemId)) continue;
+                string memKey = "memorial:" + memorial.ItemId;
+                if (IsPlacedOnCounter(memKey))
+                {
+                    removed.Add(memorial.ItemId);
+                    memorialIndices.Add(i);
+                    stolenMemorialKeys.Add(memKey);
+                }
+            }
+
+            for (int i = memorialIndices.Count - 1; i >= 0; i--)
+            {
+                state.MemorialItems.RemoveAt(memorialIndices[i]);
+            }
+            foreach (var key in stolenMemorialKeys)
+            {
+                placements.Remove(key);
+            }
+        }
+
+        return removed;
+    }
+
     public ActionResult DiscardPendingDeliveryItem(
         GameState state,
         string itemId,

@@ -120,18 +120,24 @@ public sealed class StorageLayout(GameState state, Func<string, ItemDef?> findIt
             }
         }
 
-        // 2. Auto-pack newly acquired tradable stock into cabinet first, then counter.
+        // 2. Auto-pack newly acquired tradable stock: counter-origin items stay on counter first;
+        //    other stock (starting inventory, commissions) packs into cabinet first, then counter.
         foreach (var entry in tradableOwned)
         {
             if (state.StoragePlacements.ContainsKey(entry.Key)) continue;
-            var free = FindSpace(entry, "cabinet") ?? FindSpace(entry, "counter");
+            bool preferCounter = state.CounterItem is not null &&
+                                 string.Equals(state.CounterItem.InstanceId, entry.Key, StringComparison.Ordinal);
+            var free = preferCounter
+                ? (FindSpace(entry, "counter") ?? FindSpace(entry, "cabinet"))
+                : (FindSpace(entry, "cabinet") ?? FindSpace(entry, "counter"));
             if (free is not null)
             {
                 state.StoragePlacements[entry.Key] = free;
             }
         }
 
-        // 3. Place keepsakes/memorials strictly inside cabinet (never on counter).
+        // 3. Keepsakes/memorials enter on the counter first so the player manually stores them in the cabinet
+        //    (falling back to cabinet only when the counter is full).
         foreach (var entry in memorialEntries)
         {
             if (resolvedSaved.TryGetValue(entry.Key, out var saved) && CanPlace(entry.Key, saved))
@@ -142,7 +148,7 @@ public sealed class StorageLayout(GameState state, Func<string, ItemDef?> findIt
         foreach (var entry in memorialEntries)
         {
             if (state.StoragePlacements.ContainsKey(entry.Key)) continue;
-            var free = FindSpace(entry, "cabinet");
+            var free = FindSpace(entry, "counter") ?? FindSpace(entry, "cabinet");
             if (free is not null)
             {
                 state.StoragePlacements[entry.Key] = free;
@@ -177,11 +183,6 @@ public sealed class StorageLayout(GameState state, Func<string, ItemDef?> findIt
         }
 
         if (entry.IsOffer && proposed.Area != "counter")
-        {
-            return false;
-        }
-
-        if (IsMemorialEntry(entry) && proposed.Area != "cabinet")
         {
             return false;
         }
@@ -403,6 +404,59 @@ public sealed class StorageLayout(GameState state, Func<string, ItemDef?> findIt
             state.StoragePlacements = originalPlacements;
         }
     }
+
+    public bool CanReceiveOnCounter(string itemId)
+    {
+        if (string.IsNullOrWhiteSpace(itemId))
+        {
+            return false;
+        }
+
+        var item = findItem(itemId);
+        if (item is not null && item.IsNonSellableKeepsake)
+        {
+            return true;
+        }
+
+        var originalEntries = new List<StorageEntry>(Entries);
+        var originalPlacements = state.StoragePlacements is null
+            ? new Dictionary<string, StoragePlacement>(StringComparer.Ordinal)
+            : state.StoragePlacements
+                .Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && kv.Value is not null)
+                .ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.Ordinal);
+
+        try
+        {
+            Sync();
+            if (UnplacedEntries.Any(e => !e.IsOffer && !IsMemorialEntry(e)))
+            {
+                return false;
+            }
+            if (Entries.Any(e => e.IsOffer &&
+                                 string.Equals(e.ItemId, itemId, StringComparison.Ordinal) &&
+                                 state.StoragePlacements is not null &&
+                                 state.StoragePlacements.TryGetValue(e.Key, out var p) &&
+                                 p is not null &&
+                                 string.Equals(p.Area, "counter", StringComparison.Ordinal)))
+            {
+                return true;
+            }
+
+            var candidate = new StorageEntry("counter-capacity-check", itemId);
+            Entries.Add(candidate);
+            bool fits = FindSpace(candidate, "counter") is not null;
+            Entries.Remove(candidate);
+            return fits;
+        }
+        finally
+        {
+            Entries.Clear();
+            Entries.AddRange(originalEntries);
+            state.StoragePlacements = originalPlacements;
+        }
+    }
+
+    public bool IsMemorial(StorageEntry entry) => IsMemorialEntry(entry);
 
     private bool IsMemorialEntry(StorageEntry entry) =>
         entry.Key.StartsWith("memorial:", StringComparison.Ordinal) ||

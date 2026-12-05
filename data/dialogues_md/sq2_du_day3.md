@@ -1,13 +1,16 @@
 ---
 id: sq2_du_day3
-entry: start
+entry: entry_router
 ---
+
+## entry_router
+- branch: sq2_day3_intro_seen -> retry_order
+- next: start
 
 ## start
 - speaker: 杜子隐
 - portrait: t2
 - expression: neutral
-- branch: sq2_day3_intro_seen -> retry_order
 - next: curious_question
 
 一瓶白酒。
@@ -66,10 +69,17 @@ entry: start
 今天有白酒了吗？来一瓶吧。
 
 ### Choices
-- [拿出一瓶白酒卖给杜子隐] -> empty_feeling
+- [拿出一瓶白酒卖给杜子隐] -> retry_bridge
   - requireItem: baijiu
   - do: TakePlayerItem baijiu 1, AdjustCash +22, SetFlag sq2_stage_3 1, RecordNeighborHelp 1
 - [告知杜子隐白酒暂时缺货] -> no_stock
+
+## retry_bridge
+- portrait: t2
+- expression: somber
+- next: empty_feeling
+
+（接过酒瓶，他没有立刻离开，垂眼看着手里的瓶子，像是又想起上次提过的那家关门的老店。）
 
 ## no_stock
 - speaker: 李霏

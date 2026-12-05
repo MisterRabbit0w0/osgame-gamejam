@@ -348,11 +348,13 @@ public partial class GameRoot : Control
 
         var accentColor = kind switch
         {
-            SessionNotificationKind.Warning => new Color("D86452"),
+            SessionNotificationKind.Warning or SessionNotificationKind.CounterItemStolen => new Color("D86452"),
             SessionNotificationKind.TradeSold => new Color("7CC485"),
             _ => ShopTheme.StageInkBrass
         };
-        var textColor = kind == SessionNotificationKind.Warning ? new Color("F6CFC7") : ShopTheme.StageInk;
+        var textColor = kind is SessionNotificationKind.Warning or SessionNotificationKind.CounterItemStolen
+            ? new Color("F6CFC7")
+            : ShopTheme.StageInk;
 
         var card = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
         var style = ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRule, 14, 6, 6, 14, 1, ShopTheme.RadiusSmall);
@@ -435,7 +437,7 @@ public partial class GameRoot : Control
         {
             _history.RecordLine(_session.State.Day, "柜台", notification.Text, LogEntryKind.Trade);
         }
-        else if (notification.Kind == SessionNotificationKind.Milestone)
+        else if (notification.Kind is SessionNotificationKind.Milestone or SessionNotificationKind.CounterItemStolen)
         {
             _history.RecordLine(_session.State.Day, "小铺", notification.Text, LogEntryKind.Notice);
         }

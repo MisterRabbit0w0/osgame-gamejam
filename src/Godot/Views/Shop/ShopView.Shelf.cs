@@ -248,13 +248,33 @@ public partial class ShopView
     private void RefreshWallRack(GameState st)
     {
         // The wooden UI supports multiple counter items; the economy's single counter is transactional.
+        string? counterOriginKey = null;
         if (st.CounterItem is { } owned)
         {
+            bool hadSavedPlacement = st.StoragePlacements.ContainsKey(owned.InstanceId);
             var stored = _session.Economy.TryStoreCounterItemInWarehouse(st, _session.Data);
-            if (!stored.Success)
+            if (stored.Success)
             {
+                if (!hadSavedPlacement)
+                {
+                    counterOriginKey = owned.InstanceId;
+                }
+            }
+            else
+            {
+                int pendingOrdinal = st.PendingDeliveryItemIds.Count(id =>
+                    string.Equals(id, owned.ItemId, StringComparison.Ordinal));
+                string pendingKey = $"pending:{owned.ItemId}#{pendingOrdinal}";
                 st.PendingDeliveryItemIds.Add(owned.ItemId);
                 st.CounterItem = null;
+                if (st.StoragePlacements.Remove(owned.InstanceId, out var counterPlace))
+                {
+                    st.StoragePlacements[pendingKey] = counterPlace;
+                }
+                else
+                {
+                    counterOriginKey = pendingKey;
+                }
             }
         }
         if (!ReferenceEquals(_storage.Layout.State, st))
@@ -285,6 +305,18 @@ public partial class ShopView
         }
 
         _storage.Layout.Sync();
+        if (!string.IsNullOrEmpty(counterOriginKey))
+        {
+            var originEntry = _storage.Layout.Entries.FirstOrDefault(
+                e => !e.IsOffer && string.Equals(e.Key, counterOriginKey, StringComparison.Ordinal));
+            if (originEntry is not null &&
+                (!st.StoragePlacements.TryGetValue(originEntry.Key, out var cur) || cur.Area != "counter") &&
+                _storage.Layout.FindSpace(originEntry, "counter") is { } counterSpace)
+            {
+                st.StoragePlacements[originEntry.Key] = counterSpace;
+                _storage.Layout.Sync();
+            }
+        }
         _counterBoard.RefreshSize();
         _cabinetBoard.RefreshSize();
         int overflowCount = _storage.Layout.UnplacedEntries.Count(e =>

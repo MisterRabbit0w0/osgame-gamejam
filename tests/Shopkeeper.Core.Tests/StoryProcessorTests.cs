@@ -521,8 +521,10 @@ public sealed class StoryProcessorTests
         fullSession.ProceedFromSettlement();
         fullSession.EndDay();
 
-        // Day 6 morning: commission is blocked by full warehouse (not lost!) and lollipops are not yet in inventory.
+        // Day 6 morning: item left on counter overnight was stolen by a dog; commission is still blocked by full 30-cell warehouse (not lost!) and lollipops are not yet in inventory.
         Assert.Equal(6, fullSession.State.Day);
+        Assert.Null(fullSession.State.CounterItem);
+        Assert.Contains("铁盒奶糖", fullSession.State.TodayLedger.StolenCounterItems);
         var pendingSnack = Assert.Single(fullSession.GetReadyToClaimCommissions(), c => c.RecipeId == "comm_snack_order");
         Assert.Equal(0, fullSession.Economy.GetItemCount(fullSession.State, "lollipop"));
 
@@ -540,9 +542,8 @@ public sealed class StoryProcessorTests
         Assert.Empty(fullSession.State.PendingDeliveryItemIds);
         Assert.Equal(0, fullSession.Economy.GetItemCount(fullSession.State, "lollipop"));
 
-        // Free 1 warehouse slot + counter slot -> claiming blocked comm_snack_order delivers both lollipops!
+        // Free 1 warehouse slot (plus empty counter slot) -> claiming blocked comm_snack_order delivers both lollipops!
         Assert.True(fullSession.DiscardWarehouseItem(fullSession.State.WarehouseItems[0].InstanceId).Success);
-        Assert.True(fullSession.DiscardCounterItem().Success);
         Assert.True(fullSession.ClaimCommission(pendingSnack.InstanceId).Success);
         Assert.Equal(2, fullSession.Economy.GetItemCount(fullSession.State, "lollipop"));
 
@@ -3507,15 +3508,15 @@ public sealed class StoryProcessorTests
         while (session.Narrative.Advance(firstTry, retryState, session.Data, retryNotes)) { }
         Assert.False(retryState.Story.HasFlag("sq2_stage_3"));
 
-        // Second attempt with baijiu in stock branches from start directly to retry_order and plays post-order empty_feeling story
+        // Second attempt with baijiu in stock auto-routes directly to retry_order without repeating start, then bridges into empty_feeling
         Assert.True(session.Economy.TryAddItemToWarehouse(retryState, session.Data, "baijiu", out _).Success);
         var secondTry = session.Narrative.StartDialogue("sq2_du_day3", retryState, session.Data, retryNotes);
         Assert.NotNull(secondTry);
-        Assert.Equal("start", secondTry!.CurrentNode.Id);
-        Assert.True(session.Narrative.Advance(secondTry, retryState, session.Data, retryNotes));
-        Assert.Equal("retry_order", secondTry.CurrentNode.Id);
+        Assert.Equal("retry_order", secondTry!.CurrentNode.Id);
         Assert.True(secondTry.Choices[0].IsAvailable);
         Assert.True(session.Narrative.SelectChoice(secondTry, 0, retryState, session.Data, retryNotes));
+        Assert.Equal("retry_bridge", secondTry.CurrentNode.Id);
+        Assert.True(session.Narrative.Advance(secondTry, retryState, session.Data, retryNotes));
         Assert.Equal("empty_feeling", secondTry.CurrentNode.Id);
         Assert.True(retryState.Story.HasFlag("sq2_stage_3"));
 

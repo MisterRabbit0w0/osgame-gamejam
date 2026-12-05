@@ -1,4 +1,5 @@
 using Godot;
+using Shopkeeper.Core;
 using Shopkeeper.Core.Models;
 using Shopkeeper.Core.State;
 using Shopkeeper.Core.Systems;
@@ -7,8 +8,10 @@ namespace Shopkeeper.GodotUI.Views;
 
 public partial class ShopView
 {
-    // Morning arrivals label & bottom-left wooden counter (centered 3x3 grid + side props)
+    // Morning arrivals & overnight theft notice + bottom-left wooden counter (centered 3x3 grid + side props)
     private Control _morningDesk = null!;
+    private PanelContainer _morningStolenNotice = null!;
+    private Label _morningStolenLabel = null!;
     private Label _morningArrivals = null!;
     private StorageBoard _counterBoard = null!;
     private Button _tradeButton = null!;
@@ -57,19 +60,68 @@ public partial class ShopView
         };
         _uiRoot.AddChild(_morningDesk);
 
+        var stack = new VBoxContainer
+        {
+            AnchorLeft = 0f,
+            AnchorRight = 1f,
+            AnchorTop = 1f,
+            AnchorBottom = 1f,
+            OffsetLeft = 24,
+            OffsetRight = -24,
+            OffsetTop = -126,
+            OffsetBottom = -16,
+            Alignment = BoxContainer.AlignmentMode.End,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        stack.AddThemeConstantOverride("separation", 8);
+        _morningDesk.AddChild(stack);
+
+        _morningStolenNotice = new PanelContainer
+        {
+            Name = "MorningStolenNotice",
+            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Visible = false
+        };
+        var stolenStyle = ShopTheme.MakePanelPadding(ShopTheme.StageBg, ShopTheme.StageRule, 12, 6, 6, 12, 1, ShopTheme.RadiusSmall);
+        stolenStyle.BorderWidthLeft = 3;
+        stolenStyle.BorderColor = new Color("D86452");
+        _morningStolenNotice.AddThemeStyleboxOverride("panel", stolenStyle);
+        stack.AddChild(_morningStolenNotice);
+
+        _morningStolenLabel = ShopTheme.MakeHeading("", 14, new Color("F6CFC7"));
+        _morningStolenLabel.Name = "MorningStolenLabel";
+        _morningStolenLabel.MouseFilter = MouseFilterEnum.Ignore;
+        _morningStolenNotice.AddChild(_morningStolenLabel);
+
         _morningArrivals = ShopTheme.MakeHeading("", 14, ShopTheme.StageInk);
-        _morningArrivals.AnchorTop = 1f;
-        _morningArrivals.AnchorBottom = 1f;
-        _morningArrivals.OffsetLeft = 24;
-        _morningArrivals.OffsetTop = -52;
-        _morningArrivals.OffsetBottom = -24;
+        _morningArrivals.MouseFilter = MouseFilterEnum.Ignore;
         _morningArrivals.AddThemeColorOverride("font_shadow_color", ShopTheme.StageBg);
         _morningArrivals.AddThemeConstantOverride("shadow_offset_y", 1);
-        _morningDesk.AddChild(_morningArrivals);
+        stack.AddChild(_morningArrivals);
     }
 
     private void RefreshMorningDesk(GameState st)
     {
+        var stolen = st.TodayLedger.StolenCounterItems;
+        _morningStolenNotice.Visible = stolen.Count > 0;
+        if (stolen.Count > 0)
+        {
+            var summary = GameSession.FormatItemNameSummary(stolen, wrapQuotes: true);
+            var text = $"昨夜未收柜台，{summary}被狗偷走了";
+            _morningStolenLabel.Text = text;
+            if (text.Length > 34)
+            {
+                _morningStolenLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                _morningStolenLabel.CustomMinimumSize = new Vector2(540, 0);
+            }
+            else
+            {
+                _morningStolenLabel.AutowrapMode = TextServer.AutowrapMode.Off;
+                _morningStolenLabel.CustomMinimumSize = Vector2.Zero;
+            }
+        }
+
         var arrivals = st.TodayLedger.CompletedCommissionOutputs;
         _morningArrivals.Visible = arrivals.Count > 0;
         _morningArrivals.Text = "今晨到货  " + string.Join("、", arrivals);
@@ -368,9 +420,14 @@ public partial class ShopView
         if (visit.Kind == VisitKind.TradeSellToShop && visit.OfferItemId is { } offeredId)
         {
             var item = _session.Data.GetItem(offeredId);
-            _tradeButton.Disabled = item is null || state.Cash < item.BuyPrice || !_storage.Layout.CanReceive(offeredId);
+            bool canReceive = _storage.Layout.CanReceiveOnCounter(offeredId);
+            _tradeButton.Disabled = item is null || state.Cash < item.BuyPrice || !canReceive;
             _declineButton.Disabled = false;
-            _tradeButton.TooltipText = item is null ? "" : $"收购 {item.Name} · ¥{item.BuyPrice}";
+            _tradeButton.TooltipText = item is null
+                ? ""
+                : !canReceive
+                    ? "柜台空间不足"
+                    : $"收购 {item.Name} · ¥{item.BuyPrice}";
             if (item is not null)
             {
                 _tradeButton.Text = $"交易（-{item.BuyPrice} 元）";
@@ -395,10 +452,15 @@ public partial class ShopView
             if (storyTrade.Direction == StoryTradeDirection.BuyFromNpc)
             {
                 int cost = Math.Abs(storyTrade.CashDelta);
+                bool canReceive = _storage.Layout.CanReceiveOnCounter(storyTrade.ItemId);
                 _tradeButton.Disabled = item is null ||
                                         !storyTrade.AcceptChoice.IsAvailable ||
-                                        !_storage.Layout.CanReceive(storyTrade.ItemId);
-                _tradeButton.TooltipText = item is null ? "" : $"收购 {item.Name} · ¥{cost}";
+                                        !canReceive;
+                _tradeButton.TooltipText = item is null
+                    ? ""
+                    : !canReceive
+                        ? "柜台空间不足"
+                        : $"收购 {item.Name} · ¥{cost}";
                 _tradeButton.Text = $"交易（-{cost} 元）";
             }
             else if (storyTrade.Direction == StoryTradeDirection.SellToNpc)
@@ -450,7 +512,7 @@ public partial class ShopView
             return;
         }
 
-        if (!_storage.Layout.CanReceive(storyTrade.ItemId))
+        if (!_storage.Layout.CanReceiveOnCounter(storyTrade.ItemId))
         {
             RefreshCounterButtons();
             return;
@@ -468,27 +530,71 @@ public partial class ShopView
 
         PickDialogueChoice(storyTrade.AcceptChoice);
 
-        var acquiredStory = _storage.Layout.Entries
-            .LastOrDefault(e => !e.IsOffer &&
-                                string.Equals(e.ItemId, storyTrade.ItemId, StringComparison.Ordinal) &&
-                                !existingKeys.Contains(e.Key));
-        if (acquiredStory is not null)
-        {
-            var cabinetSpace = _storage.Layout.FindSpace(acquiredStory, "cabinet");
-            if (cabinetSpace is not null)
-            {
-                _session.State.StoragePlacements[acquiredStory.Key] = cabinetSpace;
-                _storage.RecentDropKey = acquiredStory.Key;
-                _storage.RecentDropTimer = 0.18f;
-            }
-            else if (offerPlace is not null && _storage.Layout.CanPlace(acquiredStory.Key, offerPlace))
-            {
-                _session.State.StoragePlacements[acquiredStory.Key] = offerPlace;
-            }
-        }
+        var newlyAcquired = _storage.Layout.Entries
+            .Where(e => !e.IsOffer &&
+                        string.Equals(e.ItemId, storyTrade.ItemId, StringComparison.Ordinal) &&
+                        !existingKeys.Contains(e.Key))
+            .ToList();
+        PlaceAcquiredEntriesOnCounter(newlyAcquired, offerPlace);
 
         RefreshWallRack(_session.State);
         RefreshCounterButtons();
+    }
+
+    private void PlaceAcquiredEntriesOnCounter(List<StorageEntry> newlyAcquired, StoragePlacement? preferredOfferPlace)
+    {
+        if (newlyAcquired.Count == 0)
+        {
+            return;
+        }
+
+        StoragePlacement? nextPreferred = preferredOfferPlace is { Area: "counter" }
+            ? preferredOfferPlace.Copy()
+            : null;
+
+        foreach (var acquired in newlyAcquired)
+        {
+            if (_session.State.StoragePlacements.TryGetValue(acquired.Key, out var current) &&
+                current is { Area: "counter" })
+            {
+                _storage.RecentDropKey = acquired.Key;
+                _storage.RecentDropTimer = 0.18f;
+                if (nextPreferred is not null &&
+                    current.X == nextPreferred.X &&
+                    current.Y == nextPreferred.Y &&
+                    current.Rotated == nextPreferred.Rotated)
+                {
+                    nextPreferred = null;
+                }
+                continue;
+            }
+
+            StoragePlacement? targetCounterPlace = null;
+            if (nextPreferred is not null)
+            {
+                if (!_storage.Layout.CanPlace(acquired.Key, nextPreferred))
+                {
+                    // If an immediate follow-up visitor offer grabbed the previous offer spot, clear that offer first.
+                    foreach (var offerEntry in _storage.Layout.Entries.Where(e => e.IsOffer))
+                    {
+                        _session.State.StoragePlacements.Remove(offerEntry.Key);
+                    }
+                }
+                if (_storage.Layout.CanPlace(acquired.Key, nextPreferred))
+                {
+                    targetCounterPlace = nextPreferred;
+                    nextPreferred = null;
+                }
+            }
+
+            targetCounterPlace ??= _storage.Layout.FindSpace(acquired, "counter");
+            if (targetCounterPlace is not null)
+            {
+                _session.State.StoragePlacements[acquired.Key] = targetCounterPlace;
+                _storage.RecentDropKey = acquired.Key;
+                _storage.RecentDropTimer = 0.18f;
+            }
+        }
     }
 
     private void AcceptCounterTrade()
@@ -546,6 +652,11 @@ public partial class ShopView
         string? offeredId = _session.State.CurrentVisit is { Kind: VisitKind.TradeSellToShop } visit
             ? visit.OfferItemId
             : null;
+        if (offeredId is not null && !_storage.Layout.CanReceiveOnCounter(offeredId))
+        {
+            RefreshCounterButtons();
+            return;
+        }
         var offer = _storage.Layout.Entries.FirstOrDefault(e => e.IsOffer);
         var offerPlace = offer is not null && _session.State.StoragePlacements.TryGetValue(offer.Key, out var op)
             ? op.Copy()
@@ -556,27 +667,14 @@ public partial class ShopView
             .ToHashSet(StringComparer.Ordinal);
 
         var result = _session.AcceptCurrentTrade();
-        if (result.Success)
+        if (result.Success && offeredId is not null)
         {
-            if (offeredId is not null)
-            {
-                var acquired = _storage.Layout.Entries
-                    .LastOrDefault(e => !e.IsOffer && e.ItemId == offeredId && !existingKeys.Contains(e.Key));
-                if (acquired is not null)
-                {
-                    var cabinetSpace = _storage.Layout.FindSpace(acquired, "cabinet");
-                    if (cabinetSpace is not null)
-                    {
-                        _session.State.StoragePlacements[acquired.Key] = cabinetSpace;
-                        _storage.RecentDropKey = acquired.Key;
-                        _storage.RecentDropTimer = 0.18f;
-                    }
-                    else if (offerPlace is not null)
-                    {
-                        _session.State.StoragePlacements[acquired.Key] = offerPlace;
-                    }
-                }
-            }
+            var newlyAcquired = _storage.Layout.Entries
+                .Where(e => !e.IsOffer &&
+                            string.Equals(e.ItemId, offeredId, StringComparison.Ordinal) &&
+                            !existingKeys.Contains(e.Key))
+                .ToList();
+            PlaceAcquiredEntriesOnCounter(newlyAcquired, offerPlace);
         }
 
         RefreshWallRack(_session.State);

@@ -52,7 +52,7 @@ public sealed class StorageLayoutTests
     }
 
     [Fact]
-    public void CounterSaleRequiresExactlyOneMatchingTradableUnit_AndMemorialsStayInCabinet()
+    public void CounterSaleRequiresExactlyOneMatchingTradableUnit_AndMemorialsEnterOnCounterFirst()
     {
         var repo = LoadRepo();
         var state = new GameState
@@ -88,9 +88,11 @@ public sealed class StorageLayoutTests
         var thermosEntries = layout.Entries.Where(e => e.ItemId == "thermos").ToList();
         Assert.Equal(2, thermosEntries.Count);
 
-        // Memorials and non-sellable keepsakes are strictly forbidden on the counter.
-        Assert.False(layout.TryMove("memorial:memorial_snow_globe", new() { Area = "counter", X = 0, Y = 0 }));
-        Assert.False(layout.TryMove("keepsake_inst", new() { Area = "counter", X = 0, Y = 0 }));
+        // Memorials and non-sellable keepsakes enter on the counter first and can be moved into the cabinet by the player.
+        Assert.Equal("counter", state.StoragePlacements["memorial:memorial_snow_globe"].Area);
+        Assert.Equal("counter", state.StoragePlacements["keepsake_inst"].Area);
+        Assert.True(layout.TryMove("memorial:memorial_snow_globe", new() { Area = "cabinet", X = 5, Y = 4 }));
+        Assert.True(layout.TryMove("keepsake_inst", new() { Area = "cabinet", X = 4, Y = 4 }));
         Assert.Equal("cabinet", state.StoragePlacements["memorial:memorial_snow_globe"].Area);
 
         var visit = new CustomerVisit { Kind = VisitKind.TradeBuyFromShop, RequestItemId = "thermos" };
@@ -99,7 +101,7 @@ public sealed class StorageLayoutTests
         // Wrong item on counter -> null
         Assert.True(layout.TryMove(radioEntry.Key, new() { Area = "counter", X = 0, Y = 0 }));
         Assert.Null(layout.GetMatchingCounterSale(visit));
-        Assert.True(layout.TryMove(radioEntry.Key, new() { Area = "cabinet", X = 4, Y = 3 }));
+        Assert.True(layout.TryMove(radioEntry.Key, new() { Area = "cabinet", X = 4, Y = 2 }));
 
         // Single matching item on counter -> matched
         Assert.True(layout.TryMove(thermosEntries[0].Key, new() { Area = "counter", X = 0, Y = 0 }));
@@ -109,9 +111,9 @@ public sealed class StorageLayoutTests
         Assert.True(layout.TryMove(thermosEntries[1].Key, new() { Area = "counter", X = 2, Y = 0 }));
         Assert.Null(layout.GetMatchingCounterSale(visit));
 
-        // Even if a memorial placement were injected onto counter via raw dictionary before Sync, it never blocks or matches sale.
-        Assert.True(layout.TryMove(thermosEntries[1].Key, new() { Area = "cabinet", X = 3, Y = 3 }));
-        state.StoragePlacements["memorial:memorial_snow_globe"] = new() { Area = "counter", X = 2, Y = 0 };
+        // Even while a memorial sits on the counter, it never blocks or matches a tradable sale.
+        Assert.True(layout.TryMove(thermosEntries[1].Key, new() { Area = "cabinet", X = 3, Y = 2 }));
+        Assert.True(layout.TryMove("memorial:memorial_snow_globe", new() { Area = "counter", X = 2, Y = 0 }));
         Assert.Equal(thermosEntries[0].Key, layout.GetMatchingCounterSale(visit)?.Key);
 
         var keepsakeVisit = new CustomerVisit { Kind = VisitKind.TradeBuyFromShop, RequestItemId = "memorial_snow_globe" };
@@ -642,5 +644,237 @@ public sealed class StorageLayoutTests
         Assert.Contains(session.State.WarehouseItems, w => w.InstanceId == cabinetCandy.InstanceId);
         layout.Sync();
         Assert.Equal("cabinet", session.State.StoragePlacements[cabinetCandy.InstanceId].Area);
+    }
+
+    [Fact]
+    public void BuyFromCustomer_StaysOnCounterPlacement_AndCanReceiveOnCounterRequiresCounterSpace()
+    {
+        var repo = LoadRepo();
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+        session.State.WarehouseItems.Clear();
+        session.State.CounterItem = null;
+        session.State.PendingDeliveryItemIds.Clear();
+        session.State.StoragePlacements.Clear();
+        session.State.Cash = 200;
+        session.State.Phase = GamePhase.CustomerServe;
+        session.State.Period = DayPeriod.Forenoon;
+        session.State.Moment = PhaseMoment.During;
+        session.State.DayQuota = 3;
+        session.State.CurrentVisit = new CustomerVisit
+        {
+            VisitId = "buy_keep_counter",
+            QueueSlot = 1,
+            CustomerId = "npc_male_001",
+            Kind = VisitKind.TradeSellToShop,
+            OfferItemId = "thermos"
+        };
+        session.State.CurrentVisit.Hydrate(repo, session.State.Day);
+
+        var layout = new StorageLayout(session.State, repo.GetItem);
+        layout.Sync();
+
+        var offer = Assert.Single(layout.Entries, e => e.IsOffer);
+        var offerPos = session.State.StoragePlacements[offer.Key].Copy();
+        Assert.Equal("counter", offerPos.Area);
+        Assert.True(layout.CanReceiveOnCounter("thermos"));
+
+        var buyRes = session.BuyFromCurrentCustomer();
+        Assert.True(buyRes.Success);
+        Assert.NotNull(session.State.CounterItem);
+        string boughtKey = session.State.CounterItem!.InstanceId;
+
+        // Even though the 6x5 cabinet is completely empty, Sync() keeps the purchased item at its counter offer spot.
+        layout.Sync();
+        Assert.True(session.State.StoragePlacements.TryGetValue(boughtKey, out var boughtPos));
+        Assert.Equal(("counter", offerPos.X, offerPos.Y, offerPos.Rotated), (boughtPos!.Area, boughtPos.X, boughtPos.Y, boughtPos.Rotated));
+
+        // Now fill the remaining 7 cells of the 3x3 counter with owned items while leaving cabinet completely empty.
+        for (int i = 0; i < 7; i++)
+        {
+            Assert.True(session.Economy.TryAddItemToWarehouse(session.State, repo, "enamel_mug", out var mug).Success);
+            layout.Sync();
+            var mugEntry = layout.Entries.First(e => e.Key == mug!.InstanceId);
+            var freeCounter = layout.FindSpace(mugEntry, "counter");
+            Assert.NotNull(freeCounter);
+            Assert.True(layout.TryMove(mugEntry.Key, freeCounter!));
+        }
+
+        // Counter is 9/9 full, cabinet is 0/30 -> CanReceive is true (overall), CanReceiveOnCounter is false!
+        Assert.True(layout.CanReceive("enamel_mug"));
+        Assert.False(layout.CanReceiveOnCounter("enamel_mug"));
+
+        // Moving 1 mug from counter to cabinet restores CanReceiveOnCounter immediately.
+        var oneMug = session.State.WarehouseItems[0];
+        Assert.True(layout.TryMove(oneMug.InstanceId, new StoragePlacement { Area = "cabinet", X = 0, Y = 0 }));
+        Assert.True(layout.CanReceiveOnCounter("enamel_mug"));
+    }
+
+    [Fact]
+    public void EndDay_StealsAllOwnedCounterItems_PreservesCabinetAndMemorials_AndEmitsDogWarning()
+    {
+        var repo = LoadRepo();
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+        session.State.WarehouseItems.Clear();
+        session.State.CounterItem = null;
+        session.State.PendingDeliveryItemIds.Clear();
+        session.State.StoragePlacements.Clear();
+        session.State.Cash = 200;
+
+        // Cabinet items (MUST survive), including a memorial stored in the cabinet
+        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, repo, "comic_book", out var cabComic, 0, 0).Success);
+        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, repo, "enamel_mug", out var cabMug, 2, 0).Success);
+        session.Economy.AddMemorial(session.State, "memorial_snow_globe");
+
+        // Counter items across WarehouseItems + PendingDeliveryItemIds + counter-placed Memorial (MUST be stolen on EndDay)
+        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, repo, "thermos", out var cntThermos, 0, 1).Success);
+        Assert.True(session.Economy.TryAddItemToWarehouse(session.State, repo, "enamel_mug", out var cntMug, 1, 1).Success);
+        session.State.PendingDeliveryItemIds.Add("milk_candy");
+        session.State.PendingDeliveryItemIds.Add("vegetables"); // stays unplaced (NOT on counter -> MUST survive)
+        session.Economy.AddMemorial(session.State, "simin_essay");
+
+        session.State.StoragePlacements[cabComic!.InstanceId] = new StoragePlacement { Area = "cabinet", X = 0, Y = 0, Rotated = false };
+        session.State.StoragePlacements[cabMug!.InstanceId] = new StoragePlacement { Area = "cabinet", X = 5, Y = 4, Rotated = false };
+        session.State.StoragePlacements["memorial:memorial_snow_globe"] = new StoragePlacement { Area = "cabinet", X = 4, Y = 4, Rotated = false };
+        session.State.StoragePlacements[cntThermos!.InstanceId] = new StoragePlacement { Area = "counter", X = 0, Y = 0, Rotated = false };
+        session.State.StoragePlacements[cntMug!.InstanceId] = new StoragePlacement { Area = "counter", X = 1, Y = 0, Rotated = false };
+        session.State.StoragePlacements["pending:milk_candy#0"] = new StoragePlacement { Area = "counter", X = 2, Y = 0, Rotated = false };
+        session.State.StoragePlacements["memorial:simin_essay"] = new StoragePlacement { Area = "counter", X = 1, Y = 1, Rotated = false };
+
+        var notifications = new List<SessionNotification>();
+        session.NotificationRaised += notifications.Add;
+
+        // Close shop -> ClosingSettlement still retains counter items so the receipt can warn the player.
+        session.State.Phase = GamePhase.CustomerServe;
+        session.State.Period = DayPeriod.Closing;
+        session.State.Moment = PhaseMoment.Before;
+        session.State.CurrentVisit = null;
+        session.CloseShopForToday();
+        Assert.Equal(GamePhase.ClosingSettlement, session.State.Phase);
+        var counterNames = session.GetCounterItemNames();
+        Assert.Equal(4, counterNames.Count);
+        Assert.Contains("铁皮暖水瓶", counterNames);
+        Assert.Contains("印字搪瓷缸", counterNames);
+        Assert.Contains("铁盒奶糖", counterNames);
+        Assert.Contains("丰菜甲的作文", counterNames);
+
+        // End Day -> dog steals all 4 counter items (including unstored memorial), cabinet items + cabinet memorial + unplaced pending survive.
+        session.ProceedFromSettlement();
+        Assert.True(session.IsAwaitingEndDay);
+        session.EndDay();
+
+        Assert.Equal(2, session.State.Day);
+        Assert.Equal(GamePhase.MorningBriefing, session.State.Phase);
+        Assert.Empty(session.GetCounterItemNames());
+        Assert.Equal(0, session.Economy.GetItemCount(session.State, "thermos"));
+        Assert.Equal(0, session.Economy.GetItemCount(session.State, "milk_candy"));
+        Assert.Equal(1, session.Economy.GetItemCount(session.State, "enamel_mug")); // only cabinet mug remains
+        Assert.Equal(1, session.Economy.GetItemCount(session.State, "comic_book"));
+        Assert.Equal(1, session.Economy.GetItemCount(session.State, "vegetables")); // unplaced pending drained safely
+        Assert.True(session.Economy.HasMemorial(session.State, "memorial_snow_globe"));
+        Assert.False(session.Economy.HasMemorial(session.State, "simin_essay"));
+
+        // Exact cabinet placements are preserved and stolen counter keys are gone.
+        Assert.DoesNotContain(cntThermos.InstanceId, session.State.StoragePlacements.Keys);
+        Assert.DoesNotContain(cntMug.InstanceId, session.State.StoragePlacements.Keys);
+        Assert.DoesNotContain("pending:milk_candy#0", session.State.StoragePlacements.Keys);
+        Assert.DoesNotContain("memorial:simin_essay", session.State.StoragePlacements.Keys);
+        Assert.Equal(("cabinet", 5, 4), (
+            session.State.StoragePlacements[cabMug.InstanceId].Area,
+            session.State.StoragePlacements[cabMug.InstanceId].X,
+            session.State.StoragePlacements[cabMug.InstanceId].Y));
+        Assert.Equal(("cabinet", 4, 4), (
+            session.State.StoragePlacements["memorial:memorial_snow_globe"].Area,
+            session.State.StoragePlacements["memorial:memorial_snow_globe"].X,
+            session.State.StoragePlacements["memorial:memorial_snow_globe"].Y));
+
+        // Dog-theft notification & TodayLedger.StolenCounterItems populated and survive SaveManager round-trip.
+        var stolenNote = Assert.Single(notifications, n => n.Kind == SessionNotificationKind.CounterItemStolen);
+        Assert.Contains("狗", stolenNote.Text);
+        Assert.Contains("偷走", stolenNote.Text);
+        Assert.Contains("铁皮暖水瓶", stolenNote.Text);
+        Assert.Contains("印字搪瓷缸", stolenNote.Text);
+        Assert.Contains("铁盒奶糖", stolenNote.Text);
+        Assert.Contains("丰菜甲的作文", stolenNote.Text);
+        Assert.Equal(4, session.State.TodayLedger.StolenCounterItems.Count);
+
+        var reloaded = SaveManager.Deserialize(SaveManager.Serialize(session.State), repo)!;
+        Assert.Equal(session.State.TodayLedger.StolenCounterItems, reloaded.TodayLedger.StolenCounterItems);
+        Assert.Equal(0, session.Economy.GetItemCount(reloaded, "thermos"));
+        Assert.False(session.Economy.HasMemorial(reloaded, "simin_essay"));
+    }
+
+    [Fact]
+    public void Memorial_EntersOnCounterFirst_MovesToCabinetSafely_AndFallsBackToCabinetWhenCounterFull()
+    {
+        var repo = LoadRepo();
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+        session.State.WarehouseItems.Clear();
+        session.State.CounterItem = null;
+        session.State.PendingDeliveryItemIds.Clear();
+        session.State.StoragePlacements.Clear();
+
+        var layout = new StorageLayout(session.State, repo.GetItem);
+        var notes = new List<SessionNotification>();
+
+        // 1. Grant memorial via sq1_day6 dialogue -> lands on counter first after Sync()
+        var dlg = session.Narrative.StartDialogue("sq1_day6", session.State, repo, notes);
+        Assert.NotNull(dlg);
+        int guard = 0;
+        while (guard++ < 15 && session.Narrative.Advance(dlg!, session.State, repo, notes)) { }
+
+        Assert.True(session.Economy.HasMemorial(session.State, "memorial_snow_globe"));
+        layout.Sync();
+        Assert.True(session.State.StoragePlacements.TryGetValue("memorial:memorial_snow_globe", out var snowPos));
+        Assert.Equal("counter", snowPos!.Area);
+
+        // 2. Player moves memorial from counter into cabinet -> safe from end-of-day dog theft
+        Assert.True(layout.TryMove("memorial:memorial_snow_globe", new StoragePlacement { Area = "cabinet", X = 5, Y = 4 }));
+        Assert.Empty(session.GetCounterItemNames());
+
+        // 3. Fill all 9 counter cells -> newly granted simin_essay falls back cleanly to cabinet without evicting counter items
+        for (int y = 0; y < StorageLayout.CounterRows; y++)
+        {
+            for (int x = 0; x < StorageLayout.CounterColumns; x++)
+            {
+                Assert.True(session.Economy.TryAddItemToWarehouse(session.State, repo, "enamel_mug", out var mug).Success);
+                session.State.StoragePlacements[mug!.InstanceId] = new StoragePlacement { Area = "counter", X = x, Y = y };
+            }
+        }
+        session.Economy.AddMemorial(session.State, "simin_essay");
+        layout.Sync();
+        Assert.True(session.State.StoragePlacements.TryGetValue("memorial:simin_essay", out var essayPos));
+        Assert.Equal("cabinet", essayPos!.Area);
+    }
+
+    [Fact]
+    public void EndDay_WithEmptyCounter_StealsNothingAndEmitsNoDogWarning()
+    {
+        var repo = LoadRepo();
+        var session = new GameSession(repo);
+        session.StartNewGame(1995);
+
+        var layout = new StorageLayout(session.State, repo.GetItem);
+        layout.Sync();
+        int initialOwned = session.State.TotalOwnedItemCount;
+        Assert.Empty(session.GetCounterItemNames());
+
+        var notifications = new List<SessionNotification>();
+        session.NotificationRaised += notifications.Add;
+
+        session.State.Phase = GamePhase.CustomerServe;
+        session.State.Period = DayPeriod.Closing;
+        session.State.Moment = PhaseMoment.Before;
+        session.State.CurrentVisit = null;
+        session.CloseShopForToday();
+        session.ProceedFromSettlement();
+        session.EndDay();
+
+        Assert.Equal(2, session.State.Day);
+        Assert.Equal(initialOwned, session.State.TotalOwnedItemCount);
+        Assert.Empty(session.State.TodayLedger.StolenCounterItems);
+        Assert.DoesNotContain(notifications, n => n.Kind == SessionNotificationKind.CounterItemStolen);
     }
 }

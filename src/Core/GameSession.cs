@@ -35,7 +35,8 @@ public enum SessionNotificationKind
     CommissionStarted,
     CommissionClaimed,
     MailDelivered,
-    Milestone
+    Milestone,
+    CounterItemStolen
 }
 
 public readonly record struct SessionNotification(SessionNotificationKind Kind, string Text);
@@ -261,6 +262,41 @@ public sealed class GameSession
         }
     }
 
+    public List<string> GetCounterItemNames()
+    {
+        return Economy
+            .GetCounterItemIds(State, Data)
+            .Select(id => Data.GetItem(id)?.Name ?? id)
+            .ToList();
+    }
+
+    public static string FormatItemNameSummary(IReadOnlyList<string> itemNames, bool wrapQuotes = true)
+    {
+        var grouped = new List<(string Name, int Count)>();
+        var indexByName = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var raw in itemNames)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            if (indexByName.TryGetValue(raw, out int idx))
+            {
+                grouped[idx] = (grouped[idx].Name, grouped[idx].Count + 1);
+            }
+            else
+            {
+                indexByName[raw] = grouped.Count;
+                grouped.Add((raw, 1));
+            }
+        }
+
+        return string.Join(
+            "、",
+            grouped.Select(g =>
+            {
+                var label = g.Count > 1 ? $"{g.Name} ×{g.Count}" : g.Name;
+                return wrapQuotes ? $"「{label}」" : label;
+            }));
+    }
+
     public void EndDay()
     {
         if (!IsAwaitingEndDay)
@@ -273,10 +309,14 @@ public sealed class GameSession
         State.ActiveDialogueNodeId = null;
         SyncTodayEndingCash();
 
+        var stealNotes = new List<SessionNotification>();
+        var stolenNames = StealCounterItemsForNight(stealNotes);
+        var stealChange = stolenNames.Count > 0 ? SessionChangeKind.Inventory : SessionChangeKind.None;
+
         if (State.Cash < Data.Config.BankruptcyThreshold)
         {
             State.Phase = GamePhase.Bankruptcy;
-            CommitMutation(changes: SessionChangeKind.Phase | SessionChangeKind.Economy);
+            CommitMutation(stealNotes, changes: SessionChangeKind.Phase | SessionChangeKind.Economy | stealChange);
             return;
         }
 
@@ -284,12 +324,12 @@ public sealed class GameSession
         {
             State.Story.SonPerspective = Math.Max(State.Story.SonPerspective, 3);
             State.Phase = GamePhase.GoodEnding;
-            CommitMutation(changes: SessionChangeKind.Phase);
+            CommitMutation(stealNotes, changes: SessionChangeKind.Phase | stealChange);
             return;
         }
 
         State.Day++;
-        BeginMorning();
+        BeginMorning(stolenNames, stealNotes);
     }
 
     public ActionResult MoveWarehouseItem(string instanceId, int targetX, int targetY)
@@ -658,11 +698,28 @@ public sealed class GameSession
             return new ActionResult(false, "当前顾客并非来出售物品。", ActionErrorCode.InvalidVisitKind);
         }
 
+        string offerKey = "offer:" + visit.VisitId;
+        StoragePlacement? offerPlace = null;
+        if (State.StoragePlacements is not null &&
+            State.StoragePlacements.TryGetValue(offerKey, out var existingOfferPlace) &&
+            existingOfferPlace is not null &&
+            string.Equals(existingOfferPlace.Area, "counter", StringComparison.Ordinal))
+        {
+            offerPlace = existingOfferPlace.Copy();
+        }
+
         var result = Economy.BuyFromCustomer(State, Data, visit.OfferItemId);
         if (!result.Success)
         {
             RaiseNotification(new SessionNotification(SessionNotificationKind.Warning, result.Message));
             return result;
+        }
+
+        if (State.CounterItem is not null && offerPlace is not null)
+        {
+            State.StoragePlacements ??= new Dictionary<string, StoragePlacement>(StringComparer.Ordinal);
+            State.StoragePlacements.Remove(offerKey);
+            State.StoragePlacements[State.CounterItem.InstanceId] = offerPlace;
         }
 
         var notes = new List<SessionNotification>
@@ -1186,7 +1243,27 @@ public sealed class GameSession
         return Story.SyncDeliveredMails(State, Data, notes);
     }
 
-    private void BeginMorning()
+    private List<string> StealCounterItemsForNight(List<SessionNotification> notes)
+    {
+        var stolenIds = Economy.RemoveAllCounterItems(State, Data);
+        if (stolenIds.Count == 0)
+        {
+            return new List<string>();
+        }
+
+        var stolenNames = stolenIds
+            .Select(id => Data.GetItem(id)?.Name ?? id)
+            .ToList();
+        var summary = FormatItemNameSummary(stolenNames, wrapQuotes: true);
+        notes.Add(new SessionNotification(
+            SessionNotificationKind.CounterItemStolen,
+            $"柜台未收，{summary}夜里被狗偷走了。"));
+        return stolenNames;
+    }
+
+    private void BeginMorning(
+        List<string>? overnightStolenItems = null,
+        List<SessionNotification>? carryNotes = null)
     {
         State.Period = DayPeriod.Morning;
         State.Moment = PhaseMoment.Before;
@@ -1204,6 +1281,14 @@ public sealed class GameSession
         };
 
         var notes = new List<SessionNotification>();
+        if (overnightStolenItems is { Count: > 0 })
+        {
+            State.TodayLedger.StolenCounterItems.AddRange(overnightStolenItems);
+        }
+        if (carryNotes is { Count: > 0 })
+        {
+            notes.AddRange(carryNotes);
+        }
         var arrived = Economy.DrainPendingDeliveries(State, Data);
         foreach (var item in arrived)
         {
@@ -1467,6 +1552,8 @@ public sealed class GameSession
             State.ActiveDialogueNodeId = null;
             State.TodayLedger.EndingCash = State.Cash;
 
+            var stolenNames = StealCounterItemsForNight(notes);
+
             if (State.Cash < Data.Config.BankruptcyThreshold)
             {
                 State.Phase = GamePhase.Bankruptcy;
@@ -1481,7 +1568,7 @@ public sealed class GameSession
             }
 
             State.Day++;
-            BeginMorning();
+            BeginMorning(stolenNames, notes);
             return true;
         }
     }

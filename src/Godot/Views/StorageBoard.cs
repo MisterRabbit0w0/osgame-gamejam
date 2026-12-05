@@ -375,11 +375,12 @@ public partial class StorageBoard : Control
             bool isInspected = !isDragged && string.Equals(entry.Key, Interaction.InspectedKey, StringComparison.Ordinal);
             float alpha = isDragged ? 0.25f : 1f;
 
-            bool isCabinetMatch = hasSellRequest && Area == "cabinet" && !entry.IsOffer &&
+            bool isMemorial = Interaction.Layout.IsMemorial(entry);
+            bool isCabinetMatch = hasSellRequest && Area == "cabinet" && !entry.IsOffer && !isMemorial &&
                                   string.Equals(entry.ItemId, reqId, StringComparison.Ordinal);
             bool isCounterMatch = false;
             bool isCounterIssue = false;
-            if (hasSellRequest && Area == "counter" && !entry.IsOffer)
+            if (hasSellRequest && Area == "counter" && !entry.IsOffer && !isMemorial)
             {
                 if (string.Equals(entry.ItemId, reqId, StringComparison.Ordinal) && counterMatched < reqQty)
                 {
